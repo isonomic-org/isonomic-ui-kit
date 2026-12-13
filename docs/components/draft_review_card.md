@@ -91,6 +91,10 @@ impl Render for Renewals {
 | `tone` | `DraftTone` | none | One way of wording the message; the first one shows at the start. |
 | `link` | `(impl Into<SharedString>, impl Into<SharedString>)` | none | A label and address appended to the text. |
 | `body` | `SharedString` | none | Reads the current text: the hand-edited one, or the tone's. |
+| `answered` | `DraftOutcome` | none | Starts the card frozen as `Sent` or `Discarded`. |
+| `set_answered` | `(Option<DraftOutcome>, &mut Context<Self>)` | `None` | Freezes the card on what became of the draft: its receipt, read-only, with no undo. This is how a decided draft is drawn again from history; `None` opens it again. |
+| `set_unanswered` | `(Option<Unanswered>, &mut Context<Self>)` | `None` | Shows why the draft takes no decision any more, such as `Expired` or `Withdrawn`, in place of its controls. |
+| `frozen` | `-> bool` | `false` | Whether the card is decided for good or not decided for a reason; a frozen card takes no input. |
 
 `DraftContact::new(name, address)` builds a recipient; `first_name` gives
 the first word of the name for a greeting. `DraftTone::new(label, body)`

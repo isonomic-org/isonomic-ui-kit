@@ -157,6 +157,8 @@ fn ask_now(card: &Entity<QuestionCard>, window: &mut Window, cx: &mut App) {
 | `open` | `&[Question]` | none | The questions still waiting. |
 | `QuestionCardEvent::Answered` | `{ question: SharedString, answer: QuestionAnswer }` | none | A question was answered and left the card. |
 | `QuestionCardEvent::Later` | `SharedString` | none | "Not now" or Escape folded the card on this question. |
+| `AnsweredQuestion::new` | `(impl Into<ElementId>, Question, QuestionOutcome)` | none | Draws a question that left the card, frozen: read-only, in the same words and order, with the chosen option or options ticked, an answer in the person's own words quoted, or the reason it was not answered. |
+| `QuestionOutcome` | `Answered(QuestionAnswer)`, `Unanswered(Unanswered)` | none | What became of a question, for `AnsweredQuestion`. |
 
 ### Question and QuestionOption
 

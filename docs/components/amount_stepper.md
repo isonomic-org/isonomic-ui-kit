@@ -106,6 +106,9 @@ impl Render for PlanLimits {
 | `skippable` | `bool` | `false` | Escape in the stepper declines to answer: it emits `AmountEvent::Skipped`, drops what was typed and not settled, says it was skipped and takes no input. |
 | `set_moved_on` | `(bool, &mut Context<Self>)` | `false` | Shows that the person sent a new message instead of answering: the stepper says it was not answered and takes no input. `false` brings a moved-on stepper back; a skipped one stays skipped. |
 | `unanswered` | `-> Option<Unanswered>` | `None` | `Skipped` or `MovedOn` once the stepper takes no input. |
+| `set_answered` | `(bool, &mut Context<Self>)` | `false` | Freezes the stepper on its value as the answer given: read-only and marked answered. Set the value first with `set_value`. |
+| `set_unanswered` | `(Option<Unanswered>, &mut Context<Self>)` | `None` | Shows why the stepper takes no answer any more, including `Expired` and `Withdrawn`. |
+| `frozen` | `-> bool` | `false` | Whether the stepper is answered or not answered for a reason; a frozen stepper takes no input and reports nothing. |
 
 ## More props
 

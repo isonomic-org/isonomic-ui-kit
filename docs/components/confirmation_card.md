@@ -90,7 +90,8 @@ impl Render for CateringOrder {
 | `warning` | `impl Into<SharedString>` | none | Something to know before confirming; call once per warning. |
 | `reference` | `impl Into<SharedString>` | none | Shown once done, such as an order number. |
 | `done_note` | `impl Into<SharedString>` | none | Shown once done in place of the total, such as when it happened. |
-| `status` | `ConfirmationStatus` | `Review` | `Review` with editable items, `Confirming` with a busy button, or the folded `Done` row. |
+| `status` | `ConfirmationStatus` | `Review` | `Review` with editable items, `Confirming` with a busy button, the folded `Done` row, or the folded `Cancelled` row once the person cancelled. Done without an undo window, and Cancelled, are read-only. |
+| `unanswered` | `Option<Unanswered>` | `None` | Shows that nobody decided, `Expired` or `Withdrawn`: one quiet row with the cause, never drawn as a cancellation, taking no input. |
 | `on_quantity` | `Fn(&SharedString, u32, &mut Window, &mut App)` | none | An item's id and its new quantity. |
 | `on_remove` | `Fn(&SharedString, &mut Window, &mut App)` | none | The id of an item to take out. |
 | `on_confirm` | `Fn(&mut Window, &mut App)` | none | The primary button, whose label includes the total. |

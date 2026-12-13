@@ -14,6 +14,10 @@
 //! it is recommended. A question can take several answers: then a click, a
 //! number key or Space ticks an option, and Enter or Send answers with every
 //! option ticked.
+//!
+//! A question that takes no more answers leaves the card. Draw it in the
+//! conversation with [`AnsweredQuestion`]: frozen, read-only, with its answer
+//! marked or the reason it was not answered.
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -31,6 +35,10 @@ use isonomic_ui::{
     Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px,
 };
+
+mod answered;
+
+pub use answered::{AnsweredQuestion, QuestionOutcome};
 
 /// One of the answers a question offers.
 #[derive(Debug, Clone)]

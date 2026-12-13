@@ -27,6 +27,8 @@ use isonomic_ui::{
     Styled, Task, Window, div, point, prelude::FluentBuilder as _, px, relative,
 };
 
+use crate::common::Unanswered;
+
 const SECOND: Duration = Duration::from_secs(1);
 /// The countdown turns to the warning colour from here on.
 const URGENT_FROM: Duration = Duration::from_secs(10);
@@ -100,6 +102,7 @@ pub struct ApprovalCard {
     on_approve: Option<ApproveHandler>,
     on_deny: Option<DenyHandler>,
     on_edit: Option<Handler>,
+    unanswered: Option<Unanswered>,
 }
 
 impl ApprovalCard {
@@ -126,6 +129,7 @@ impl ApprovalCard {
             on_approve: None,
             on_deny: None,
             on_edit: None,
+            unanswered: None,
         }
     }
 
@@ -240,6 +244,15 @@ impl ApprovalCard {
         self.on_edit = Some(Rc::new(handler));
         self
     }
+
+    /// Show that nobody decided the request, and why: it expired or was
+    /// withdrawn. The card folds to its resolved row with the cause, never
+    /// drawn as a denial, and takes no input. Use it to draw such a request
+    /// again from history, whatever its status.
+    pub fn unanswered(mut self, unanswered: Option<Unanswered>) -> Self {
+        self.unanswered = unanswered;
+        self
+    }
 }
 
 impl Styled for ApprovalCard {
@@ -337,7 +350,9 @@ impl RenderOnce for ApprovalCard {
             state.paused = state.hovered || self.busy;
             state.on_deny = self.on_deny.clone();
 
-            let counting = state.status == ApprovalStatus::Pending && state.remaining.is_some();
+            let counting = state.status == ApprovalStatus::Pending
+                && state.remaining.is_some()
+                && self.unanswered.is_none();
             if !counting {
                 state.countdown = None;
             } else if state.countdown.is_none() {
@@ -417,34 +432,37 @@ impl RenderOnce for ApprovalCard {
             .line_height(relative(1.45))
             .shadow(edge(cx));
 
-        if status != ApprovalStatus::Pending {
-            let approved = status == ApprovalStatus::Approved;
-            let word = match (approved, expired) {
+        // A request that ran out is not one a person refused.
+        let unanswered = self
+            .unanswered
+            .or((status == ApprovalStatus::Denied && expired).then_some(Unanswered::Expired));
+        if status != ApprovalStatus::Pending || unanswered.is_some() {
+            let approved = status == ApprovalStatus::Approved && unanswered.is_none();
+            let word = match (approved, unanswered) {
                 (true, _) => "Approved",
-                (false, true) => "Expired",
-                (false, false) => "Denied",
+                (false, Some(why)) => why.label(),
+                (false, None) => "Denied",
             };
-            let when = decided_at.map(|at| ago(at.elapsed())).unwrap_or_default();
+            let icon: isonomic_ui::assets::IconName = match unanswered {
+                _ if approved => IconName::CircleCheck.into(),
+                Some(why) => why.icon(),
+                None => IconName::CircleX.into(),
+            };
+            let when = match decided_at {
+                Some(at) => format!("{word} · {}", ago(at.elapsed())),
+                None => word.to_string(),
+            };
             return card
                 .child(
                     h_flex()
                         .gap_2p5()
                         .h(px(48.))
                         .px_4()
-                        .child(
-                            Icon::new(if approved {
-                                IconName::CircleCheck
-                            } else {
-                                IconName::CircleX
-                            })
-                            .small()
-                            .flex_none()
-                            .text_color(if approved {
-                                success
-                            } else {
-                                quiet
-                            }),
-                        )
+                        .child(Icon::new(icon).small().flex_none().text_color(if approved {
+                            success
+                        } else {
+                            quiet
+                        }))
                         .child(
                             div()
                                 .flex_1()
@@ -453,12 +471,7 @@ impl RenderOnce for ApprovalCard {
                                 .font_medium()
                                 .child(self.title),
                         )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_color(quiet)
-                                .child(format!("{word} · {when}")),
-                        ),
+                        .child(div().flex_none().text_color(quiet).child(when)),
                 )
                 .refine_style(&self.style);
         }

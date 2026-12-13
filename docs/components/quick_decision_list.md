@@ -62,6 +62,7 @@ fn inbox() -> impl IntoElement {
 | `on_decide` | `Fn(&SharedString, DecisionAnswer, &mut Window, &mut App)` | none | Runs with the decision's id and `Primary` or `Secondary` when an answer is picked. |
 | `on_skip` | `Fn(&SharedString, &mut Window, &mut App)` | none | Offers Skip beside each decision's answers and runs with its id; a skipped decision says so for a moment, then leaves like an answered one. |
 | `moved_on` | `bool` | `false` | The person sent a new message instead: every decision still waiting says it was not answered and takes no input. |
+| `unanswered` | `Option<Unanswered>` | `None` | Shows why the decisions still waiting take no answer: moved on from, `Expired` or `Withdrawn`. The heading names the cause; answered decisions keep their answers. `moved_on(true)` is the same as `MovedOn`. |
 
 The card also takes `Styled` methods for its outer box.
 
@@ -73,6 +74,7 @@ The card also takes `Styled` methods for its outer box.
 | `detail` | `impl Into<SharedString>` | none | Short context under the title. |
 | `answers` | `(primary, secondary)` | `"Yes"`, `"No"` | The labels of the filled and the outlined button. |
 | `collapsed` | `bool` | `false` | Starts folded to one quiet line that opens when pressed, and opens by itself when the rows above it are answered. |
+| `answered` | `Option<DecisionAnswer>` | `None` | Draws the decision frozen with this answer: open, read-only, the answer marked, kept in the list rather than leaving. A list whose decisions all carry answers is headed "Answered". |
 
 ## Keyboard interactions
 
