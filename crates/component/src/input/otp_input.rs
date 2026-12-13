@@ -146,7 +146,7 @@ impl RenderOnce for OtpInput {
                     .items_center()
                     .justify_center()
                     .rounded(if cx.theme().radius > px(0.) {
-                        cx.theme().radius + px(1.)
+                        cx.theme().radius + px(2.)
                     } else {
                         px(0.)
                     })
@@ -157,7 +157,7 @@ impl RenderOnce for OtpInput {
                     .map(|this| match self.size {
                         Size::XSmall => this.w_6().h_6(),
                         Size::Small => this.w_6().h_6(),
-                        Size::Medium => this.w_8().h_8(),
+                        Size::Medium => this.w(px(40.)).h(px(44.)),
                         Size::Large => this.w_11().h_11(),
                         Size::Size(px) => this.w(px).h(px),
                     })
@@ -186,7 +186,7 @@ impl RenderOnce for OtpInput {
                                 div()
                                     .h_4()
                                     .w_0()
-                                    .border_l_3()
+                                    .border_l_1()
                                     .border_color(cx.theme().caret),
                             )
                         }),
@@ -205,10 +205,24 @@ impl RenderOnce for OtpInput {
                     .id(("otp-input", self.state.entity_id()))
                     .items_center()
                     .child(
-                        h_flex().items_center().gap_5().children(
-                            groups
-                                .into_iter()
-                                .map(|inputs| h_flex().items_center().gap_1().children(inputs)),
+                        // Groups of cells 8px apart, a short dash between groups.
+                        h_flex().items_center().gap_2().children(
+                            groups.into_iter().enumerate().flat_map(|(ix, inputs)| {
+                                let dash = (ix > 0).then(|| {
+                                    div()
+                                        .w_2()
+                                        .h(px(1.))
+                                        .bg(crate::look::ink::faint(cx))
+                                        .into_any_element()
+                                });
+                                dash.into_iter().chain(std::iter::once(
+                                    h_flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .children(inputs)
+                                        .into_any_element(),
+                                ))
+                            }),
                         ),
                     ),
             )
