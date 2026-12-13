@@ -33,7 +33,7 @@ use isonomic_ui::{
     StyleRefinement, Styled, TestSupportExt as _, Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{pending_line, resting_shadow};
 
 /// A column.
 #[derive(Debug, Clone, PartialEq)]
@@ -222,6 +222,7 @@ pub struct SortableTable {
     page_size: Option<usize>,
     copy: bool,
     on_copy: Option<CopyHandler>,
+    writing: bool,
 }
 
 #[derive(Default)]
@@ -247,6 +248,7 @@ impl SortableTable {
             page_size: None,
             copy: false,
             on_copy: None,
+            writing: false,
         }
     }
 
@@ -265,6 +267,15 @@ impl SortableTable {
     /// Offer Copy as CSV: the selected rows, or every row the filter leaves.
     pub fn copyable(mut self) -> Self {
         self.copy = true;
+        self
+    }
+
+    /// Draw the table while its input is still arriving: every header and
+    /// cell not known yet (empty) is a bar of its line's height, so the table
+    /// already has the size its text will give it. It neither sorts, selects,
+    /// filters nor copies until it is written.
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
         self
     }
 
@@ -334,7 +345,14 @@ fn money(value: f64) -> String {
 }
 
 impl RenderOnce for SortableTable {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let writing = self.writing;
+        if writing {
+            self.on_sort = None;
+            self.on_select = None;
+            self.filter = None;
+            self.copy = false;
+        }
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -389,7 +407,7 @@ impl RenderOnce for SortableTable {
                 .when(c.width.is_none(), |this| this.flex_1().min_w(px(80.)))
                 .when(c.numeric, |this| this.text_right())
                 .when(bold, |this| this.font_medium())
-                .child(text)
+                .child(pending_line(text, writing, [0.7, 0.5, 0.85, 0.6][col % 4]))
         };
 
         let header = {
@@ -495,7 +513,7 @@ impl RenderOnce for SortableTable {
                                 sort(col, window, cx);
                             }
                         })
-                        .child(c.title.clone())
+                        .child(pending_line(c.title.clone(), writing, 0.5))
                         .children(here.map(|asc| {
                             Icon::new(if asc {
                                 IconName::ArrowUp
@@ -595,7 +613,9 @@ impl RenderOnce for SortableTable {
                 .bg(chip.opacity(0.4))
                 .child(div().w(px(36.)).flex_none())
                 .children(self.columns.iter().enumerate().map(|(col, c)| {
-                    let text: SharedString = if c.total {
+                    let text: SharedString = if writing {
+                        SharedString::default()
+                    } else if c.total {
                         money(
                             counted
                                 .iter()

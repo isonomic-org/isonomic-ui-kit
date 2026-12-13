@@ -256,6 +256,7 @@ fn customers_answer(customers: &[Customer]) -> impl IntoElement {
 | `selected` / `on_select` | `Vec<SharedString>` / closure | empty | The selection by row id, and the handler for changes. |
 | `copyable` | none | off | Shows Copy as CSV. |
 | `on_copy` | `Fn(&str, &mut Window, &mut App)` | none | Shows Copy as CSV and runs with the text that was copied. |
+| `writing` | `bool` | `false` | Draws the card while its input is still arriving: cells and headers not known yet (empty) are bars the height of their line, so rows already have their final size. Sorting, filtering, selecting and copying are off until it is written. |
 
 The row and column types:
 

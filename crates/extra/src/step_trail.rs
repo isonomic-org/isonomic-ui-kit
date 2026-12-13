@@ -28,7 +28,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{pending_line, resting_shadow};
 
 /// How often a running step's timer redraws.
 const TICK: Duration = Duration::from_millis(500);
@@ -208,6 +208,7 @@ pub struct StepTrail {
     steps: Vec<TrailStep>,
     on_approve: Option<StepHandler>,
     on_decline: Option<StepHandler>,
+    writing: bool,
 }
 
 impl StepTrail {
@@ -221,6 +222,7 @@ impl StepTrail {
             steps: Vec::new(),
             on_approve: None,
             on_decline: None,
+            writing: false,
         }
     }
 
@@ -233,6 +235,15 @@ impl StepTrail {
     /// Name who works on it, in the header.
     pub fn agent(mut self, agent: impl Into<SharedString>) -> Self {
         self.agent = Some(agent.into());
+        self
+    }
+
+    /// Draw the trail while its input is still arriving: every title not
+    /// known yet (empty) is a bar of its line's height, so the trail already
+    /// has the size its text will give it. Nothing can be approved or
+    /// declined until it is written.
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
         self
     }
 
@@ -318,7 +329,12 @@ fn fold_window(len: usize, running: Option<usize>) -> (usize, usize) {
 }
 
 impl RenderOnce for StepTrail {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let writing = self.writing;
+        if writing {
+            self.on_approve = None;
+            self.on_decline = None;
+        }
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -375,7 +391,7 @@ impl RenderOnce for StepTrail {
                         .min_w_0()
                         .truncate()
                         .font_medium()
-                        .child(title),
+                        .child(pending_line(title, writing, 0.5)),
                 )
                 .children(self.agent.clone().map(|agent| {
                     h_flex()
@@ -551,7 +567,7 @@ impl RenderOnce for StepTrail {
                         .when(step.state == TrailState::Failed, |this| {
                             this.text_color(danger)
                         })
-                        .child(step.title.clone()),
+                        .child(pending_line(step.title.clone(), writing, 0.6)),
                 )
                 .children(right.map(|right| div().flex_none().max_w(relative(0.4)).child(right)));
 
@@ -618,7 +634,7 @@ impl RenderOnce for StepTrail {
                                         SubstepState::Running => ink,
                                         _ => quiet,
                                     })
-                                    .child(sub.title.clone()),
+                                    .child(pending_line(sub.title.clone(), writing, 0.5)),
                             )
                             .children(sub.detail.as_ref().map(|detail| {
                                 div()

@@ -63,6 +63,7 @@ fn inbox() -> impl IntoElement {
 | `on_skip` | `Fn(&SharedString, &mut Window, &mut App)` | none | Offers Skip beside each decision's answers and runs with its id; a skipped decision says so for a moment, then leaves like an answered one. |
 | `moved_on` | `bool` | `false` | The person sent a new message instead: every decision still waiting says it was not answered and takes no input. |
 | `unanswered` | `Option<Unanswered>` | `None` | Shows why the decisions still waiting take no answer: moved on from, `Expired` or `Withdrawn`. The heading names the cause; answered decisions keep their answers. `moved_on(true)` is the same as `MovedOn`. |
+| `writing` | `bool` | `false` | Draws the card while its input is still arriving: titles and details not known yet (empty) are bars the height of their line. Answers and skip are off until it is written. |
 
 The card also takes `Styled` methods for its outer box.
 

@@ -156,6 +156,7 @@ fn ask_now(card: &Entity<QuestionCard>, window: &mut Window, cx: &mut App) {
 | `reveal` | `(&mut Window, &mut Context<QuestionCard>)` | none | Unfolds the card and focuses its selected row. |
 | `open` | `&[Question]` | none | The questions still waiting. |
 | `QuestionCardEvent::Answered` | `{ question: SharedString, answer: QuestionAnswer }` | none | A question was answered and left the card. |
+| `update` | `(Question, &mut Context<QuestionCard>)` | none | Replaces the question with the same id, or adds it; for a question whose text is still arriving. |
 | `QuestionCardEvent::Later` | `SharedString` | none | "Not now" or Escape folded the card on this question. |
 | `AnsweredQuestion::new` | `(impl Into<ElementId>, Question, QuestionOutcome)` | none | Draws a question that left the card, frozen: read-only, in the same words and order, with the chosen option or options ticked, an answer in the person's own words quoted, or the reason it was not answered. |
 | `QuestionOutcome` | `Answered(QuestionAnswer)`, `Unanswered(Unanswered)` | none | What became of a question, for `AnsweredQuestion`. |
@@ -295,6 +296,7 @@ fn reply(event: &QuestionCardEvent) -> Option<(SharedString, Vec<String>)> {
 | `Question::multiple` | `bool` | `false` | Ticking several options, then sending them with Send or Enter. |
 | `Question::own_words` | `bool` | `true` | The field for own words; off, the card answers only with its options. |
 | `Question::layout` | `QuestionLayout` | `Rows` | Rows, or cards in two columns. |
+| `Question::writing` | `bool` | `false` | Draws the question while it is still arriving: text and option titles not known yet (empty) are bars the height of their line, and it takes no answer until it is written. |
 | `QuestionCard::folded` | `bool` | `false` | Starts folded to one line. |
 | `QuestionCardEvent::Answered` | event | none | Fired with the answer as soon as an option is picked, or from Send when several are ticked. |
 

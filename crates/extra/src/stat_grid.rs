@@ -24,7 +24,7 @@ use isonomic_ui::{
     div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::{panel, pending_line, shell, shell_header};
 
 const SPARK_W: f32 = 72.;
 const SPARK_H: f32 = 28.;
@@ -264,6 +264,7 @@ pub struct StatGrid {
     columns: u16,
     trends: bool,
     on_select: Option<SelectHandler>,
+    writing: bool,
 }
 
 impl StatGrid {
@@ -278,6 +279,7 @@ impl StatGrid {
             columns: 2,
             trends: true,
             on_select: None,
+            writing: false,
         }
     }
 
@@ -302,6 +304,15 @@ impl StatGrid {
     /// Leave the trend lines out.
     pub fn without_trends(mut self) -> Self {
         self.trends = false;
+        self
+    }
+
+    /// Draw the grid while its input is still arriving: every label, figure
+    /// and hint not known yet (empty) is a bar of its line's height, so the
+    /// grid already has the size the text will give it. Nothing is pressable
+    /// and a screen reader hears "Loading".
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
         self
     }
 
@@ -332,6 +343,8 @@ impl RenderOnce for StatGrid {
         let data = theme.chart_1;
         let ring = theme.ring;
         let count = self.stats.len();
+        let writing = self.writing;
+        let on_select = self.on_select.clone().filter(|_| !writing);
         let total = APPEAR + STAGGER * count.saturating_sub(1) as u32;
 
         let mut cards: Vec<AnyElement> = Vec::with_capacity(count);
@@ -393,7 +406,7 @@ impl RenderOnce for StatGrid {
                             .justify_between()
                             .text_caption()
                             .text_color(quiet)
-                            .child(goal.label.clone())
+                            .child(pending_line(goal.label.clone(), writing, 0.4))
                             .child(format!("{}%", (goal.share * 100.).round())),
                     )
             });
@@ -404,32 +417,44 @@ impl RenderOnce for StatGrid {
                 .v_flex()
                 .gap_2()
                 .p_4()
-                .role(if self.on_select.is_some() {
+                .role(if on_select.is_some() {
                     Role::Button
                 } else {
                     Role::Group
                 })
-                .aria_label(stat.spoken())
-                .child(
-                    div()
-                        .text_body()
-                        .text_color(quiet)
-                        .child(stat.label.clone()),
-                )
+                .aria_label(if writing {
+                    "Loading".to_string()
+                } else {
+                    stat.spoken()
+                })
+                .child(div().text_body().text_color(quiet).child(pending_line(
+                    stat.label.clone(),
+                    writing,
+                    0.5,
+                )))
                 .child(
                     h_flex()
                         .items_end()
                         .justify_between()
                         .gap_3()
-                        .child(
+                        .child(if writing && stat.value.is_empty() {
+                            div()
+                                .w(px(96.))
+                                .text_size(px(26.))
+                                .line_height(px(26.))
+                                .font_medium()
+                                .child(pending_line("", true, 1.))
+                                .into_any_element()
+                        } else {
                             RollingNumber::new(
                                 part(format!("value-{}", stat.id)),
                                 stat.value.clone(),
                             )
                             .text_size(px(26.))
                             .line_height(px(26.))
-                            .font_medium(),
-                        )
+                            .font_medium()
+                            .into_any_element()
+                        })
                         .children(trend),
                 )
                 .child(
@@ -439,11 +464,17 @@ impl RenderOnce for StatGrid {
                         .text_color(quiet)
                         .children(pill)
                         .when_some(stat.hint.clone(), |this, hint| {
-                            this.child(div().min_w_0().truncate().child(hint))
+                            this.child(
+                                div()
+                                    .min_w_0()
+                                    .when(writing, |this| this.flex_1())
+                                    .truncate()
+                                    .child(pending_line(hint, writing, 0.5)),
+                            )
                         }),
                 )
                 .children(goal)
-                .when_some(self.on_select.clone(), |this, pick| {
+                .when_some(on_select.clone(), |this, pick| {
                     let id = stat.id.clone();
                     this.cursor_pointer()
                         .tab_index(0)
@@ -476,8 +507,10 @@ impl RenderOnce for StatGrid {
             .when_some(self.title.clone(), |this, title| {
                 this.child(shell_header(
                     None,
-                    title,
-                    self.subtitle.clone().map(|line| line.into_any_element()),
+                    pending_line(title, writing, 0.4),
+                    self.subtitle
+                        .clone()
+                        .map(|line| pending_line(line, writing, 0.6)),
                     None,
                     cx,
                 ))

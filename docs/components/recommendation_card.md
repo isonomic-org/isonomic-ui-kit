@@ -57,6 +57,7 @@ fn image_format() -> impl IntoElement {
 | `on_accept` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the option's id when it is accepted. |
 | `on_undo` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the option's id when an accept is undone. |
 | `default_open` | `bool` | `true` | Whether the reason is visible at first. |
+| `writing` | `bool` | `false` | Draws the card while its input is still arriving: the title, label and reason not known yet (empty) are bars the height of their line. Accept and Alternatives are shown but off until it is written. |
 | `title` | `impl Into<SharedString>` | `"Recommendation"` | The heading of the card. |
 | `icon` | `impl Into<Icon>` | built-in mark | Replaces the mark before the heading. |
 | Styled methods | `Styled` | none | Width and margins of the card. |

@@ -27,6 +27,7 @@ use isonomic_ui::component::{
         AxisLabelSide, AxisText, Grid, IntoPlot, Plot, PlotAxis, TooltipState,
         tooltip::{CrossLine, Tooltip},
     },
+    skeleton::Skeleton,
     tab::{Tab, TabBar},
     v_flex,
 };
@@ -37,7 +38,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, size, transparent_black,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::{panel, pending_line, shell, shell_header};
 
 /// Values closer to zero than this count as gone.
 const GONE: f64 = 1e-6;
@@ -352,6 +353,7 @@ pub struct ChartCard {
     format: Format,
     on_kind_change: Option<KindHandler>,
     on_toggle: Option<ToggleHandler>,
+    writing: bool,
 }
 
 impl ChartCard {
@@ -375,12 +377,23 @@ impl ChartCard {
             format: Rc::new(compact),
             on_kind_change: None,
             on_toggle: None,
+            writing: false,
         }
     }
 
     /// A quieter line under the title.
     pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
         self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// Draw the card while its input is still arriving: the plot is a
+    /// placeholder at its full height, and the title, subtitle and series
+    /// names not known yet (empty) are bars of their lines' height, so the
+    /// card already has its final size. Nothing switches or toggles until it
+    /// is written.
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
         self
     }
 
@@ -463,7 +476,13 @@ fn series_color(ix: usize, cx: &App) -> Hsla {
 }
 
 impl RenderOnce for ChartCard {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let writing = self.writing;
+        if writing {
+            self.on_kind_change = None;
+            self.on_toggle = None;
+            self.kinds.retain(|kind| *kind == self.kind);
+        }
         let part = |name: &str| ElementId::NamedChild(self.id.clone().into(), name.into());
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
@@ -738,7 +757,8 @@ impl RenderOnce for ChartCard {
                                 div()
                                     .text_caption()
                                     .text_color(if shown { ink } else { quiet })
-                                    .child(series.name.clone()),
+                                    .when(writing && series.name.is_empty(), |this| this.w(px(56.)))
+                                    .child(pending_line(series.name.clone(), writing, 1.)),
                             ),
                     )
                     .on_click(move |_, window, cx| {
@@ -791,8 +811,10 @@ impl RenderOnce for ChartCard {
             .max_w(px(640.))
             .child(shell_header(
                 Some(Icon::new(CatalogIcon::Analytics)),
-                self.title.clone(),
-                self.subtitle.clone().map(|line| line.into_any_element()),
+                pending_line(self.title.clone(), writing, 0.4),
+                self.subtitle
+                    .clone()
+                    .map(|line| pending_line(line, writing, 0.6)),
                 switch.map(|switch| switch.into_any_element()),
                 cx,
             ))
@@ -828,7 +850,14 @@ impl RenderOnce for ChartCard {
                                 window.refresh();
                                 cx.stop_propagation();
                             })
-                            .child(chart),
+                            .child(if writing {
+                                Skeleton::new()
+                                    .size_full()
+                                    .rounded(px(16.))
+                                    .into_any_element()
+                            } else {
+                                chart
+                            }),
                     )
                     .child(
                         div()

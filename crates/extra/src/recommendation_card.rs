@@ -9,7 +9,8 @@ use std::rc::Rc;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     menu::{DropdownMenu as _, PopupMenuItem},
@@ -21,7 +22,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{pending_line, resting_shadow};
 
 /// How sure a suggestion is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -105,9 +106,20 @@ pub struct RecommendationCard {
     default_open: bool,
     on_accept: Option<OptionHandler>,
     on_undo: Option<OptionHandler>,
+    writing: bool,
 }
 
 impl RecommendationCard {
+    /// Draw the card while its input is still arriving: the title, label
+    /// and reason not known yet (empty) are bars of their lines' height, so
+    /// the card already has the size its text will give it. Nothing can be
+    /// accepted until it is written. A long option label can still wrap the
+    /// footer onto a second row once it lands.
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
+        self
+    }
+
     /// Create a card titled "Recommendation" with no options. A card without
     /// options renders nothing.
     pub fn new(id: impl Into<ElementId>) -> Self {
@@ -120,6 +132,7 @@ impl RecommendationCard {
             default_open: true,
             on_accept: None,
             on_undo: None,
+            writing: false,
         }
     }
 
@@ -238,7 +251,8 @@ impl RenderOnce for RecommendationCard {
         let Some(current) = self.options.get(at).cloned() else {
             return root.refine_style(&self.style);
         };
-        let done = accepted == Some(at);
+        let writing = self.writing;
+        let done = accepted == Some(at) && !writing;
 
         let head_id = ElementId::NamedChild(self.id.clone().into(), "head".into());
         let head_focus = window
@@ -285,7 +299,7 @@ impl RenderOnce for RecommendationCard {
                     .min_w_0()
                     .truncate()
                     .font_medium()
-                    .child(self.title),
+                    .child(pending_line(self.title, writing, 0.4)),
             )
             .when(at != 0, |this| {
                 this.child(
@@ -311,6 +325,13 @@ impl RenderOnce for RecommendationCard {
             );
 
         let alternatives = (self.options.len() > 1 && !done).then(|| {
+            let button = Button::new((self.id.clone(), "alternatives"))
+                .outline()
+                .small()
+                .label("Alternatives");
+            if writing {
+                return button.disabled(true).into_any_element();
+            }
             let labels: Vec<SharedString> = self
                 .options
                 .iter()
@@ -321,10 +342,7 @@ impl RenderOnce for RecommendationCard {
                 })
                 .collect();
             let state = state.clone();
-            Button::new((self.id.clone(), "alternatives"))
-                .outline()
-                .small()
-                .label("Alternatives")
+            button
                 .dropdown_menu(move |mut menu, _, _| {
                     for (ix, label) in labels.iter().enumerate() {
                         let state = state.clone();
@@ -342,6 +360,7 @@ impl RenderOnce for RecommendationCard {
                     }
                     menu
                 })
+                .into_any_element()
         });
 
         let id = current.id.clone();
@@ -388,7 +407,8 @@ impl RenderOnce for RecommendationCard {
                     .primary()
                     .small()
                     .label(format!("Accept {}", lower_first(&current.label)))
-                    .on_click(decide(true, self.on_accept)),
+                    .disabled(writing)
+                    .when(!writing, |this| this.on_click(decide(true, self.on_accept))),
             )
         };
 
@@ -401,14 +421,12 @@ impl RenderOnce for RecommendationCard {
             .line_height(relative(1.5))
             .shadow(resting_shadow(cx))
             .child(head)
-            .when(open && !current.reason.is_empty(), |this| {
-                this.child(
-                    div()
-                        .px_4()
-                        .pb_3()
-                        .text_color(quiet)
-                        .child(current.reason.clone()),
-                )
+            .when(open && (writing || !current.reason.is_empty()), |this| {
+                this.child(div().px_4().pb_3().text_color(quiet).child(pending_line(
+                    current.reason.clone(),
+                    writing,
+                    0.8,
+                )))
             })
             .child(
                 h_flex()
