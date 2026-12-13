@@ -170,6 +170,7 @@ fn bare_trail() -> impl IntoElement {
 | `step` | `TrailStep` | none | Adds the next step. |
 | `on_approve` | `Fn(&SharedString, &mut Window, &mut App)` | none | Called with the id of a waiting step that was approved. |
 | `on_decline` | `Fn(&SharedString, &mut Window, &mut App)` | none | Called with the id of a waiting step that was declined; mark it `Declined` in your data. |
+| `writing` | `bool` | `false` | Draws the card while its input is still arriving: titles not known yet (empty) are bars the height of their line. Gates can't be approved or declined until it is written. |
 | `TrailStep::new` | `(id, title)` | pending | A step with a stable id and its title. |
 | `TrailStep::state` | `TrailState` | `Pending` | `Done`, `Running`, `Pending`, `Waiting`, `Failed` or `Declined`. |
 | `TrailStep::done` | `Duration` | none | Marks it done with its time, shown as "<1s", "8s", "1m 4s", "1h 2m". |

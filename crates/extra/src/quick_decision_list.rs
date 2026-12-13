@@ -13,7 +13,7 @@ use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::base::{Easing, MotionReveal, Presence, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Disableable as _, Icon, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, look, v_flex,
 };
@@ -23,7 +23,9 @@ use isonomic_ui::{
     Styled, Task, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Unanswered, ease, ease_out, over, panel, shell, unanswered_note};
+use crate::common::{
+    Unanswered, ease, ease_out, over, panel, pending_line, shell, unanswered_note,
+};
 
 /// How long the confirmation stays before the row leaves.
 const CONFIRM: Duration = Duration::from_millis(1100);
@@ -114,6 +116,7 @@ pub struct QuickDecisionList {
     on_decide: Option<DecideHandler>,
     on_skip: Option<SkipHandler>,
     unanswered: Option<Unanswered>,
+    writing: bool,
 }
 
 impl QuickDecisionList {
@@ -126,6 +129,7 @@ impl QuickDecisionList {
             on_decide: None,
             on_skip: None,
             unanswered: None,
+            writing: false,
         }
     }
 
@@ -169,6 +173,15 @@ impl QuickDecisionList {
     /// answered and takes no input.
     pub fn moved_on(mut self, moved_on: bool) -> Self {
         self.unanswered = moved_on.then_some(Unanswered::MovedOn);
+        self
+    }
+
+    /// Draw the list while its input is still arriving: every title and
+    /// detail not known yet (empty) is a bar of its line's height, so the
+    /// list already has its final size, and nothing can be answered or
+    /// skipped until it is written.
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
         self
     }
 
@@ -292,7 +305,11 @@ impl RenderOnce for QuickDecisionList {
         });
         let on_decide = self.on_decide;
         let unanswered = self.unanswered;
-        let on_skip = self.on_skip.clone().filter(|_| unanswered.is_none());
+        let writing = self.writing;
+        let on_skip = self
+            .on_skip
+            .clone()
+            .filter(|_| unanswered.is_none() && !writing);
         let moved_on = unanswered.is_some();
         // Every decision carries its answer: the list is history.
         let frozen =
@@ -385,10 +402,10 @@ impl RenderOnce for QuickDecisionList {
             );
             let first = items.is_empty();
 
-            let title: AnyElement = if row.open {
+            let title: AnyElement = if row.open || writing {
                 div()
                     .font_medium()
-                    .child(decision.title.clone())
+                    .child(pending_line(decision.title.clone(), writing, 0.6))
                     .into_any_element()
             } else {
                 // Folded: one quiet line that opens the decision.
@@ -491,7 +508,13 @@ impl RenderOnce for QuickDecisionList {
                                     .h(px(32.))
                                     .text_size(px(14.))
                                     .label(decision.primary.clone())
-                                    .on_click(pick(DecisionAnswer::Primary, decision.primary)),
+                                    .disabled(writing)
+                                    .when(!writing, |this| {
+                                        this.on_click(pick(
+                                            DecisionAnswer::Primary,
+                                            decision.primary,
+                                        ))
+                                    }),
                             )
                             .child(
                                 Button::new((row_id.clone(), "secondary"))
@@ -499,7 +522,13 @@ impl RenderOnce for QuickDecisionList {
                                     .h(px(32.))
                                     .text_size(px(14.))
                                     .label(decision.secondary.clone())
-                                    .on_click(pick(DecisionAnswer::Secondary, decision.secondary)),
+                                    .disabled(writing)
+                                    .when(!writing, |this| {
+                                        this.on_click(pick(
+                                            DecisionAnswer::Secondary,
+                                            decision.secondary,
+                                        ))
+                                    }),
                             )
                             .when(on_skip.is_some(), |this| {
                                 let skip_row = skip_row.clone();
@@ -523,7 +552,12 @@ impl RenderOnce for QuickDecisionList {
                         .w_full()
                         .opacity(opened)
                         .when_some(decision.detail, |this, detail| {
-                            this.child(div().pt_0p5().text_color(quiet).child(detail))
+                            this.child(
+                                div()
+                                    .pt_0p5()
+                                    .text_color(quiet)
+                                    .child(pending_line(detail, writing, 0.8)),
+                            )
                         })
                         .child(div().pt_3().child(actions))
                         .into_any_element(),

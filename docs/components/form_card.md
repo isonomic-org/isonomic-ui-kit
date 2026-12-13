@@ -93,6 +93,7 @@ subscription and set the status once it confirms they arrived.
 | `set_answered` | `(Option<Vec<(SharedString, FormValue)>>, &mut Context<Self>)` | `None` | Freezes the form on these answers: the summary, read-only, marked answered, with no way back to editing. This is how an answered form is drawn again from history; `None` thaws it. |
 | `set_unanswered` | `(Option<Unanswered>, &mut Context<Self>)` | `None` | Shows why the form takes no answer any more, including `Expired` and `Withdrawn`. |
 | `frozen` | `-> bool` | `false` | Whether the form is answered from history or not answered for a reason; a frozen form takes no input and reports nothing. |
+| `writing` / `set_writing` | `bool` | `false` | Draws the card while its input is still arriving: the title, description and labels not known yet (empty) are bars the height of their line. Fields take no input and Submit is off until it is written. |
 
 Built-in checks cover required fields (a checkbox or switch counts as
 answered when it is on), the shape of an email address and the bounds of a

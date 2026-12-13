@@ -26,7 +26,7 @@ use isonomic_ui::{
     linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{shell, shell_header, tracked_hovers};
+use crate::common::{pending_line, shell, shell_header, tracked_hovers};
 
 const CARD: f32 = 240.;
 const CARD_COMPACT: f32 = 208.;
@@ -154,6 +154,7 @@ pub struct ResultCarousel {
     compact: bool,
     on_action: Option<ItemHandler>,
     on_open: Option<ItemHandler>,
+    writing: bool,
 }
 
 impl ResultCarousel {
@@ -172,12 +173,22 @@ impl ResultCarousel {
             compact: false,
             on_action: None,
             on_open: None,
+            writing: false,
         }
     }
 
     /// A line under the title in place of the result count.
     pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
         self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// Draw the carousel while its input is still arriving: every title,
+    /// line and price not known yet (empty) is a bar of its line's height,
+    /// so the cards already have the size their text will give them. No card
+    /// opens and no action runs until it is written.
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
         self
     }
 
@@ -213,7 +224,15 @@ impl Styled for ResultCarousel {
 }
 
 impl RenderOnce for ResultCarousel {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let writing = self.writing;
+        if writing {
+            self.on_open = None;
+            // The action buttons keep their room but do nothing.
+            if self.on_action.is_some() {
+                self.on_action = Some(Rc::new(|_, _, _| {}));
+            }
+        }
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let still = cx.reduce_motion();
         let mut title_hovers = tracked_hovers(
@@ -354,7 +373,7 @@ impl RenderOnce for ResultCarousel {
                 }
                 _ => div()
                     .truncate()
-                    .child(item.title.clone())
+                    .child(pending_line(item.title.clone(), writing, 0.7))
                     .into_any_element(),
             };
             let action = self.on_action.clone().map(|action| {
@@ -387,7 +406,7 @@ impl RenderOnce for ResultCarousel {
                             .truncate()
                             .text_caption()
                             .text_color(quiet)
-                            .child(meta),
+                            .child(pending_line(meta, writing, 0.5)),
                     )
                 })
                 .child(
@@ -409,7 +428,13 @@ impl RenderOnce for ResultCarousel {
                             )
                         })
                         .when_some(item.price.clone(), |this, price| {
-                            this.child(div().ml_auto().text_label().child(price))
+                            this.child(
+                                div()
+                                    .ml_auto()
+                                    .text_label()
+                                    .when(writing, |this| this.w(px(56.)))
+                                    .child(pending_line(price, writing, 1.)),
+                            )
                         }),
                 )
                 .children(action);
@@ -466,7 +491,7 @@ impl RenderOnce for ResultCarousel {
         };
 
         let subtitle = match self.subtitle.clone() {
-            Some(line) => line.into_any_element(),
+            Some(line) => pending_line(line, writing, 0.4),
             None => h_flex()
                 .gap_1()
                 .child(
@@ -484,7 +509,7 @@ impl RenderOnce for ResultCarousel {
             .aria_label(format!("{}, {count} results", self.title))
             .child(shell_header(
                 Some(Icon::new(CatalogIcon::Search)),
-                self.title.clone(),
+                pending_line(self.title.clone(), writing, 0.4),
                 Some(subtitle),
                 Some(
                     h_flex()

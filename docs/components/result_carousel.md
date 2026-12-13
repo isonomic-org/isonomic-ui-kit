@@ -60,6 +60,7 @@ fn flight_answer(flights: &[Flight], cx: &App) -> impl IntoElement {
 | `compact` | `()` | off | Narrower cards without the picture area. |
 | `on_action` | `Fn(&SharedString, &mut Window, &mut App)` | none | Adds a button to every card, reporting the result's id; the first card's button is primary. |
 | `on_open` | `Fn(&SharedString, &mut Window, &mut App)` | none | Makes the title and the picture open the result. |
+| `writing` | `bool` | `false` | Draws the card while its input is still arriving: titles, meta and prices not known yet (empty) are bars the height of their line, so each card has its final size. Cards can't be opened or acted on until it is written. |
 | `Styled` methods | `StyleRefinement` | none | Size and place the carousel like any other element. |
 
 ### ResultItem

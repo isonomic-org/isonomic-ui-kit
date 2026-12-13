@@ -38,6 +38,8 @@ use isonomic_ui::{
 
 mod answered;
 
+use crate::common::pending_line;
+
 pub use answered::{AnsweredQuestion, QuestionOutcome};
 
 /// One of the answers a question offers.
@@ -95,6 +97,7 @@ pub struct Question {
     layout: QuestionLayout,
     multiple: bool,
     own_words: bool,
+    writing: bool,
 }
 
 /// How a question lays out its options.
@@ -121,6 +124,7 @@ impl Question {
             layout: QuestionLayout::Rows,
             multiple: false,
             own_words: true,
+            writing: false,
         }
     }
 
@@ -142,6 +146,15 @@ impl Question {
     /// options must be picked. A question without options keeps its field.
     pub fn own_words(mut self, own_words: bool) -> Self {
         self.own_words = own_words;
+        self
+    }
+
+    /// Draw the question while its input is still arriving: the question,
+    /// option titles and summaries not known yet (empty) are bars of their
+    /// lines' height, so the card already has its final size. It takes no
+    /// answer until it is written: replace it with [`QuestionCard::update`].
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
         self
     }
 
@@ -428,6 +441,24 @@ impl QuestionCard {
         cx.notify();
     }
 
+    /// Replace the question with the same id, as when its input has
+    /// finished arriving, or add it behind the others if it is not there.
+    pub fn update(&mut self, question: Question, cx: &mut Context<Self>) {
+        match self.questions.iter_mut().find(|q| q.id == question.id) {
+            Some(known) => *known = question,
+            None => self.questions.push(question),
+        }
+        cx.notify();
+    }
+
+    /// Whether the question showing is still being written, and so takes no
+    /// answer.
+    fn writing(&self) -> bool {
+        self.questions
+            .get(self.current)
+            .is_some_and(|question| question.writing)
+    }
+
     /// Take a question off the card without an answer.
     pub fn dismiss(&mut self, id: &str, cx: &mut Context<Self>) {
         self.questions.retain(|question| question.id.as_ref() != id);
@@ -449,7 +480,7 @@ impl QuestionCard {
     }
 
     fn answer(&mut self, answer: QuestionAnswer, window: &mut Window, cx: &mut Context<Self>) {
-        if self.current >= self.questions.len() {
+        if self.current >= self.questions.len() || self.writing() {
             return;
         }
         let question = self.questions.remove(self.current);
@@ -477,6 +508,9 @@ impl QuestionCard {
     }
 
     fn tick(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if self.writing() {
+            return;
+        }
         self.ticked = toggle_ticked(&self.ticked, ix);
         self.selected = ix;
         cx.notify();
@@ -639,6 +673,7 @@ impl Render for QuestionCard {
         }
 
         let rows = rows(question);
+        let writing = question.writing;
         let selected = self.selected.min(rows.len().saturating_sub(1));
         let on_rows = self.focus.is_focused(window);
         let number = |n: usize| {
@@ -755,17 +790,20 @@ impl Render for QuestionCard {
                         h_flex()
                             .gap_2()
                             .child(lead)
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .font_medium()
-                                    .child(row.title.clone()),
-                            )
+                            .child(div().flex_1().min_w_0().font_medium().child(pending_line(
+                                row.title.clone(),
+                                writing,
+                                0.6,
+                            )))
                             .children(badge),
                     )
                     .when_some(row.summary.clone(), |this, summary| {
-                        this.child(div().text_caption().text_color(subtle).child(summary))
+                        this.child(
+                            div()
+                                .text_caption()
+                                .text_color(subtle)
+                                .child(pending_line(summary, writing, 0.8)),
+                        )
                     })
                     .children(reason)
                     .into_any_element()
@@ -782,14 +820,18 @@ impl Render for QuestionCard {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().font_medium().child(row.title.clone()))
+                            .child(div().font_medium().child(pending_line(
+                                row.title.clone(),
+                                writing,
+                                0.5,
+                            )))
                             .when_some(row.summary.clone(), |this, summary| {
                                 this.child(
                                     div()
                                         .truncate()
                                         .text_caption()
                                         .text_color(subtle)
-                                        .child(summary),
+                                        .child(pending_line(summary, writing, 0.7)),
                                 )
                             })
                             .children(reason),
@@ -889,7 +931,7 @@ impl Render for QuestionCard {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .font_medium()
-                    .child(question.text.clone()),
+                    .child(pending_line(question.text.clone(), writing, 0.7)),
             )
             .when(!question.facts.is_empty(), |this| {
                 this.child(v_flex().gap_0p5().children(question.facts.iter().map(

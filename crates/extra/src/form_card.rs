@@ -32,7 +32,7 @@ use isonomic_ui::{
 };
 
 use crate::common::{
-    Unanswered, answered_note, ease_out, panel, shell, shell_header, unanswered_note,
+    Unanswered, answered_note, ease_out, panel, pending_line, shell, shell_header, unanswered_note,
 };
 
 /// How long the summary or the fields take to come in.
@@ -252,6 +252,8 @@ pub struct FormCard {
     unanswered: Option<Unanswered>,
     /// The answers the form is frozen with, when drawn from history.
     answered: Option<Vec<(SharedString, FormValue)>>,
+    /// Drawn while its input is still arriving.
+    writing: bool,
     _events: Vec<Subscription>,
 }
 
@@ -330,6 +332,7 @@ impl FormCard {
             focus: cx.focus_handle(),
             unanswered: None,
             answered: None,
+            writing: false,
             _events: events,
         }
     }
@@ -392,6 +395,22 @@ impl FormCard {
         cx.notify();
     }
 
+    /// Start drawn while the form's input is still arriving. See
+    /// [`Self::set_writing`].
+    pub fn writing(mut self, writing: bool) -> Self {
+        self.writing = writing;
+        self
+    }
+
+    /// Draw the form while its input is still arriving: the heading, line
+    /// and field labels not known yet (empty) are bars of their lines'
+    /// height, so the form already has its final size. Nothing can be typed,
+    /// submitted or skipped until it is written.
+    pub fn set_writing(&mut self, writing: bool, cx: &mut Context<Self>) {
+        self.writing = writing;
+        cx.notify();
+    }
+
     /// Whether the form is frozen: answered from history, or not answered
     /// for a reason. A frozen form takes no input.
     pub fn frozen(&self) -> bool {
@@ -400,7 +419,7 @@ impl FormCard {
 
     /// Whether Skip does anything now.
     fn can_skip(&self) -> bool {
-        self.skippable && !self.frozen() && self.status == FormStatus::Editing
+        self.skippable && !self.frozen() && !self.writing && self.status == FormStatus::Editing
     }
 
     fn skip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -474,7 +493,7 @@ impl FormCard {
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
-        if self.frozen() {
+        if self.frozen() || self.writing {
             return;
         }
         self.attempted = true;
@@ -497,7 +516,8 @@ impl Render for FormCard {
         let quiet = theme.muted_foreground;
         let danger = theme.danger;
         let submitted = self.status == FormStatus::Submitted;
-        let busy = self.status == FormStatus::Submitting;
+        let writing = self.writing;
+        let busy = self.status == FormStatus::Submitting || writing;
 
         let body = if let Some(why) = self.unanswered {
             div()
@@ -613,9 +633,16 @@ impl Render for FormCard {
                     _ => div().into_any_element(),
                 };
                 let help = one.description.clone();
+                let label = one.label.clone();
                 form = form.child(
                     field()
-                        .label(one.label.clone())
+                        .map(|this| {
+                            if writing && label.is_empty() {
+                                this.label_fn(|_, _| pending_line("", true, 0.3))
+                            } else {
+                                this.label(label)
+                            }
+                        })
                         .required(one.required)
                         .when(trouble.is_some() || help.is_some(), |this| {
                             this.description_fn(move |_, _| match &trouble {
@@ -675,8 +702,9 @@ impl Render for FormCard {
                                 .child(
                                     Button::new("submit")
                                         .primary()
-                                        .loading(busy)
-                                        .label(if busy {
+                                        .loading(busy && !writing)
+                                        .disabled(writing)
+                                        .label(if busy && !writing {
                                             SharedString::from("Sending…")
                                         } else {
                                             self.submit_label.clone()
@@ -736,11 +764,11 @@ impl Render for FormCard {
             })
             .child(shell_header(
                 Some(Icon::new(CatalogIcon::Task)),
-                self.title.clone(),
+                pending_line(self.title.clone(), writing, 0.4),
                 self.description
                     .clone()
                     .filter(|_| !submitted)
-                    .map(|line| line.into_any_element()),
+                    .map(|line| pending_line(line, writing, 0.6)),
                 submitted.then(|| {
                     Tag::success()
                         .rounded_full()

@@ -132,6 +132,7 @@ fn with_forecast() -> impl IntoElement {
 | `format` | `Fn(f64) -> String` | `compact` | Writes values on the axis, in the tooltip and in the donut's centre; "1.2k" and "3.4M" by default. |
 | `on_kind_change` | `Fn(ChartKind, &mut Window, &mut App)` | none | Runs when the reader picks another type. |
 | `on_series_toggle` | `Fn(usize, bool, &mut Window, &mut App)` | none | Runs when a series is hidden or shown, with its index and whether it now shows. |
+| `writing` | `bool` | `false` | Draws the card while its input is still arriving: the plot is a placeholder of its final height, and the title, subtitle and series names not known yet are bars. The type switch and legend take no input until it is written. |
 | `Styled` methods | `StyleRefinement` | none | Size and place the card like any other element. |
 
 ### ChartKind

@@ -6,7 +6,9 @@
 use std::time::Duration;
 
 use isonomic_ui::base::{Easing, Transition};
-use isonomic_ui::component::{ActiveTheme as _, Icon, TextRole as _, h_flex, look};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, TextRole as _, h_flex, look, skeleton::Skeleton,
+};
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity, Hsla,
     IntoElement, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, Window, div,
@@ -546,6 +548,38 @@ pub fn unanswered_note(why: Unanswered, cx: &App) -> Div {
         .text_color(cx.theme().muted_foreground)
         .child(Icon::new(why.icon()).size(px(14.)).flex_none())
         .child(why.words())
+}
+
+/// A line of text in a component drawn while its input is still arriving.
+///
+/// Known text shows as it is. Text not known yet (`writing` with an empty
+/// `text`) is a bar exactly one line of the text style in effect tall, and
+/// `share` of the width across, so the component keeps the size it will
+/// have once the text lands.
+pub fn pending_line(text: impl Into<SharedString>, writing: bool, share: f32) -> AnyElement {
+    let text = text.into();
+    if !writing || !text.is_empty() {
+        return text.into_any_element();
+    }
+    div()
+        .relative()
+        .w(isonomic_ui::relative(share.clamp(0.05, 1.)))
+        .min_w(px(24.))
+        .flex_none()
+        // A no-break space gives the bar the line's own height.
+        .child("\u{a0}")
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .flex()
+                .items_center()
+                .child(Skeleton::new().h(isonomic_ui::relative(0.55))),
+        )
+        .into_any_element()
 }
 
 /// The quiet line a frozen ask card shows for the answer it was given: a

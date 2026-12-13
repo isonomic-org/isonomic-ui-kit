@@ -258,6 +258,7 @@ fn summary(month: &str, metrics: &[Metric]) -> impl IntoElement {
 | `StatGrid::title` / `subtitle` | `impl Into<SharedString>` | none | A header and a quieter line above the cards. |
 | `StatGrid::without_trends` | none | trends shown | Hides the trend lines of stats that have them. |
 | `StatGrid::on_select` | `Fn(&SharedString, &mut Window, &mut App)` | none | Turns each card into a button, for example to open a chart of it. |
+| `StatGrid::writing` | `bool` | `false` | Draws the card while its input is still arriving: text not known yet (empty) is a bar the height of its line, so each card already has its final size. Cards can't be picked until it is written. |
 | `Stat::lower_is_better` | none | higher is better | For latency, churn, cost. |
 | `Stat::trend` | values | none | Oldest first. |
 | `Stat::goal` | `(f32, label)` | none | A striped progress bar toward a target. |
