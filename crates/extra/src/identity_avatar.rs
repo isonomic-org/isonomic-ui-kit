@@ -205,8 +205,8 @@ fn presence_color(presence: Presence, cx: &App) -> Option<Hsla> {
     match presence {
         Presence::Unknown => None,
         Presence::Online => Some(Tone::Success.color(cx)),
-        Presence::Busy => Some(Tone::Warning.color(cx)),
-        Presence::Away => Some(cx.theme().muted_foreground),
+        Presence::Busy => Some(Tone::Danger.color(cx)),
+        Presence::Away => Some(Tone::Warning.color(cx)),
         Presence::Offline => Some(cx.theme().muted_foreground),
         Presence::DoNotDisturb => Some(Tone::Danger.color(cx)),
     }
@@ -361,7 +361,7 @@ impl RenderOnce for IdentityAvatar {
                     .bottom(px(-1.))
                     .size(px(d))
                     .rounded_full()
-                    .border_2()
+                    .border(px(1.5))
                     .border_color(fill)
                     .bg(color)
                     // Offline: the dot's centre punched out to the surface.

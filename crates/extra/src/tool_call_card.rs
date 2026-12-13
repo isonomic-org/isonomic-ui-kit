@@ -601,7 +601,7 @@ fn code_section(
             div()
                 .px_3()
                 .py(px(10.))
-                .rounded(px(16.))
+                .rounded(cx.theme().radius + px(2.))
                 .bg(panel)
                 .font_family(mono)
                 .text_size(px(12.))
@@ -631,7 +631,6 @@ impl RenderOnce for ToolCallCard {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let frame = theme.muted;
         let theme_success = theme.success;
         let theme_info = theme.info;
         let danger = theme.danger;
@@ -802,42 +801,31 @@ impl RenderOnce for ToolCallCard {
         let wash = look::ink::wash(cx);
         let ok = theme_success;
         let brand = theme_info;
-        let (disc_fill, glyph): (_, AnyElement) = match status {
-            ToolCallStatus::Running => (
-                brand.opacity(0.15),
-                Spinner::new().xsmall().color(brand).into_any_element(),
-            ),
-            ToolCallStatus::Success => (
-                ok.opacity(0.15),
-                div()
-                    .flex_none()
-                    .size(px(16.))
-                    .child(
-                        canvas(
-                            |_, _, _| {},
-                            move |bounds, _, window, _| paint_tick(bounds, drawn, ok, window),
-                        )
-                        .size_full(),
+        let glyph: AnyElement = match status {
+            ToolCallStatus::Running => Spinner::new().xsmall().color(brand).into_any_element(),
+            ToolCallStatus::Success => div()
+                .flex_none()
+                .size(px(16.))
+                .child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| paint_tick(bounds, drawn, ok, window),
                     )
-                    .into_any_element(),
-            ),
-            ToolCallStatus::Failed => (
-                danger.opacity(0.15),
-                Icon::new(IconName::Close)
-                    .size(px(14.))
-                    .text_color(danger)
-                    .into_any_element(),
-            ),
+                    .size_full(),
+                )
+                .into_any_element(),
+            ToolCallStatus::Failed => Icon::new(IconName::Close)
+                .size(px(14.))
+                .text_color(danger)
+                .into_any_element(),
         };
-        // The state sits in a tinted disc at the start of the line.
+        // The state's glyph sits at the start of the line.
         let mark = div()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(24.))
-            .rounded_full()
-            .bg(disc_fill)
+            .size(px(16.))
             .opacity(entered)
             .child(glyph);
 
@@ -879,11 +867,11 @@ impl RenderOnce for ToolCallCard {
             .justify_start()
             .gap_2p5()
             .w_full()
-            .py(px(6.))
-            .pl(px(6.))
+            .py(px(8.))
+            .pl(px(10.))
             .pr(px(10.))
             .line_height(px(20.))
-            .rounded(px(14.))
+            .rounded(cx.theme().radius)
             .bg(look::mix(wash.opacity(0.), wash.opacity(0.6), lit))
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .when(asks, |this| this.items_start())
@@ -973,11 +961,10 @@ impl RenderOnce for ToolCallCard {
 
             let content = v_flex()
                 .w_full()
-                .mt_1()
                 .gap_3()
                 .p_3()
-                .rounded(px(14.))
-                .bg(fill)
+                .border_t_1()
+                .border_color(look::ink::hairline(cx))
                 .opacity(shown)
                 .when(status == ToolCallStatus::Failed, |this| {
                     let message = self.error.unwrap_or_else(|| "The tool call failed.".into());
@@ -988,7 +975,7 @@ impl RenderOnce for ToolCallCard {
                             .py_2()
                             .pl_3()
                             .pr_2()
-                            .rounded(px(16.))
+                            .rounded(cx.theme().radius)
                             .bg(danger.opacity(0.1))
                             .text_color(danger)
                             .child(
@@ -1126,8 +1113,9 @@ impl RenderOnce for ToolCallCard {
             .id(self.id.clone())
             .w_full()
             .p_1()
-            .rounded(px(18.))
-            .bg(frame)
+            .rounded(cx.theme().radius_lg)
+            .bg(fill)
+            .shadow(resting_shadow(cx))
             .text_color(ink)
             .text_body()
             .line_height(relative(1.45))
