@@ -684,7 +684,6 @@ impl RenderOnce for Button {
         let instance_style = base.style().clone();
         let normal_style = style.normal(self.outline, cx);
         let selected_style = style.selected(self.outline, cx);
-        let disabled_style = style.disabled(self.outline, cx);
         let icon_size = self.icon_size.unwrap_or_else(|| match self.size {
             Size::Size(v) => Size::Size(v * 0.75),
             _ => self.size,
@@ -952,14 +951,9 @@ impl RenderOnce for Button {
                         .text_color(selected_style.fg)
                         .refine_style(&instance_style)
                 })
-                .disabled(|style| {
-                    style
-                        .bg(disabled_style.bg)
-                        .text_color(disabled_style.fg)
-                        .border_color(disabled_style.border)
-                        .shadow_none()
-                        .refine_style(&instance_style)
-                })
+                // A disabled button keeps its look and fades to 40%, so every
+                // variant reads as itself, only unavailable.
+                .disabled(|style| style.opacity(0.4).refine_style(&instance_style))
         })
         .when_some(accessibility_label, |this, label| {
             this.accessibility_label(label)
@@ -978,12 +972,8 @@ impl RenderOnce for Button {
         .tab_index(self.tab_index)
         .tab_stop(self.tab_stop)
         .child(content)
-        // Fade the whole button while loading, so every variant is dimmed by
-        // the same amount. Fading `bg`, `border` and `fg` one by one instead
-        // only shows up on variants that have a background to begin with:
-        // `Ghost`, `Link` and `Text` are transparent, so an alpha on their
-        // background changes nothing.
-        .when(loading && !disabled, |this| this.opacity(0.8))
+        // A loading button stays at full strength: the spinner in place of
+        // its leading icon says it is busy, and it takes no clicks meanwhile.
         // Escape puts away a tooltip the button's focus opened; the key still
         // reaches whatever else listens for it, such as a dialog.
         .when(has_tooltip, |this| {
@@ -1518,55 +1508,6 @@ impl ButtonVariant {
         };
         let underline = self.underline(cx);
         let shadow = self.shadow(outline, cx);
-
-        ButtonVariantStyle {
-            bg,
-            border,
-            fg,
-            underline,
-            shadow,
-        }
-    }
-
-    fn disabled(&self, outline: bool, cx: &mut App) -> ButtonVariantStyle {
-        let bg = match self {
-            Self::Default | Self::Link | Self::Ghost | Self::Text => cx.theme().transparent.into(),
-            Self::Primary => cx.theme().tokens.button_primary.background.opacity(0.15),
-            Self::Danger => cx.theme().tokens.button_danger.background.opacity(0.15),
-            Self::Warning => cx.theme().tokens.button_warning.background.opacity(0.15),
-            Self::Success => cx.theme().tokens.button_success.background.opacity(0.15),
-            Self::Info => cx.theme().tokens.button_info.background.opacity(0.15),
-            Self::Secondary => cx.theme().tokens.button_secondary.background.opacity(1.5),
-            Self::Custom(style) => style.color.opacity(0.15).into(),
-        };
-        let fg = cx.theme().muted_foreground.opacity(0.5);
-        let (bg, border) = if outline {
-            (
-                self.outline_background(ButtonStyleState::Normal, cx)
-                    .opacity(0.5),
-                self.border_color(true, cx).opacity(0.5),
-            )
-        } else if let Self::Default = self {
-            (
-                cx.theme().input_background().opacity(0.5).into(),
-                cx.theme().input.opacity(0.5),
-            )
-        } else {
-            let border = match self {
-                Self::Primary => cx.theme().button_primary.opacity(0.15),
-                Self::Secondary => cx.theme().button_secondary.opacity(1.5),
-                Self::Danger => cx.theme().button_danger.opacity(0.15),
-                Self::Warning => cx.theme().button_warning.opacity(0.15),
-                Self::Success => cx.theme().button_success.opacity(0.15),
-                Self::Info => cx.theme().button_info.opacity(0.15),
-                Self::Custom(style) => style.color.opacity(0.15),
-                Self::Default | Self::Link | Self::Ghost | Self::Text => cx.theme().transparent,
-            };
-            (bg, border)
-        };
-
-        let underline = self.underline(cx);
-        let shadow = false;
 
         ButtonVariantStyle {
             bg,
@@ -2288,53 +2229,6 @@ mod tests {
                     linear_color_stop(crate::try_parse_color("#FEF2F2").unwrap(), 0.),
                     linear_color_stop(crate::try_parse_color("#FEE2E2").unwrap(), 1.)
                 )
-            );
-        });
-    }
-
-    #[gpui::test]
-    fn test_disabled_outline_buttons_keep_semantic_backgrounds(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::init);
-        let window = cx.add_empty_window();
-        window.update(|_, cx| {
-            let config = serde_json::from_value::<crate::ThemeConfig>(serde_json::json!({
-                "name": "Disabled Outline Gradient",
-                "mode": "light",
-                "colors": {
-                    "primary.background": "linear-gradient(180deg, #111827, #020617)",
-                    "button.primary.background": "linear-gradient(180deg, #FFFFFF, #E5E7EB)",
-                    "danger.background": "linear-gradient(180deg, #EF4444, #DC2626)",
-                    "button.danger.background": "linear-gradient(180deg, #E5E7EB, #D1D5DB)"
-                }
-            }))
-            .unwrap();
-            crate::Theme::global_mut(cx).apply_config(&std::rc::Rc::new(config));
-
-            assert_eq!(
-                ButtonVariant::Primary.disabled(true, cx).bg,
-                cx.theme()
-                    .tokens
-                    .primary
-                    .background
-                    .opacity(0.1)
-                    .opacity(0.5)
-            );
-            assert_eq!(
-                ButtonVariant::Danger.disabled(true, cx).bg,
-                cx.theme()
-                    .tokens
-                    .danger
-                    .background
-                    .opacity(0.1)
-                    .opacity(0.5)
-            );
-            assert_ne!(
-                ButtonVariant::Danger.disabled(true, cx).bg,
-                cx.theme().input_background().opacity(0.5).into()
-            );
-            assert_ne!(
-                ButtonVariant::Danger.disabled(true, cx).bg,
-                cx.theme().tokens.button_danger.background.opacity(0.15)
             );
         });
     }

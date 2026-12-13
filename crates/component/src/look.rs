@@ -180,6 +180,15 @@ pub mod ink {
         fg.alpha(fg.a * 0.32)
     }
 
+    /// The faint fill of a tray that holds cards: a frame around a panel.
+    pub fn tray(cx: &App) -> Hsla {
+        if cx.theme().mode.is_dark() {
+            hsla(0., 0., 1., 0.03)
+        } else {
+            hsla(0., 0., 0., 0.02)
+        }
+    }
+
     /// The fill a quiet control takes under the pointer.
     pub fn wash(cx: &App) -> Hsla {
         if cx.theme().mode.is_dark() {

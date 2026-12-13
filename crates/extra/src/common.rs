@@ -65,28 +65,38 @@ pub fn lifted_shadow(cx: &App) -> Vec<BoxShadow> {
     isonomic_ui::component::look::surface::resting_hover(cx)
 }
 
-/// Outer frame of a component built from layers. Layers are told apart by
-/// their fill alone: headers and footers sit in the shell's padding, content
-/// sits in a [`panel`].
+/// Outer frame of a component built from layers: a quiet tray with a
+/// hairline edge, its corners 2px wider than the card inside so the two
+/// curves stay parallel. Headers and footers sit in the shell's padding,
+/// content sits in a [`panel`]. Its corners follow the theme's large radius.
 pub fn shell(cx: &App) -> Div {
+    let theme = cx.theme();
     div()
         .w_full()
-        .p(px(6.))
-        .rounded(px(22.))
-        .bg(cx.theme().muted)
+        .p(px(2.))
+        .rounded(theme.radius_lg + px(2.))
+        .border(px(0.5))
+        .border_color(look::ink::hairline(cx))
+        .bg(look::ink::tray(cx))
 }
 
-/// Main content area inside a [`shell`].
+/// Main content area inside a [`shell`]: a card at the theme's large radius,
+/// raised with the resting shadow.
 pub fn panel(cx: &App) -> Div {
-    div().rounded(px(16.)).bg(cx.theme().background)
+    div()
+        .rounded(cx.theme().radius_lg)
+        .bg(cx.theme().background)
+        .shadow(look::surface::resting(cx))
 }
 
 /// One level deeper than a [`panel`]: code, payloads, details.
 pub fn inset(cx: &App) -> Div {
-    div().rounded(px(16.)).bg(look::ink::wash_strong(cx))
+    div()
+        .rounded(cx.theme().radius)
+        .bg(look::ink::wash_strong(cx))
 }
 
-/// An icon in a tinted square, 36px with a 16px icon.
+/// An icon in a tinted square, 28px with a 16px icon.
 pub fn icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
     let icon: Icon = icon.into();
     div()
@@ -94,8 +104,8 @@ pub fn icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(36.))
-        .rounded(px(16.))
+        .size(px(28.))
+        .rounded(cx.theme().radius + px(2.))
         .bg(look::ink::wash_strong(cx))
         .text_color(look::ink::icon(cx))
         .child(icon.size(px(16.)))
@@ -114,9 +124,9 @@ pub fn shell_header(
     let no_icon = icon.is_none();
     h_flex()
         .gap_3()
-        .pl(px(6.))
-        .pr(px(14.))
-        .pt(px(6.))
+        .pl(px(10.))
+        .pr(px(18.))
+        .pt(px(10.))
         .pb_3()
         .when_some(icon, |this, icon| this.child(icon_tile(icon, cx)))
         .child(
