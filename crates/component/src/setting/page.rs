@@ -17,7 +17,8 @@ use crate::{
     h_flex,
     label::Label,
     scroll::ScrollableElement,
-    setting::{RenderOptions, SettingGroup, settings::SettingsState},
+    setting::{RenderOptions, SettingGroup, SettingsSelection, settings::SettingsState},
+    tab::{Tab, TabBar},
     v_flex,
 };
 
@@ -32,6 +33,26 @@ pub struct SettingPage {
     pub(super) description: Option<SharedString>,
     pub(super) groups: Vec<SettingGroup>,
     pub(super) header_style: StyleRefinement,
+    pub(super) key: Option<SharedString>,
+    pub(super) section: Option<SharedString>,
+    pub(super) tabs: Vec<SharedString>,
+    pub(super) sub_pages: Vec<SettingPage>,
+}
+
+/// How [`SettingPage::render`] presents a page: where it keeps its list, and
+/// which of the controls around the groups it draws.
+pub(super) struct PageChrome {
+    /// The position of the page in the sidebar, or of the page a sub-page
+    /// opens from.
+    pub(super) page_ix: usize,
+    /// The window state key of the page's scrolling list.
+    pub(super) list_key: SharedString,
+    /// The tab on display, when the page shows its tab bar.
+    pub(super) tab_ix: Option<usize>,
+    /// Draw a Back button that closes this sub-page.
+    pub(super) back: bool,
+    /// Mark the group at the top of the list in the sidebar as people scroll.
+    pub(super) track_scroll: bool,
 }
 
 impl SettingPage {
@@ -45,7 +66,83 @@ impl SettingPage {
             description: None,
             groups: Vec::new(),
             header_style: StyleRefinement::default(),
+            key: None,
+            section: None,
+            tabs: Vec::new(),
+            sub_pages: Vec::new(),
         }
+    }
+
+    /// Name the page, so code can open it with
+    /// [`super::SettingsSelection::select_page_key`], and so a sub-page can
+    /// be opened with [`super::SettingsSelection::open_sub_page`].
+    pub fn key(mut self, key: impl Into<SharedString>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Put the page under a section heading in the sidebar. Pages next to
+    /// each other with the same section share one heading; see also
+    /// [`super::Settings::section`].
+    pub fn section(mut self, section: impl Into<SharedString>) -> Self {
+        self.section = Some(section.into());
+        self
+    }
+
+    /// Split the page into tabs with these titles, shown in a tab bar under
+    /// its title. Each group sits on the tab set by [`SettingGroup::tab`],
+    /// the first by default. A search shows the matching groups of every
+    /// tab together. Tabs apply to pages in the sidebar, not to sub-pages.
+    pub fn tabs<I, S>(mut self, titles: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<SharedString>,
+    {
+        self.tabs = titles.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Add a page that opens in place of this one, with a Back button, when
+    /// code calls [`super::SettingsSelection::open_sub_page`] with its key;
+    /// usually from a [`super::SettingItem::link`] row. The sub-page needs a
+    /// [`SettingPage::key`], and can hold sub-pages of its own. Sub-pages are
+    /// not searched: the search covers the pages in the sidebar.
+    pub fn sub_page(mut self, page: SettingPage) -> Self {
+        self.sub_pages.push(page);
+        self
+    }
+
+    /// How many of `keys` lead from this page through its sub-pages.
+    pub(super) fn sub_page_depth(&self, keys: &[SharedString]) -> usize {
+        let mut page = self;
+        for (depth, key) in keys.iter().enumerate() {
+            match page.find_sub_page(key) {
+                Some(next) => page = next,
+                None => return depth,
+            }
+        }
+        keys.len()
+    }
+
+    /// The sub-page reached by following `keys`, or None if they lead nowhere.
+    pub(super) fn sub_page_at(&self, keys: &[SharedString]) -> Option<&SettingPage> {
+        keys.iter()
+            .try_fold(self, |page, key| page.find_sub_page(key))
+    }
+
+    fn find_sub_page(&self, key: &SharedString) -> Option<&SettingPage> {
+        self.sub_pages
+            .iter()
+            .find(|page| page.key.as_ref() == Some(key))
+    }
+
+    /// The groups of `group_indices` that sit on the tab at `tab_ix`.
+    pub(super) fn groups_on_tab(&self, group_indices: &[usize], tab_ix: usize) -> Vec<usize> {
+        group_indices
+            .iter()
+            .copied()
+            .filter(|&ix| self.groups[ix].tab == tab_ix)
+            .collect()
     }
 
     /// Set the title of the setting page.
@@ -159,14 +256,16 @@ impl SettingPage {
 
     pub(super) fn render(
         &self,
-        ix: usize,
         group_indices: &[usize],
         state: &Entity<SettingsState>,
+        chrome: PageChrome,
         options: &RenderOptions,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
         let search_input = state.read(cx).search_input.clone();
+        let selection = state.read(cx).selection.clone();
+        let ix = chrome.page_ix;
         let query = search_input.read(cx).value();
         let groups = group_indices
             .iter()
@@ -174,17 +273,13 @@ impl SettingPage {
             .collect::<Vec<_>>();
         let groups_count = groups.len();
 
-        let page_state = window.use_keyed_state(
-            SharedString::from(format!("list-state:{}", ix)),
-            cx,
-            |_, _| PageState {
-                list: ListState::new(groups_count, ListAlignment::Top, px(100.)),
-                query: query.clone(),
-                groups: group_indices.to_vec(),
-                scroll_top: ListOffset::default(),
-                scrolled_programmatically: false,
-            },
-        );
+        let page_state = window.use_keyed_state(chrome.list_key.clone(), cx, |_, _| PageState {
+            list: ListState::new(groups_count, ListAlignment::Top, px(100.)),
+            query: query.clone(),
+            groups: group_indices.to_vec(),
+            scroll_top: ListOffset::default(),
+            scrolled_programmatically: false,
+        });
         let changed =
             page_state.read(cx).query != query || page_state.read(cx).groups != group_indices;
         let list_state = page_state.read(cx).list.clone();
@@ -196,14 +291,17 @@ impl SettingPage {
             });
         }
 
-        let deferred_scroll_group_ix = state.read(cx).deferred_scroll_group_ix;
+        let track_scroll = chrome.track_scroll;
+        let deferred_scroll_group_ix = track_scroll
+            .then(|| selection.read(cx).scroll_to_group)
+            .flatten();
         let scroll_group_ix = deferred_scroll_group_ix.or_else(|| {
-            changed
-                .then_some(state.read(cx).selected_index.group_ix)
+            (changed && track_scroll)
+                .then_some(selection.read(cx).index.group_ix)
                 .flatten()
         });
         if deferred_scroll_group_ix.is_some() {
-            state.update(cx, |state, _| state.deferred_scroll_group_ix = None);
+            selection.update(cx, |selection, _| selection.scroll_to_group = None);
         }
         if let Some(group_ix) = scroll_group_ix
             && let Some(visible_ix) = group_indices.iter().position(|&ix| ix == group_ix)
@@ -219,7 +317,8 @@ impl SettingPage {
         // Follow the scroll position in the sidebar, like a table of contents.
         let scroll_top = list_state.logical_scroll_top();
         let programmatic = changed || scroll_group_ix.is_some();
-        let scrolled = !programmatic
+        let scrolled = track_scroll
+            && !programmatic
             && !page_state.read(cx).scrolled_programmatically
             && page_state.read(cx).scroll_top != scroll_top;
         page_state.update(cx, |state, _| {
@@ -227,7 +326,7 @@ impl SettingPage {
             state.scrolled_programmatically = programmatic;
         });
         if scrolled {
-            let selected_group_ix = state.read(cx).selected_index.group_ix;
+            let selected_group_ix = selection.read(cx).index.group_ix;
             let group_ix = self.group_at_scroll_top(
                 group_indices,
                 selected_group_ix,
@@ -235,7 +334,7 @@ impl SettingPage {
                 list_state.is_scrolled_to_end() == Some(true),
             );
             if group_ix != selected_group_ix {
-                state.update(cx, |state, _| state.selected_index.group_ix = group_ix);
+                selection.update(cx, |selection, _| selection.index.group_ix = group_ix);
                 // The sidebar has already been rendered in this frame.
                 window.refresh();
             }
@@ -259,6 +358,9 @@ impl SettingPage {
                                 h_flex()
                                     .flex_row_dir(cx)
                                     .gap_1()
+                                    .when(chrome.back, |this| {
+                                        this.child(Self::render_back(&selection))
+                                    })
                                     .child(self.title.clone())
                                     .when_some(self.title_suffix.clone(), |this, suffix| {
                                         this.child(suffix(window, cx))
@@ -287,6 +389,9 @@ impl SettingPage {
                                 .text_sm()
                                 .text_color(cx.theme().muted_foreground),
                         )
+                    })
+                    .when_some(chrome.tab_ix, |this, tab_ix| {
+                        this.child(self.render_tabs(ix, tab_ix, &selection))
                     }),
             )
             .child(
@@ -320,6 +425,47 @@ impl SettingPage {
                     ))
                     .vertical_scrollbar(&list_state),
             )
+    }
+}
+
+impl SettingPage {
+    fn render_back(selection: &Entity<SettingsSelection>) -> impl IntoElement {
+        div().debug_selector(|| "settings-back".into()).child(
+            Button::new("back")
+                .icon(IconName::ChevronLeft)
+                .ghost()
+                .small()
+                .tooltip(t!("Settings.Back"))
+                .on_click({
+                    let selection = selection.clone();
+                    move |_, _, cx| {
+                        selection.update(cx, |selection, cx| {
+                            selection.back(cx);
+                        })
+                    }
+                }),
+        )
+    }
+
+    fn render_tabs(
+        &self,
+        page_ix: usize,
+        tab_ix: usize,
+        selection: &Entity<SettingsSelection>,
+    ) -> impl IntoElement {
+        TabBar::new(SharedString::from(format!("tabs-{page_ix}")))
+            .underline()
+            .small()
+            .selected_index(tab_ix)
+            .children(self.tabs.iter().cloned().map(Tab::from))
+            .on_click({
+                let selection = selection.clone();
+                move |&tab_ix, _, cx| {
+                    selection.update(cx, |selection, cx| {
+                        selection.select_tab(page_ix, tab_ix, cx)
+                    })
+                }
+            })
     }
 }
 

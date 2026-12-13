@@ -26,6 +26,7 @@ pub struct SettingGroup {
     pub(super) title: Option<SharedString>,
     pub(super) description: Option<SharedString>,
     pub(super) items: Vec<SettingItem>,
+    pub(super) tab: usize,
 }
 
 impl Styled for SettingGroup {
@@ -44,6 +45,7 @@ impl SettingGroup {
             title: None,
             description: None,
             items: Vec::new(),
+            tab: 0,
         }
     }
 
@@ -85,6 +87,13 @@ impl SettingGroup {
         self.footer = Some(Rc::new(move |window, cx| {
             footer(window, cx).into_any_element()
         }));
+        self
+    }
+
+    /// Put the group on the tab at `tab_ix` of a page split by
+    /// [`super::SettingPage::tabs`], default is the first tab.
+    pub fn tab(mut self, tab_ix: usize) -> Self {
+        self.tab = tab_ix;
         self
     }
 

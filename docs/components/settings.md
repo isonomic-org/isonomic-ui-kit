@@ -493,12 +493,140 @@ fn status_page() -> SettingField<SharedString> {
 }
 ```
 
+## A Larger Settings Window
+
+A window with many pages needs more than a list: headed sections in the
+sidebar, pages opened from code, pages that lead to their own sub-pages,
+pages split into tabs, rows that open a dialog, and blocks that are not rows.
+
+### Sections
+
+`Settings::section` puts pages under one heading in the sidebar.
+`SettingPage::section` does the same for a single page; pages next to each
+other with the same section share a heading.
+
+```rust
+use isonomic_ui::component::setting::{SettingGroup, SettingItem, SettingPage, Settings};
+use isonomic_ui::*;
+
+fn sectioned(profile: Vec<SettingItem>, models: Vec<SettingItem>) -> impl IntoElement {
+    Settings::new("app-settings")
+        .section(
+            "Personal",
+            [SettingPage::new("Profile").group(SettingGroup::new().items(profile))],
+        )
+        .section(
+            "Engine",
+            [SettingPage::new("Models").group(SettingGroup::new().items(models))],
+        )
+}
+```
+
+### Opening a page from code
+
+Hand the screen a `SettingsSelection` the app holds. Update it to open a page,
+by position or by the key set with `SettingPage::key`, and observe it to
+follow what people pick.
+
+```rust
+use isonomic_ui::component::setting::{
+    SettingGroup, SettingItem, SettingPage, Settings, SettingsSelection,
+};
+use isonomic_ui::*;
+
+fn open_billing(selection: &Entity<SettingsSelection>, cx: &mut App) {
+    selection.update(cx, |selection, cx| selection.select_page_key("billing", cx));
+}
+
+fn keyed(selection: &Entity<SettingsSelection>, billing: Vec<SettingItem>) -> impl IntoElement {
+    Settings::new("app-settings").selection(selection).page(
+        SettingPage::new("Billing")
+            .key("billing")
+            .group(SettingGroup::new().items(billing)),
+    )
+}
+```
+
+### Sub-pages
+
+`SettingPage::sub_page` adds a page that opens in place of its parent, with a
+Back button. A `SettingItem::link` row usually opens it: a full-width row with
+a chevron that runs a closure when pressed. Sub-pages can hold sub-pages of
+their own. The search covers the pages in the sidebar, not sub-pages.
+
+```rust
+use isonomic_ui::component::setting::{
+    SettingGroup, SettingItem, SettingPage, SettingsSelection,
+};
+use isonomic_ui::*;
+
+fn workspace(selection: &Entity<SettingsSelection>, members: Vec<SettingItem>) -> SettingPage {
+    let open_members = SettingItem::link("Members", {
+        let selection = selection.clone();
+        move |_, cx| selection.update(cx, |selection, cx| selection.open_sub_page("members", cx))
+    })
+    .description("Who can open this workspace");
+
+    SettingPage::new("Workspace")
+        .group(SettingGroup::new().item(open_members))
+        .sub_page(
+            SettingPage::new("Members")
+                .key("members")
+                .group(SettingGroup::new().items(members)),
+        )
+}
+```
+
+### Tabs
+
+`SettingPage::tabs` splits a page into tabs shown under its title, and
+`SettingGroup::tab` puts a group on one of them. A search shows the matching
+groups of every tab together. `SettingsSelection::select_tab` picks a tab
+from code.
+
+```rust
+use isonomic_ui::component::setting::{SettingGroup, SettingItem, SettingPage};
+
+fn engine(models: Vec<SettingItem>, limits: Vec<SettingItem>) -> SettingPage {
+    SettingPage::new("Engine").tabs(["Models", "Limits"]).groups([
+        SettingGroup::new().title("Models").items(models),
+        SettingGroup::new().title("Limits").tab(1).items(limits),
+    ])
+}
+```
+
+### Dialogs and other blocks
+
+A row opens a dialog the same way it opens a sub-page: its closure calls
+`window.open_dialog`. A field built with `SettingField::render` can hold a
+button that does the same. Blocks that are not rows, such as a table, a
+chart, a storage bar, choice cards, filters or an empty state, go in a
+`SettingItem::render` item; give it `keywords` so the search finds it, and
+`on_reset` if it holds values the page's reset should restore.
+
+```rust
+use isonomic_ui::component::WindowExt as _;
+use isonomic_ui::component::setting::SettingItem;
+
+fn delete_row() -> SettingItem {
+    SettingItem::link("Delete workspace", |window, cx| {
+        window.open_dialog(cx, |dialog, _, _| dialog.title("Delete workspace?"))
+    })
+}
+```
+
 ## API Reference
 
 - [`Settings`], [`SettingPage`], [`SettingGroup`], [`SettingItem`],
   [`SettingField`]
 - `NumberFieldOptions`: `min`, `max` and `step` for a number input
 - `SelectIndex`: a page index and an optional group index
+- `SettingsSelection`: the page, tabs and sub-pages on display, held by the
+  app through `Settings::selection`: `select_page`, `select_page_key`,
+  `select_group`, `select_tab`, `open_sub_page` and `back`
+- `SettingPage` also takes `key`, `section`, `tabs` and `sub_page`;
+  `SettingGroup` takes `tab`; `SettingItem::link` makes a row that leads
+  somewhere
 - `Settings` also takes `sidebar_width` (250px by default),
   `sidebar_size_range` (160px to 360px, the sidebar can be dragged),
   `sidebar_style` and `header_style`

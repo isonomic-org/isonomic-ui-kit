@@ -576,6 +576,14 @@ Settings:
     zh-HK: 重置全部
     zh-TW: 全部重設
     it: Resetta Tutto
+  Back:
+    en: Back
+    pt-BR: "Voltar"
+    ru: "Назад"
+    zh-CN: 返回
+    zh-HK: 返回
+    zh-TW: 返回
+    it: Indietro
 Pagination:
   previous:
     en: Previous
