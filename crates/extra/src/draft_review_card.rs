@@ -28,7 +28,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{Unanswered, resting_shadow, unanswered_note};
 
 /// How long "Sending" shows before the receipt.
 const SENDING_FOR: Duration = Duration::from_millis(700);
@@ -100,6 +100,15 @@ pub enum DraftReviewEvent {
     Undo,
 }
 
+/// What became of a draft, for drawing it again from history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DraftOutcome {
+    /// The message was sent.
+    Sent,
+    /// The draft was discarded.
+    Discarded,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Draft,
@@ -137,6 +146,10 @@ pub struct DraftReviewCard {
     edited: Option<SharedString>,
     editing: bool,
     phase: Phase,
+    /// Decided for good: the receipt offers no undo.
+    frozen: bool,
+    /// Why the draft takes no decision any more, if it does not.
+    unanswered: Option<Unanswered>,
     editor: Entity<TextareaState>,
     _editor_events: Subscription,
     _sending: Option<Task<()>>,
@@ -174,6 +187,8 @@ impl DraftReviewCard {
             edited: None,
             editing: false,
             phase: Phase::Draft,
+            frozen: false,
+            unanswered: None,
             editor,
             _editor_events: editor_events,
             _sending: None,
@@ -234,6 +249,45 @@ impl DraftReviewCard {
         self
     }
 
+    /// Start frozen with this outcome. See [`Self::set_answered`].
+    pub fn answered(mut self, outcome: DraftOutcome) -> Self {
+        self.freeze(Some(outcome));
+        self
+    }
+
+    /// Freeze the card on what became of the draft: it folds to its receipt,
+    /// read-only, with no undo. This is how a decided draft is drawn again
+    /// from history. `None` opens the draft again.
+    pub fn set_answered(&mut self, outcome: Option<DraftOutcome>, cx: &mut Context<Self>) {
+        self.freeze(outcome);
+        cx.notify();
+    }
+
+    /// Show why the draft takes no decision any more, or `None` to take one
+    /// again: the card says so in place of its controls.
+    pub fn set_unanswered(&mut self, unanswered: Option<Unanswered>, cx: &mut Context<Self>) {
+        self.unanswered = unanswered;
+        self.editing = false;
+        cx.notify();
+    }
+
+    /// Whether the card is frozen: decided for good, or not decided for a
+    /// reason. A frozen card takes no input.
+    pub fn frozen(&self) -> bool {
+        self.frozen || self.unanswered.is_some()
+    }
+
+    fn freeze(&mut self, outcome: Option<DraftOutcome>) {
+        self.frozen = outcome.is_some();
+        self.editing = false;
+        self._sending = None;
+        self.phase = match outcome {
+            Some(DraftOutcome::Sent) => Phase::Sent,
+            Some(DraftOutcome::Discarded) => Phase::Discarded,
+            None => Phase::Draft,
+        };
+    }
+
     /// The text as it stands: edited by hand, or the picked tone's.
     pub fn body(&self) -> SharedString {
         if let Some(edited) = &self.edited {
@@ -261,7 +315,7 @@ impl DraftReviewCard {
     }
 
     fn edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.phase != Phase::Draft {
+        if self.phase != Phase::Draft || self.frozen() {
             return;
         }
         let body = self.body();
@@ -288,7 +342,7 @@ impl DraftReviewCard {
     }
 
     fn send(&mut self, cx: &mut Context<Self>) {
-        if self.phase != Phase::Draft {
+        if self.phase != Phase::Draft || self.frozen() {
             return;
         }
         let Some(to) = self.contacts.get(self.recipient).cloned() else {
@@ -314,7 +368,7 @@ impl DraftReviewCard {
     }
 
     fn discard(&mut self, cx: &mut Context<Self>) {
-        if self.phase != Phase::Draft {
+        if self.phase != Phase::Draft || self.frozen() {
             return;
         }
         self.stop_editing(cx);
@@ -324,6 +378,9 @@ impl DraftReviewCard {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
+        if self.frozen() {
+            return;
+        }
         self.phase = Phase::Draft;
         cx.emit(DraftReviewEvent::Undo);
         cx.notify();
@@ -405,6 +462,18 @@ impl Render for DraftReviewCard {
             .on_key_down(cx.listener(Self::key_down))
             .child(header);
 
+        if let Some(why) = self.unanswered {
+            return card.child(
+                div()
+                    .px_4()
+                    .py_2p5()
+                    .border_t_1()
+                    .border_color(line)
+                    .child(unanswered_note(why, cx)),
+            );
+        }
+
+        let frozen = self.frozen;
         if let Some(receipt) = receipt {
             return card.child(
                 h_flex()
@@ -428,14 +497,16 @@ impl Render for DraftReviewCard {
                         }),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(receipt))
-                    .child(
-                        Button::new("undo")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Undo)
-                            .label("Undo")
-                            .on_click(cx.listener(|this, _, _, cx| this.undo(cx))),
-                    ),
+                    .when(!frozen, |this| {
+                        this.child(
+                            Button::new("undo")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Undo)
+                                .label("Undo")
+                                .on_click(cx.listener(|this, _, _, cx| this.undo(cx))),
+                        )
+                    }),
             );
         }
 

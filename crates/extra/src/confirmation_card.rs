@@ -32,7 +32,7 @@ use isonomic_ui::{
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{ease_out, icon_tile, inset, panel, shell, shell_header};
+use crate::common::{Unanswered, ease_out, icon_tile, inset, panel, shell, shell_header};
 
 /// How long the done summary takes to rise in, and how far it rises.
 const ENTER: Duration = Duration::from_millis(200);
@@ -109,6 +109,8 @@ pub enum ConfirmationStatus {
     Confirming,
     /// Carried out.
     Done,
+    /// The person cancelled: nothing was carried out.
+    Cancelled,
 }
 
 /// An amount of money: `symbol`, digits grouped in threes, two decimals.
@@ -158,6 +160,7 @@ pub struct ConfirmationCard {
     on_edit: Option<Handler>,
     on_cancel: Option<Handler>,
     on_undo: Option<Handler>,
+    unanswered: Option<Unanswered>,
 }
 
 impl ConfirmationCard {
@@ -184,6 +187,7 @@ impl ConfirmationCard {
             on_edit: None,
             on_cancel: None,
             on_undo: None,
+            unanswered: None,
         }
     }
 
@@ -296,6 +300,14 @@ impl ConfirmationCard {
         self
     }
 
+    /// Show that nobody decided, and why: it expired or was withdrawn. The
+    /// card folds to one row with the cause, never drawn as a cancellation
+    /// by the person, and takes no input.
+    pub fn unanswered(mut self, unanswered: Option<Unanswered>) -> Self {
+        self.unanswered = unanswered;
+        self
+    }
+
     /// Subtotal plus fees.
     pub fn total(&self) -> f64 {
         subtotal(&self.items) + self.fees.iter().map(|(_, amount)| amount).sum::<f64>()
@@ -330,7 +342,37 @@ impl RenderOnce for ConfirmationCard {
                 ConfirmationStatus::Done => {
                     format!("{}, {}, {total}", self.title, self.done_label)
                 }
+                ConfirmationStatus::Cancelled => format!("{}, cancelled", self.title),
             });
+
+        // Cancelled, or never decided: one quiet row, read-only.
+        let closed = match (self.unanswered, self.status) {
+            (Some(why), _) => Some((why.icon(), why.words())),
+            (None, ConfirmationStatus::Cancelled) => Some((
+                CatalogIcon::CloseOutline,
+                "Cancelled \u{2013} nothing was done",
+            )),
+            _ => None,
+        };
+        if let Some((icon, words)) = closed {
+            return frame
+                .child(
+                    panel(cx)
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .p_3()
+                        .child(icon_tile(Icon::new(icon), cx))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().text_title().child(self.title.clone()))
+                                .child(div().text_body().text_color(quiet).child(words)),
+                        ),
+                )
+                .refine_style(&self.style);
+        }
 
         if self.status == ConfirmationStatus::Done {
             let note = self

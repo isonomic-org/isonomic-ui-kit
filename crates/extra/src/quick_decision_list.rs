@@ -46,6 +46,7 @@ pub struct QuickDecision {
     primary: SharedString,
     secondary: SharedString,
     collapsed: bool,
+    answered: Option<DecisionAnswer>,
 }
 
 impl QuickDecision {
@@ -58,6 +59,7 @@ impl QuickDecision {
             primary: "Yes".into(),
             secondary: "No".into(),
             collapsed: false,
+            answered: None,
         }
     }
 
@@ -83,6 +85,21 @@ impl QuickDecision {
         self.collapsed = collapsed;
         self
     }
+
+    /// Draw the decision frozen with this answer: read-only, the answer
+    /// marked, and kept in the list rather than leaving. This is how an
+    /// answered decision is drawn again from history.
+    pub fn answered(mut self, answer: Option<DecisionAnswer>) -> Self {
+        self.answered = answer;
+        self
+    }
+
+    fn answer_label(&self, answer: DecisionAnswer) -> SharedString {
+        match answer {
+            DecisionAnswer::Primary => self.primary.clone(),
+            DecisionAnswer::Secondary => self.secondary.clone(),
+        }
+    }
 }
 
 type DecideHandler = Rc<dyn Fn(&SharedString, DecisionAnswer, &mut Window, &mut App)>;
@@ -96,7 +113,7 @@ pub struct QuickDecisionList {
     decisions: Vec<QuickDecision>,
     on_decide: Option<DecideHandler>,
     on_skip: Option<SkipHandler>,
-    moved_on: bool,
+    unanswered: Option<Unanswered>,
 }
 
 impl QuickDecisionList {
@@ -108,7 +125,7 @@ impl QuickDecisionList {
             decisions: Vec::new(),
             on_decide: None,
             on_skip: None,
-            moved_on: false,
+            unanswered: None,
         }
     }
 
@@ -151,7 +168,15 @@ impl QuickDecisionList {
     /// new message instead: every decision still waiting says it was not
     /// answered and takes no input.
     pub fn moved_on(mut self, moved_on: bool) -> Self {
-        self.moved_on = moved_on;
+        self.unanswered = moved_on.then_some(Unanswered::MovedOn);
+        self
+    }
+
+    /// Show why the decisions still waiting take no answer any more: moved
+    /// on from, expired or withdrawn. Each says so and takes no input; the
+    /// ones already answered keep their answers.
+    pub fn unanswered(mut self, unanswered: Option<Unanswered>) -> Self {
+        self.unanswered = unanswered;
         self
     }
 }
@@ -185,6 +210,20 @@ impl ListState {
     /// Make sure every decision has a row, keeping the ones already known.
     fn sync(&mut self, decisions: &[QuickDecision]) {
         for decision in decisions {
+            // A decision answered from outside is frozen: open, marked, kept.
+            if let Some(answer) = decision.answered {
+                let row = Row {
+                    open: true,
+                    answered: Some(decision.answer_label(answer)),
+                    skipped: false,
+                    gone: false,
+                };
+                match self.row(&decision.id) {
+                    Some(known) => *known = row,
+                    None => self.rows.push((decision.id.clone(), row)),
+                }
+                continue;
+            }
             if !self.rows.iter().any(|(id, _)| id == &decision.id) {
                 let row = Row {
                     open: !decision.collapsed,
@@ -252,8 +291,12 @@ impl RenderOnce for QuickDecisionList {
             (state.rows.clone(), state.waiting())
         });
         let on_decide = self.on_decide;
-        let on_skip = self.on_skip.clone().filter(|_| !self.moved_on);
-        let moved_on = self.moved_on;
+        let unanswered = self.unanswered;
+        let on_skip = self.on_skip.clone().filter(|_| unanswered.is_none());
+        let moved_on = unanswered.is_some();
+        // Every decision carries its answer: the list is history.
+        let frozen =
+            !self.decisions.is_empty() && self.decisions.iter().all(|d| d.answered.is_some());
         // Marks a decision skipped, lets it say so for a moment, then
         // lets it leave, as an answer does.
         let focus = window
@@ -391,14 +434,20 @@ impl RenderOnce for QuickDecisionList {
                             .opacity(entered)
                             .into_any_element()
                     }
-                    None if moved_on => unanswered_note(Unanswered::MovedOn, cx)
-                        .h(px(32.))
-                        .into_any_element(),
+                    None if moved_on => {
+                        unanswered_note(unanswered.unwrap_or(Unanswered::MovedOn), cx)
+                            .h(px(32.))
+                            .into_any_element()
+                    }
                     Some(answer) => {
-                        let entered = Presence::new(part(format!("{id}-answered")), true)
-                            .transition(over(360, Easing::Linear))
-                            .sample(window, cx)
-                            .progress;
+                        let entered = if decision.answered.is_some() {
+                            1.
+                        } else {
+                            Presence::new(part(format!("{id}-answered")), true)
+                                .transition(over(360, Easing::Linear))
+                                .sample(window, cx)
+                                .progress
+                        };
                         h_flex()
                             .h(px(32.))
                             .gap_1p5()
@@ -549,10 +598,10 @@ impl RenderOnce for QuickDecisionList {
                         })
                         .size(px(16.)),
                     )
-                    .child(if moved_on && waiting > 0 {
-                        SharedString::from("Not answered")
-                    } else {
-                        heading(waiting)
+                    .child(match unanswered {
+                        Some(why) if waiting > 0 => SharedString::from(why.label()),
+                        _ if frozen => SharedString::from("Answered"),
+                        _ => heading(waiting),
                     }),
             )
             .child(panel(cx).overflow_hidden().children(items).when(
@@ -580,6 +629,28 @@ mod tests {
         let mut state = ListState::default();
         state.sync(decisions);
         state
+    }
+
+    #[test]
+    fn a_decision_answered_from_outside_is_frozen_and_kept() {
+        let decisions = [
+            QuickDecision::new("a", "Ship it?")
+                .answers("Ship", "Hold")
+                .answered(Some(DecisionAnswer::Secondary))
+                .collapsed(true),
+            QuickDecision::new("b", "Tell the team?"),
+        ];
+        let mut state = state(&decisions);
+        let row = state.row(&"a".into()).unwrap().clone();
+        assert!(row.open && !row.gone && !row.skipped);
+        assert_eq!(row.answered.as_deref(), Some("Hold"));
+        assert_eq!(state.waiting(), 1);
+        // Drawing again keeps it as it was, even after a finish.
+        state.finish(&"a".into());
+        state.sync(&decisions);
+        let row = state.row(&"a".into()).unwrap();
+        assert!(!row.gone);
+        assert_eq!(row.answered.as_deref(), Some("Hold"));
     }
 
     #[test]

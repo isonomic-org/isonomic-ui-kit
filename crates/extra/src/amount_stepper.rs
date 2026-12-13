@@ -17,7 +17,7 @@ use isonomic_ui::component::{
     v_flex,
 };
 
-use crate::common::{Unanswered, unanswered_note};
+use crate::common::{Unanswered, answered_note, unanswered_note};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
@@ -99,6 +99,7 @@ pub struct AmountStepper {
     disabled: bool,
     skippable: bool,
     unanswered: Option<Unanswered>,
+    answered: bool,
     _events: Subscription,
 }
 
@@ -150,6 +151,7 @@ impl AmountStepper {
             disabled: false,
             skippable: false,
             unanswered: None,
+            answered: false,
             _events: events,
         };
         this.show(window, cx);
@@ -236,9 +238,30 @@ impl AmountStepper {
         self.unanswered
     }
 
+    /// Show why the stepper takes no answer any more, or `None` to take one
+    /// again: it says so and takes no input.
+    pub fn set_unanswered(&mut self, unanswered: Option<Unanswered>, cx: &mut Context<Self>) {
+        self.unanswered = unanswered;
+        cx.notify();
+    }
+
+    /// Freeze the stepper on its value as the answer given: read-only and
+    /// marked answered. This is how an answered stepper is drawn again from
+    /// history; set the value first with [`Self::set_value`].
+    pub fn set_answered(&mut self, answered: bool, cx: &mut Context<Self>) {
+        self.answered = answered;
+        cx.notify();
+    }
+
+    /// Whether the stepper is frozen: answered, or not answered for a
+    /// reason. A frozen stepper takes no input.
+    pub fn frozen(&self) -> bool {
+        self.answered || self.unanswered.is_some()
+    }
+
     /// Whether Escape skips now.
     fn can_skip(&self) -> bool {
-        self.skippable && !self.disabled && self.unanswered.is_none()
+        self.skippable && !self.disabled && !self.frozen()
     }
 
     fn skip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -266,8 +289,8 @@ impl AmountStepper {
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A skipped or moved-on stepper reports no value.
-        if self.unanswered.is_some() {
+        // A frozen stepper reports no new value.
+        if self.frozen() {
             return;
         }
         let typed = self.field.read(cx).value().to_string();
@@ -282,7 +305,7 @@ impl AmountStepper {
     }
 
     fn nudge(&mut self, steps: i32, window: &mut Window, cx: &mut Context<Self>) {
-        if self.disabled || self.unanswered.is_some() {
+        if self.disabled || self.frozen() {
             return;
         }
         let base = parse_amount(&self.field.read(cx).value()).unwrap_or(self.value);
@@ -299,7 +322,7 @@ impl Render for AmountStepper {
         let unit = self.unit.clone();
         let at_min = self.value <= self.min;
         let at_max = self.value >= self.max;
-        let disabled = self.disabled || self.unanswered.is_some();
+        let disabled = self.disabled || self.frozen();
         let unanswered = self.unanswered;
         let stepper = h_flex()
             .gap_1()
@@ -362,6 +385,9 @@ impl Render for AmountStepper {
             .gap_1()
             .child(stepper)
             .when_some(unanswered, |this, why| this.child(unanswered_note(why, cx)))
+            .when(self.answered && unanswered.is_none(), |this| {
+                this.child(answered_note("Answered", cx))
+            })
     }
 }
 

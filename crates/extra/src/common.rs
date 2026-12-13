@@ -9,8 +9,8 @@ use isonomic_ui::base::{Easing, Transition};
 use isonomic_ui::component::{ActiveTheme as _, Icon, TextRole as _, h_flex, look};
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity, Hsla,
-    IntoElement, ParentElement as _, PathBuilder, Pixels, Styled as _, Window, div, point,
-    prelude::FluentBuilder as _, px,
+    IntoElement, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, Window, div,
+    point, prelude::FluentBuilder as _, px,
 };
 
 /// The meaning a status carries, resolved to theme colors.
@@ -487,6 +487,11 @@ pub enum Unanswered {
     Skipped,
     /// The person sent a new message instead of answering.
     MovedOn,
+    /// Nobody answered before the request's deadline.
+    Expired,
+    /// The request was taken back before anyone answered, as when its run
+    /// was stopped.
+    Withdrawn,
 }
 
 impl Unanswered {
@@ -505,6 +510,29 @@ impl Unanswered {
         match self {
             Unanswered::Skipped => "Skipped",
             Unanswered::MovedOn => "Not answered \u{2013} the conversation moved on",
+            Unanswered::Expired => "Not answered \u{2013} the time ran out",
+            Unanswered::Withdrawn => "Withdrawn \u{2013} the run was stopped",
+        }
+    }
+
+    /// One word for a heading or a folded row.
+    pub fn label(self) -> &'static str {
+        match self {
+            Unanswered::Skipped => "Skipped",
+            Unanswered::MovedOn => "Not answered",
+            Unanswered::Expired => "Expired",
+            Unanswered::Withdrawn => "Withdrawn",
+        }
+    }
+
+    /// The icon beside the words. None of them reads as a refusal: only a
+    /// person can refuse.
+    pub fn icon(self) -> isonomic_ui::assets::IconName {
+        use isonomic_ui::assets::IconName;
+        match self {
+            Unanswered::Skipped | Unanswered::MovedOn => IconName::SkipForward,
+            Unanswered::Expired => IconName::Hourglass,
+            Unanswered::Withdrawn => IconName::StopOutline,
         }
     }
 }
@@ -516,12 +544,24 @@ pub fn unanswered_note(why: Unanswered, cx: &App) -> Div {
         .gap_1p5()
         .text_caption()
         .text_color(cx.theme().muted_foreground)
-        .child(
-            Icon::new(isonomic_ui::assets::IconName::SkipForward)
-                .size(px(14.))
-                .flex_none(),
-        )
+        .child(Icon::new(why.icon()).size(px(14.)).flex_none())
         .child(why.words())
+}
+
+/// The quiet line a frozen ask card shows for the answer it was given: a
+/// tick and the answer, read-only.
+pub fn answered_note(answer: impl Into<SharedString>, cx: &App) -> Div {
+    h_flex()
+        .gap_1p5()
+        .text_caption()
+        .text_color(cx.theme().muted_foreground)
+        .child(
+            Icon::new(isonomic_ui::assets::IconName::CheckmarkFilled)
+                .size(px(14.))
+                .flex_none()
+                .text_color(cx.theme().success),
+        )
+        .child(div().min_w_0().child(answer.into()))
 }
 
 #[cfg(test)]

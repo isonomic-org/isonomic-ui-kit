@@ -128,6 +128,7 @@ For 14 April 2026, "Last month" reads "1 Mar – 31 Mar 2026, 31 days".
 | `on_skip` | `Fn(&mut Window, &mut App)` | none | Offers Skip under the months, run when it or Escape is pressed. |
 | `unanswered` | `Option<Unanswered>` | `None` | `Skipped` or `MovedOn` (the person sent a new message instead): the picker says so and takes no input. |
 | `Styled` methods | GPUI styles | none | Margin and other styles of the panel. |
+| `answered` | `bool` | `false` | Freezes the picker on its span as the answer given: the span in words, marked answered, with no months to press. Needs both ends of the span. |
 
 ### Helpers
 

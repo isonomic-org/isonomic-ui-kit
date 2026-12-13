@@ -32,7 +32,7 @@ use isonomic_ui::{
     accesskit::Toggled, div, point, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{Unanswered, resting_shadow};
 
 /// How much harm the action can do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +177,8 @@ pub struct PermissionPrompt {
     deliberate: Option<bool>,
     decision: Option<Option<PermissionDecision>>,
     on_decision_change: Option<DecisionHandler>,
+    frozen: bool,
+    unanswered: Option<Unanswered>,
 }
 
 impl PermissionPrompt {
@@ -210,6 +212,8 @@ impl PermissionPrompt {
             deliberate: None,
             decision: None,
             on_decision_change: None,
+            frozen: false,
+            unanswered: None,
         }
     }
 
@@ -292,6 +296,22 @@ impl PermissionPrompt {
     /// `on_decision_change`.
     pub fn decision(mut self, decision: Option<PermissionDecision>) -> Self {
         self.decision = Some(decision);
+        self
+    }
+
+    /// Draw the answered prompt frozen: its folded line, read-only, without
+    /// Change, Revoke or Ask again. This is how a decision is drawn again
+    /// from history; give it with [`Self::decision`].
+    pub fn frozen(mut self, frozen: bool) -> Self {
+        self.frozen = frozen;
+        self
+    }
+
+    /// Show that nobody answered the prompt, and why: it expired or was
+    /// withdrawn. It folds to one quiet line with the cause, never drawn as
+    /// a refusal, and takes no input.
+    pub fn unanswered(mut self, unanswered: Option<Unanswered>) -> Self {
+        self.unanswered = unanswered;
         self
     }
 
@@ -576,6 +596,43 @@ impl RenderOnce for PermissionPrompt {
             .line_height(relative(1.45))
             .shadow(resting_shadow(cx));
 
+        // Not answered: one quiet line with the cause.
+        if let Some(why) = self.unanswered {
+            return card
+                .child(
+                    h_flex()
+                        .gap_3()
+                        .px_3()
+                        .py_2p5()
+                        .child(Icon::new(why.icon()).small().flex_none().text_color(quiet))
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    h_flex()
+                                        .gap_1p5()
+                                        .child(div().flex_none().font_medium().child(why.label()))
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_color(quiet)
+                                                .child(format!("· {}", self.action)),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_caption()
+                                        .text_color(quiet)
+                                        .child(why.words()),
+                                ),
+                        ),
+                )
+                .refine_style(&self.style);
+        }
+
         // Answered: one line, with what is left of a timed right.
         if let Some(decision) = decision {
             let left = decision
@@ -663,13 +720,15 @@ impl RenderOnce for PermissionPrompt {
                                         .child(note),
                                 ),
                         )
-                        .child(
-                            Button::new((self.id.clone(), "again"))
-                                .ghost()
-                                .small()
-                                .label(button)
-                                .on_click(ask_again),
-                        ),
+                        .when(!self.frozen, |this| {
+                            this.child(
+                                Button::new((self.id.clone(), "again"))
+                                    .ghost()
+                                    .small()
+                                    .label(button)
+                                    .on_click(ask_again),
+                            )
+                        }),
                 )
                 .children(share.map(|share| {
                     div()

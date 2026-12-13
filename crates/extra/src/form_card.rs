@@ -31,7 +31,9 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Unanswered, ease_out, panel, shell, shell_header, unanswered_note};
+use crate::common::{
+    Unanswered, answered_note, ease_out, panel, shell, shell_header, unanswered_note,
+};
 
 /// How long the summary or the fields take to come in.
 const ENTER: std::time::Duration = std::time::Duration::from_millis(200);
@@ -248,6 +250,8 @@ pub struct FormCard {
     focus: FocusHandle,
     /// Why the form takes no answer any more, if it does not.
     unanswered: Option<Unanswered>,
+    /// The answers the form is frozen with, when drawn from history.
+    answered: Option<Vec<(SharedString, FormValue)>>,
     _events: Vec<Subscription>,
 }
 
@@ -325,6 +329,7 @@ impl FormCard {
             skippable: false,
             focus: cx.focus_handle(),
             unanswered: None,
+            answered: None,
             _events: events,
         }
     }
@@ -362,9 +367,40 @@ impl FormCard {
         self.unanswered
     }
 
+    /// Show why the form takes no answer any more, or `None` to take answers
+    /// again: it says so and takes no input.
+    pub fn set_unanswered(&mut self, unanswered: Option<Unanswered>, cx: &mut Context<Self>) {
+        self.unanswered = unanswered;
+        cx.notify();
+    }
+
+    /// Start frozen with these answers, by field name. See [`Self::set_answered`].
+    pub fn answered(mut self, answers: Vec<(SharedString, FormValue)>) -> Self {
+        self.answered = Some(answers);
+        self
+    }
+
+    /// Freeze the form with these answers, by field name: it shows them as
+    /// its summary, read-only, with no way back to editing. This is how an
+    /// answered form is drawn again from history. `None` thaws it.
+    pub fn set_answered(
+        &mut self,
+        answers: Option<Vec<(SharedString, FormValue)>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.answered = answers;
+        cx.notify();
+    }
+
+    /// Whether the form is frozen: answered from history, or not answered
+    /// for a reason. A frozen form takes no input.
+    pub fn frozen(&self) -> bool {
+        self.answered.is_some() || self.unanswered.is_some()
+    }
+
     /// Whether Skip does anything now.
     fn can_skip(&self) -> bool {
-        self.skippable && self.unanswered.is_none() && self.status == FormStatus::Editing
+        self.skippable && !self.frozen() && self.status == FormStatus::Editing
     }
 
     fn skip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -438,6 +474,9 @@ impl FormCard {
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.frozen() {
+            return;
+        }
         self.attempted = true;
         let wrong = self
             .fields
@@ -465,8 +504,17 @@ impl Render for FormCard {
                 .p_4()
                 .child(unanswered_note(why, cx))
                 .into_any_element()
-        } else if submitted {
+        } else if submitted || self.answered.is_some() {
+            let frozen = self.answered.clone();
             let rows = self.fields.iter().map(|one| {
+                let value = match &frozen {
+                    Some(answers) => answers
+                        .iter()
+                        .find(|(name, _)| name == &one.name)
+                        .map(|(_, value)| value.clone())
+                        .unwrap_or(FormValue::Text(SharedString::default())),
+                    None => self.value(one, cx),
+                };
                 h_flex()
                     .items_start()
                     .gap_4()
@@ -477,13 +525,7 @@ impl Render for FormCard {
                             .text_color(quiet)
                             .child(one.label.clone()),
                     )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .truncate()
-                            .child(shown(&self.value(one, cx))),
-                    )
+                    .child(div().min_w_0().flex_1().truncate().child(shown(&value)))
             });
             div()
                 .child(
@@ -495,7 +537,10 @@ impl Render for FormCard {
                         .text_body()
                         .children(rows),
                 )
-                .child(
+                .child(if frozen.is_some() {
+                    // Frozen: the answers stand, with nothing to press.
+                    h_flex().px_4().pb_3().child(answered_note("Answered", cx))
+                } else {
                     h_flex().justify_end().px_2().pb_2().child(
                         Button::new("edit-answers")
                             .ghost()
@@ -505,8 +550,8 @@ impl Render for FormCard {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.set_status(FormStatus::Editing, cx)
                             })),
-                    ),
-                )
+                    )
+                })
                 .into_any_element()
         } else {
             let mut wrong = 0;

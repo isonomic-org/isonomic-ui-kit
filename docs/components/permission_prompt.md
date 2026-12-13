@@ -185,6 +185,8 @@ fn edit_request() -> impl IntoElement {
 | `decision` | `Option<PermissionDecision>` | none | Holds the answer from outside; `None` while waiting. |
 | `on_decision_change` | `Fn(Option<&PermissionDecision>, &mut Window, &mut App)` | none | Allow and Deny give the answer; Revoke, Change and Ask again give `None`. |
 | `Styled` methods | `w`, `mt_4`, ... | full width up to 400 px | Size and place the card. |
+| `frozen` | `bool` | `false` | Draws an answered prompt read-only: its folded line without Change, Revoke or Ask again. This is how a decision is drawn again from history. |
+| `unanswered` | `Option<Unanswered>` | `None` | Shows that nobody answered, `Expired` or `Withdrawn`: one quiet line with the cause, never drawn as a refusal, taking no input. |
 
 ### PermissionItem
 

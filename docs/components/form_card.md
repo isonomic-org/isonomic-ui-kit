@@ -89,6 +89,10 @@ subscription and set the status once it confirms they arrived.
 | `set_moved_on` | `(bool, &mut Context<Self>)` | `false` | Shows that the person sent a new message instead of answering: the card says it was not answered and takes no input. `false` brings a moved-on card back; a skipped card stays skipped. |
 | `unanswered` | `-> Option<Unanswered>` | `None` | `Skipped` or `MovedOn` once the card takes no input; `Unanswered` is in `isonomic_ui_extra::common`. Escape skips at once, and a skip is final; a form moved on from keeps what was typed and gets it back when the host brings the form back. |
 | `FormCardEvent::Skipped` | none | none | Emitted when the person declines to fill in the form. |
+| `answered` | `Vec<(SharedString, FormValue)>` | none | Starts the form frozen with these answers by field name. |
+| `set_answered` | `(Option<Vec<(SharedString, FormValue)>>, &mut Context<Self>)` | `None` | Freezes the form on these answers: the summary, read-only, marked answered, with no way back to editing. This is how an answered form is drawn again from history; `None` thaws it. |
+| `set_unanswered` | `(Option<Unanswered>, &mut Context<Self>)` | `None` | Shows why the form takes no answer any more, including `Expired` and `Withdrawn`. |
+| `frozen` | `-> bool` | `false` | Whether the form is answered from history or not answered for a reason; a frozen form takes no input and reports nothing. |
 
 Built-in checks cover required fields (a checkbox or switch counts as
 answered when it is on), the shape of an email address and the bounds of a

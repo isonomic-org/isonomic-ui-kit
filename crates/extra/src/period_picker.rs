@@ -22,7 +22,7 @@ use isonomic_ui::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Unanswered, resting_shadow, unanswered_note};
+use crate::common::{Unanswered, answered_note, resting_shadow, unanswered_note};
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -152,6 +152,7 @@ pub struct PeriodPicker {
     on_month: Option<MonthHandler>,
     on_skip: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     unanswered: Option<Unanswered>,
+    answered: bool,
 }
 
 impl PeriodPicker {
@@ -170,6 +171,7 @@ impl PeriodPicker {
             on_month: None,
             on_skip: None,
             unanswered: None,
+            answered: false,
         }
     }
 
@@ -226,6 +228,14 @@ impl PeriodPicker {
         self
     }
 
+    /// Freeze the picker on its span as the answer given: the span in words,
+    /// marked answered, with no months to press. This is how an answered
+    /// picker is drawn again from history. It needs both ends of the span.
+    pub fn answered(mut self, answered: bool) -> Self {
+        self.answered = answered;
+        self
+    }
+
     /// Run with -1 or 1 when the month buttons are clicked.
     pub fn on_month(mut self, handler: impl Fn(i32, &mut Window, &mut App) + 'static) -> Self {
         self.on_month = Some(Rc::new(handler));
@@ -248,8 +258,17 @@ impl RenderOnce for PeriodPicker {
             })
             .read(cx)
             .clone();
-        if let Some(why) = self.unanswered {
+        let answer = self
+            .start
+            .zip(self.end)
+            .filter(|_| self.answered)
+            .map(|(a, b)| span_words(a, b));
+        if self.unanswered.is_some() || answer.is_some() {
             // No months to press: only what became of the question.
+            let note = match (self.unanswered, answer) {
+                (Some(why), _) => unanswered_note(why, cx),
+                (None, answer) => answered_note(answer.unwrap_or_default(), cx),
+            };
             return div()
                 .id(self.id.clone())
                 .track_focus(&focus)
@@ -257,7 +276,7 @@ impl RenderOnce for PeriodPicker {
                 .bg(cx.theme().background)
                 .shadow(resting_shadow(cx))
                 .p_3()
-                .child(unanswered_note(why, cx))
+                .child(note)
                 .refine_style(&self.style)
                 .into_any_element();
         }
