@@ -10,13 +10,15 @@ use crate::{
     h_resizable,
     input::{Escape, Input, InputState},
     resizable_panel,
-    setting::SettingPage,
-    sidebar::{Sidebar, SidebarMenu, SidebarMenuItem},
+    setting::{
+        SelectIndex, SettingPage, SettingsSelection, page::PageChrome, selection::SettingsFilter,
+    },
+    sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
 };
 use gpui::{
     App, AppContext as _, Axis, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, StyleRefinement, Styled, Window, container_query, div,
-    prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
+    container_query, div, prelude::FluentBuilder as _, px, relative,
 };
 use rust_i18n::t;
 
@@ -44,6 +46,7 @@ pub struct Settings {
     sidebar_size_range: Range<Pixels>,
     sidebar_style: StyleRefinement,
     default_selected_index: SelectIndex,
+    selection: Option<Entity<SettingsSelection>>,
     header_style: StyleRefinement,
 }
 
@@ -59,6 +62,7 @@ impl Settings {
             sidebar_size_range: px(160.0)..px(360.0),
             sidebar_style: StyleRefinement::default(),
             default_selected_index: SelectIndex::default(),
+            selection: None,
             header_style: StyleRefinement::default(),
         }
     }
@@ -87,6 +91,26 @@ impl Settings {
         self
     }
 
+    /// Add pages under one section heading in the sidebar.
+    pub fn section(
+        mut self,
+        title: impl Into<SharedString>,
+        pages: impl IntoIterator<Item = SettingPage>,
+    ) -> Self {
+        let title = title.into();
+        self.pages
+            .extend(pages.into_iter().map(|page| page.section(title.clone())));
+        self
+    }
+
+    /// Keep the page, tab and sub-page on display in an entity the app
+    /// holds, so code can open a page and follow what people pick. Without
+    /// one the screen keeps its own, starting at `default_selected_index`.
+    pub fn selection(mut self, selection: &Entity<SettingsSelection>) -> Self {
+        self.selection = Some(selection.clone());
+        self
+    }
+
     /// Set the default variant for all setting groups.
     ///
     /// All setting groups will use this variant unless overridden individually.
@@ -101,7 +125,8 @@ impl Settings {
         self
     }
 
-    /// Set the default index of the page to be selected.
+    /// Set the default index of the page to be selected. Ignored when the
+    /// app passes its own [`Settings::selection`].
     pub fn default_selected_index(mut self, index: SelectIndex) -> Self {
         self.default_selected_index = index;
         self
@@ -121,12 +146,45 @@ impl Settings {
         window: &mut Window,
         cx: &mut App,
     ) -> gpui::AnyElement {
-        let page_ix = state.read(cx).selected_index.page_ix;
+        let selection = state.read(cx).selection.read(cx);
+        let page_ix = selection.page_ix();
+        let searching = !state.read(cx).search_input.read(cx).value().is_empty();
         if let Some(page) = self.pages.get(page_ix)
             && !filter.groups[page_ix].is_empty()
         {
+            let sub_pages = selection.sub_pages().to_vec();
+            if !searching
+                && !sub_pages.is_empty()
+                && let Some(sub_page) = page.sub_page_at(&sub_pages)
+            {
+                let groups = (0..sub_page.groups.len()).collect::<Vec<_>>();
+                let chrome = PageChrome {
+                    page_ix,
+                    list_key: format!("list-state:{page_ix}/{}", sub_pages.join("/")).into(),
+                    tab_ix: None,
+                    back: true,
+                    track_scroll: false,
+                };
+                return sub_page
+                    .render(&groups, state, chrome, options, window, cx)
+                    .into_any_element();
+            }
+
+            // A search shows the matches of every tab together.
+            let tab_ix = (!searching && !page.tabs.is_empty()).then(|| selection.tab_ix(page_ix));
+            let groups = match tab_ix {
+                Some(tab_ix) => page.groups_on_tab(&filter.groups[page_ix], tab_ix),
+                None => filter.groups[page_ix].clone(),
+            };
+            let chrome = PageChrome {
+                page_ix,
+                list_key: format!("list-state:{page_ix}").into(),
+                tab_ix,
+                back: false,
+                track_scroll: true,
+            };
             return page
-                .render(page_ix, &filter.groups[page_ix], state, options, window, cx)
+                .render(&groups, state, chrome, options, window, cx)
                 .into_any_element();
         }
 
@@ -161,8 +219,19 @@ impl Settings {
         _: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
-        let selected_index = state.read(cx).selected_index;
+        let selection = state.read(cx).selection.clone();
         let search_input = state.read(cx).search_input.clone();
+
+        // Pages next to each other with the same section share a heading.
+        // Pages with no section form groups with no heading.
+        let mut sections: Vec<(Option<SharedString>, Vec<usize>)> = Vec::new();
+        for page_ix in filter.visible_pages() {
+            let section = self.pages[page_ix].section.clone();
+            match sections.last_mut() {
+                Some((last, pages)) if *last == section => pages.push(page_ix),
+                _ => sections.push((section, vec![page_ix])),
+            }
+        }
 
         Sidebar::new("settings-sidebar")
             .w(relative(1.))
@@ -192,64 +261,69 @@ impl Settings {
                     })
                     .child(Input::new(&search_input).prefix(IconName::Search)),
             )
-            .child(
-                SidebarMenu::new().children(filter.visible_pages().map(|page_ix| {
-                    let page = &self.pages[page_ix];
-                    let groups = &filter.groups[page_ix];
-                    let is_page_active = selected_index.page_ix == page_ix
-                        && (selected_index.group_ix.is_none() || groups.len() == 1);
-                    // Going to a page opens its groups; clicking the title of
-                    // the page on display again folds or unfolds them.
-                    let is_page_shown = selected_index.page_ix == page_ix;
-                    SidebarMenuItem::new(page.title.clone())
-                        .click_to_open(!is_page_shown)
-                        .click_to_toggle(is_page_shown)
-                        .when_some(page.icon.clone(), |this, icon| this.icon(icon))
-                        .default_open(page.default_open)
-                        .active(is_page_active)
-                        .on_click({
-                            let state = state.clone();
-                            move |_, _, cx| {
-                                state.update(cx, |state, cx| {
-                                    state.selected_index = SelectIndex {
-                                        page_ix,
-                                        ..Default::default()
-                                    };
-                                    state.deferred_scroll_group_ix = None;
-                                    cx.notify();
-                                })
-                            }
-                        })
-                        .when(groups.len() > 1, |this| {
-                            this.children(
-                                groups
-                                    .iter()
-                                    .copied()
-                                    .filter(|&ix| page.groups[ix].title.is_some())
-                                    .map(|group_ix| {
-                                        let group = &page.groups[group_ix];
-                                        let is_active = selected_index.page_ix == page_ix
-                                            && selected_index.group_ix == Some(group_ix);
-                                        let title = group.title.clone().unwrap_or_default();
+            .children(sections.into_iter().map(|(section, pages)| {
+                SidebarGroup::new(section.unwrap_or_default()).child(
+                    SidebarMenu::new().children(
+                        pages
+                            .into_iter()
+                            .map(|page_ix| self.render_page_item(page_ix, &selection, filter, cx)),
+                    ),
+                )
+            }))
+    }
 
-                                        SidebarMenuItem::new(title).active(is_active).on_click({
-                                            let state = state.clone();
-                                            move |_, _, cx| {
-                                                state.update(cx, |state, cx| {
-                                                    state.selected_index = SelectIndex {
-                                                        page_ix,
-                                                        group_ix: Some(group_ix),
-                                                    };
-                                                    state.deferred_scroll_group_ix = Some(group_ix);
-                                                    cx.notify();
-                                                })
-                                            }
-                                        })
-                                    }),
-                            )
-                        })
-                })),
-            )
+    fn render_page_item(
+        &self,
+        page_ix: usize,
+        selection: &Entity<SettingsSelection>,
+        filter: &SettingsFilter,
+        cx: &App,
+    ) -> SidebarMenuItem {
+        let selected_index = selection.read(cx).index();
+        let page = &self.pages[page_ix];
+        let groups = &filter.groups[page_ix];
+        // A tabbed page's tabs are its contents; its groups are not listed.
+        let groups_listed = groups.len() > 1 && page.tabs.is_empty();
+        let is_page_active = selected_index.page_ix == page_ix
+            && (selected_index.group_ix.is_none() || !groups_listed);
+        // Going to a page opens its groups; clicking the title of
+        // the page on display again folds or unfolds them.
+        let is_page_shown = selected_index.page_ix == page_ix;
+        SidebarMenuItem::new(page.title.clone())
+            .click_to_open(!is_page_shown)
+            .click_to_toggle(is_page_shown)
+            .when_some(page.icon.clone(), |this, icon| this.icon(icon))
+            .default_open(page.default_open)
+            .active(is_page_active)
+            .on_click({
+                let selection = selection.clone();
+                move |_, _, cx| {
+                    selection.update(cx, |selection, cx| selection.select_page(page_ix, cx))
+                }
+            })
+            .when(groups_listed, |this| {
+                this.children(
+                    groups
+                        .iter()
+                        .copied()
+                        .filter(|&ix| page.groups[ix].title.is_some())
+                        .map(|group_ix| {
+                            let group = &page.groups[group_ix];
+                            let is_active = selected_index.page_ix == page_ix
+                                && selected_index.group_ix == Some(group_ix);
+                            let title = group.title.clone().unwrap_or_default();
+
+                            SidebarMenuItem::new(title).active(is_active).on_click({
+                                let selection = selection.clone();
+                                move |_, _, cx| {
+                                    selection.update(cx, |selection, cx| {
+                                        selection.select_group(page_ix, group_ix, cx)
+                                    })
+                                }
+                            })
+                        }),
+                )
+            })
     }
 }
 
@@ -260,58 +334,8 @@ impl Sizable for Settings {
     }
 }
 
-/// Visible groups in each original page. Filtering never renumbers source data.
-struct SettingsFilter {
-    groups: Vec<Vec<usize>>,
-}
-
-impl SettingsFilter {
-    fn new(pages: &[SettingPage], query: &str, cx: &App) -> Self {
-        Self {
-            groups: pages
-                .iter()
-                .map(|page| {
-                    page.groups
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(ix, group)| group.is_match(query, cx).then_some(ix))
-                        .collect()
-                })
-                .collect(),
-        }
-    }
-
-    fn visible_pages(&self) -> impl Iterator<Item = usize> + '_ {
-        self.groups
-            .iter()
-            .enumerate()
-            .filter_map(|(ix, groups)| (!groups.is_empty()).then_some(ix))
-    }
-
-    fn selected_index(&self, selected: SelectIndex) -> SelectIndex {
-        let page_ix = self
-            .visible_pages()
-            .find(|&ix| ix == selected.page_ix)
-            .or_else(|| self.visible_pages().next());
-        let Some(page_ix) = page_ix else {
-            // Keep the selection while there are no results so clearing the query
-            // can restore it. The empty filter prevents rendering a stale page.
-            return selected;
-        };
-
-        SelectIndex {
-            page_ix,
-            group_ix: selected
-                .group_ix
-                .filter(|ix| page_ix == selected.page_ix && self.groups[page_ix].contains(ix)),
-        }
-    }
-}
-
 pub(super) struct SettingsState {
-    pub(super) selected_index: SelectIndex,
-    /// If set, defer scrolling to this group index after rendering.
-    pub(super) deferred_scroll_group_ix: Option<usize>,
+    pub(super) selection: Entity<SettingsSelection>,
     pub(super) search_input: Entity<InputState>,
 }
 
@@ -418,12 +442,6 @@ impl Default for RenderOptions {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-pub struct SelectIndex {
-    pub page_ix: usize,
-    pub group_ix: Option<usize>,
-}
-
 impl RenderOnce for Settings {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
@@ -435,10 +453,18 @@ impl RenderOnce for Settings {
 
             SettingsState {
                 search_input,
-                selected_index: self.default_selected_index,
-                deferred_scroll_group_ix: None,
+                selection: match &self.selection {
+                    Some(selection) => selection.clone(),
+                    None => cx.new(|_| SettingsSelection::with_index(self.default_selected_index)),
+                },
             }
         });
+        // Follow the app's selection if it hands over a different one.
+        if let Some(selection) = &self.selection
+            && state.read(cx).selection != *selection
+        {
+            state.update(cx, |state, _| state.selection = selection.clone());
+        }
 
         // The placeholder is localized when the state is created, and rebuilding
         // the state would lose the selected page, so follow a runtime locale
@@ -451,14 +477,20 @@ impl RenderOnce for Settings {
             });
         }
 
+        let selection = state.read(cx).selection.clone();
+        let pages = &self.pages;
+        selection.update(cx, |selection, _| selection.resolve(pages));
         let query = search_input.read(cx).value();
         let filter = SettingsFilter::new(&self.pages, &query, cx);
-        let previous = state.read(cx).selected_index;
+        let previous = selection.read(cx).index();
         let selected = filter.selected_index(previous);
-        if selected.page_ix != previous.page_ix || selected.group_ix != previous.group_ix {
-            state.update(cx, |state, _| {
-                state.selected_index = selected;
-                state.deferred_scroll_group_ix = None;
+        if selected != previous {
+            selection.update(cx, |selection, _| {
+                if selected.page_ix != previous.page_ix {
+                    selection.sub_pages.clear();
+                }
+                selection.index = selected;
+                selection.scroll_to_group = None;
             });
         }
         let options = RenderOptions::new()
@@ -492,3 +524,7 @@ impl RenderOnce for Settings {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests_nav.rs"]
+mod tests_nav;

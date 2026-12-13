@@ -122,7 +122,9 @@ fn selection(host: &Entity<SettingsHost>, cx: &mut VisualTestContext) -> (usize,
             .as_ref()
             .unwrap()
             .read(cx)
-            .selected_index;
+            .selection
+            .read(cx)
+            .index();
         (selected.page_ix, selected.group_ix)
     })
 }
@@ -360,8 +362,9 @@ fn search_placeholder_follows_the_locale_and_keeps_the_page(cx: &mut TestAppCont
     // The locale is process-wide and tests run in parallel, so stand in for a
     // switch with a state that was created under another locale.
     cx.update(|window, cx| {
-        state.update(cx, |state, _| {
-            state.selected_index = SelectIndex {
+        let selection = state.read(cx).selection.clone();
+        selection.update(cx, |selection, _| {
+            selection.index = SelectIndex {
                 page_ix: 2,
                 group_ix: None,
             };
@@ -518,10 +521,10 @@ fn selecting_a_group_from_another_page_scrolls_to_it(cx: &mut TestAppContext) {
     let select = |page_ix, group_ix: Option<usize>, cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
             let state = host.read(cx).state.clone().unwrap();
-            state.update(cx, |state, cx| {
-                state.selected_index = SelectIndex { page_ix, group_ix };
-                state.deferred_scroll_group_ix = group_ix;
-                cx.notify();
+            let selection = state.read(cx).selection.clone();
+            selection.update(cx, |selection, cx| match group_ix {
+                Some(group_ix) => selection.select_group(page_ix, group_ix, cx),
+                None => selection.select_page(page_ix, cx),
             });
         });
         draw(cx);

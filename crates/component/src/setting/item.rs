@@ -16,6 +16,7 @@ use crate::{
         fields::{
             BoolField, DropdownField, NumberField, ResetHandler, SettingFieldRender, StringField,
         },
+        link::LinkHandler,
     },
     text::Text,
     v_flex,
@@ -42,6 +43,14 @@ pub enum SettingItem {
         /// performs the reset.
         reset_handler: Option<ResetHandler>,
         render: Rc<dyn Fn(&RenderOptions, &mut Window, &mut App) -> AnyElement + 'static>,
+    },
+    /// A row that leads somewhere when pressed; see [`SettingItem::link`].
+    Link {
+        title: SharedString,
+        description: Option<Text>,
+        keywords: Vec<SharedString>,
+        disabled: bool,
+        on_click: LinkHandler,
     },
 }
 
@@ -96,7 +105,7 @@ impl SettingItem {
             }
             // `on_reset` is meaningless for a value-bearing item: use the
             // field's own `default_value` / `SettingField::on_reset` instead.
-            SettingItem::Item { .. } => {
+            SettingItem::Item { .. } | SettingItem::Link { .. } => {
                 debug_assert!(
                     false,
                     "SettingItem::on_reset only applies to SettingItem::Element; \
@@ -121,6 +130,7 @@ impl SettingItem {
         match &mut self {
             SettingItem::Item { keywords: k, .. } => *k = keywords,
             SettingItem::Element { keywords: k, .. } => *k = keywords,
+            SettingItem::Link { keywords: k, .. } => *k = keywords,
         }
         self
     }
@@ -136,16 +146,17 @@ impl SettingItem {
         match &mut self {
             SettingItem::Item { disabled: d, .. } => *d = disabled,
             SettingItem::Element { disabled: d, .. } => *d = disabled,
+            SettingItem::Link { disabled: d, .. } => *d = disabled,
         }
         self
     }
 
     /// Set the description of the setting item.
     ///
-    /// Only applies to [`SettingItem::Item`].
+    /// Only applies to [`SettingItem::Item`] and [`SettingItem::Link`].
     pub fn description(mut self, description: impl Into<Text>) -> Self {
         match &mut self {
-            SettingItem::Item { description: d, .. } => {
+            SettingItem::Item { description: d, .. } | SettingItem::Link { description: d, .. } => {
                 *d = Some(description.into());
             }
             SettingItem::Element { .. } => {}
@@ -161,7 +172,7 @@ impl SettingItem {
             SettingItem::Item { layout: l, .. } => {
                 *l = layout;
             }
-            SettingItem::Element { .. } => {}
+            SettingItem::Element { .. } | SettingItem::Link { .. } => {}
         }
         self
     }
@@ -169,6 +180,12 @@ impl SettingItem {
     pub(crate) fn is_match(&self, query: &str, cx: &App) -> bool {
         match self {
             SettingItem::Item {
+                title,
+                description,
+                keywords,
+                ..
+            }
+            | SettingItem::Link {
                 title,
                 description,
                 keywords,
@@ -195,6 +212,7 @@ impl SettingItem {
             SettingItem::Element { reset_handler, .. } => reset_handler
                 .as_ref()
                 .is_some_and(|(is_dirty, _)| is_dirty(cx)),
+            SettingItem::Link { .. } => false,
         }
     }
 
@@ -206,6 +224,7 @@ impl SettingItem {
                     reset(window, cx);
                 }
             }
+            SettingItem::Link { .. } => {}
         }
     }
 
@@ -327,6 +346,13 @@ impl SettingItem {
                     .when(disabled, |this| this.opacity(0.5))
                     .child((render)(&options.with_disabled(disabled), window, cx))
                     .into_any_element(),
+                SettingItem::Link {
+                    title,
+                    description,
+                    disabled,
+                    on_click,
+                    ..
+                } => Self::render_link(title, description, disabled, on_click, cx),
             })
     }
 }
