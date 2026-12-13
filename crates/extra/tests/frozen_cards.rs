@@ -39,8 +39,8 @@ impl Render for Show {
     }
 }
 
-/// Draws one entity card.
-struct Holder<T: 'static>(Entity<T>, Option<Subscription>);
+/// Draws one entity card, keeping what listens to it.
+struct Holder<T: 'static>(Entity<T>, #[allow(dead_code)] Option<Subscription>);
 
 impl<T: Render> Render for Holder<T> {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
