@@ -2,9 +2,10 @@
 
 One request working its way down a list of targets until one answers. The
 targets, whether models, providers or regions, sit in the order they are
-tried on a rail between the request and the response. Each says what
-happened to it, so it is plain which one answered and why the ones before
-it did not. Every state is written out in words, not only coloured.
+tried, in a column of cards between the request on the left and the
+response on the right, joined by curved links that take the colour of what
+happened. Each card says what happened to it, so it is plain which one
+answered and why the ones before it did not. Every state is written out in words, not only coloured.
 
 ## When to use
 
@@ -89,7 +90,7 @@ fn all_down() -> impl IntoElement {
 | `FallbackRouteView::new` | `(impl Into<ElementId>, impl Into<SharedString>)` | none | Creates the view from its id and a heading saying what was asked. |
 | `route` | `impl Into<SharedString>` | none | The route the request takes, shown on the request row. |
 | `attempt` | `RouteAttempt` | none | Adds a target after the ones already added; call once per target. |
-| `total_cost` | `impl Into<SharedString>` | none | What the whole request cost, already formatted, shown in the header. |
+| `total_cost` | `impl Into<SharedString>` | none | What the whole request cost, already formatted, shown in the title bar. |
 | `on_retry` | `Fn(&mut Window, &mut App)` | no button | Shows "Try again" once every target has failed. |
 | `RouteAttempt::new` | `impl Into<SharedString>` | none | A target by name, waiting for its turn. |
 | `RouteAttempt::provider` | `impl Into<SharedString>` | none | Where the target runs, written beside its name. |
@@ -97,6 +98,7 @@ fn all_down() -> impl IntoElement {
 | `RouteAttempt::note` | `impl Into<SharedString>` | the status words | Why, in place of the status words; for example an error. |
 | `RouteAttempt::elapsed` | `Duration` | none | How long the try took, or has taken so far. |
 | `RouteAttempt::cost` | `impl Into<SharedString>` | none | What the try cost, already formatted. |
+| `RouteAttempt::tries` | `usize` | 1 once tried | How many times the target was tried, drawn as a strip of small blocks on its card. |
 
 `AttemptStatus` has five values:
 
@@ -108,30 +110,32 @@ fn all_down() -> impl IntoElement {
 - `Skipped`: never tried, because an earlier target answered; it reads
   "Not reached".
 
-The header sums up where the request stands from these statuses, such as
-"Trying 2 of 4", "Answered on try 2 of 3" or "All 2 failed", and adds up
+The title bar above the card sums up where the request stands from these
+statuses, such as "Attempt 2 of 4", "Answered on try 2 of 3" or "All 2 failed", and adds up
 the time of every try. The view implements `Styled`.
 
 ## Keyboard interactions
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves to "Try again" once every target has failed. |
+| `Tab` | Moves from card to card, each with a focus ring, then to "Try again" once every target has failed. |
 | `Enter` or `Space` | On "Try again": runs `on_retry`. |
 
 ## Accessibility
 
 - Every state is written in words ("Failed", "Trying now", "Not
   reached"), and a note can say exactly why, so nothing rests on colour.
-- The header states the outcome in a sentence, and the response row says
+- Each card is a group named by its target, provider and status words.
+- The title bar states the outcome in a sentence, and the response row says
   where the answer came from, or that there was none.
 - Times are written short and in full units, such as "660 ms", "1.6 s" or
   "1 m 05 s".
 
 ## Responsive behavior
 
-- The view fills its container up to 480 pixels wide; a long heading is
-  cut short so the outcome and the totals keep their room.
+- The view fills its container up to 740 pixels wide. The request and
+  response keep 140 pixels each; the column of cards gives up width first,
+  and long names are cut short.
 - Colours come from the active theme, so light and dark modes follow the
   rest of the app.
 
