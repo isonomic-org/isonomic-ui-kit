@@ -504,6 +504,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "fault_tree",
             "option_tree",
             "handoff_relay",
+            "relay_run",
             "handoff_swimlanes",
             "sequence_diagram",
             "model_router",

@@ -14,7 +14,6 @@ use isonomic_ui::{
 use isonomic_ui_extra::handoff_relay::{
     Handoff, HandoffItem, HandoffRelay, ItemKind, RelayTask, RelayTaskStatus, RelayWorker,
 };
-use isonomic_ui_extra::relay_run::{RelayAgent, RelayEvent, RelayRun};
 
 /// How long a pretend worker takes before it hands a task on.
 const WORK_FOR: Duration = Duration::from_secs(3);
@@ -27,7 +26,6 @@ pub struct HandoffRelayStory {
     handoffs: Vec<Handoff>,
     restored: Vec<(SharedString, SharedString)>,
     last: SharedString,
-    paused: bool,
     _work: Option<Task<()>>,
 }
 
@@ -76,7 +74,6 @@ impl HandoffRelayStory {
             ],
             restored: Vec::new(),
             last: "Nothing yet".into(),
-            paused: false,
             _work: None,
         })
     }
@@ -183,42 +180,7 @@ impl Render for HandoffRelayStory {
                 })
             });
 
-        let pause_story = cx.entity();
-        let run = RelayRun::new("close-run", "Month-end close")
-            .task("Supplier statement match")
-            .elapsed("4:12")
-            .cost("$1.53")
-            .agent(RelayAgent::new("Collector").role("Gathers"))
-            .agent(RelayAgent::new("Preparer").role("Drafts"))
-            .agent(RelayAgent::new("Checker").role("Ties out"))
-            .agent(RelayAgent::new("Poster").role("Posts"))
-            .current(1)
-            .progress(0.4)
-            .event(RelayEvent::new(
-                IconName::Search,
-                "Collected 14 statements",
-                "0:38",
-            ))
-            .event(
-                RelayEvent::new(IconName::FileText, "Handed to Preparer", "1:05")
-                    .note("statements.zip"),
-            )
-            .event(RelayEvent::new(
-                IconName::Check,
-                "Matched 9 of 14 suppliers",
-                "3:51",
-            ))
-            .doing("matching the last 5 suppliers")
-            .paused(self.paused)
-            .on_pause(move |paused, _, cx| {
-                pause_story.update(cx, |this, cx| {
-                    this.paused = paused;
-                    this.last = if paused { "Run paused" } else { "Run resumed" }.into();
-                    cx.notify();
-                })
-            });
-
-        v_flex().gap_3().child(relay).child(run).child(
+        v_flex().gap_3().child(relay).child(
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
