@@ -12,12 +12,10 @@
 
 use std::time::Duration;
 
-use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
-    avatar::Avatar,
+    ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
     bubble::{Bubble, BubbleContent, BubbleVariant},
     button::{Button, ButtonVariants as _},
     h_flex,
@@ -25,9 +23,9 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, hsla,
     prelude::FluentBuilder as _, px, relative,
 };
 
@@ -69,10 +67,10 @@ pub enum Speaker {
 /// How much room the turns get.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Density {
-    /// Avatars and generous spacing.
+    /// Generous spacing.
     #[default]
     Comfortable,
-    /// No avatars and tighter spacing.
+    /// Tighter spacing, for side panels.
     Dense,
 }
 
@@ -83,6 +81,7 @@ pub struct ThreadMessage {
     text: SharedString,
     at: i64,
     author: Option<SharedString>,
+    model: Option<SharedString>,
     streaming: bool,
     rich: Option<AnyElement>,
 }
@@ -101,6 +100,7 @@ impl ThreadMessage {
             text: text.into(),
             at,
             author: None,
+            model: None,
             streaming: false,
             rich: None,
         }
@@ -109,6 +109,12 @@ impl ThreadMessage {
     /// The name on the turn, instead of the thread's name for that side.
     pub fn author(mut self, author: impl Into<SharedString>) -> Self {
         self.author = Some(author.into());
+        self
+    }
+
+    /// The model that wrote an assistant's turn, shown beside its name.
+    pub fn model(mut self, model: impl Into<SharedString>) -> Self {
+        self.model = Some(model.into());
         self
     }
 
@@ -122,6 +128,18 @@ impl ThreadMessage {
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.rich = Some(content.into_any_element());
         self
+    }
+}
+
+/// The height of a line of message text.
+const MESSAGE_LINE: f32 = 20.;
+
+/// The fill of a person's bubble: a 4% wash, 5% in dark mode.
+fn person_fill(cx: &App) -> Hsla {
+    if cx.theme().mode.is_dark() {
+        hsla(0., 0., 1., 0.05)
+    } else {
+        hsla(0., 0., 0., 0.04)
     }
 }
 
@@ -417,7 +435,6 @@ impl RenderOnce for ChatThread {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let part = |name: &'static str| ElementId::NamedChild(self.id.clone().into(), name.into());
         let theme = cx.theme();
-        let quiet = theme.muted_foreground;
         let accent = theme.info;
         let ink = theme.foreground;
         let still = cx.reduce_motion();
@@ -497,44 +514,33 @@ impl RenderOnce for ChatThread {
                 );
             }
 
-            let avatar = (!dense).then(|| {
-                if place.grouped {
-                    div().w(px(28.)).flex_none().into_any_element()
-                } else if person {
-                    Avatar::new()
-                        .name(name.clone())
-                        .with_size(px(28.))
-                        .into_any_element()
-                } else {
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .size(px(28.))
-                        .rounded_full()
-                        .bg(accent.opacity(0.15))
-                        .text_color(accent)
-                        .child(Icon::new(CatalogIcon::Sparkles).size(px(14.)))
-                        .into_any_element()
-                }
-            });
-
-            let hover = SharedString::from(format!("turn-{}", message.id));
-            let header = (!place.grouped).then(|| {
+            // The assistant's turns open with a header row: a small mark, the
+            // name, then the model and time in faint ink. A person's turns are
+            // bubbles with no header.
+            let faint = isonomic_ui::component::look::ink::faint(cx);
+            let mark = cx.theme().magenta;
+            let header = (!place.grouped && !person).then(|| {
                 h_flex()
-                    .items_baseline()
+                    .debug_selector(|| "chat-turn-header".into())
+                    .items_center()
                     .gap_2()
-                    .when(person, |this| this.flex_row_reverse())
-                    .text_body()
-                    .child(div().font_medium().child(name.clone()))
+                    .child(div().flex_none().size(px(16.)).rounded(px(4.)).bg(mark))
+                    .child(
+                        div()
+                            .text_label()
+                            .line_height(px(16.))
+                            .text_color(ink)
+                            .child(name.clone()),
+                    )
                     .child(
                         div()
                             .text_caption()
-                            .text_color(quiet)
-                            .opacity(0.)
-                            .group_hover(hover.clone(), |this| this.opacity(1.))
-                            .child(time.clone()),
+                            .line_height(px(16.))
+                            .text_color(faint)
+                            .child(match &message.model {
+                                Some(model) => format!("{model} \u{b7} {time}"),
+                                None => time.clone(),
+                            }),
                     )
             });
 
@@ -567,7 +573,7 @@ impl RenderOnce for ChatThread {
                         .w_full()
                         .children(lines.into_iter().map(|line| {
                             div()
-                                .min_h(px(22.))
+                                .min_h(px(MESSAGE_LINE))
                                 .child(SharedString::from(line.to_string()))
                         }))
                         .when_some(last, |this, last| {
@@ -582,7 +588,7 @@ impl RenderOnce for ChatThread {
                             this.child(
                                 h_flex()
                                     .flex_wrap()
-                                    .min_h(px(22.))
+                                    .min_h(px(MESSAGE_LINE))
                                     .children(words.into_iter().map(|word| {
                                         div().max_w_full().whitespace_nowrap().child(word)
                                     }))
@@ -591,6 +597,8 @@ impl RenderOnce for ChatThread {
                         })
                 }
             };
+            // Message text is set in the serif on 20px lines.
+            let serif = cx.theme().serif_font_family.clone();
             let content = if person {
                 Bubble::new()
                     .with_variant(BubbleVariant::Secondary)
@@ -599,23 +607,29 @@ impl RenderOnce for ChatThread {
                     .content(
                         BubbleContent::new()
                             .rounded(px(16.))
-                            .when(!place.grouped, |this| this.rounded_tr(px(10.)))
+                            .bg(person_fill(cx))
                             .px(px(14.))
-                            .py_2()
+                            .py(px(10.))
                             .text_message()
+                            .line_height(px(MESSAGE_LINE))
+                            .font_family(serif)
                             .text_color(ink)
                             .child(body),
                     )
             } else {
-                Bubble::new()
-                    .with_variant(BubbleVariant::Ghost)
-                    .content(BubbleContent::new().text_message().child(body))
+                Bubble::new().with_variant(BubbleVariant::Ghost).content(
+                    BubbleContent::new()
+                        .text_message()
+                        .line_height(px(MESSAGE_LINE))
+                        .font_family(serif)
+                        .text_color(ink)
+                        .child(body),
+                )
             };
 
             let article = h_flex()
                 .id(turn("turn"))
                 .test_support()
-                .group(hover)
                 .relative()
                 .items_start()
                 .gap(px(10.))
@@ -625,11 +639,11 @@ impl RenderOnce for ChatThread {
                 })
                 .role(Role::Group)
                 .aria_label(format!("{name}, {time}"))
-                .children(avatar)
                 .child(
                     v_flex()
                         .min_w_0()
-                        .gap_1()
+                        .when(person, |this| this.gap_1())
+                        .when(!person, |this| this.gap_2())
                         .map(|this| {
                             if person {
                                 this.items_end().max_w(relative(0.8))

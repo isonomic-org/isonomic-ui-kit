@@ -45,9 +45,9 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyView, App, AppContext as _, ClipboardEntry, Context,
-    ElementId, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, Image,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    ElementId, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, hsla,
     prelude::FluentBuilder as _, px, relative,
 };
 
@@ -804,6 +804,25 @@ impl PromptComposer {
     }
 }
 
+/// The side of a compact composer's tool and send buttons.
+const TOOL_BUTTON: f32 = 28.;
+
+/// The composer's corner radius: 6px rounder than a card's.
+fn composer_radius(card: Pixels) -> Pixels {
+    card + px(6.)
+}
+
+/// The fill and ink of the send button with nothing to send, before the
+/// disabled fade to 40%: they land on a 6% wash and a 27% arrow.
+fn idle_send_colors(cx: &App) -> (Hsla, Hsla) {
+    let base = if cx.theme().mode.is_dark() {
+        hsla(0., 0., 1., 1.)
+    } else {
+        hsla(0., 0., 0., 1.)
+    };
+    (base.alpha(0.06 / 0.4), base.alpha(0.27 / 0.4))
+}
+
 impl Render for PromptComposer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -811,7 +830,8 @@ impl Render for PromptComposer {
         let line = theme.border;
         let quiet = theme.muted_foreground;
         let danger = theme.danger;
-        let radius = theme.radius_lg;
+        // The composer's corners are rounder than a card's.
+        let radius = composer_radius(theme.radius_lg);
         let focused = self.field.focus_handle(cx).contains_focused(window, cx);
 
         let text = self.field.read(cx).value();
@@ -875,10 +895,22 @@ impl Render for PromptComposer {
             .map(|attachment| self.chip(attachment, cx).into_any_element())
             .collect();
 
+        let comfortable = self.comfortable;
+        let square = move |button: Button| {
+            if comfortable {
+                button
+            } else {
+                button
+                    .size(px(TOOL_BUTTON))
+                    .rounded(px(8.))
+                    .icon_size(isonomic_ui::component::Size::Medium)
+            }
+        };
         let plus = self.attach.then(|| {
             Button::new("attach")
                 .ghost()
                 .small()
+                .map(square)
                 .icon(IconName::Plus)
                 .disabled(disabled)
                 .tooltip("Add files and more")
@@ -993,6 +1025,7 @@ impl Render for PromptComposer {
             Button::new("model")
                 .ghost()
                 .small()
+                .when(!comfortable, |this| this.h(px(TOOL_BUTTON)))
                 .disabled(disabled)
                 .label(current.clone())
                 .dropdown_caret(true)
@@ -1021,6 +1054,7 @@ impl Render for PromptComposer {
         let mic = self.dictation.then(|| {
             let button = Button::new("dictate")
                 .small()
+                .map(square)
                 .icon(IconName::Mic)
                 .disabled(disabled)
                 .map(|this| {
@@ -1061,14 +1095,19 @@ impl Render for PromptComposer {
         });
 
         let comfortable = self.comfortable;
-        // Round and 32 px across in the comfortable size.
+        // Round and 32 px across in the comfortable size; otherwise 28px
+        // squares with 8px corners and a 16px glyph.
         let round = move |button: Button| {
             if comfortable {
                 button.size(px(32.)).rounded_full()
             } else {
                 button
+                    .size(px(TOOL_BUTTON))
+                    .rounded(px(8.))
+                    .icon_size(isonomic_ui::component::Size::Medium)
             }
         };
+        let (idle_fill, idle_ink) = idle_send_colors(cx);
         let send = if self.busy {
             Button::new("stop")
                 .small()
@@ -1080,7 +1119,15 @@ impl Render for PromptComposer {
         } else {
             Button::new("send")
                 .small()
-                .primary()
+                .map(|this| {
+                    // With nothing to send it is a quiet grey square, not a
+                    // faded black one.
+                    if sendable || comfortable {
+                        this.primary()
+                    } else {
+                        this.ghost().bg(idle_fill).text_color(idle_ink)
+                    }
+                })
                 .icon(IconName::ArrowUp)
                 .disabled(!sendable)
                 .tooltip("Send  \u{21b5}")
@@ -1119,8 +1166,11 @@ impl Render for PromptComposer {
                 }
             }))
             .w_full()
-            .gap_2()
-            .p_2()
+            // Compact: 14px over the text, 10px at the sides and below.
+            .gap(px(14.))
+            .pt(px(14.))
+            .px(px(10.))
+            .pb(px(10.))
             .when(comfortable, |this| {
                 this.gap(px(14.))
                     .pt(px(14.))
@@ -1208,6 +1258,22 @@ impl Render for PromptComposer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_composer_rounds_past_a_card() {
+        assert_eq!(composer_radius(px(10.)), px(16.));
+    }
+
+    #[isonomic_ui::test]
+    fn an_idle_send_lands_on_a_quiet_wash(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::init);
+        cx.update(|cx| {
+            // The disabled fade takes both to 40%.
+            let (fill, ink) = idle_send_colors(cx);
+            assert!((fill.a * 0.4 - 0.06).abs() < 1e-6);
+            assert!((ink.a * 0.4 - 0.27).abs() < 1e-6);
+        });
+    }
 
     #[test]
     fn something_must_be_there_to_send() {
