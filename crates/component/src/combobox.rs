@@ -1074,11 +1074,7 @@ fn render_trigger_container(
         .when(appearance, |this| {
             this.bg(bg)
                 .text_color(fg)
-                .rounded(if cx.theme().radius > px(0.) {
-                    cx.theme().radius + px(1.)
-                } else {
-                    px(0.)
-                })
+                .rounded(size.field_radius(cx.theme().radius))
                 .shadow(shadow)
         })
         .input_size(size)
