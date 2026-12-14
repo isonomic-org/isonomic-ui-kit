@@ -39,6 +39,7 @@ pub struct ElementSnapshot {
     description: Option<SharedString>,
     placeholder: Option<SharedString>,
     cursor: Option<gpui::CursorStyle>,
+    actions: Vec<gpui::accesskit::Action>,
 }
 impl fmt::Debug for ElementSnapshot {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -70,6 +71,7 @@ impl fmt::Debug for ElementSnapshot {
             .field("description", &self.description)
             .field("placeholder", &self.placeholder)
             .field("cursor", &self.cursor)
+            .field("actions", &self.actions)
             .finish()
     }
 }
@@ -143,6 +145,99 @@ impl ElementSnapshot {
     pub fn shows_pointer(&self) -> bool {
         self.cursor == Some(gpui::CursorStyle::PointingHand)
     }
+    /// The accessibility actions the element's node supports, such as
+    /// `Click` and `Focus`, in the order the accessibility layer defines them.
+    pub fn actions(&self) -> &[gpui::accesskit::Action] {
+        &self.actions
+    }
+    /// Whether the element holds the keyboard focus, as [`Self::focused`]
+    /// reports it, but `None` instead of a panic when the focus binding of a
+    /// focus-capable element was not observed.
+    pub fn focus_state(&self) -> Option<bool> {
+        self.focused
+    }
+    /// The element's identity as one string: see [`id_path`].
+    pub fn id_path(&self) -> String {
+        id_path(&self.path)
+    }
+}
+
+/// Writes a GPUI element path as one stable string: each identified element
+/// from the window's root down, joined by `/`.
+///
+/// Left out above the element are the segments that name code or a run
+/// rather than an element: views (an entity number that changes from run
+/// to run), the type-name segments GPUI adds for each component
+/// (`isonomic_ui_base::button::Button`), source locations and the children
+/// named after them, focus handles, and opaque ids. What is left are the
+/// identities the application and the library gave their elements, so the
+/// string stays the same for the same element across runs, machines and
+/// refactors of the code that draws it.
+///
+/// The element's own segment is always kept, so an element with no id of
+/// its own does not take its parent's path. When that segment names code it
+/// is written short and marked with `@`: `@lib.rs:945:14` for a source
+/// location, `@view` for a view. A test should not depend on those; giving
+/// the element an id makes its path stable. A `/` or `%` inside a segment
+/// is written `%2F` or `%25`, so the separators stay unambiguous.
+///
+/// Two elements can still share a path when only the left-out segments
+/// told them apart; the automation port numbers the later ones `#2`, `#3`.
+///
+/// Accessibility nodes carry this string as their author id, and the
+/// automation port addresses elements by it.
+pub fn id_path(path: &[ElementId]) -> String {
+    fn names_code(segment: &ElementId) -> bool {
+        match segment {
+            ElementId::View(_)
+            | ElementId::CodeLocation(_)
+            | ElementId::FocusHandle(_)
+            | ElementId::OpaqueId(_) => true,
+            ElementId::Name(name) => name.contains("::"),
+            ElementId::NamedChild(parent, _) => names_code(parent),
+            _ => false,
+        }
+    }
+    fn short(segment: &ElementId) -> String {
+        match segment {
+            ElementId::View(_) => "@view".into(),
+            ElementId::FocusHandle(_) => "@focus".into(),
+            ElementId::OpaqueId(_) => "@opaque".into(),
+            ElementId::CodeLocation(location) => {
+                let file = location.file().rsplit(['/', '\\']).next().unwrap_or("");
+                format!("@{file}:{}:{}", location.line(), location.column())
+            }
+            ElementId::Name(name) => {
+                format!("@{}", name.rsplit("::").next().unwrap_or(name))
+            }
+            ElementId::NamedChild(parent, name) => format!("{}-{name}", short(parent)),
+            other => other.to_string(),
+        }
+    }
+    let mut out = String::new();
+    for (ix, segment) in path.iter().enumerate() {
+        let leaf = ix + 1 == path.len();
+        let text = if !names_code(segment) {
+            segment.to_string()
+        } else if leaf {
+            short(segment)
+        } else {
+            continue;
+        };
+        if !out.is_empty() {
+            out.push('/');
+        }
+        out.push_str(&text.replace('%', "%25").replace('/', "%2F"));
+    }
+    out
+}
+
+/// Every accessibility action `node` supports.
+fn supported_actions(node: &gpui::accesskit::Node) -> Vec<gpui::accesskit::Action> {
+    (0u8..)
+        .map_while(gpui::accesskit::Action::n)
+        .filter(|action| node.supports_action(*action))
+        .collect()
 }
 
 /// Text that a text component painted in the window's last drawn frame.
@@ -237,6 +332,7 @@ impl Registration {
             description: semantics.description.clone(),
             placeholder: semantics.placeholder.clone(),
             cursor: facts.cursor,
+            actions: semantics.actions.clone(),
         }
     }
 }
@@ -413,6 +509,9 @@ pub struct Observed<E> {
     inner: E,
     focus: Option<FocusHandle>,
     semantic_owner: Option<SmallVec<[ElementId; 2]>>,
+    /// The element's [`id_path`], learned while laying out, which comes
+    /// before the element writes its accessibility node.
+    author_id: Option<String>,
 }
 impl<E: Element> Observed<E> {
     /// Repeated observation keeps one registration and the same native identity.
@@ -430,6 +529,7 @@ impl<E: Element> Observed<E> {
             inner: self.inner.id(id),
             focus: self.focus,
             semantic_owner: self.semantic_owner,
+            author_id: None,
         }
     }
 
@@ -440,6 +540,7 @@ impl<E: Element> Observed<E> {
             inner: f(self.inner),
             focus: self.focus,
             semantic_owner: self.semantic_owner,
+            author_id: None,
         }
     }
 
@@ -461,6 +562,7 @@ impl<E: Element> Observed<E> {
             inner,
             focus: None,
             semantic_owner: None,
+            author_id: None,
         }
     }
 }
@@ -486,6 +588,7 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
+        self.author_id = id.map(|id| id_path(id));
         self.inner.request_layout(id, inspector, window, cx)
     }
     fn prepaint(
@@ -519,6 +622,7 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
             description: node.description().map(|text| text.to_owned().into()),
             placeholder: node.placeholder().map(|text| text.to_owned().into()),
             cursor: self.inner.interactivity().base_style.mouse_cursor,
+            actions: supported_actions(&node),
         };
         let registration =
             window.with_element_state(global_id, |state: Option<Rc<Registration>>, window| {
@@ -594,6 +698,9 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
     }
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
         self.inner.write_a11y_info(node);
+        if let Some(author_id) = &self.author_id {
+            node.set_author_id(author_id.clone());
+        }
     }
     fn a11y_synthetic_children(
         &mut self,

@@ -174,7 +174,7 @@ fn target_position(
     }
 }
 
-fn move_pointer(
+pub(crate) fn move_pointer(
     window: &mut Window,
     position: Point<Pixels>,
     pressed_button: Option<MouseButton>,
@@ -193,7 +193,7 @@ fn move_pointer(
     window.render_frame(cx);
 }
 
-fn mouse_down(
+pub(crate) fn mouse_down(
     window: &mut Window,
     position: Point<Pixels>,
     button: MouseButton,
@@ -215,7 +215,7 @@ fn mouse_down(
     window.render_frame(cx);
 }
 
-fn mouse_up(
+pub(crate) fn mouse_up(
     window: &mut Window,
     position: Point<Pixels>,
     button: MouseButton,

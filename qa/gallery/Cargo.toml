@@ -10,6 +10,12 @@ description = "QA gallery: shows one gallery story in a bare window that the QA 
 name = "qa-gallery"
 path = "src/main.rs"
 
+[features]
+# Starts the automation port on the window when ISONOMIC_UI_AUTOMATION_SOCKET
+# names a socket, so a UI test can drive a story through the port instead of
+# stdin. Debug builds only.
+automation = ["isonomic-ui/automation"]
+
 [dependencies]
 isonomic-ui.workspace = true
 isonomic-ui-gallery.workspace = true

@@ -23,9 +23,10 @@ jobs:
       # under 1.97 and 1.98, while newer rustfmt lays out some macro
       # arguments differently.
       toolchain: "1.98"
-      # Default features plus the test hooks. `gpui-fast` swaps in the other
+      # Default features plus the test hooks and the automation port, whose
+      # tests need debug assertions, as this job's builds have. `gpui-fast` swaps in the other
       # GPUI backend, so --all-features would run the suite on the wrong one.
-      features: --features isonomic-ui-component/test-support,isonomic-ui-base/test-support
+      features: --features isonomic-ui-component/test-support,isonomic-ui-base/test-support,isonomic-ui/automation
       linux-gui-libs: true
       # The gallery opens native file dialogs through GTK on Linux.
       apt-packages: libgtk-3-dev
