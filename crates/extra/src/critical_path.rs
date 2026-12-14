@@ -12,9 +12,8 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
+    button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, Bounds, ElementId, Hsla, InteractiveElement as _,
@@ -23,7 +22,7 @@ use isonomic_ui::{
     Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::resting_shadow;
 
 type DurationFormat = Rc<dyn Fn(f64) -> String>;
 type ChangeHandler = Rc<dyn Fn(&WhatIf, &mut Window, &mut App)>;
@@ -31,7 +30,7 @@ type ChangeHandler = Rc<dyn Fn(&WhatIf, &mut Window, &mut App)>;
 /// Height of one lane.
 const LANE: f32 = 36.;
 /// Width of the lane names.
-const NAMES: f32 = 112.;
+const NAMES: f32 = 168.;
 /// Shortest a span can be stretched down to, in ms.
 const SHORTEST: f64 = 100.;
 
@@ -495,6 +494,9 @@ impl RenderOnce for CriticalPath {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let line = theme.foreground.opacity(0.08);
+        let background = theme.background;
+        let theme_radius_lg = theme.radius_lg;
+        let ring_color = theme.ring;
         let data = isonomic_ui::component::look::data_palette(cx);
         let tint = |span: &CriticalSpan| -> Hsla {
             if span.failed {
@@ -508,6 +510,15 @@ impl RenderOnce for CriticalPath {
             }
         };
         let colors: Vec<Hsla> = spans.iter().map(tint).collect();
+        // Each lane's mark takes the colour of its first span.
+        let lane_marks: Vec<Hsla> = (0..lane_count)
+            .map(|row| {
+                (0..count)
+                    .find(|&ix| rows[ix] == row)
+                    .map(|ix| colors[ix])
+                    .unwrap_or(quiet)
+            })
+            .collect();
         let on_path: Vec<bool> = (0..count).map(|ix| now.critical.contains(&ix)).collect();
         let format = self.format.clone();
 
@@ -685,19 +696,34 @@ impl RenderOnce for CriticalPath {
                                         ((grown * (count + 2.) - order as f32) / 2.).clamp(0., 1.);
                                     let (left, width) = placed[ix];
                                     let here = focused == Some(ix);
-                                    let fill =
-                                        colors[ix].opacity(if on_path[ix] { 0.9 } else { 0.3 });
+                                    let (fill, edge, dim) = span_paint(colors[ix], on_path[ix]);
+                                    let ring = ring_color;
                                     let ui = ui.clone();
                                     div()
+                                        .id(("span", ix))
                                         .absolute()
                                         .top(px(LANE * row as f32 + 7.))
                                         .h(px(LANE - 14.))
                                         .left(isonomic_ui::relative(left))
                                         .w(isonomic_ui::relative(width * own))
                                         .min_w(px(3.))
-                                        .rounded(px(5.))
+                                        .rounded(px(4.))
                                         .bg(fill)
-                                        .when(here, |this| this.border_2().border_color(ink))
+                                        .border_1()
+                                        .border_color(edge)
+                                        // Off the path a span is faint until pointed at.
+                                        .opacity(dim)
+                                        .hover(|this| this.opacity(1.))
+                                        // Focus is a 2px ring outside the span.
+                                        .when(here, |this| {
+                                            this.shadow(vec![isonomic_ui::BoxShadow {
+                                                color: ring,
+                                                offset: point(px(0.), px(0.)),
+                                                blur_radius: px(0.),
+                                                spread_radius: px(2.),
+                                                inset: false,
+                                            }])
+                                        })
                                         .px_1()
                                         .flex()
                                         .items_center()
@@ -706,11 +732,7 @@ impl RenderOnce for CriticalPath {
                                             div()
                                                 .truncate()
                                                 .text_caption()
-                                                .text_color(if on_path[ix] {
-                                                    isonomic_ui::white()
-                                                } else {
-                                                    ink
-                                                })
+                                                .text_color(ink)
                                                 .child(spans[ix].name.clone()),
                                         )
                                         .child(
@@ -784,10 +806,26 @@ impl RenderOnce for CriticalPath {
                     .get(row)
                     .map(|lane| (lane.name.clone(), lane.model.clone()))
                     .unwrap_or_else(|| ("Other".into(), None));
+                let mark = lane_marks.get(row).copied().unwrap_or(quiet);
                 v_flex()
                     .h(px(LANE))
                     .justify_center()
-                    .child(div().truncate().text_label().text_color(ink).child(name))
+                    .pl(px(16.))
+                    .pr(px(10.))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .min_w_0()
+                            .child(div().flex_none().size(px(16.)).rounded(px(4.)).bg(mark))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_body()
+                                    .line_height(px(16.))
+                                    .text_color(ink)
+                                    .child(name),
+                            ),
+                    )
                     .when_some(model, |this, model| {
                         this.child(
                             div()
@@ -830,7 +868,7 @@ impl RenderOnce for CriticalPath {
                     this.aria_description(words)
                 })
                 .items_start()
-                .gap_3()
+                .pr_4()
                 .rounded(px(8.))
                 .focus_visible(|this| this.bg(line))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
@@ -872,15 +910,20 @@ impl RenderOnce for CriticalPath {
                 .child(bars)
         };
 
-        let reset = edited.then(|| {
+        let reset = {
             let ui = ui.clone();
             let notify = notify.clone();
             let base = base.clone();
-            let focus = focus.clone();
+            let focus = focus;
+            // Always shown, so the header never shifts; it waits, dimmed,
+            // until a span is stretched.
             Button::new(part("reset".into()))
-                .ghost()
+                .outline()
                 .small()
+                .h(px(28.))
+                .icon(Icon::new(CatalogIcon::Undo))
                 .label("Reset")
+                .disabled(!edited)
                 .on_click(move |_, window, cx| {
                     ui.update(cx, |ui, cx| {
                         ui.durations = base.clone();
@@ -889,8 +932,7 @@ impl RenderOnce for CriticalPath {
                     notify(&base, window, cx);
                     focus.focus(window, cx);
                 })
-                .into_any_element()
-        });
+        };
 
         let headline = if edited {
             let change = now.end - before.end;
@@ -905,34 +947,86 @@ impl RenderOnce for CriticalPath {
             format!("Ends at {} · {} spans", format(now.end), count)
         };
 
-        shell(cx)
+        // One card: a header over a hairline, then the lanes.
+        let header = h_flex()
+            .debug_selector(|| "critical-path-header".into())
+            .items_center()
+            .gap_3()
+            .min_h(px(60.))
+            .pl(px(16.))
+            .pr(px(12.))
+            .border_b_1()
+            .border_color(isonomic_ui::component::look::ink::hairline(cx))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_label()
+                            .line_height(px(16.))
+                            .text_color(ink)
+                            .child(self.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_caption()
+                            .line_height(px(15.))
+                            .text_color(quiet)
+                            .child(headline),
+                    ),
+            )
+            .child(reset);
+        let eyebrow = div()
+            .w(px(NAMES))
+            .pl(px(16.))
+            .text_eyebrow()
+            .text_color(quiet)
+            .child("AGENT");
+
+        v_flex()
             .id(self.id.clone())
             .w_full()
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::Flow)),
-                self.title.clone(),
-                Some(div().child(headline).into_any_element()),
-                reset,
-                cx,
-            ))
+            .rounded(card_radius(theme_radius_lg))
+            .bg(background)
+            .shadow(resting_shadow(cx))
+            .child(header)
             .child(
-                panel(cx)
-                    .p_4()
-                    .v_flex()
-                    .gap_3()
+                v_flex()
+                    .py_3()
+                    .gap_2()
+                    .child(eyebrow)
                     .child(timeline)
-                    .children(card)
+                    .children(card.map(|card| div().px_4().child(card)))
                     .when(!edited, |this| {
                         this.when_some(self.hint.clone(), |this, hint| {
-                            this.child(div().text_caption().text_color(quiet).child(hint))
+                            this.child(div().px_4().text_caption().text_color(quiet).child(hint))
                         })
                     })
                     .when(edited, |this| {
-                        this.child(div().text_caption().text_color(quiet).child(result))
+                        this.child(div().px_4().text_caption().text_color(quiet).child(result))
                     }),
             )
             .refine_style(&self.style)
     }
+}
+
+/// A card's corners: 4px rounder than the theme's large radius.
+fn card_radius(large: Pixels) -> Pixels {
+    large + px(4.)
+}
+
+/// How a span is painted: a light tint, a firmer edge, and whether it sits
+/// back. On the critical path it is at full strength; off it, at half.
+fn span_paint(color: Hsla, on_path: bool) -> (Hsla, Hsla, f32) {
+    (
+        color.opacity(0.10),
+        color.opacity(0.30),
+        if on_path { 1. } else { 0.5 },
+    )
 }
 
 #[cfg(test)]
