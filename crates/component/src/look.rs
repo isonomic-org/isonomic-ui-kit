@@ -193,6 +193,15 @@ pub mod ink {
         fg.alpha(fg.a * 0.32)
     }
 
+    /// The faint fill of a tray that holds cards: a frame around a panel.
+    pub fn tray(cx: &App) -> Hsla {
+        if cx.theme().mode.is_dark() {
+            hsla(0., 0., 1., 0.03)
+        } else {
+            hsla(0., 0., 0., 0.02)
+        }
+    }
+
     /// The fill a quiet control takes under the pointer.
     pub fn wash(cx: &App) -> Hsla {
         if cx.theme().mode.is_dark() {
@@ -717,6 +726,16 @@ mod tests {
             let focus = surface::field_for(0., true, true, false, cx);
             assert_eq!(rest[0].color, red.alpha(0.55));
             assert_eq!(focus[0].color, red.alpha(0.8));
+        });
+    }
+
+    #[gpui::test]
+    fn a_tray_is_a_faint_wash_in_either_mode(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            assert_eq!(ink::tray(cx), gpui::hsla(0., 0., 0., 0.02));
+            crate::Theme::change(crate::ThemeMode::Dark, None, cx);
+            assert_eq!(ink::tray(cx), gpui::hsla(0., 0., 1., 0.03));
         });
     }
 }

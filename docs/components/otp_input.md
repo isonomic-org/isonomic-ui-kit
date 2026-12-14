@@ -89,7 +89,7 @@ fn sizes(code: &Entity<OtpState>) -> impl IntoElement {
 
 ### Grouped Layout
 
-`groups` splits the cells into that many runs with a gap between them. Two
+`groups` splits the cells into that many runs with a short dash between them. Two
 groups is the default; the count never exceeds the number of digits.
 
 ```rust
@@ -427,7 +427,7 @@ impl Render for Unlock {
 - **Focus**: the cell being typed into is outlined and shows a blinking
   cursor
 - **Masking**: filled cells show an asterisk icon instead of the digit
-- **Grouping**: a gap separates the runs of cells, which makes long codes
+- **Grouping**: a short dash separates the runs of cells, which makes long codes
   easier to read back
 - **Disabled**: the cells are dimmed and take no input
 
