@@ -117,12 +117,10 @@ fn only_tests_and_check_builds_turn_the_port_on() {
         }
     }
 
-    // No crate of the workspace depends on the port outside its tests.
-    for entry in std::fs::read_dir(crates()).expect("the crates folder") {
-        let manifest = entry.expect("an entry").path().join("Cargo.toml");
-        let Ok(text) = std::fs::read_to_string(&manifest) else {
-            continue;
-        };
+    // No manifest of the workspace or the QA apps turns the port on
+    // outside its tests, except an opt-in feature that is not the default.
+    for manifest in manifests() {
+        let text = std::fs::read_to_string(&manifest).expect("a manifest");
         let mut section = String::new();
         for line in text.lines() {
             let line = line.trim();
@@ -130,16 +128,47 @@ fn only_tests_and_check_builds_turn_the_port_on() {
                 section = line.to_string();
                 continue;
             }
-            let names_the_port = line.contains("isonomic-ui/automation")
-                || (line.starts_with("isonomic-ui ") || line.starts_with("isonomic-ui="))
-                    && line.contains("\"automation\"");
-            if names_the_port {
-                assert!(
-                    section.contains("dev-dependencies"),
-                    "{} turns the port on in {section}",
-                    manifest.display()
-                );
+            let problem = if section == "[features]" {
+                let (name, list) = line.split_once('=').unwrap_or((line, ""));
+                let forwards = list.contains("isonomic-ui/automation")
+                    || list.contains("isonomic-ui?/automation");
+                (name.trim() == "default" && (forwards || list.contains("\"automation\"")))
+                    .then(|| "turns the port on by default".to_string())
+            } else if section.contains("dependencies") && !section.contains("dev-dependencies") {
+                let table = section.trim_end_matches(']').ends_with(".isonomic-ui");
+                let inline = line.starts_with("isonomic-ui ") || line.starts_with("isonomic-ui=");
+                let features = line.starts_with("features");
+                ((inline || (table && features)) && line.contains("\"automation\""))
+                    .then(|| format!("turns the port on in {section}"))
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                panic!("{} {problem}: {line}", manifest.display());
             }
         }
     }
+}
+
+/// Every manifest under `crates/` and `qa/`, and the workspace root.
+fn manifests() -> Vec<std::path::PathBuf> {
+    let root = crates().join("..");
+    let mut found = vec![root.join("Cargo.toml")];
+    for folder in ["crates", "qa"] {
+        let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+            continue;
+        };
+        for entry in entries {
+            let manifest = entry.expect("an entry").path().join("Cargo.toml");
+            if manifest.is_file() {
+                found.push(manifest);
+            }
+        }
+    }
+    found.push(root.join("qa/Cargo.toml"));
+    found.retain(|path| path.is_file());
+    found.sort();
+    found.dedup();
+    assert!(found.len() > 3, "found the workspace manifests");
+    found
 }

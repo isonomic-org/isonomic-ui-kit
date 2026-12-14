@@ -11,7 +11,7 @@ id 1 component/src/command/state.rs::render
 id 1 component/src/dock/tab_panel.rs::render_tabs
 id 1 component/src/inline_edit.rs::render
 id 1 component/src/input/input.rs::render
-id 1 component/src/input/number_input.rs::render
+id 2 component/src/input/number_input.rs::render
 id 2 component/src/input/search.rs::render
 id 1 component/src/list/list.rs::render
 id 1 component/src/notification.rs::render
@@ -230,7 +230,7 @@ name 1 component/src/dock/tab_panel.rs::render_tabs
 name 1 component/src/inline_edit.rs::render
 name 1 component/src/input/group.rs::new
 name 2 component/src/input/input.rs::render
-name 1 component/src/input/number_input.rs::render
+name 2 component/src/input/number_input.rs::render
 name 7 component/src/input/search.rs::render
 name 3 component/src/inspector.rs::render_inspector
 name 1 component/src/link.rs::render

@@ -174,11 +174,15 @@ impl ElementSnapshot {
 /// string stays the same for the same element across runs, machines and
 /// refactors of the code that draws it.
 ///
-/// The element's own segment is always kept, so two elements never share a
-/// path because one has no id of its own. When that segment names code it
+/// The element's own segment is always kept, so an element with no id of
+/// its own does not take its parent's path. When that segment names code it
 /// is written short and marked with `@`: `@lib.rs:945:14` for a source
 /// location, `@view` for a view. A test should not depend on those; giving
-/// the element an id makes its path stable.
+/// the element an id makes its path stable. A `/` or `%` inside a segment
+/// is written `%2F` or `%25`, so the separators stay unambiguous.
+///
+/// Two elements can still share a path when only the left-out segments
+/// told them apart; the automation port numbers the later ones `#2`, `#3`.
 ///
 /// Accessibility nodes carry this string as their author id, and the
 /// automation port addresses elements by it.
@@ -223,7 +227,7 @@ pub fn id_path(path: &[ElementId]) -> String {
         if !out.is_empty() {
             out.push('/');
         }
-        out.push_str(&text);
+        out.push_str(&text.replace('%', "%25").replace('/', "%2F"));
     }
     out
 }

@@ -101,16 +101,28 @@ pub(crate) fn shot(request: &Request, window: &mut Window, cx: &mut App) -> Resu
     let image = match &crop {
         None => image,
         Some(found) => {
+            if !found.visible {
+                return Err(format!(
+                    "{} is not visible, so it cannot be cropped",
+                    found.path
+                ));
+            }
+            // The part of the target the window shows, in device pixels.
             let scale = window.scale_factor();
-            let x = (f32::from(found.bounds.origin.x) * scale).max(0.) as u32;
-            let y = (f32::from(found.bounds.origin.y) * scale).max(0.) as u32;
-            let w = (f32::from(found.bounds.size.width) * scale).ceil() as u32;
-            let h = (f32::from(found.bounds.size.height) * scale).ceil() as u32;
-            let w = w.min(image.width().saturating_sub(x));
-            let h = h.min(image.height().saturating_sub(y));
-            if w == 0 || h == 0 {
+            let bounds = found.bounds;
+            let left = f32::from(bounds.origin.x) * scale;
+            let top = f32::from(bounds.origin.y) * scale;
+            let right = left + f32::from(bounds.size.width) * scale;
+            let bottom = top + f32::from(bounds.size.height) * scale;
+            let x0 = left.max(0.).floor();
+            let y0 = top.max(0.).floor();
+            let x1 = right.ceil().min(image.width() as f32);
+            let y1 = bottom.ceil().min(image.height() as f32);
+            if x1 <= x0 || y1 <= y0 {
                 return Err(format!("{} is outside the window", found.path));
             }
+            let (x, y) = (x0 as u32, y0 as u32);
+            let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
             image::imageops::crop_imm(&image, x, y, w, h).to_image()
         }
     };

@@ -260,7 +260,7 @@ fn is_test(attrs: &[syn::Attribute]) -> bool {
                 && attr
                     .meta
                     .require_list()
-                    .is_ok_and(|list| list.tokens.to_string().contains("test")))
+                    .is_ok_and(|list| list.tokens.to_string().trim() == "test"))
     })
 }
 

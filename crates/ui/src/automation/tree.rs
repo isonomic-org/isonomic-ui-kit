@@ -30,9 +30,9 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    fn element(snapshot: ElementSnapshot) -> Self {
+    fn element((path, snapshot): (String, ElementSnapshot)) -> Self {
         Self {
-            path: snapshot.id_path(),
+            path,
             bounds: snapshot.bounds(),
             visible: snapshot.visible(),
             element: Some(snapshot),
@@ -40,9 +40,19 @@ impl Found {
         }
     }
 
+    fn text(drawn: &observation::TextSnapshot) -> Self {
+        Self {
+            path: id_path(drawn.path()),
+            bounds: drawn.bounds(),
+            visible: drawn.visible(),
+            element: None,
+            text: Some(drawn.text().to_string()),
+        }
+    }
+
     pub fn json(&self) -> Value {
         match &self.element {
-            Some(element) => node(element),
+            Some(element) => node(&self.path, element),
             None => json!({
                 "path": self.path,
                 "text": self.text,
@@ -68,8 +78,8 @@ fn insert<T: Into<Value>>(map: &mut Map<String, Value>, key: &str, value: Option
     }
 }
 
-/// One element as JSON, without its children.
-pub(crate) fn node(element: &ElementSnapshot) -> Value {
+/// One element as JSON, at `path`, without its children.
+pub(crate) fn node(path: &str, element: &ElementSnapshot) -> Value {
     let mut state = Map::new();
     state.insert("visible".into(), element.visible().into());
     insert(&mut state, "disabled", element.disabled());
@@ -82,7 +92,7 @@ pub(crate) fn node(element: &ElementSnapshot) -> Value {
     insert(&mut state, "focused", element.focus_state());
 
     let mut map = Map::new();
-    map.insert("path".into(), element.id_path().into());
+    map.insert("path".into(), path.into());
     map.insert(
         "id".into(),
         element
@@ -115,17 +125,48 @@ pub(crate) fn node(element: &ElementSnapshot) -> Value {
     Value::Object(map)
 }
 
-/// The window's observed elements, top to bottom, then left to right.
-fn elements(window: &Window) -> Vec<ElementSnapshot> {
-    let mut elements = observation::snapshots(window);
-    elements.sort_by_cached_key(|element| {
-        (
-            element.bounds().origin.y,
-            element.bounds().origin.x,
-            element.id_path(),
-        )
+/// The window's observed elements, top to bottom, then left to right, each
+/// with its path. When only left-out segments tell two elements apart, the
+/// later ones in that order get `#2`, `#3` after the shared path.
+fn elements(window: &Window) -> Vec<(String, ElementSnapshot)> {
+    let mut elements: Vec<_> = observation::snapshots(window)
+        .into_iter()
+        .map(|element| (element.id_path(), element))
+        .collect();
+    elements.sort_by(|(a_path, a), (b_path, b)| {
+        let key =
+            |element: &ElementSnapshot| (element.bounds().origin.y, element.bounds().origin.x);
+        key(a)
+            .partial_cmp(&key(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a_path.cmp(b_path))
+            .then_with(|| format!("{:?}", a.path()).cmp(&format!("{:?}", b.path())))
     });
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for (path, _) in &mut elements {
+        let count = seen.entry(path.clone()).or_default();
+        *count += 1;
+        if *count > 1 {
+            path.push_str(&format!("#{count}"));
+        }
+    }
     elements
+}
+
+/// The element or text `found` named, as the last frame shows it now.
+pub(crate) fn refresh(window: &Window, found: &Found) -> Option<Found> {
+    match &found.element {
+        Some(old) => elements(window)
+            .into_iter()
+            .find(|(_, element)| element.path() == old.path())
+            .map(Found::element),
+        None => observation::texts(window)
+            .iter()
+            .find(|drawn| {
+                found.text.as_deref() == Some(drawn.text()) && id_path(drawn.path()) == found.path
+            })
+            .map(Found::text),
+    }
 }
 
 /// The whole tree as JSON.
@@ -134,11 +175,11 @@ pub(crate) fn tree(window: &Window, with_texts: bool, cx: &App) -> Value {
     let index: HashMap<&[ElementId], usize> = elements
         .iter()
         .enumerate()
-        .map(|(ix, element)| (element.path(), ix))
+        .map(|(ix, (_, element))| (element.path(), ix))
         .collect();
     let parent: Vec<Option<usize>> = elements
         .iter()
-        .map(|element| {
+        .map(|(_, element)| {
             let path = element.path();
             (1..path.len())
                 .rev()
@@ -153,8 +194,9 @@ pub(crate) fn tree(window: &Window, with_texts: bool, cx: &App) -> Value {
             None => roots.push(ix),
         }
     }
-    fn build(ix: usize, elements: &[ElementSnapshot], children: &[Vec<usize>]) -> Value {
-        let mut value = node(&elements[ix]);
+    fn build(ix: usize, elements: &[(String, ElementSnapshot)], children: &[Vec<usize>]) -> Value {
+        let (path, element) = &elements[ix];
+        let mut value = node(path, element);
         if !children[ix].is_empty()
             && let Value::Object(map) = &mut value
         {
@@ -219,7 +261,7 @@ pub(crate) fn find(window: &Window, target: &Target) -> Result<Vec<Found>, Strin
         Target::Id { id, within } => {
             let found: Vec<Found> = elements(window)
                 .into_iter()
-                .filter(|element| under(element.path(), within, id))
+                .filter(|(_, element)| under(element.path(), within, id))
                 .map(Found::element)
                 .collect();
             if found.len() > 1 {
@@ -232,12 +274,12 @@ pub(crate) fn find(window: &Window, target: &Target) -> Result<Vec<Found>, Strin
         }
         Target::Path(path) => elements(window)
             .into_iter()
-            .filter(|element| element.id_path() == *path)
+            .filter(|(own, _)| own == path)
             .map(Found::element)
             .collect(),
         Target::Role { role, name } => elements(window)
             .into_iter()
-            .filter(|element| {
+            .filter(|(_, element)| {
                 role.as_ref().is_none_or(|role| {
                     element
                         .role()
@@ -249,15 +291,9 @@ pub(crate) fn find(window: &Window, target: &Target) -> Result<Vec<Found>, Strin
             .map(Found::element)
             .collect(),
         Target::Text(text) => observation::texts(window)
-            .into_iter()
+            .iter()
             .filter(|drawn| drawn.text() == text)
-            .map(|drawn| Found {
-                path: id_path(drawn.path()),
-                bounds: drawn.bounds(),
-                visible: drawn.visible(),
-                element: None,
-                text: Some(drawn.text().to_string()),
-            })
+            .map(Found::text)
             .collect(),
     };
     Ok(found)

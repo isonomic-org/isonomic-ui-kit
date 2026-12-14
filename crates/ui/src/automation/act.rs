@@ -128,24 +128,27 @@ pub(crate) fn act(request: &Request, window: &mut Window, cx: &mut App) -> Resul
         _ => focus(window, &target, cx)?,
     }
     window.render_frame(cx);
-    let after = tree::find(
-        window,
-        &crate::automation::request::Target::Path(target.path),
-    )?;
+    // The same element as the frame now shows it, or null once it is gone.
+    let after = tree::refresh(window, &target);
     Ok(json!({
         "action": action,
-        "target": after.first().map(Found::json).unwrap_or(Value::Null),
+        "target": after.as_ref().map(Found::json).unwrap_or(Value::Null),
     }))
 }
 
 /// Moves focus to `target` along the window's tab order, as a person
 /// pressing Tab would, so focus lands only where the keyboard can reach.
 fn focus(window: &mut Window, target: &Found, cx: &mut App) -> Result<(), String> {
+    if target.element.is_none() {
+        return Err(format!(
+            "{} is drawn text; focus needs an element target",
+            target.path
+        ));
+    }
     let focused = |window: &Window| -> Result<Option<bool>, String> {
-        let path = crate::automation::request::Target::Path(target.path.clone());
-        Ok(tree::find_one(window, &path)?
-            .element
-            .and_then(|element| element.focus_state()))
+        let now = tree::refresh(window, target)
+            .ok_or_else(|| format!("{} is no longer drawn", target.path))?;
+        Ok(now.element.and_then(|element| element.focus_state()))
     };
     if focused(window)?.is_none() {
         return Err(format!(

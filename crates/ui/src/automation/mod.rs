@@ -148,10 +148,12 @@ impl Automation {
         options: AutomationOptions,
         cx: &mut App,
     ) -> Result<Self, String> {
-        let log = options.log_path();
-        let mut port = Port::new(window, &log)?;
         let (server, requests) = server::bind(&options.socket)
             .map_err(|error| format!("{}: {error}", options.socket.display()))?;
+        // Opened once the socket is bound, so a port that does not start
+        // leaves no log behind.
+        let log = options.log_path();
+        let mut port = Port::new(window, &log)?;
         let task = cx.spawn(async move |cx| {
             while let Ok(incoming) = requests.recv().await {
                 let answer = port.call(&incoming.request, cx).await;

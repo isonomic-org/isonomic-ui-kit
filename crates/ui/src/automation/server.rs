@@ -59,17 +59,10 @@ impl Drop for Server {
 #[cfg(unix)]
 pub(crate) fn bind(path: &Path) -> io::Result<(Server, smol::channel::Receiver<Incoming>)> {
     use std::os::unix::{
-        fs::{FileTypeExt as _, PermissionsExt as _},
+        fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _},
         net::{UnixListener, UnixStream},
     };
 
-    let len = path.as_os_str().len();
-    if len > MAX_SOCKET_PATH {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("socket path is {len} bytes; the port binds at most {MAX_SOCKET_PATH}"),
-        ));
-    }
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "socket path has no name"))?;
@@ -77,7 +70,25 @@ pub(crate) fn bind(path: &Path) -> io::Result<(Server, smol::channel::Receiver<I
         Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
         _ => PathBuf::from("."),
     };
-    let mode = std::fs::metadata(&parent)?.permissions().mode();
+    // An absolute path, so the socket can still be found to stop the port
+    // after the process changes its working folder.
+    let parent = std::fs::canonicalize(&parent)?;
+    let path = parent.join(name);
+    // The socket is bound under a temporary name first; both must fit.
+    let temporary = parent.join(format!(".{}.b", std::process::id()));
+    let len = path.as_os_str().len().max(temporary.as_os_str().len());
+    if len > MAX_SOCKET_PATH {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "{} needs {len} bytes with its folder resolved; the port binds at most {MAX_SOCKET_PATH}",
+                path.display()
+            ),
+        ));
+    }
+    let path = path.as_path();
+    let folder = std::fs::metadata(&parent)?;
+    let mode = folder.permissions().mode();
     if mode & 0o022 != 0 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -106,11 +117,23 @@ pub(crate) fn bind(path: &Path) -> io::Result<(Server, smol::channel::Receiver<I
 
     // Bind under a temporary name, make it owner-only, then move it into
     // place, so the final path never names a socket others could reach.
-    let mut temporary = name.to_os_string();
-    temporary.push(format!(".{}.binding", std::process::id()));
-    let temporary = parent.join(temporary);
     let _ = std::fs::remove_file(&temporary);
     let listener = UnixListener::bind(&temporary)?;
+    // The new socket belongs to this process's user, so it tells whether the
+    // folder does too: someone else's folder lets them replace the socket.
+    let owned = std::fs::symlink_metadata(&temporary)
+        .map(|socket| socket.uid() == folder.uid())
+        .unwrap_or(false);
+    if !owned {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{} belongs to another user; put the socket in a folder of your own",
+                parent.display()
+            ),
+        ));
+    }
     let placed = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))
         .and_then(|()| std::fs::rename(&temporary, path));
     if let Err(error) = placed {
@@ -245,6 +268,23 @@ mod tests {
         let long = dir.join("p".repeat(MAX_SOCKET_PATH));
         let error = bind(&long).err().unwrap();
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        // A path that fits only without its temporary name is refused up
+        // front, not by the system's bind.
+        let folder = std::fs::canonicalize(&dir).unwrap();
+        let room = MAX_SOCKET_PATH - folder.as_os_str().len() - 1;
+        let error = bind(&dir.join("s".repeat(room))).map(|_| ());
+        assert!(
+            error.is_ok(),
+            "a name that fills the limit binds: {error:?}"
+        );
+        let tiny = dir.join("s");
+        let tight = format!(".{}.b", std::process::id()).len();
+        if folder.as_os_str().len() + 1 + tight > MAX_SOCKET_PATH {
+            assert_eq!(
+                bind(&tiny).err().unwrap().kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
 
         std::fs::write(dir.join("taken"), "not a socket").unwrap();
         let error = bind(&dir.join("taken")).err().unwrap();

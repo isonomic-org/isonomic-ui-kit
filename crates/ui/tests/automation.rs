@@ -315,7 +315,7 @@ fn starts_and_stops_its_socket(cx: &mut TestAppContext) {
     let port = cx
         .update(|cx| Automation::start(window, AutomationOptions::new(&socket), cx))
         .unwrap();
-    assert_eq!(port.socket(), socket);
+    assert_eq!(port.socket(), std::fs::canonicalize(&socket).unwrap());
     assert_eq!(port.log(), dir.join("port.jsonl"));
     let meta = std::fs::metadata(&socket).unwrap();
     assert!(meta.file_type().is_socket());
