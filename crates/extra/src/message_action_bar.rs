@@ -181,7 +181,7 @@ impl MessageActionBar {
             speak_duration: None,
             quiet: true,
             hover_group: None,
-            button_size: Size::XSmall,
+            button_size: Size::Medium,
             icon_size: None,
             pager_first: false,
             pager_quiet: false,
@@ -277,7 +277,8 @@ impl MessageActionBar {
         self
     }
 
-    /// Set the size of the bar's buttons. The default is extra small.
+    /// Set the size of the bar's buttons. The default is medium: 28 px
+    /// buttons with 16 px icons.
     pub fn button_size(mut self, size: Size) -> Self {
         self.button_size = size;
         self

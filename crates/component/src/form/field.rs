@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use super::label_scope::FieldLabelScope;
-use crate::{ActiveTheme as _, AxisExt, Size, StyledExt, h_flex, v_flex};
+use crate::{ActiveTheme as _, AxisExt, Size, StyledExt, TextRole as _, h_flex, v_flex};
 
 #[derive(Clone, Copy)]
 pub(super) struct FieldProps {
@@ -293,15 +293,16 @@ impl RenderOnce for Field {
             Size::XSmall | Size::Small => px(4.),
             _ => px(4.),
         };
-        let inner_gap = if layout.is_horizontal() {
-            gap
+        // Stacked, the label, the control and the message sit 6px apart.
+        let (inner_gap, outer_gap) = if layout.is_horizontal() {
+            (gap, gap / 2.)
         } else {
-            gap / 2.
+            (px(6.), px(6.))
         };
 
         v_flex()
             .flex_1()
-            .gap(gap / 2.)
+            .gap(outer_gap)
             .col_span(self.col_span)
             .when_some(self.col_start, |this, start| this.col_start(start))
             .when_some(self.col_end, |this, end| this.col_end(end))
@@ -325,11 +326,10 @@ impl RenderOnce for Field {
                         // Label
                         this.child(
                             wrap_label(label_width)
-                                .text_sm()
+                                .text_label()
                                 .when_some(self.props.label_text_size, |this, size| {
                                     this.text_size(size)
                                 })
-                                .font_medium()
                                 .gap_1()
                                 .items_center()
                                 .when_some(self.label, |this, builder| {
@@ -369,8 +369,8 @@ impl RenderOnce for Field {
                     .when_some(self.description, |this, builder| {
                         this.child(
                             div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
+                                .text_caption()
+                                .text_color(crate::look::ink::subtle(cx))
                                 .child(builder.render(window, cx)),
                         )
                     }),

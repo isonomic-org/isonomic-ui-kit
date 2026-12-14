@@ -3,7 +3,7 @@
 
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, rems,
+    prelude::FluentBuilder as _, px, rems,
 };
 
 use crate::{ActiveTheme as _, StyledExt as _, TextRole as _, v_flex};
@@ -71,7 +71,7 @@ impl RenderOnce for Empty {
             .flex_1()
             .items_center()
             .justify_center()
-            .gap_4()
+            .gap(px(18.))
             .p_6()
             .rounded(cx.theme().radius_tokens().xl)
             .border_dashed()
@@ -145,7 +145,7 @@ impl RenderOnce for EmptyHeader {
             .max_w(rems(24.))
             .min_w_0()
             .items_center()
-            .gap_2()
+            .gap_1()
             .refine_style(&self.style)
             .when_some(self.media, |this, media| this.child(media))
             .when_some(self.title, |this, title| this.child(title))
@@ -215,15 +215,15 @@ impl RenderOnce for EmptyMedia {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .mb_2()
+            .mb_3()
             .when(self.variant == EmptyMediaVariant::Icon, |this| {
-                // A wash tile with the icon in icon ink.
-                this.size_8()
+                // A 42px wash tile with an 18px icon in icon ink.
+                this.size(px(42.))
                     .rounded(cx.theme().radius_tokens().lg)
                     .bg(crate::look::ink::wash_strong(cx))
                     .text_color(crate::look::ink::icon(cx))
-                    // Icon inherits one rem unless it has an explicit size.
-                    .text_base()
+                    // Icon inherits the text size unless it has an explicit size.
+                    .text_size(px(18.))
             })
             .refine_style(&self.style)
             .children(self.children)
