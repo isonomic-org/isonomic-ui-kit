@@ -6,7 +6,7 @@ use std::sync::Arc;
 use gpui::{
     App, ElementId, Entity, Focusable as _, FontFeatures, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, div, prelude::FluentBuilder as _, px,
+    Styled, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::{
@@ -169,11 +169,7 @@ impl RenderOnce for TimeField {
             .font_features(tabular_figures())
             .bg(bg)
             .text_color(fg)
-            .rounded(if cx.theme().radius > px(0.) {
-                cx.theme().radius + px(1.)
-            } else {
-                px(0.)
-            })
+            .rounded(self.size.field_radius(cx.theme().radius))
             .shadow(frame_shadow)
             .on_hover(on_hover)
             .input_text_size(self.size)

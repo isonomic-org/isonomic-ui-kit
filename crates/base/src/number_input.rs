@@ -108,6 +108,7 @@ pub struct NumberInput {
     stepper: bool,
     input: Option<AnyElement>,
     controls_right: bool,
+    steps_after: bool,
     accessibility_label: Option<SharedString>,
 }
 
@@ -171,6 +172,7 @@ impl NumberInput {
             stepper: true,
             input: None,
             controls_right: false,
+            steps_after: false,
             accessibility_label: None,
         }
     }
@@ -221,6 +223,13 @@ impl NumberInput {
         self
     }
 
+    /// Put both step buttons side by side after the text region, decrement
+    /// first, as one group.
+    pub fn steps_after(mut self) -> Self {
+        self.steps_after = true;
+        self
+    }
+
     /// Sets the name exposed to accessibility clients.
     ///
     /// A number input has no visible text of its own to be named by, so set
@@ -247,6 +256,7 @@ impl RenderOnce for NumberInput {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let disabled = self.disabled;
         let controls_right = self.controls_right;
+        let steps_after = self.steps_after && !controls_right;
         let on_step = self.on_step.unwrap_or_else(|| {
             let state = self.state.clone();
             Rc::new(move |action, window, cx| {
@@ -319,6 +329,24 @@ impl RenderOnce for NumberInput {
                     }),
                     |this, buttons| this.child(buttons),
                 )
+                .into_any_element()
+        } else if steps_after {
+            div()
+                .flex()
+                .items_center()
+                .size_full()
+                .child(text.children(self.children))
+                .when(self.stepper, |this| {
+                    this.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .debug_selector(|| "number-input-steps".into())
+                            .when_some(decrement_button, |this, button| this.child(button))
+                            .when_some(increment_button, |this, button| this.child(button)),
+                    )
+                })
                 .into_any_element()
         } else {
             div()

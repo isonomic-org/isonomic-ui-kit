@@ -652,6 +652,7 @@ impl RenderOnce for Input {
             isonomic_ui_base::input::InputEditorStyle {
                 foreground: cx.theme().foreground,
                 muted_foreground: cx.theme().muted_foreground,
+                placeholder: crate::look::ink::placeholder(cx),
                 background: cx.theme().editor_background(),
                 border: cx.theme().border,
                 selection: cx.theme().selection,
@@ -952,7 +953,7 @@ impl RenderOnce for Input {
             })
             .when(self.appearance, |this| {
                 this.bg(bg)
-                    .rounded(cx.theme().radius + px(1.))
+                    .rounded(self.size.field_radius(cx.theme().radius))
                     .when_some(field_shadow, |this, shadow| this.shadow(shadow))
             })
             .items_center()

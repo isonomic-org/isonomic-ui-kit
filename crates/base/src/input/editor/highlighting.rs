@@ -113,6 +113,8 @@ pub struct DiagnosticColors {
 pub struct InputEditorStyle {
     pub foreground: Hsla,
     pub muted_foreground: Hsla,
+    /// The ink of placeholder text; falls back to `muted_foreground`.
+    pub placeholder: Hsla,
     pub background: Hsla,
     pub border: Hsla,
     pub selection: Hsla,
@@ -207,9 +209,11 @@ impl InputEditorStyle {
             selection.a = 0.4;
         }
 
+        let muted_foreground = or(self.muted_foreground, colors.muted_foreground);
         Self {
             foreground,
-            muted_foreground: or(self.muted_foreground, colors.muted_foreground),
+            muted_foreground,
+            placeholder: or(self.placeholder, muted_foreground),
             background: or(self.background, colors.surface),
             border: or(self.border, colors.border),
             selection,
@@ -224,6 +228,7 @@ impl Default for InputEditorStyle {
         Self {
             foreground: Hsla::default(),
             muted_foreground: Hsla::default(),
+            placeholder: Hsla::default(),
             background: Hsla::default(),
             border: Hsla::default(),
             selection: Hsla::default(),

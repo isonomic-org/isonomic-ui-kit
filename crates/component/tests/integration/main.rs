@@ -9,6 +9,7 @@
 mod accent_fill_rows;
 mod base_compat;
 mod controlled_change_callbacks;
+mod field_layout;
 mod full_window_page;
 mod legacy_button_compat;
 mod legacy_controls_compat;

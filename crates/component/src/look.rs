@@ -174,6 +174,19 @@ pub mod ink {
         cx.theme().muted_foreground
     }
 
+    /// Placeholder text in an empty field: lighter than hint text, so it
+    /// never reads as a value.
+    pub fn placeholder(cx: &App) -> Hsla {
+        let fg = cx.theme().foreground;
+        fg.alpha(
+            fg.a * if cx.theme().mode.is_dark() {
+                0.34
+            } else {
+                0.30
+            },
+        )
+    }
+
     /// Shortcuts and counters.
     pub fn faint(cx: &App) -> Hsla {
         let fg = cx.theme().foreground;
@@ -390,9 +403,18 @@ pub mod surface {
 
     /// A text field's box when its value is wrong.
     pub fn field_invalid(cx: &App) -> Vec<BoxShadow> {
-        let danger = cx.theme().danger;
+        let red = cx.theme().red;
         vec![
-            ring(1., danger.alpha(if dark(cx) { 0.5 } else { 0.55 })),
+            ring(1., red.alpha(if dark(cx) { 0.5 } else { 0.55 })),
+            layer(1., 2., 0., hsla(0., 0., 0., 0.05)),
+        ]
+    }
+
+    /// An invalid field with the caret in it: the red ring firms up.
+    pub fn field_invalid_focus(cx: &App) -> Vec<BoxShadow> {
+        let red = cx.theme().red;
+        vec![
+            ring(1., red.alpha(0.8)),
             layer(1., 2., 0., hsla(0., 0., 0., 0.05)),
         ]
     }
@@ -417,6 +439,8 @@ pub mod surface {
                     ring
                 })
                 .collect()
+        } else if invalid && active {
+            field_invalid_focus(cx)
         } else if invalid {
             field_invalid(cx)
         } else if active {
@@ -681,6 +705,28 @@ mod tests {
     #[test]
     fn css_blur_is_halved() {
         assert_eq!(layer(1., 2., 0., hsla(0., 0., 0., 1.)).blur_radius, px(1.));
+    }
+
+    #[gpui::test]
+    fn placeholders_are_lighter_than_hints(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            let fg = cx.theme().foreground;
+            assert!((ink::placeholder(cx).a - fg.a * 0.30).abs() < 1e-6);
+            assert!(ink::placeholder(cx).a < ink::subtle(cx).a);
+        });
+    }
+
+    #[gpui::test]
+    fn an_invalid_field_firms_its_red_ring_with_the_caret_in_it(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            let red = cx.theme().red;
+            let rest = surface::field_for(0., false, true, false, cx);
+            let focus = surface::field_for(0., true, true, false, cx);
+            assert_eq!(rest[0].color, red.alpha(0.55));
+            assert_eq!(focus[0].color, red.alpha(0.8));
+        });
     }
 
     #[gpui::test]

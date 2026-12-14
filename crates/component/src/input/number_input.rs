@@ -3,11 +3,11 @@
 
 use crate::theme::ActiveTheme;
 use gpui::{
-    AnyElement, App, Entity, FocusHandle, Focusable, InteractiveElement as _,
+    AnyElement, App, Entity, FocusHandle, Focusable, InteractiveElement as _, Pixels,
     StatefulInteractiveElement as _, Window, div, px,
 };
 use gpui::{
-    IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, TextAlign,
+    IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled,
     prelude::FluentBuilder as _,
 };
 
@@ -184,45 +184,40 @@ impl RenderOnce for NumberInput {
         let button_hover = crate::look::ink::wash(cx);
         let button_active = crate::look::ink::wash_strong(cx);
         let button_size = self.size;
-        let frame_radius = if cx.theme().radius > px(0.) {
-            cx.theme().radius + px(1.)
-        } else {
-            px(0.)
-        };
-        // The buttons fill the frame's ends, so they share its outer corners.
-        let button_radius = frame_radius;
+        let frame_radius = self.size.field_radius(cx.theme().radius);
+        let step = step_button_size(self.size);
         let base_state = self.state.clone();
         let accessibility_label =
             crate::form::resolve_accessible_name(self.accessibility_label, None, cx);
         let (decrement_label, increment_label) = step_button_labels(accessibility_label.as_ref());
+        // Ghost step buttons in one group after the value: small squares with
+        // their own corners, inside the frame.
+        let step_button = move |this: isonomic_ui_base::Button, label, icon: IconName| {
+            this.accessibility_label(label)
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(step)
+                .rounded(px(4.))
+                .text_color(button_foreground)
+                .hover(move |this| this.bg(button_hover))
+                .active(move |this| this.bg(button_active))
+                .child(Icon::new(icon).with_size(Size::Medium))
+        };
         let content = BaseNumberInput::new(&base_state)
             .disabled(self.disabled)
             .stepper(self.stepper)
+            .steps_after()
             .when_some(accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })
             .size_full()
             .when(self.stepper, |this| {
                 this.decrement_button(move |this| {
-                    this.accessibility_label(decrement_label)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(button_foreground)
-                        .hover(move |this| this.bg(button_hover))
-                        .active(move |this| this.bg(button_active))
-                        // The frame owns the control height, so the buttons fill it
-                        // rather than setting their own and outgrowing the border.
-                        .h_full()
-                        .map(|this| match button_size {
-                            Size::XSmall | Size::Small => this.min_w_6(),
-                            Size::Medium | Size::Large => this.min_w_8(),
-                            Size::Size(size) => this.min_w(size),
-                        })
-                        // Only the outer corners are rounded, to follow the frame.
-                        .rounded_tl(button_radius)
-                        .rounded_bl(button_radius)
-                        .child(Icon::new(IconName::Minus).with_size(button_size))
+                    step_button(this, decrement_label, IconName::Minus).ml_1()
+                })
+                .increment_button(move |this| {
+                    step_button(this, increment_label, IconName::Plus).ml(px(2.))
                 })
             })
             .input(
@@ -233,43 +228,34 @@ impl RenderOnce for NumberInput {
                     .disabled(self.disabled)
                     .gap_0()
                     .rounded_none()
-                    .text_align(TextAlign::Center)
                     .when_some(self.prefix, |this, prefix| this.prefix(prefix))
                     .when_some(self.suffix, |this, suffix| this.suffix(suffix)),
-            )
-            .when(self.stepper, |this| {
-                this.increment_button(move |this| {
-                    this.accessibility_label(increment_label)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(button_foreground)
-                        .hover(move |this| this.bg(button_hover))
-                        .active(move |this| this.bg(button_active))
-                        .h_full()
-                        .map(|this| match button_size {
-                            Size::XSmall | Size::Small => this.min_w_6(),
-                            Size::Medium | Size::Large => this.min_w_8(),
-                            Size::Size(size) => this.min_w(size),
-                        })
-                        .rounded_tr(button_radius)
-                        .rounded_br(button_radius)
-                        .child(Icon::new(IconName::Plus).with_size(button_size))
-                })
-            });
+            );
 
         // The visual frame wraps the complete spinbutton. BaseNumberInput routes
         // application children into its text slot, so putting the ring on that
         // element would incorrectly surround only the editable middle region.
         div()
             .id(("number-input-frame", self.state.entity_id()))
+            .debug_selector(|| "number-input-frame".into())
             .flex_1()
             .input_h(self.size)
             .rounded(frame_radius)
+            .when(self.stepper, |this| this.pr_1())
             .when(self.appearance, |this| this.bg(bg).shadow(frame_shadow))
             .refine_style(&self.style)
             .on_hover(on_hover)
             .child(content)
+    }
+}
+
+/// The side of a square step button: 24px, inside a frame of any shared
+/// size but the smallest.
+fn step_button_size(size: Size) -> Pixels {
+    match size {
+        Size::XSmall => px(16.),
+        Size::Size(v) => v * 0.75,
+        _ => px(24.),
     }
 }
 
