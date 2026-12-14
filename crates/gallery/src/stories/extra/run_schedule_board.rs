@@ -61,6 +61,8 @@ impl Render for RunScheduleBoardStory {
             CAP,
         )
         .sessions(self.sessions.clone())
+        .now(1, 11.5)
+        .auto(self.sessions.iter().all(|s| s.slot.is_some()))
         .on_place(move |id, slot, _, cx| {
             place.update(cx, |this, cx| {
                 if let Some(session) = this.sessions.iter_mut().find(|s| &s.id == id) {

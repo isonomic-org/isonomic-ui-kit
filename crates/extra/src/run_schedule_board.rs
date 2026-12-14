@@ -3,22 +3,24 @@
 
 //! Run schedule board: a week of hour slots where limited assistant sessions are placed by dragging, or by an auto mode.
 //!
-//! Days run across, hours down. A scheduled session is a block in its slot;
-//! a session still to place waits in the tray above. Dragging a session onto
-//! a slot schedules it there; dragging it back to the tray unschedules it.
-//! Each day has a cap on hours of sessions, and a day past its cap turns
-//! red in its header. The auto switch asks the owner to place everything.
+//! Days run across, hours down. A scheduled session is a tile in its slot;
+//! a session still to place waits in the "To schedule" column on the left.
+//! Dragging a session onto a slot schedules it there; dragging it back to
+//! the column unschedules it. Each day has a cap on hours of sessions,
+//! shown as a bar in its header, and a day past its cap turns red. The
+//! Auto and Manual switch asks the owner to place everything.
 
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, button::Button, h_flex, v_flex,
+    ActiveTheme as _, StyledExt as _, ThemeStyled as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    KeyDownEvent, ParentElement as _, Render, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{Tone, resting_shadow};
@@ -108,6 +110,9 @@ pub struct RunScheduleBoard {
     sessions: Vec<ScheduledSession>,
     on_place: Option<PlaceHandler>,
     on_auto: Option<AutoHandler>,
+    title: SharedString,
+    auto: bool,
+    now: Option<(usize, f32)>,
 }
 
 impl RunScheduleBoard {
@@ -127,7 +132,29 @@ impl RunScheduleBoard {
             sessions: Vec::new(),
             on_place: None,
             on_auto: None,
+            title: "This week".into(),
+            auto: false,
+            now: None,
         }
+    }
+
+    /// Set the heading. Defaults to "This week".
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Show the Auto side of the mode switch as chosen.
+    pub fn auto(mut self, auto: bool) -> Self {
+        self.auto = auto;
+        self
+    }
+
+    /// Draw a line at the current time: a day and an hour with its
+    /// fraction, such as 13.5 for half past one.
+    pub fn now(mut self, day: usize, hour: f32) -> Self {
+        self.now = Some((day, hour));
+        self
     }
 
     /// Set the sessions.
@@ -145,7 +172,7 @@ impl RunScheduleBoard {
         self
     }
 
-    /// Run when the auto button is clicked.
+    /// Run when the Auto and Manual switch is pressed.
     pub fn on_auto(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_auto = Some(Rc::new(handler));
         self
@@ -159,102 +186,186 @@ impl Styled for RunScheduleBoard {
 }
 
 const ROW: f32 = 26.;
+/// Width of the column of sessions still to place.
+const WAITING_W: f32 = 220.;
+/// Height of a day's header pill.
+const DAY_HEAD: f32 = 44.;
+/// Space between the day header and its hours.
+const DAY_GAP: f32 = 6.;
+
+/// A time of day as "9am" or "12pm".
+fn hour_words(hour: u32) -> String {
+    format!(
+        "{}{}",
+        if hour % 12 == 0 { 12 } else { hour % 12 },
+        if hour % 24 < 12 { "am" } else { "pm" }
+    )
+}
+
+/// How full a day is, from 0 to 1, for its usage bar.
+pub fn usage(load: u32, cap: u32) -> f32 {
+    if cap == 0 {
+        return if load > 0 { 1. } else { 0. };
+    }
+    (load as f32 / cap as f32).clamp(0., 1.)
+}
 
 impl RenderOnce for RunScheduleBoard {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = window
+            .use_keyed_state(
+                ElementId::NamedChild(self.id.clone().into(), "mode-focus".into()),
+                cx,
+                |_, cx| cx.focus_handle().tab_stop(true),
+            )
+            .read(cx)
+            .clone();
         let theme = cx.theme();
         let ink = theme.foreground;
-        let quiet = theme.muted_foreground;
-        let fill = theme.background;
-        let line = theme.border;
+        let card = theme.background;
         let accent = theme.primary;
+        let info = theme.info;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
         let danger = Tone::Danger.color(cx);
+        let strong = look::ink::strong(cx);
+        let body = ink.opacity(0.61);
+        let subtle = ink.opacity(0.45);
+        let faint = look::ink::faint(cx);
+        let hairline = look::ink::hairline(cx);
+        let tray = look::ink::tray(cx);
+        let wash = look::ink::wash_strong(cx);
+        let resting = resting_shadow(cx);
+        // Tiles round one step past the theme's small radius, day pills two.
+        let tile_radius = radius + px(1.);
         let (first, last) = self.hours;
-        let rows = last - first;
         let sessions = Rc::new(self.sessions.clone());
 
-        let session_chip = |s: &ScheduledSession, tall: bool| {
+        let session_tile = |s: &ScheduledSession, tall: bool| {
             let dragged = DraggedSession {
                 id: s.id.clone(),
                 label: s.label.clone(),
-                fill: accent,
-                ink: fill,
+                fill: card,
+                ink: strong,
             };
+            let id = s.id.clone();
             div()
                 .id(ElementId::NamedChild(
                     self.id.clone().into(),
                     format!("session-{}", s.id).into(),
                 ))
-                .px_1p5()
-                .py_0p5()
-                .rounded(px(5.))
-                .bg(accent.opacity(0.18))
-                .border_1()
-                .border_color(accent.opacity(0.6))
+                .debug_selector(move || format!("schedule-tile-{id}"))
+                .pt(px(5.))
+                .pr(px(8.))
+                .pb(px(5.))
+                .pl(px(6.))
+                .rounded(tile_radius)
+                .bg(card)
+                .shadow(resting.clone())
                 .cursor_grab()
+                .hover(|this| this.shadow(look::surface::resting_hover(cx)))
+                .active(|this| this.cursor_grabbing())
                 .overflow_hidden()
-                .when(tall, |this| this.h(px(ROW * s.hours as f32 - 3.)))
+                .when(tall, |this| this.h(px(ROW * s.hours as f32 - 4.)))
                 .role(Role::Group)
                 .aria_label(format!("{}, {} hours", s.label, s.hours))
                 .on_drag(dragged, |d, _, _, cx| cx.new(|_| d.clone()))
                 .child(
-                    div()
-                        .text_caption()
-                        .truncate()
-                        .text_color(ink)
-                        .child(s.label.clone()),
+                    h_flex()
+                        .gap_1p5()
+                        .text_size(px(12.))
+                        .line_height(px(15.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(strong)
+                                .child(s.label.clone()),
+                        )
+                        .when(!tall || s.hours == 1, |this| {
+                            this.child(
+                                div()
+                                    .flex_none()
+                                    .text_color(subtle)
+                                    .child(format!("{}h", s.hours)),
+                            )
+                        }),
                 )
                 .when(tall && s.hours > 1, |this| {
                     this.child(
                         div()
-                            .text_caption()
-                            .text_color(quiet)
+                            .text_size(px(11.))
+                            .line_height(px(14.))
+                            .text_color(subtle)
                             .child(format!("{}h", s.hours)),
                     )
                 })
         };
 
         let waiting: Vec<_> = self.sessions.iter().filter(|s| s.slot.is_none()).collect();
-        let tray = {
+        let waiting_count = waiting.len();
+        let to_schedule = {
             let place = self.on_place.clone();
-            h_flex()
+            v_flex()
                 .id(ElementId::NamedChild(self.id.clone().into(), "tray".into()))
-                .flex_wrap()
+                .debug_selector(|| "schedule-waiting".into())
+                .flex_none()
+                .w(px(WAITING_W))
+                .self_stretch()
                 .gap_1p5()
-                .min_h(px(40.))
-                .p_2()
-                .rounded(radius)
-                .border_1()
-                .border_dashed()
-                .border_color(line)
-                .drag_over::<DraggedSession>(move |style, _, _, _| {
-                    style.border_color(accent).bg(accent.opacity(0.05))
-                })
+                .p_1p5()
+                .rounded(radius_lg + px(4.))
+                .bg(look::mix(card, wash.opacity(1.), wash.a))
+                .drag_over::<DraggedSession>(move |style, _, _, _| style.bg(accent.opacity(0.06)))
                 .on_drop(move |d: &DraggedSession, window, cx| {
                     if let Some(place) = &place {
                         place(&d.id, None, window, cx);
                     }
                 })
+                .child(
+                    h_flex()
+                        .pt(px(5.))
+                        .pr(px(6.))
+                        .pb(px(5.))
+                        .pl(px(8.))
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(11.5))
+                                .line_height(px(14.))
+                                .font_medium()
+                                .text_color(subtle)
+                                .child("To schedule"),
+                        )
+                        .child(
+                            div()
+                                .px_1p5()
+                                .rounded(radius)
+                                .bg(info.opacity(0.06))
+                                .text_size(px(11.))
+                                .line_height(px(16.))
+                                .font_medium()
+                                .text_color(info)
+                                .child(waiting_count.to_string()),
+                        ),
+                )
                 .when(waiting.is_empty(), |this| {
                     this.child(
                         div()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child("Everything is placed. Drag a session here to unschedule it."),
+                            .px_2()
+                            .py_1()
+                            .text_size(px(12.))
+                            .line_height(px(15.))
+                            .text_color(faint)
+                            .child("Everything's scheduled"),
                     )
                 })
-                .children(waiting.iter().map(|s| {
-                    session_chip(s, false).child(
-                        div()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(format!("{}h", s.hours)),
-                    )
-                }))
+                .children(waiting.iter().map(|s| session_tile(s, false)))
         };
 
+        let now = self.now;
         let columns: Vec<_> = self
             .days
             .iter()
@@ -274,8 +385,9 @@ impl RenderOnce for RunScheduleBoard {
                                 format!("slot-{day}-{hour}").into(),
                             ))
                             .h(px(ROW))
-                            .border_t_1()
-                            .border_color(line.opacity(0.6))
+                            .when(hour > first, |this| {
+                                this.border_t(px(0.5)).border_color(hairline)
+                            })
                             .drag_over::<DraggedSession>(move |style, d, _, _| {
                                 let hours = check
                                     .iter()
@@ -291,7 +403,7 @@ impl RenderOnce for RunScheduleBoard {
                                 if clashes(&check, &d.id, hours, (day, hour)) || load > cap {
                                     style.bg(danger.opacity(0.12))
                                 } else {
-                                    style.bg(accent.opacity(0.12))
+                                    style.bg(accent.opacity(0.08))
                                 }
                             })
                             .on_drop(move |d: &DraggedSession, window, cx| {
@@ -317,31 +429,99 @@ impl RenderOnce for RunScheduleBoard {
                     .map(|(s, h)| {
                         div()
                             .absolute()
-                            .top(px(ROW * (h - first) as f32 + 1.))
-                            .left(px(2.))
-                            .right(px(2.))
-                            .child(session_chip(s, true))
+                            .top(px(ROW * (h - first) as f32 + 2.))
+                            .left(px(3.))
+                            .right(px(3.))
+                            .child(session_tile(s, true))
                     })
                     .collect();
-                v_flex()
-                    .flex_1()
-                    .min_w(px(84.))
-                    .border_l_1()
-                    .border_color(line)
-                    .child(
-                        v_flex()
-                            .h(px(38.))
-                            .items_center()
-                            .justify_center()
-                            .child(div().text_caption().font_medium().child(name.clone()))
+                // A line across the day at the current time.
+                let now_line = now
+                    .filter(|(d, at)| *d == day && *at >= first as f32 && *at < last as f32)
+                    .map(|(_, at)| {
+                        let top = px(ROW * (at - first as f32));
+                        div()
+                            .debug_selector(|| "schedule-now".into())
+                            .absolute()
+                            .top(top - px(0.75))
+                            .left_0()
+                            .right_0()
+                            .h(px(1.5))
+                            .bg(danger)
                             .child(
                                 div()
-                                    .text_caption()
-                                    .text_color(if over { danger } else { quiet })
-                                    .child(format!("{load} of {}h", self.cap)),
+                                    .absolute()
+                                    .left(px(-4.))
+                                    .top(px(-3.25))
+                                    .size(px(8.))
+                                    .rounded_full_style(cx)
+                                    .bg(danger),
+                            )
+                    });
+                let short: SharedString = name.to_uppercase().into();
+                v_flex()
+                    .flex_1()
+                    .min_w(px(96.))
+                    .gap(px(DAY_GAP))
+                    .child(
+                        v_flex()
+                            .debug_selector(move || format!("schedule-day-{day}"))
+                            .h(px(DAY_HEAD))
+                            .justify_center()
+                            .gap(px(2.))
+                            .px_2()
+                            .rounded(radius + px(2.))
+                            .bg(tray)
+                            .border(px(0.5))
+                            .border_color(hairline)
+                            .child(
+                                h_flex()
+                                    .gap_1p5()
+                                    .child(
+                                        div()
+                                            .text_size(px(10.))
+                                            .line_height(px(12.))
+                                            .font_medium()
+                                            .text_color(subtle)
+                                            .child(short),
+                                    )
+                                    .child(div().flex_1())
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .line_height(px(15.))
+                                            .font_medium()
+                                            .text_color(if over { danger } else { body })
+                                            .child(format!("{load} of {}h", self.cap)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .debug_selector(move || format!("schedule-usage-{day}"))
+                                    .h(px(4.))
+                                    .rounded(px(2.))
+                                    .bg(wash)
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(usage(load, self.cap)))
+                                            .rounded(px(2.))
+                                            .bg(if over { danger } else { info }),
+                                    ),
                             ),
                     )
-                    .child(div().relative().children(cells).children(blocks))
+                    .child(
+                        div()
+                            .debug_selector(move || format!("schedule-column-{day}"))
+                            .relative()
+                            .rounded(radius_lg)
+                            .bg(tray)
+                            .border(px(0.5))
+                            .border_color(hairline)
+                            .children(cells)
+                            .children(blocks)
+                            .children(now_line),
+                    )
             })
             .collect();
 
@@ -350,14 +530,11 @@ impl RenderOnce for RunScheduleBoard {
                 div()
                     .h(px(ROW))
                     .pr_2()
-                    .text_caption()
+                    .text_size(px(11.))
+                    .line_height(px(14.))
                     .text_right()
-                    .text_color(quiet)
-                    .child(format!(
-                        "{}{}",
-                        if hour % 12 == 0 { 12 } else { hour % 12 },
-                        if hour < 12 { "am" } else { "pm" }
-                    ))
+                    .text_color(faint)
+                    .child(hour_words(hour))
             })
             .collect();
 
@@ -369,67 +546,137 @@ impl RenderOnce for RunScheduleBoard {
             .sum();
         let total: u32 = self.sessions.iter().map(|s| s.hours).sum();
         let auto = self.on_auto.clone();
+        let auto_key = self.on_auto.clone();
+        let auto_on = self.auto;
+        let segment = |label: &'static str, selected: bool| {
+            div()
+                .flex()
+                .items_center()
+                .h(px(24.))
+                .px_2()
+                .rounded(radius)
+                .text_size(px(12.))
+                .line_height(px(15.))
+                .font_medium()
+                .when(selected, |this| {
+                    this.bg(card).text_color(strong).shadow(resting.clone())
+                })
+                .when(!selected, |this| this.text_color(subtle))
+                .child(label)
+        };
+        let switch = h_flex()
+            .id(ElementId::NamedChild(self.id.clone().into(), "auto".into()))
+            .debug_selector(|| "schedule-mode".into())
+            .role(Role::Button)
+            .aria_label(if auto_on {
+                "Placing automatically"
+            } else {
+                "Place for me"
+            })
+            .flex_none()
+            .p(px(2.))
+            .gap(px(2.))
+            .rounded(radius + px(2.))
+            .bg(ink.opacity(0.05))
+            .cursor_pointer()
+            .hover(|this| this.bg(ink.opacity(0.07)))
+            .active(|this| this.bg(ink.opacity(0.09)))
+            .track_focus(&focus)
+            .focus_visible(|this| this.border_1().border_color(info))
+            .on_click(move |_, window, cx| {
+                if let Some(auto) = &auto {
+                    auto(window, cx);
+                }
+            })
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    if let Some(auto) = &auto_key {
+                        auto(window, cx);
+                    }
+                    cx.stop_propagation();
+                }
+            })
+            .child(segment("Auto", auto_on))
+            .child(segment("Manual", !auto_on));
+
+        let head = h_flex()
+            .debug_selector(|| "schedule-head".into())
+            .gap_3()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .line_height(px(19.))
+                            .font_medium()
+                            .text_color(strong)
+                            .child(self.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.))
+                            .line_height(px(15.))
+                            .text_color(subtle)
+                            .child(format!(
+                                "{placed} of {total} hours placed, at most {}h a day",
+                                self.cap
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(12.))
+                    .line_height(px(15.))
+                    .text_color(subtle)
+                    .child(match self.sessions.len() {
+                        1 => "1 task".to_string(),
+                        n => format!("{n} tasks"),
+                    }),
+            )
+            .child(switch);
 
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .max_w(px(900.))
-            .gap_3()
-            .p_3()
-            .rounded(radius_lg)
-            .bg(fill)
+            .max_w(px(960.))
+            .gap_4()
+            .p_4()
+            .rounded(radius_lg + px(4.))
+            .bg(card)
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
+            .shadow(resting.clone())
+            .child(head)
             .child(
-                h_flex()
-                    .gap_2()
-                    .child(Icon::new(IconName::Calendar).small().text_color(quiet))
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_medium()
-                            .child(format!("{placed} of {total} hours placed")),
-                    )
-                    .child(
-                        Button::new(ElementId::NamedChild(self.id.clone().into(), "auto".into()))
-                            .small()
-                            .outline()
-                            .icon(IconName::Asterisk)
-                            .label("Place for me")
-                            .on_click(move |_, window, cx| {
-                                if let Some(auto) = &auto {
-                                    auto(window, cx);
-                                }
-                            }),
-                    ),
+                h_flex().items_start().gap_3().child(to_schedule).child(
+                    div()
+                        .id(ElementId::NamedChild(
+                            self.id.clone().into(),
+                            "scroll".into(),
+                        ))
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_x_scroll()
+                        .child(
+                            h_flex()
+                                .items_start()
+                                .gap_2()
+                                .min_w(px(400.))
+                                .child(
+                                    v_flex()
+                                        .w(px(40.))
+                                        .flex_none()
+                                        .pt(px(DAY_HEAD + DAY_GAP))
+                                        .children(hour_labels),
+                                )
+                                .children(columns),
+                        ),
+                ),
             )
-            .child(tray)
-            .child(
-                div()
-                    .id(ElementId::NamedChild(
-                        self.id.clone().into(),
-                        "scroll".into(),
-                    ))
-                    .overflow_x_scroll()
-                    .child(
-                        h_flex()
-                            .items_start()
-                            .min_w(px(560.))
-                            .child(
-                                v_flex()
-                                    .w(px(44.))
-                                    .flex_none()
-                                    .pt(px(38.))
-                                    .children(hour_labels),
-                            )
-                            .children(columns),
-                    ),
-            )
-            .child(div().text_caption().text_color(quiet).child(format!(
-                "Each day takes at most {} hours of sessions across {rows} hours shown.",
-                self.cap
-            )))
             .refine_style(&self.style)
     }
 }
@@ -485,5 +732,21 @@ mod tests {
         auto_place(&mut sessions, 2, (9, 17), 4);
         assert_eq!(sessions[1].slot, Some((1, 9)));
         assert_eq!(sessions[2].slot, Some((1, 11)));
+    }
+
+    #[test]
+    fn usage_fills_to_the_cap_and_no_further() {
+        assert_eq!(usage(0, 6), 0.);
+        assert_eq!(usage(3, 6), 0.5);
+        assert_eq!(usage(9, 6), 1.);
+        assert_eq!(usage(1, 0), 1.);
+    }
+
+    #[test]
+    fn hours_read_on_a_twelve_hour_clock() {
+        assert_eq!(hour_words(9), "9am");
+        assert_eq!(hour_words(12), "12pm");
+        assert_eq!(hour_words(0), "12am");
+        assert_eq!(hour_words(17), "5pm");
     }
 }

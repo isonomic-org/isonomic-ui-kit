@@ -2,9 +2,9 @@
 
 A week of hour slots for agent sessions that may only run so many hours a
 day. Days run across and hours down; a placed session is a block in its
-slot, and sessions still to place wait in a tray above the week. Drag a
-session onto a slot to book it, or press "Place for me" to fit the rest in
-automatically.
+slot, and sessions still to place wait in a "To schedule" column to the
+left of the week. Drag a session onto a slot to book it, or press the Auto
+and Manual switch in the header to fit the rest in automatically.
 
 ## When to use
 
@@ -68,13 +68,13 @@ impl Render for Planner {
 }
 ```
 
-Dropping a session back on the tray calls `on_place` with `None`.
+Dropping a session back on the "To schedule" column calls `on_place` with `None`.
 
 ## Examples
 
 ### Placing the rest automatically
 
-`on_auto` runs when "Place for me" is pressed. `auto_place` is a simple
+`on_auto` runs when the Auto and Manual switch is pressed. `auto_place` is a simple
 plan you can use there: each waiting session goes into the first slot that
 fits, day by day, under the cap and clear of other sessions.
 
@@ -168,9 +168,12 @@ fn fits_at_ten(sessions: &[ScheduledSession], id: &str, hours: u32) -> bool {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `RunScheduleBoard::new` | `(id, Vec<SharedString>, (u32, u32), u32)` | required | The day names across the top, the first and last hour down the side, and the most hours of sessions a day may hold. |
-| `sessions` | `Vec<ScheduledSession>` | empty | Every session, placed or still waiting in the tray. |
-| `on_place` | `Fn(&SharedString, Option<(usize, u32)>, &mut Window, &mut App)` | none | A session was dropped on a slot, as day index and hour, or back in the tray with `None`. |
-| `on_auto` | `Fn(&mut Window, &mut App)` | none | "Place for me" was pressed. |
+| `sessions` | `Vec<ScheduledSession>` | empty | Every session, placed or still waiting in the "To schedule" column. |
+| `title` | `impl Into<SharedString>` | "This week" | The heading. |
+| `auto` | `bool` | `false` | Shows the Auto side of the switch as chosen. |
+| `now` | `(day: usize, hour: f32)` | none | Draws a red line with a dot across that day at the current time, such as 13.5 for half past one. |
+| `on_place` | `Fn(&SharedString, Option<(usize, u32)>, &mut Window, &mut App)` | none | A session was dropped on a slot, as day index and hour, or back in the "To schedule" column with `None`. |
+| `on_auto` | `Fn(&mut Window, &mut App)` | none | The Auto and Manual switch was pressed. |
 | `ScheduledSession::new` | `(id, label, hours: u32)` | required | A session still to place, and how many hours it takes. |
 | `ScheduledSession::at` | `(day: usize, hour: u32)` | unplaced | Places it on a day at a start hour. |
 | `auto_place` | `fn(&mut [ScheduledSession], usize, (u32, u32), u32)` | | Fits every waiting session into the first free slot under the cap. |
@@ -182,8 +185,8 @@ The board also takes `Styled` methods for its outer box.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves to the "Place for me" button. |
-| `Enter` or `Space` | Presses it. |
+| `Tab` | Moves to the Auto and Manual switch. |
+| `Enter` or `Space` | Presses it, so `on_auto` runs. |
 
 Sessions are moved with the pointer.
 
@@ -191,9 +194,10 @@ Sessions are moved with the pointer.
 
 - Every session block is a group named with its label and its length, such
   as "Fix flaky tests, 3 hours".
-- Each day's header writes its load in words, such as "3 of 4h", so a full
-  day is not shown by colour alone.
-- The summary line says how many of the hours are placed.
+- Each day's header writes its load in words, such as "3 of 4h", beside a
+  usage bar, so a full day is not shown by colour alone.
+- The line under the heading says how many of the hours are placed, and
+  the switch is named "Place for me" until Auto is chosen.
 
 ## Motion
 
@@ -207,8 +211,9 @@ Sessions are moved with the pointer.
 
 - Every hour row keeps the same height, and a session block spans as many
   rows as it has hours.
-- The tray grows with the waiting sessions; the week keeps a minimum width
-  and scrolls sideways inside the board when space runs short.
+- The "To schedule" column keeps 220 pixels and grows down with the
+  waiting sessions; the week keeps a minimum width and scrolls sideways
+  inside the board when space runs short.
 - Colours come from the active theme, so light and dark themes need no
   extra setup.
 
@@ -216,10 +221,10 @@ Sessions are moved with the pointer.
 
 - Give every session a unique id; `on_place` reports it.
 - `hours` is whole hours; the cap is in the same unit.
-- A day over its cap turns its header red, but the drop is still allowed:
+- A day over its cap turns its load and usage bar red, but the drop is still allowed:
   decide in `on_place` whether to accept it.
 - `auto_place` never splits a session; one that fits nowhere stays in the
-  tray.
+  "To schedule" column.
 - Sessions placed outside the hours shown are not drawn.
 
 ## More notes
