@@ -149,10 +149,10 @@ The avatar implements `Styled`. `Presence` is one of:
 
 - `Unknown`: no dot.
 - `Online`: a dot in the success tone.
-- `Busy`: a dot in the warning tone.
-- `Away`: a muted dot.
+- `Busy`: a dot in the danger tone.
+- `Away`: a dot in the warning tone.
 - `Offline`: a hollow muted dot.
-- `DoNotDisturb`: a dot in the danger tone.
+- `DoNotDisturb`: a dot in the danger tone with a bar across it.
 
 `Activity` is `Idle`, `Working`, `Typing` or `Speaking`.
 

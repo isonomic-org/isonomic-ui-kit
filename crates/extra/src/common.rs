@@ -65,28 +65,50 @@ pub fn lifted_shadow(cx: &App) -> Vec<BoxShadow> {
     isonomic_ui::component::look::surface::resting_hover(cx)
 }
 
-/// Outer frame of a component built from layers. Layers are told apart by
-/// their fill alone: headers and footers sit in the shell's padding, content
-/// sits in a [`panel`].
-pub fn shell(cx: &App) -> Div {
-    div()
-        .w_full()
-        .p(px(6.))
-        .rounded(px(22.))
-        .bg(cx.theme().muted)
+/// How far a [`shell`]'s content sits in from its padding edge.
+const TRAY_PAD: f32 = 2.;
+/// The width of a [`shell`]'s hairline edge, drawn inside its bounds.
+const TRAY_EDGE: f32 = 0.5;
+
+/// The corner radius of a tray around a card of radius `inner`: the card
+/// sits in by the edge and the padding, so the tray's corners grow by both
+/// and the two curves stay parallel.
+pub fn tray_radius(inner: Pixels) -> Pixels {
+    inner + px(TRAY_PAD + TRAY_EDGE)
 }
 
-/// Main content area inside a [`shell`].
+/// Outer frame of a component built from layers: a quiet tray with a
+/// hairline edge, its corners parallel to the card inside (see
+/// [`tray_radius`]). Headers and footers sit in the shell's padding,
+/// content sits in a [`panel`]. Its corners follow the theme's large radius.
+pub fn shell(cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .w_full()
+        .p(px(TRAY_PAD))
+        .rounded(tray_radius(theme.radius_lg))
+        .border(px(TRAY_EDGE))
+        .border_color(look::ink::hairline(cx))
+        .bg(look::ink::tray(cx))
+}
+
+/// Main content area inside a [`shell`]: a card at the theme's large radius,
+/// raised with the resting shadow.
 pub fn panel(cx: &App) -> Div {
-    div().rounded(px(16.)).bg(cx.theme().background)
+    div()
+        .rounded(cx.theme().radius_lg)
+        .bg(cx.theme().background)
+        .shadow(look::surface::resting(cx))
 }
 
 /// One level deeper than a [`panel`]: code, payloads, details.
 pub fn inset(cx: &App) -> Div {
-    div().rounded(px(16.)).bg(look::ink::wash_strong(cx))
+    div()
+        .rounded(cx.theme().radius)
+        .bg(look::ink::wash_strong(cx))
 }
 
-/// An icon in a tinted square, 36px with a 16px icon.
+/// An icon in a tinted square, 28px with a 16px icon.
 pub fn icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
     let icon: Icon = icon.into();
     div()
@@ -94,8 +116,8 @@ pub fn icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(36.))
-        .rounded(px(16.))
+        .size(px(28.))
+        .rounded(cx.theme().radius + px(2.))
         .bg(look::ink::wash_strong(cx))
         .text_color(look::ink::icon(cx))
         .child(icon.size(px(16.)))
@@ -114,9 +136,9 @@ pub fn shell_header(
     let no_icon = icon.is_none();
     h_flex()
         .gap_3()
-        .pl(px(6.))
-        .pr(px(14.))
-        .pt(px(6.))
+        .pl(px(10.))
+        .pr(px(18.))
+        .pt(px(10.))
         .pb_3()
         .when_some(icon, |this, icon| this.child(icon_tile(icon, cx)))
         .child(
@@ -600,7 +622,15 @@ pub fn answered_note(answer: impl Into<SharedString>, cx: &App) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tone, round_corners, stretch};
+    use super::{Tone, round_corners, stretch, tray_radius};
+    use isonomic_ui::px;
+
+    #[test]
+    fn a_tray_rounds_parallel_to_the_card_inside() {
+        // The card sits 2px in from the padding and 0.5px in from the edge.
+        assert_eq!(tray_radius(px(12.)), px(14.5));
+        assert_eq!(tray_radius(px(0.)), px(2.5));
+    }
 
     #[test]
     fn tone_defaults_to_neutral() {
