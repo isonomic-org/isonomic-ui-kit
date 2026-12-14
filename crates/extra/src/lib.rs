@@ -6,4 +6,6 @@
 //! Every file in `src/` is one component and is picked up automatically,
 //! so adding a component never touches this file.
 
+extern crate isonomic_ui as gpui;
+
 automod::dir!(pub "src");
