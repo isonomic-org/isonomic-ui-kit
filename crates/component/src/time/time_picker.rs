@@ -13,7 +13,8 @@ use rust_i18n::t;
 
 use crate::ThemeStyled as _;
 use crate::{
-    ActiveTheme as _, Disableable, IconName, Sizable, Size, StyleSized as _, StyledExt as _,
+    ActiveTheme as _, Disableable, Icon, IconName, Sizable, Size, StyleSized as _, StyledExt as _,
+    TextRole as _,
     actions::Cancel,
     button::{Button, ButtonVariants as _},
     h_flex,
@@ -44,6 +45,24 @@ const VISIBLE_ROWS: usize = 7;
 const ROW_GAP: Pixels = px(2.);
 /// The space around a column's options.
 const COLUMN_PADDING: Pixels = px(4.);
+
+/// How many rows of times the list shows before it scrolls.
+const LIST_ROWS: f32 = 7.5;
+/// The width of the list of times.
+const LIST_WIDTH: Pixels = px(240.);
+/// The list's step when none is set: every quarter hour.
+const LIST_STEP: u32 = 15;
+
+/// What the popup offers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TimePickerPopup {
+    /// One scrolling list of times, every `minute_step` minutes (a quarter
+    /// hour unless set). A picker with seconds shows columns instead.
+    #[default]
+    List,
+    /// Columns of hours, minutes, seconds and AM/PM.
+    Columns,
+}
 
 /// The height of one option and the width of a column at `size`.
 fn row_metrics(size: Size) -> (Pixels, Pixels) {
@@ -93,9 +112,43 @@ struct Options {
     hour_cycle: HourCycle,
     minute_step: u32,
     second_step: u32,
+    /// Whether the minute step was set, rather than left at one.
+    minute_step_set: bool,
+    popup: TimePickerPopup,
 }
 
 impl Options {
+    /// Whether the popup is a single list of times.
+    fn is_list(&self) -> bool {
+        self.popup == TimePickerPopup::List && self.precision == TimePrecision::Minute
+    }
+
+    /// The times the list offers, from midnight, one step apart.
+    fn list_times(&self) -> Vec<NaiveTime> {
+        let step = if self.minute_step_set {
+            self.minute_step
+        } else {
+            LIST_STEP
+        }
+        .max(1);
+        (0..24 * 60)
+            .step_by(step as usize)
+            .filter_map(|m| NaiveTime::from_hms_opt(m / 60, m % 60, 0))
+            .collect()
+    }
+
+    /// A time as the list writes it: `09:30`, or `9:30 AM` on a 12-hour clock.
+    fn list_label(&self, time: NaiveTime) -> SharedString {
+        match self.hour_cycle {
+            HourCycle::H23 => format!("{:02}:{:02}", time.hour(), time.minute()).into(),
+            HourCycle::H12 => {
+                let hour = (time.hour() + 11) % 12 + 1;
+                let period = if time.hour() < 12 { "AM" } else { "PM" };
+                format!("{hour}:{:02} {period}", time.minute()).into()
+            }
+        }
+    }
+
     fn columns(&self) -> Vec<Column> {
         let mut columns = vec![Column::Hour, Column::Minute];
         if self.precision == TimePrecision::Second {
@@ -200,6 +253,8 @@ impl TimePickerState {
                 hour_cycle: HourCycle::default(),
                 minute_step: 1,
                 second_step: 1,
+                minute_step_set: false,
+                popup: TimePickerPopup::default(),
             },
             open: false,
             pushed: false,
@@ -229,6 +284,13 @@ impl TimePickerState {
     /// 45. Typing still sets any minute. Default: `1`.
     pub fn minute_step(mut self, step: u32) -> Self {
         self.options.minute_step = step.clamp(1, 30);
+        self.options.minute_step_set = true;
+        self
+    }
+
+    /// Choose what the popup offers, default: [`TimePickerPopup::List`].
+    pub fn popup(mut self, popup: TimePickerPopup) -> Self {
+        self.options.popup = popup;
         self
     }
 
@@ -278,6 +340,14 @@ impl TimePickerState {
             return;
         }
         let (row_height, _) = row_metrics(size);
+        if self.options.is_list() {
+            // The chosen time, or the one just before it, two rows down.
+            let times = self.options.list_times();
+            let ix = times.iter().rposition(|t| *t <= self.time).unwrap_or(0);
+            let above = ix.saturating_sub(2) as f32;
+            self.columns[0].set_offset(gpui::point(px(0.), -row_height * above));
+            return;
+        }
         for column in self.options.columns() {
             let selected = self.options.value(column, self.time);
             let values = self.options.values(column);
@@ -316,6 +386,18 @@ impl TimePickerState {
                 .update(cx, |field, cx| field.set_time(time, window, cx));
             cx.emit(TimePickerEvent::Change(time));
         }
+        cx.notify();
+    }
+
+    /// Pick a time from the list: set it and close the list.
+    fn pick(&mut self, time: NaiveTime, window: &mut Window, cx: &mut Context<Self>) {
+        if time != self.time {
+            self.time = time;
+            self.field
+                .update(cx, |field, cx| field.set_time(time, window, cx));
+            cx.emit(TimePickerEvent::Change(time));
+        }
+        self.set_open(false, window, cx);
         cx.notify();
     }
 
@@ -390,6 +472,64 @@ impl TimePicker {
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
         self
+    }
+
+    /// The popup as one list of times: the chosen one carries a check.
+    fn render_list(
+        &self,
+        options: Options,
+        time: NaiveTime,
+        scroll: &ScrollHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let (row_height, _) = row_metrics(self.size);
+        div()
+            .id("times")
+            .test_support()
+            .role(Role::ListBox)
+            .aria_label(SharedString::from(t!("TimePicker.toggle")))
+            .flex()
+            .flex_col()
+            .w(LIST_WIDTH)
+            .h(row_height * LIST_ROWS)
+            .overflow_y_scroll()
+            .track_scroll(scroll)
+            .children(options.list_times().into_iter().map(|at| {
+                let active = at == time;
+                let label = options.list_label(at);
+                let minutes = (at.hour() * 60 + at.minute()) as usize;
+                h_flex()
+                    .id(("time", minutes))
+                    .test_support()
+                    .role(Role::ListBoxOption)
+                    .aria_label(label.clone())
+                    .aria_selected(active)
+                    .flex_none()
+                    .justify_between()
+                    .h(row_height)
+                    .px_2()
+                    .rounded(cx.theme().radius)
+                    .text_body()
+                    .text_color(crate::look::ink::strong(cx))
+                    .pressable(true)
+                    .hover(|this| this.bg(crate::look::ink::wash(cx)))
+                    .on_click(
+                        window
+                            .listener_for(&self.state, move |state, _: &ClickEvent, window, cx| {
+                                state.pick(at, window, cx)
+                            }),
+                    )
+                    .child(label)
+                    .when(active, |this| {
+                        this.child(
+                            Icon::new(IconName::Check)
+                                .with_size(Size::Medium)
+                                .text_color(crate::look::ink::strong(cx)),
+                        )
+                    })
+            }))
+            .into_any_element()
     }
 
     fn render_column(
@@ -529,6 +669,9 @@ impl RenderOnce for TimePicker {
         let (bg, fg) = input_style(self.disabled, cx);
         let toggle_label = SharedString::from(t!("TimePicker.toggle"));
         let columns = open.then(|| {
+            if options.is_list() {
+                return vec![self.render_list(options, time, &scroll[0], window, cx)];
+            }
             options
                 .columns()
                 .into_iter()
@@ -538,6 +681,10 @@ impl RenderOnce for TimePicker {
                 })
                 .collect::<Vec<_>>()
         });
+        let end_pad = match self.size {
+            Size::XSmall | Size::Small => px(2.),
+            _ => px(4.),
+        };
 
         div()
             .id(self.id.clone())
@@ -561,10 +708,25 @@ impl RenderOnce for TimePicker {
                     .on_hover(on_hover)
                     .input_text_size(self.size)
                     .input_h(self.size)
+                    .gap_2()
+                    .pl(self.size.input_px())
+                    .pr(end_pad)
                     .on_prepaint({
                         let state = self.state.clone();
                         move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds)
                     })
+                    // A leading clock glyph names the field.
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .debug_selector(|| "time-picker-glyph".into())
+                            .child(
+                                Icon::new(IconName::Time)
+                                    .with_size(Size::Medium)
+                                    .text_color(crate::look::ink::icon(cx)),
+                            ),
+                    )
                     .child(
                         // The field fills the frame up to the button, so a press beside the
                         // segments still lands on the field.
@@ -576,18 +738,17 @@ impl RenderOnce for TimePicker {
                         )
                         .when_some(aria_label, |this, label| this.aria_label(label))
                         .h_full()
-                        .flex_1()
-                        .pl_1(),
+                        .flex_1(),
                     )
                     .child(
                         Button::new("toggle")
                             .ghost()
-                            .xsmall()
-                            .icon(IconName::Time)
+                            .with_size(px(24.))
+                            .icon(Icon::new(IconName::ChevronDown).with_size(px(14.)))
                             .tooltip(toggle_label.clone())
                             .accessibility_label(toggle_label)
                             .disabled(self.disabled)
-                            .mr_0p5()
+                            .debug_selector(|| "time-picker-toggle".into())
                             .on_click(window.listener_for(
                                 &self.state,
                                 |state, _: &ClickEvent, window, cx| {
@@ -645,7 +806,29 @@ mod tests {
             hour_cycle,
             minute_step: 1,
             second_step: 1,
+            minute_step_set: false,
+            popup: TimePickerPopup::Columns,
         }
+    }
+
+    #[test]
+    fn the_list_offers_quarter_hours_unless_stepped() {
+        let mut list = options(TimePrecision::Minute, HourCycle::H23);
+        list.popup = TimePickerPopup::List;
+        assert!(list.is_list());
+        let times = list.list_times();
+        assert_eq!(times.len(), 96);
+        assert_eq!(times[1], hm(0, 15));
+        assert_eq!(list.list_label(hm(9, 30)), "09:30");
+        list.minute_step = 30;
+        list.minute_step_set = true;
+        assert_eq!(list.list_times().len(), 48);
+        list.hour_cycle = HourCycle::H12;
+        assert_eq!(list.list_label(hm(0, 0)), "12:00 AM");
+        assert_eq!(list.list_label(hm(13, 5)), "1:05 PM");
+        // A picker with seconds shows columns.
+        list.precision = TimePrecision::Second;
+        assert!(!list.is_list());
     }
 
     #[test]
@@ -750,7 +933,7 @@ mod tests {
         cx.update(crate::init);
         let (view, cx) = cx.add_window_view(|window, cx| {
             let state = cx.new(|cx| {
-                let mut state = TimePickerState::new(window, cx);
+                let mut state = TimePickerState::new(window, cx).popup(TimePickerPopup::Columns);
                 state.set_time(hm(9, 30), window, cx);
                 state
             });
@@ -828,5 +1011,58 @@ mod tests {
             cx.update(|_, cx| view.read(cx).changes.clone()),
             [hm(12, 30), hm(12, 33), hm(1, 33), hm(10, 33)]
         );
+    }
+
+    #[cfg(feature = "test-support")]
+    struct ListHarness {
+        state: Entity<TimePickerState>,
+    }
+
+    #[cfg(feature = "test-support")]
+    impl Render for ListHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .p_4()
+                .child(TimePicker::new(&self.state).w(px(200.)))
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn the_list_picks_a_time_and_closes(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let state = cx.new(|cx| {
+                let mut state = TimePickerState::new(window, cx);
+                state.set_time(hm(9, 30), window, cx);
+                state
+            });
+            ListHarness { state }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let state = cx.update(|_, cx| view.read(cx).state.clone());
+
+        // The clock glyph leads; the toggle is a 24px square at the end.
+        let glyph = cx.debug_bounds("time-picker-glyph").expect("the glyph");
+        let toggle_box = cx.debug_bounds("time-picker-toggle").expect("the toggle");
+        assert!(glyph.right() < toggle_box.left());
+        assert_eq!(toggle_box.size.width, px(24.), "{toggle_box:?}");
+        assert_eq!(toggle_box.size.height, px(24.), "{toggle_box:?}");
+
+        let toggle = center_of(cx, "toggle");
+        click(cx, toggle);
+        assert!(cx.update(|_, cx| state.read(cx).is_open()));
+        cx.update(|window, _| {
+            let chosen =
+                isonomic_ui_base::test_support::find(window, &[], &("time", 570usize).into())
+                    .expect("09:30 is listed");
+            assert_eq!(chosen.selected(), Some(true));
+            assert_eq!(chosen.label(), Some("09:30"));
+        });
+        let ten = center_of(cx, ("time", 600usize));
+        click(cx, ten);
+        assert_eq!(cx.update(|_, cx| state.read(cx).time()), hm(10, 0));
+        assert!(!cx.update(|_, cx| state.read(cx).is_open()));
     }
 }

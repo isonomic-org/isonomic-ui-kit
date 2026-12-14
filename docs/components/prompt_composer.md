@@ -5,6 +5,10 @@ with its content sits above a row of controls: a plus menu for attachments,
 the working folder, the apps the assistant may use, the model, a microphone
 and the send button, which turns into stop while an answer comes in.
 
+Its corners are 6px rounder than a card's. In the compact size the controls
+are 28px squares with 8px corners, and with nothing to send the send button
+is a quiet grey square rather than a faded black one.
+
 ## When to use
 
 - The main input of an assistant or an agent that works with connected tools

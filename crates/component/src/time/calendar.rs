@@ -4,11 +4,11 @@
 use chrono::Weekday;
 use gpui::{
     App, ElementId, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, prelude::FluentBuilder as _, px,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use rust_i18n::t;
 
-use crate::{ActiveTheme, Icon, IconName, Sizable, Size, StyledExt as _};
+use crate::{ActiveTheme, Icon, IconName, Sizable, Size, StyledExt as _, TextRole as _};
 
 use isonomic_ui_base::{Calendar as BaseCalendar, CalendarItemKind, LayoutDirection};
 pub use isonomic_ui_base::{CalendarEvent, CalendarState, Date, Matcher};
@@ -114,10 +114,11 @@ impl RenderOnce for Calendar {
                         .child(Icon::new(end_chevron(cx)).size_4()),
                     _ => item,
                 };
+                // Medium: a 28px day in a 32px cell.
                 item.map(|this| match size {
                     Size::Small => this.size_7().rounded(cx.theme().radius / 2.),
                     Size::Large => this.size_10().rounded(cx.theme().radius * 2.),
-                    _ => this.size_8().rounded(cx.theme().radius),
+                    _ => this.size_7().m_0p5().rounded(cx.theme().radius),
                 })
                 .flex()
                 .items_center()
@@ -126,13 +127,12 @@ impl RenderOnce for Calendar {
                     state.kind() != CalendarItemKind::Weekday,
                     |this| match size {
                         Size::Small => this.text_xs(),
-                        _ => this.text_sm(),
+                        Size::Large => this.text_sm(),
+                        _ => this.text_body(),
                     },
                 )
                 .when(state.kind() == CalendarItemKind::Weekday, |this| {
-                    this.text_xs()
-                        .font_normal()
-                        .text_color(cx.theme().muted_foreground)
+                    this.text_eyebrow().text_color(crate::look::ink::subtle(cx))
                 })
                 .when(uses_compact_text(state.kind()), |this| this.text_xs())
                 .when(
@@ -198,21 +198,29 @@ impl RenderOnce for Calendar {
                     this.bg(cx.theme().tokens.primary)
                         .text_color(cx.theme().primary_foreground)
                 })
+                // Today: blue figures over a small dot, no fill of its own.
                 .when(state.is_today() && !state.is_active(), |this| {
-                    this.bg(cx.theme().accent)
-                        .text_color(cx.theme().accent_foreground)
+                    let blue = cx.theme().info;
+                    this.relative().text_color(blue).font_medium().child(
+                        div()
+                            .debug_selector(|| "calendar-today-dot".into())
+                            .absolute()
+                            .bottom(px(2.))
+                            .size_1()
+                            .rounded_full()
+                            .bg(blue),
+                    )
                 })
                 .into_any_element()
             })
             .border_1()
             .border_color(cx.theme().border)
             .rounded(cx.theme().radius_lg)
-            .p_3()
-            .gap_0p5()
             .map(|this| match size {
-                Size::Small => this.w(px(220.) * month_count),
-                Size::Large => this.w(px(304.) * month_count),
-                _ => this.w(px(248.) * month_count),
+                Size::Small => this.p_3().gap_0p5().w(px(220.) * month_count),
+                Size::Large => this.p_3().gap_0p5().w(px(304.) * month_count),
+                // Seven 32px cells inside 8px of padding.
+                _ => this.p_2().gap_1().w(px(240.) * month_count),
             })
             .refine_style(&self.style)
     }
