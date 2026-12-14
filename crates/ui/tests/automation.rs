@@ -438,3 +438,37 @@ fn accessibility_nodes_carry_their_id_path(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[test]
+fn id_paths_name_elements_not_code() {
+    use isonomic_ui::base::test_support::id_path;
+    use std::sync::Arc;
+
+    let here = ElementId::CodeLocation(*std::panic::Location::caller());
+    let path = [
+        ElementId::Name("window-backdrop".into()),
+        here.clone(),
+        ElementId::NamedChild(Arc::new(here), "bounce".into()),
+        ElementId::Name("isonomic_ui_base::button::Button".into()),
+        ElementId::Name("settings".into()),
+        ElementId::NamedInteger("row".into(), 3),
+        ElementId::Integer(7),
+    ];
+    assert_eq!(id_path(&path), "window-backdrop/settings/row-3/7");
+
+    // An element without an id of its own keeps a short mark, so it never
+    // shares its parent's path.
+    let line = std::panic::Location::caller();
+    let anonymous = [
+        ElementId::Name("settings".into()),
+        ElementId::NamedChild(Arc::new(ElementId::CodeLocation(*line)), "bounce".into()),
+    ];
+    assert_eq!(
+        id_path(&anonymous),
+        format!(
+            "settings/@automation.rs:{}:{}-bounce",
+            line.line(),
+            line.column()
+        )
+    );
+}

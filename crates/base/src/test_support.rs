@@ -165,29 +165,65 @@ impl ElementSnapshot {
 /// Writes a GPUI element path as one stable string: each identified element
 /// from the window's root down, joined by `/`.
 ///
-/// Left out are view segments, whose identity is an entity number that
-/// changes from run to run, and the type-name segments GPUI adds for each
-/// component (`isonomic_ui_base::button::Button`), which name code rather
-/// than the element. What is left are the identities the application and
-/// the library gave their elements, so the string stays the same for the
-/// same element across runs and across refactors of the code that draws it.
+/// Left out above the element are the segments that name code or a run
+/// rather than an element: views (an entity number that changes from run
+/// to run), the type-name segments GPUI adds for each component
+/// (`isonomic_ui_base::button::Button`), source locations and the children
+/// named after them, focus handles, and opaque ids. What is left are the
+/// identities the application and the library gave their elements, so the
+/// string stays the same for the same element across runs, machines and
+/// refactors of the code that draws it.
+///
+/// The element's own segment is always kept, so two elements never share a
+/// path because one has no id of its own. When that segment names code it
+/// is written short and marked with `@`: `@lib.rs:945:14` for a source
+/// location, `@view` for a view. A test should not depend on those; giving
+/// the element an id makes its path stable.
+///
 /// Accessibility nodes carry this string as their author id, and the
 /// automation port addresses elements by it.
 pub fn id_path(path: &[ElementId]) -> String {
-    let mut out = String::new();
-    for segment in path {
-        let skipped = match segment {
-            ElementId::View(_) => true,
+    fn names_code(segment: &ElementId) -> bool {
+        match segment {
+            ElementId::View(_)
+            | ElementId::CodeLocation(_)
+            | ElementId::FocusHandle(_)
+            | ElementId::OpaqueId(_) => true,
             ElementId::Name(name) => name.contains("::"),
+            ElementId::NamedChild(parent, _) => names_code(parent),
             _ => false,
-        };
-        if skipped {
-            continue;
         }
+    }
+    fn short(segment: &ElementId) -> String {
+        match segment {
+            ElementId::View(_) => "@view".into(),
+            ElementId::FocusHandle(_) => "@focus".into(),
+            ElementId::OpaqueId(_) => "@opaque".into(),
+            ElementId::CodeLocation(location) => {
+                let file = location.file().rsplit(['/', '\\']).next().unwrap_or("");
+                format!("@{file}:{}:{}", location.line(), location.column())
+            }
+            ElementId::Name(name) => {
+                format!("@{}", name.rsplit("::").next().unwrap_or(name))
+            }
+            ElementId::NamedChild(parent, name) => format!("{}-{name}", short(parent)),
+            other => other.to_string(),
+        }
+    }
+    let mut out = String::new();
+    for (ix, segment) in path.iter().enumerate() {
+        let leaf = ix + 1 == path.len();
+        let text = if !names_code(segment) {
+            segment.to_string()
+        } else if leaf {
+            short(segment)
+        } else {
+            continue;
+        };
         if !out.is_empty() {
             out.push('/');
         }
-        out.push_str(&segment.to_string());
+        out.push_str(&text);
     }
     out
 }
