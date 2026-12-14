@@ -167,12 +167,25 @@ impl Size {
         }
     }
 
+    /// The corner radius of a field at this size, from the theme's radius:
+    /// one step rounder per size up from Small, square when the theme is.
+    pub fn field_radius(&self, radius: Pixels) -> Pixels {
+        if radius <= px(0.) {
+            return px(0.);
+        }
+        match self {
+            Size::Large => radius + px(2.),
+            Size::Medium | Size::Size(_) => radius + px(1.),
+            Size::Small | Size::XSmall => radius,
+        }
+    }
+
     /// Returns the vertical input padding.
     pub fn input_py(&self) -> Pixels {
         match self {
             Size::Large => px(10.),
             Size::Medium => px(8.),
-            Size::Small => px(2.),
+            Size::Small => px(4.),
             Size::XSmall => px(0.),
             _ => px(2.),
         }
@@ -294,9 +307,9 @@ impl<T: Styled> StyleSized<T> for T {
         match size {
             Size::Large => self.h_9(),
             Size::Medium => self.h_8(),
-            Size::Small => self.h_6(),
+            Size::Small => self.h_7(),
             Size::XSmall => self.h_5(),
-            _ => self.h_6(),
+            _ => self.h_7(),
         }
     }
 
@@ -426,5 +439,20 @@ mod tests {
         assert_eq!(Size::from_str("XS"), Size::XSmall);
         assert_eq!(Size::from_str("SMALL"), Size::Small);
         assert_eq!(Size::from_str("Md"), Size::Medium);
+    }
+
+    #[test]
+    fn fields_round_one_step_per_size() {
+        let r = px(6.);
+        assert_eq!(Size::Small.field_radius(r), px(6.));
+        assert_eq!(Size::Medium.field_radius(r), px(7.));
+        assert_eq!(Size::Large.field_radius(r), px(8.));
+        assert_eq!(Size::Large.field_radius(px(0.)), px(0.));
+    }
+
+    #[test]
+    fn a_small_field_pads_its_line_to_28px() {
+        // A 20px line with 4px above and below.
+        assert_eq!(Size::Small.input_py(), px(4.));
     }
 }

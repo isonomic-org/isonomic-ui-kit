@@ -817,11 +817,7 @@ impl RenderOnce for DatePicker {
                     .when(self.appearance, |this| {
                         this.bg(bg)
                             .text_color(fg)
-                            .rounded(if cx.theme().radius > px(0.) {
-                                cx.theme().radius + px(1.)
-                            } else {
-                                px(0.)
-                            })
+                            .rounded(self.size.field_radius(cx.theme().radius))
                             .shadow(trigger_shadow)
                     })
                     .when(

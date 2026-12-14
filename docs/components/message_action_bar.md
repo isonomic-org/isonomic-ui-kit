@@ -185,7 +185,7 @@ impl Render for Spoken {
 | `speak_duration` | `Duration` | from the text | How long the bar's own read aloud plays. |
 | `quiet` / `hover_group` | `bool` / group name | `true` / none | Faded until pointed at; the group that brightens it. |
 | `label` | `(MessageActionLabel, impl Into<SharedString>)` | the default words | Rewords a button's spoken name and tooltip. |
-| `button_size` / `icon_size` | `Size` | extra small | The size of the buttons, and of their icons apart from them. |
+| `button_size` / `icon_size` | `Size` | medium (28 px, 16 px icons) | The size of the buttons, and of their icons apart from them. |
 | `pager_first` / `pager_quiet` | `bool` | `false` | Puts the switcher first; draws its arrows small and muted. |
 | `branch_map` / `branch_labels` | `bool` / names | off / none | A map of dots, one per version, with names for their tooltips. |
 

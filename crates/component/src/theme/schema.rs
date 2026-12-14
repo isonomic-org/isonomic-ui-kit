@@ -299,16 +299,16 @@ pub struct ThemeConfigColors {
     /// Default Button hover background color.
     #[serde(rename = "button.hover.background")]
     pub button_hover: Option<SharedString>,
-    /// Button danger background color, fallback to `danger`.
+    /// Button danger background color, fallback to `base.red` at 8%.
     #[serde(rename = "button.danger.background")]
     pub button_danger: Option<SharedString>,
-    /// Button danger active background color, fallback to `danger_active`.
+    /// Button danger active background color, fallback to `base.red` at 12%.
     #[serde(rename = "button.danger.active.background")]
     pub button_danger_active: Option<SharedString>,
-    /// Button danger text color, fallback to `danger_foreground`.
+    /// Button danger text color, fallback to `danger`.
     #[serde(rename = "button.danger.foreground")]
     pub button_danger_foreground: Option<SharedString>,
-    /// Button danger hover background color, fallback to `danger_hover`.
+    /// Button danger hover background color, fallback to `base.red` at 12%.
     #[serde(rename = "button.danger.hover.background")]
     pub button_danger_hover: Option<SharedString>,
     /// Button info background color, fallback to `info`.
@@ -959,16 +959,16 @@ impl ThemeColor {
         );
         apply_background_color!(
             button_danger,
-            fallback = self.danger.mix_oklab(transparent, 0.2)
+            fallback = self.red.mix_oklab(transparent, 0.08)
         );
         apply_color!(button_danger_foreground, fallback = self.danger);
         apply_background_color!(
             button_danger_hover,
-            fallback = self.danger.mix_oklab(transparent, 0.3)
+            fallback = self.red.mix_oklab(transparent, 0.12)
         );
         apply_background_color!(
             button_danger_active,
-            fallback = self.danger.mix_oklab(transparent, 0.4)
+            fallback = self.red.mix_oklab(transparent, 0.12)
         );
         apply_background_color!(
             description_list_label,
