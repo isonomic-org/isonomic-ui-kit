@@ -851,7 +851,19 @@ impl RenderOnce for DatePicker {
                             .whitespace_nowrap()
                             .items_center()
                             .justify_between()
-                            .gap_1()
+                            .gap_2()
+                            // A leading calendar glyph names the field.
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .debug_selector(|| "date-picker-glyph".into())
+                                    .child(
+                                        Icon::new(IconName::Calendar)
+                                            .with_size(Size::Medium)
+                                            .text_color(crate::look::ink::icon(cx)),
+                                    ),
+                            )
                             .child(
                                 div()
                                     .flex_1()
@@ -864,7 +876,7 @@ impl RenderOnce for DatePicker {
                                         this.font_features(tabular_figures())
                                     })
                                     .when(!state.date.is_some(), |this| {
-                                        this.text_color(crate::look::ink::subtle(cx))
+                                        this.text_color(crate::look::ink::placeholder(cx))
                                     })
                                     .child(display_title),
                             )
@@ -876,9 +888,15 @@ impl RenderOnce for DatePicker {
                                 })
                                 .when(!show_clean, |this| {
                                     this.child(
-                                        Icon::new(IconName::Calendar)
-                                            .xsmall()
-                                            .text_color(crate::look::ink::icon(cx)),
+                                        div()
+                                            .flex()
+                                            .flex_none()
+                                            .debug_selector(|| "date-picker-chevron".into())
+                                            .child(
+                                                Icon::new(IconName::ChevronDown)
+                                                    .with_size(px(14.))
+                                                    .text_color(crate::look::ink::icon(cx)),
+                                            ),
                                     )
                                 })
                             }),
@@ -891,7 +909,7 @@ impl RenderOnce for DatePicker {
                         state.bounds,
                         div()
                             .occlude()
-                            .p_3()
+                            .p_2()
                             .popover_style(cx)
                             .on_mouse_up_out(
                                 MouseButton::Left,

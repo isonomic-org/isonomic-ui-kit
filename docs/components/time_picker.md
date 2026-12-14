@@ -2,7 +2,8 @@
 
 `TimePicker` sets a time of day in the look of the kit's text input. Type
 the hours and minutes straight into the field, or open the popup beside it
-and pick them from scrolling columns, on a 24-hour or a 12-hour clock.
+and pick one from a list of times, on a 24-hour or a 12-hour clock. A clock
+glyph leads the field and a chevron at its end opens the list.
 
 ## When to use
 
@@ -107,7 +108,8 @@ fn same_as(
 | `new` | `(&mut Window, &mut Context<Self>)` | `00:00` | Creates the state. |
 | `precision` | `TimePrecision` | `Minute` | `Second` adds a seconds segment and column. |
 | `hour_cycle` | `HourCycle` | `H23` | `H12` shows 12 to 11 with an AM/PM column. |
-| `minute_step` | `u32` | `1` | Lists every n minutes in the popup; any minute can still be typed. |
+| `minute_step` | `u32` | `1` (the list: `15`) | Lists every n minutes in the popup; any minute can still be typed. |
+| `popup` | `TimePickerPopup` | `List` | `List` is one column of times; `Columns` shows hours, minutes and AM/PM apart. A picker with seconds always shows columns. |
 | `second_step` | `u32` | `1` | Lists every n seconds in the popup. |
 | `time` | `-> NaiveTime` | none | The current value. |
 | `set_time` | `NaiveTime` | none | Replaces the value without a change event. |
@@ -177,10 +179,12 @@ impl Render for LapTimes {
 - The field takes its name from `accessibility_label`, or from the label
   of the form field around it; set it whenever no visible label names the
   field
-- The clock button is named "Choose time" and shows the same words as a
+- The chevron button is named "Choose time" and shows the same words as a
   tooltip
-- Each popup column is a list box named for what it holds (hours, minutes,
-  seconds, period), and the chosen option is marked as selected
+- The list of times is a list box, and the chosen time is marked as
+  selected and carries a check
+- In `Columns`, each column is a list box named for what it holds (hours,
+  minutes, seconds, period), and the chosen option is marked as selected
 - `invalid` shows the error edge; pair it with a message near the field
 
 ## Motion
@@ -189,8 +193,10 @@ impl Render for LapTimes {
   opened from the keyboard, it appears at once
 - It closes when you press outside it, except on the field itself, so
   typing can carry on
-- When the popup opens, each column scrolls so the chosen option sits in
-  the middle with its neighbours in view
+- When the popup opens, the list scrolls so the chosen time sits near its
+  top with the times before it in view; picking a time closes it
+- In `Columns`, each column scrolls so the chosen option sits in the middle
+  with its neighbours in view
 
 ## More motion
 
@@ -200,6 +206,8 @@ impl Render for LapTimes {
 ## Responsive behavior
 
 - The field fills the width you give it; the button stays at its end
+- The list is 240px wide and shows seven and a half rows, so it reads as
+  one that scrolls
 - Columns show seven rows and scroll; their width and row height follow
   the picker's size
 - The popup is drawn above other content, so a card's clipping never cuts
