@@ -5,12 +5,13 @@ use isonomic_ui_base::{PressableExt as _, TestSupportExt as _};
 use std::{ops::Range, rc::Rc, time::Duration};
 
 use crate::{
-    ActiveTheme, ElementExt, Icon, IconName, PressTintExt as _, StyleSized as _, StyledExt,
-    VirtualListScrollHandle,
+    ActiveTheme, ElementExt, Icon, IconName, PressTintExt as _, Sizable as _, StyleSized as _,
+    StyledExt, TextRole as _, VirtualListScrollHandle,
     actions::{
         Cancel, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown,
         SelectPageUp, SelectPrevColumn, SelectUp,
     },
+    checkbox::Checkbox,
     h_flex,
     menu::{ContextMenuExt, PopupMenu},
     press_fills,
@@ -866,7 +867,7 @@ where
     fn header_row_height(&self) -> Pixels {
         self.options
             .header_row_height
-            .unwrap_or(self.options.size.table_row_height())
+            .unwrap_or(self.options.size.table_header_height())
     }
 
     /// Every header row, including column-group rows. An empty layout still
@@ -1978,26 +1979,49 @@ where
         is_head: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // A 40px select column: each row's box is checked while the row is
+        // selected; the head keeps the column's place.
+        let checked = !is_head && self.selected_row == Some(row_ix);
+        let selectable = !is_head && self.row_selectable;
         div()
             .id(("row-header", row_ix))
-            .w_3()
+            .debug_selector(move || {
+                format!(
+                    "table-select-{}",
+                    if is_head {
+                        "head".into()
+                    } else {
+                        row_ix.to_string()
+                    }
+                )
+            })
+            .w(px(40.))
             .h_full()
-            .border_r_1()
-            .border_color(cx.theme().table_row_border)
-            .bg(cx.theme().tokens.table_head)
+            .flex()
             .flex_shrink_0()
-            .table_cell_size(self.options.size)
-            .when(!is_head, |this| {
-                this.when(self.row_selectable, |this| {
-                    this.pressable(true)
-                        .press_tint_on(*cx.theme().tokens.table_head, cx)
-                        .on_click(cx.listener(move |table, e: &ClickEvent, _window, cx| {
-                            cx.stop_propagation();
-                            if table.selects_row_on_click(e, cx) {
-                                table.set_selected_row(row_ix, cx);
-                            }
-                        }))
-                })
+            .items_center()
+            .justify_center()
+            .when(selectable, |this| {
+                this.child(
+                    Checkbox::new(("row-select", row_ix))
+                        .xsmall()
+                        .checked(checked)
+                        .tab_stop(false)
+                        .accessibility_label(SharedString::from(format!("Row {}", row_ix + 1)))
+                        .on_click(cx.listener(move |table, _: &bool, _, cx| {
+                            table.set_selected_row(row_ix, cx);
+                        })),
+                )
+                .pressable(true)
+                .hover(|this| this.bg(crate::look::ink::wash(cx)))
+                .on_click(cx.listener(
+                    move |table, e: &ClickEvent, _window, cx| {
+                        cx.stop_propagation();
+                        if table.selects_row_on_click(e, cx) {
+                            table.set_selected_row(row_ix, cx);
+                        }
+                    },
+                ))
             })
     }
 
@@ -2065,6 +2089,8 @@ where
             .h_full()
             .child(
                 self.render_cell(None, col_ix, window, cx)
+                    // Column names are small medium labels.
+                    .text_label_small()
                     // A header given its own height may be shorter than a
                     // row, with no room for a row's padding above and below
                     // the name, so the name centres in it instead. A column's

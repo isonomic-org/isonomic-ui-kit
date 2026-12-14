@@ -62,8 +62,18 @@ impl Size {
             Size::Size(size) => *size,
             Size::XSmall => px(26.),
             Size::Small => px(30.),
-            Size::Large => px(40.),
-            _ => px(32.),
+            Size::Medium => px(40.),
+            Size::Large => px(48.),
+        }
+    }
+
+    /// Returns the height of a table's header row when none is set: 36px
+    /// over Medium's 40px rows, otherwise a body row's height.
+    #[inline]
+    pub fn table_header_height(&self) -> Pixels {
+        match self {
+            Size::Medium => px(36.),
+            _ => self.table_row_height(),
         }
     }
 
@@ -84,16 +94,16 @@ impl Size {
                 right: px(6.),
             },
             Size::Large => Edges {
-                top: px(8.),
-                bottom: px(8.),
-                left: px(12.),
-                right: px(12.),
+                top: px(14.),
+                bottom: px(14.),
+                left: px(16.),
+                right: px(16.),
             },
             _ => Edges {
-                top: px(4.),
-                bottom: px(4.),
-                left: px(8.),
-                right: px(8.),
+                top: px(10.),
+                bottom: px(10.),
+                left: px(12.),
+                right: px(12.),
             },
         }
     }
@@ -401,8 +411,15 @@ mod tests {
     fn test_table_row_height() {
         assert_eq!(Size::XSmall.table_row_height(), px(26.));
         assert_eq!(Size::Small.table_row_height(), px(30.));
-        assert_eq!(Size::Medium.table_row_height(), px(32.));
-        assert_eq!(Size::Large.table_row_height(), px(40.));
+        assert_eq!(Size::Medium.table_row_height(), px(40.));
+        assert_eq!(Size::Large.table_row_height(), px(48.));
+        // Medium's header is shorter than its rows; the others match.
+        assert_eq!(Size::Medium.table_header_height(), px(36.));
+        assert_eq!(Size::Small.table_header_height(), px(30.));
+        // A Medium cell pads a 20px line to the row's height.
+        let pad = Size::Medium.table_cell_padding();
+        assert_eq!(pad.top + pad.bottom + px(20.), px(40.));
+        assert_eq!(pad.left, px(12.));
         assert_eq!(Size::Size(px(48.)).table_row_height(), px(48.));
     }
 

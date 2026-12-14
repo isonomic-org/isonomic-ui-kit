@@ -464,3 +464,19 @@ fn end_selects_the_last_of_a_billion_rows(cx: &mut TestAppContext) {
     assert_eq!(press("down", &table, cx), TableSelection::Row(0));
     assert_eq!(press("up", &table, cx), TableSelection::Row(ROWS - 1));
 }
+
+#[gpui::test]
+fn a_row_box_in_the_select_column_selects_its_row(cx: &mut TestAppContext) {
+    let (table, _events, cx) = open(cx, 3, 2, |t| t.cell_selectable(true));
+    let head = cx.debug_bounds("table-select-head").expect("the head cell");
+    let row = cx.debug_bounds("table-select-1").expect("row 1's cell");
+    assert_eq!(head.size.width, px(40.), "{head:?}");
+    assert_eq!(row.size.width, px(40.), "{row:?}");
+    // Medium rows are 40px tall, their 1px rule included, under a 36px
+    // header.
+    assert_eq!(head.size.height, px(36.), "{head:?}");
+    assert_eq!(row.size.height, px(39.), "{row:?}");
+    cx.simulate_click(row.center(), gpui::Modifiers::default());
+    draw(cx);
+    assert_eq!(table.read_with(cx, |t, _| t.selected_row()), Some(1));
+}
