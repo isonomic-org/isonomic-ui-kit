@@ -7,17 +7,18 @@ turn.
 
 ## Overview
 
-`ChatThread` lays out a list of `ThreadMessage` values, oldest first. Turns
-from one side that come within five minutes of each other share a single
-name and avatar. The person's turns sit at the far edge in a bubble; the
-assistant's take the width of the column. While the reader is at the end,
-the thread follows new turns; once they scroll up, a "Jump to latest"
-button appears and counts what has arrived since. A turn still being
-written ends in a pulsing bar, and the time of a turn shows beside its name
-under the pointer.
+`ChatThread` lays out a list of `ThreadMessage` values, oldest first.
+Message text is set in the serif on 20px lines. The assistant's turns take
+the width of the column under a header row: a small mark, the name, then
+the model and the time in faint ink. Turns from the assistant that come
+within five minutes of each other share one header. The person's turns sit
+at the far edge in a softly filled bubble, with no header. While the reader
+is at the end, the thread follows new turns; once they scroll up, a "Jump
+to latest" button appears and counts what has arrived since. A turn still
+being written ends in a pulsing bar.
 
-It comes in two densities: comfortable, with avatars, and dense, without
-them, for side panels.
+It comes in two densities: comfortable, and dense, with tighter spacing
+for side panels.
 
 ## Usage
 
@@ -151,7 +152,7 @@ impl Render for History {
 | --- | --- | --- | --- |
 | `ChatThread::new` | `impl Into<ElementId>`, `Vec<ThreadMessage>` | none | The id and the turns, oldest first. |
 | `ChatThread::unread_from` | `impl Into<SharedString>` | none | Id of the first unread turn; an Unread pill goes above it. |
-| `ChatThread::density` | `Density` | `Density::Comfortable` | `Dense` drops avatars and tightens the spacing. |
+| `ChatThread::density` | `Density` | `Density::Comfortable` | `Dense` tightens the spacing. |
 | `ChatThread::assistant_name` | `impl Into<SharedString>` | `"Assistant"` | Name above the assistant's turns. |
 | `ChatThread::person_name` | `impl Into<SharedString>` | `"You"` | Name above the person's turns. |
 | `ChatThread::height` | `impl Into<Pixels>` | 420 px, the parent's height when bare | Height of the scrolling area. |
@@ -167,6 +168,7 @@ Each turn is a `ThreadMessage`:
 
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
+| `ThreadMessage::model` | `impl Into<SharedString>` | none | The model that wrote an assistant's turn, shown before the time in its header. |
 | `ThreadMessage::new` | `impl Into<SharedString>`, `Speaker`, `impl Into<SharedString>`, `i64` | none | Id, side, text and the time it was said, in seconds since the epoch. |
 | `ThreadMessage::author` | `impl Into<SharedString>` | the side's name | A name for this turn alone. |
 | `ThreadMessage::streaming` | `bool` | `false` | Still being written: ends in a pulsing bar and keeps the thread pinned as it grows. |
