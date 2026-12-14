@@ -179,7 +179,10 @@ fn tuned_run() -> impl IntoElement {
 - Shift with Left or Right shortens or lengthens the focused span by one
   step, the keyboard's way of dragging its end
 - R puts every duration back; so does the Reset button, after which focus
-  returns to the timeline
+  returns to the timeline. The button always sits in the header, dimmed
+  until a span has been stretched, so the header never shifts
+- The keyboard's current span gets a ring outside its edge; spans off the
+  critical path rest at half strength and come up when pointed at
 - The timeline's name carries the result of the latest edit, and the
   focused span is described by its name, agent, duration, earlier duration
   and slack

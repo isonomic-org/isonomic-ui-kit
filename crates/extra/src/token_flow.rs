@@ -23,7 +23,7 @@ use isonomic_ui::{
     px,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::resting_shadow;
 
 type UnitHandler = Rc<dyn Fn(FlowUnit, &mut Window, &mut App)>;
 
@@ -961,22 +961,19 @@ impl RenderOnce for TokenFlow {
                 .is_some_and(|cards| !cards.contains(&node));
             let shown = sizes[col][ix];
             let number = format_value(shown, unit);
-            let share = if total > 0. {
-                format!(" · {}%", (exact[col][ix] / total * 100.).round())
+            let fraction = if total > 0. {
+                (exact[col][ix] / total) as f32
             } else {
-                String::new()
+                0.
             };
+            let share_words = format!("{}% of all", (fraction * 100.).round());
             let mark: AnyElement = match info.icon {
+                // A bare glyph in the kind's colour.
                 Some(icon) => div()
                     .flex()
                     .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(22.))
-                    .rounded(px(7.))
-                    .bg(info.color.opacity(0.14))
                     .text_color(info.color)
-                    .child(Icon::new(icon).size(px(14.)))
+                    .child(Icon::new(icon).size(px(16.)))
                     .into_any_element(),
                 None => div()
                     .flex()
@@ -1044,15 +1041,16 @@ impl RenderOnce for TokenFlow {
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_2()
-                .rounded(px(10.))
+                .px(px(10.))
+                .pt(px(4.))
+                .pb(px(5.))
+                .rounded(node_radius(theme.radius_lg))
                 .bg(theme.background)
-                .border_1()
-                .border_color(if here { theme.blue } else { line })
-                .when(here, |this| this.border_2())
+                .shadow(resting_shadow(cx))
+                .when(here, |this| this.border_2().border_color(theme.blue))
                 .opacity(if dim { 0.4 } else { 1. })
                 .cursor_pointer()
-                .hover(|this| this.border_color(ink.opacity(0.3)))
+                .hover(|this| this.shadow(resting_hover_shadow(cx)))
                 .role(Role::Button)
                 .aria_label(words)
                 .on_hover(move |inside, _, cx| {
@@ -1100,17 +1098,36 @@ impl RenderOnce for TokenFlow {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_label()
+                                        .text_body()
+                                        .line_height(px(16.))
                                         .text_color(ink)
                                         .child(info.label.clone()),
                                 )
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_caption()
+                                        .text_size(px(11.))
+                                        .line_height(px(14.))
                                         .text_color(quiet)
-                                        .child(format!("{number}{share}")),
+                                        .child(number.clone()),
                                 )
+                                // Its share of the whole, as a short bar.
+                                .when(h >= SHARE_BAR_ROOM, |this| {
+                                    this.child(
+                                        h_flex()
+                                            .mt_1()
+                                            .gap_1p5()
+                                            .child(share_bar(info.color, fraction, cx))
+                                            .child(
+                                                div()
+                                                    .truncate()
+                                                    .text_size(px(11.))
+                                                    .line_height(px(14.))
+                                                    .text_color(quiet)
+                                                    .child(share_words.clone()),
+                                            ),
+                                    )
+                                })
                                 .children(apps.map(|apps| apps.mt_1())),
                         )
                     }
@@ -1321,38 +1338,129 @@ impl RenderOnce for TokenFlow {
             FlowUnit::Tokens => self.previous.0,
             FlowUnit::Cost => self.previous.1,
         };
+        // The change is a tinted pill: green when it went down.
         let badge = (!self.streaming)
             .then(|| change(total, previous))
             .flatten()
             .map(|(words, less)| {
+                let tone = if less { theme.green } else { theme.red };
                 div()
+                    .debug_selector(|| "token-flow-change".into())
                     .flex_none()
-                    .text_color(if less { theme.green } else { theme.red })
+                    .px(px(6.))
+                    .pt(px(2.))
+                    .pb(px(3.))
+                    .rounded(px(5.))
+                    .bg(tone.opacity(0.16))
+                    .text_caption()
+                    .line_height(px(15.))
+                    .font_medium()
+                    .text_color(tone)
                     .child(words)
             });
+        let faint_rule = isonomic_ui::component::look::ink::hairline(cx);
+        // The total in large figures, then its unit and the cost.
         let headline = h_flex()
+            .items_baseline()
             .gap_2()
-            .child(div().truncate().child(format!(
-                "{} tokens · {}{}",
-                format_tokens(total_tokens),
-                format_cost(total_cost),
-                if self.streaming { " so far" } else { "" }
-            )))
-            .children(badge)
-            .into_any_element();
+            .child(
+                div()
+                    .debug_selector(|| "token-flow-total".into())
+                    .text_size(px(22.))
+                    .line_height(px(26.))
+                    .font_medium()
+                    .text_color(ink)
+                    .child(format_tokens(total_tokens)),
+            )
+            .child(
+                div()
+                    .text_caption()
+                    .line_height(px(15.))
+                    .text_color(quiet)
+                    .child(if self.streaming {
+                        "tokens so far"
+                    } else {
+                        "tokens"
+                    }),
+            )
+            .child(div().w(px(1.)).h(px(12.)).bg(faint_rule))
+            .child(
+                div()
+                    .text_caption()
+                    .line_height(px(15.))
+                    .text_color(quiet)
+                    .child(format_cost(total_cost)),
+            )
+            .children(badge);
 
-        shell(cx)
+        let title_bar = h_flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(16.))
+                    .rounded(px(4.))
+                    .bg(theme.blue),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_label()
+                    .line_height(px(16.))
+                    .text_color(ink)
+                    .child(self.title.clone()),
+            )
+            .child(switch);
+
+        // One flat card.
+        v_flex()
             .id(self.id.clone())
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::SankeyDiagram)),
-                self.title.clone(),
-                Some(headline),
-                Some(switch),
-                cx,
-            ))
-            .child(panel(cx).p_4().child(diagram))
+            .debug_selector(|| "token-flow-card".into())
+            .gap_3()
+            .px_4()
+            .py(px(14.))
+            .rounded(theme.radius_lg)
+            .bg(theme.background)
+            .shadow(resting_shadow(cx))
+            .child(title_bar)
+            .child(headline)
+            .child(diagram)
             .refine_style(&self.style)
     }
+}
+
+/// The least height a node needs to show its share bar.
+const SHARE_BAR_ROOM: f32 = 56.;
+
+/// A node card's corners: 2px tighter than the theme's large radius.
+fn node_radius(large: Pixels) -> Pixels {
+    (large - px(2.)).max(px(0.))
+}
+
+/// A node's raised shadow under the pointer.
+fn resting_hover_shadow(cx: &App) -> Vec<isonomic_ui::BoxShadow> {
+    isonomic_ui::component::look::surface::resting_hover(cx)
+}
+
+/// A node's share of the whole: a 63x4 track with the kind's colour filled
+/// in to `fraction`.
+fn share_bar(color: Hsla, fraction: f32, cx: &App) -> impl IntoElement {
+    div()
+        .flex_none()
+        .w(px(63.))
+        .h(px(4.))
+        .rounded(px(2.))
+        .bg(isonomic_ui::component::look::ink::wash_strong(cx))
+        .child(
+            div()
+                .h_full()
+                .w(px(63. * fraction.clamp(0., 1.)))
+                .rounded(px(2.))
+                .bg(color.opacity(0.75)),
+        )
 }
 
 /// A band as a filled curve from `x0` to `x1`, `thick` px wide.

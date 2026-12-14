@@ -181,7 +181,11 @@ and `format_cost` write numbers the way the cards do.
 - Bands ease to their new thickness when the numbers change, and when the
   switch moves between tokens and dollars.
 - Pointing at a card or focusing it brings its path forward and fades the
-  other cards.
+  other cards; the focused card gains a two-pixel ring in the accent
+  colour.
+- The headline shows the total in large figures, its cost after a thin
+  rule, and a tinted pill with the change from the previous period, green
+  when it went down. The pill waits until the run stops streaming.
 
 ## Responsive behavior
 
