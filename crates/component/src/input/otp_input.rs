@@ -3,8 +3,8 @@
 
 use gpui::{
     AnyElement, App, ElementId, Entity, Focusable, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, prelude::FluentBuilder, px,
+    MouseButton, ParentElement as _, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder, px,
 };
 
 use super::input::input_style;
@@ -154,12 +154,9 @@ impl RenderOnce for OtpInput {
                         Size::Size(v) => this.text_size(v * 0.5),
                         size => this.input_text_size(size),
                     })
-                    .map(|this| match self.size {
-                        Size::XSmall => this.w_6().h_6(),
-                        Size::Small => this.w_6().h_6(),
-                        Size::Medium => this.w(px(40.)).h(px(44.)),
-                        Size::Large => this.w_11().h_11(),
-                        Size::Size(px) => this.w(px).h(px),
+                    .map(|this| {
+                        let (w, h) = cell_size(self.size);
+                        this.w(w).h(h)
                     })
                     .when(!self.disabled, |this| {
                         this.on_mouse_down(MouseButton::Left, {
@@ -210,6 +207,7 @@ impl RenderOnce for OtpInput {
                             groups.into_iter().enumerate().flat_map(|(ix, inputs)| {
                                 let dash = (ix > 0).then(|| {
                                     div()
+                                        .debug_selector(move || format!("otp-dash-{ix}"))
                                         .w_2()
                                         .h(px(1.))
                                         .bg(crate::look::ink::faint(cx))
@@ -229,9 +227,29 @@ impl RenderOnce for OtpInput {
     }
 }
 
+/// A cell's width and height: Medium sits between Small and Large in both.
+fn cell_size(size: Size) -> (Pixels, Pixels) {
+    match size {
+        Size::XSmall | Size::Small => (px(24.), px(24.)),
+        Size::Medium => (px(36.), px(40.)),
+        Size::Large => (px(44.), px(44.)),
+        Size::Size(v) => (v, v),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::OtpInput;
+    use super::{OtpInput, cell_size};
+    use crate::Size;
+
+    #[test]
+    fn medium_cells_sit_between_small_and_large() {
+        let (sw, sh) = cell_size(Size::Small);
+        let (mw, mh) = cell_size(Size::Medium);
+        let (lw, lh) = cell_size(Size::Large);
+        assert!(sw < mw && mw < lw, "{sw:?} {mw:?} {lw:?}");
+        assert!(sh < mh && mh < lh, "{sh:?} {mh:?} {lh:?}");
+    }
 
     #[test]
     fn invalid_group_counts_are_safely_clamped() {

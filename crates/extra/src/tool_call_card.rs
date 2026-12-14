@@ -821,6 +821,7 @@ impl RenderOnce for ToolCallCard {
         };
         // The state's glyph sits at the start of the line.
         let mark = div()
+            .debug_selector(|| "tool-call-mark".into())
             .flex()
             .flex_none()
             .items_center()
@@ -864,6 +865,7 @@ impl RenderOnce for ToolCallCard {
                 }
             })
             .on_hover(track_hover(hovered))
+            .debug_selector(|| "tool-call-head".into())
             .justify_start()
             .gap_2p5()
             .w_full()
@@ -960,6 +962,7 @@ impl RenderOnce for ToolCallCard {
             let note = |text: &'static str| div().text_color(quiet).child(text);
 
             let content = v_flex()
+                .debug_selector(|| "tool-call-content".into())
                 .w_full()
                 .gap_3()
                 .p_3()
@@ -1111,6 +1114,7 @@ impl RenderOnce for ToolCallCard {
 
         v_flex()
             .id(self.id.clone())
+            .debug_selector(|| "tool-call-card".into())
             .w_full()
             .p_1()
             .rounded(cx.theme().radius_lg)

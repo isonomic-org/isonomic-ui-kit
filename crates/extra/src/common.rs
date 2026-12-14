@@ -65,17 +65,29 @@ pub fn lifted_shadow(cx: &App) -> Vec<BoxShadow> {
     isonomic_ui::component::look::surface::resting_hover(cx)
 }
 
+/// How far a [`shell`]'s content sits in from its padding edge.
+const TRAY_PAD: f32 = 2.;
+/// The width of a [`shell`]'s hairline edge, drawn inside its bounds.
+const TRAY_EDGE: f32 = 0.5;
+
+/// The corner radius of a tray around a card of radius `inner`: the card
+/// sits in by the edge and the padding, so the tray's corners grow by both
+/// and the two curves stay parallel.
+pub fn tray_radius(inner: Pixels) -> Pixels {
+    inner + px(TRAY_PAD + TRAY_EDGE)
+}
+
 /// Outer frame of a component built from layers: a quiet tray with a
-/// hairline edge, its corners 2px wider than the card inside so the two
-/// curves stay parallel. Headers and footers sit in the shell's padding,
+/// hairline edge, its corners parallel to the card inside (see
+/// [`tray_radius`]). Headers and footers sit in the shell's padding,
 /// content sits in a [`panel`]. Its corners follow the theme's large radius.
 pub fn shell(cx: &App) -> Div {
     let theme = cx.theme();
     div()
         .w_full()
-        .p(px(2.))
-        .rounded(theme.radius_lg + px(2.))
-        .border(px(0.5))
+        .p(px(TRAY_PAD))
+        .rounded(tray_radius(theme.radius_lg))
+        .border(px(TRAY_EDGE))
         .border_color(look::ink::hairline(cx))
         .bg(look::ink::tray(cx))
 }
@@ -610,7 +622,15 @@ pub fn answered_note(answer: impl Into<SharedString>, cx: &App) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tone, round_corners, stretch};
+    use super::{Tone, round_corners, stretch, tray_radius};
+    use isonomic_ui::px;
+
+    #[test]
+    fn a_tray_rounds_parallel_to_the_card_inside() {
+        // The card sits 2px in from the padding and 0.5px in from the edge.
+        assert_eq!(tray_radius(px(12.)), px(14.5));
+        assert_eq!(tray_radius(px(0.)), px(2.5));
+    }
 
     #[test]
     fn tone_defaults_to_neutral() {

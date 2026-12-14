@@ -682,4 +682,14 @@ mod tests {
     fn css_blur_is_halved() {
         assert_eq!(layer(1., 2., 0., hsla(0., 0., 0., 1.)).blur_radius, px(1.));
     }
+
+    #[gpui::test]
+    fn a_tray_is_a_faint_wash_in_either_mode(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            assert_eq!(ink::tray(cx), gpui::hsla(0., 0., 0., 0.02));
+            crate::Theme::change(crate::ThemeMode::Dark, None, cx);
+            assert_eq!(ink::tray(cx), gpui::hsla(0., 0., 1., 0.03));
+        });
+    }
 }

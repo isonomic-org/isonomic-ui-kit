@@ -953,7 +953,11 @@ impl RenderOnce for Button {
                 })
                 // A disabled button keeps its look and fades to 40%, so every
                 // variant reads as itself, only unavailable.
-                .disabled(|style| style.opacity(0.4).refine_style(&instance_style))
+                .disabled(|style| {
+                    style
+                        .opacity(body_opacity(true, loading))
+                        .refine_style(&instance_style)
+                })
         })
         .when_some(accessibility_label, |this, label| {
             this.accessibility_label(label)
@@ -1517,6 +1521,13 @@ impl ButtonVariant {
             shadow,
         }
     }
+}
+
+/// The opacity of a button's whole body. Disabled, it keeps its look and
+/// fades to 40%; loading, it stays at full strength, the spinner says it is
+/// busy.
+fn body_opacity(disabled: bool, _loading: bool) -> f32 {
+    if disabled { 0.4 } else { 1. }
 }
 
 #[cfg(test)]
@@ -2230,6 +2241,39 @@ mod tests {
                     linear_color_stop(crate::try_parse_color("#FEE2E2").unwrap(), 1.)
                 )
             );
+        });
+    }
+
+    #[test]
+    fn a_disabled_button_fades_to_forty_percent() {
+        assert_eq!(body_opacity(true, false), 0.4);
+        assert_eq!(body_opacity(true, true), 0.4);
+        assert_eq!(body_opacity(false, false), 1.);
+    }
+
+    #[test]
+    fn a_loading_button_stays_at_full_strength() {
+        assert_eq!(body_opacity(false, true), 1.);
+    }
+
+    #[gpui::test]
+    fn danger_buttons_fall_back_to_a_light_red_tint(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let window = cx.add_empty_window();
+        window.update(|_, cx| {
+            let config = serde_json::from_value::<crate::ThemeConfig>(serde_json::json!({
+                "name": "Danger Tint",
+                "mode": "light",
+                "colors": { "base.red": "#f04438", "danger.background": "#b42318" }
+            }))
+            .unwrap();
+            crate::Theme::global_mut(cx).apply_config(&std::rc::Rc::new(config));
+            let theme = cx.theme();
+            let clear = gpui::transparent_black();
+            assert_eq!(theme.button_danger, theme.red.mix_oklab(clear, 0.08));
+            assert_eq!(theme.button_danger_hover, theme.red.mix_oklab(clear, 0.12));
+            assert_eq!(theme.button_danger_active, theme.red.mix_oklab(clear, 0.12));
+            assert_eq!(theme.button_danger_foreground, theme.danger);
         });
     }
 }

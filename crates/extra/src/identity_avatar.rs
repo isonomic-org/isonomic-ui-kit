@@ -238,6 +238,7 @@ impl RenderOnce for IdentityAvatar {
         let still = cx.reduce_motion();
         let dot = presence_color(self.who.presence, cx);
         let hollow = self.who.presence == Presence::Offline;
+        let bar = self.who.presence == Presence::DoNotDisturb;
         let activity = self.who.shown_activity();
         let child_id =
             |name: &'static str| ElementId::NamedChild(self.id.clone().into(), name.into());
@@ -364,6 +365,21 @@ impl RenderOnce for IdentityAvatar {
                     .border(px(1.5))
                     .border_color(fill)
                     .bg(color)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    // Do not disturb: a bar across the dot, so it reads apart
+                    // from Busy, which shares its colour.
+                    .when(bar, |this| {
+                        this.child(
+                            div()
+                                .debug_selector(|| "presence-bar".into())
+                                .w(px(d * 0.5))
+                                .h(px((d * 0.16).max(1.5)))
+                                .rounded_full()
+                                .bg(fill),
+                        )
+                    })
                     // Offline: the dot's centre punched out to the surface.
                     .when(hollow, |this| {
                         this.child(
