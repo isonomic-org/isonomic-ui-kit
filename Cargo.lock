@@ -4326,11 +4326,16 @@ dependencies = [
  "gpui-pre-macros",
  "gpui-pre-platform",
  "gpui-pre-web",
+ "image",
  "isonomic-ui-assets",
+ "isonomic-ui-automation-guard",
  "isonomic-ui-base",
  "isonomic-ui-component",
  "lsp-types",
  "raw-window-handle",
+ "serde_json",
+ "smol",
+ "syn 2.0.119",
  "windows 0.58.0",
 ]
 
@@ -4349,6 +4354,10 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]
+
+[[package]]
+name = "isonomic-ui-automation-guard"
+version = "0.1.0"
 
 [[package]]
 name = "isonomic-ui-base"

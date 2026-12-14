@@ -11,6 +11,7 @@ members = [
     "crates/extra",
     "crates/docs",
     "crates/replay",
+    "crates/automation-guard",
 ]
 exclude = ["vendor"]
 resolver = "2"
@@ -29,6 +30,7 @@ isonomic-ui-assets = { path = "crates/assets", version = "0.1.0" }
 isonomic-ui-fps = { path = "crates/fps", version = "0.1.0" }
 isonomic-ui-extra = { path = "crates/extra", version = "0.1.0" }
 isonomic-ui-replay = { path = "crates/replay", version = "0.1.0" }
+isonomic-ui-automation-guard = { path = "crates/automation-guard", version = "0.1.0" }
 
 # GPUI comes from the `gpui-pre-*` snapshots of Zed's crates, and any snapshot
 # may change GPUI's API, so these requirements pin one exact snapshot. This is

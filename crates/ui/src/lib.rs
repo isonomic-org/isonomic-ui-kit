@@ -124,11 +124,18 @@ pub use crate as gpui;
 #[doc(hidden)]
 pub const GPUI_FAST: bool = cfg!(feature = "gpui-fast");
 
+#[cfg(feature = "automation")]
+pub mod automation;
 /// UI integration testing: render real components in headless windows, dispatch
 /// pointer and keyboard events, and assert state, focus, layout and callbacks.
 /// Run tests with `#[isonomic_ui::test]`; use this module to interact with their UI.
 #[cfg(feature = "test-support")]
 pub mod test;
+
+// The guard crate stops such a build first; this names the rule where the
+// feature lives.
+#[cfg(all(feature = "automation", not(debug_assertions)))]
+compile_error!("the automation port never compiles into a release build");
 
 #[cfg(all(
     not(any(target_os = "ios", target_os = "android")),

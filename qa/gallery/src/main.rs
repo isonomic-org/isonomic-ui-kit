@@ -43,6 +43,10 @@
 //! The input commands go through the window's own event dispatch, so the same
 //! script drives the story the same way on every platform, without the
 //! operating system's accessibility or input permissions.
+//!
+//! Built with the `automation` feature, the window also answers the
+//! automation port when `ISONOMIC_UI_AUTOMATION_SOCKET` names a socket: the
+//! same actions addressed by element instead of by window point.
 
 use std::{
     io::BufRead as _,
@@ -378,6 +382,18 @@ fn main() {
             }
         }
         cx.activate(true);
+
+        #[cfg(feature = "automation")]
+        if let Some(options) = isonomic_ui::automation::AutomationOptions::from_env() {
+            match isonomic_ui::automation::Automation::start(window, options, cx) {
+                // The port answers for as long as the process runs.
+                Ok(port) => std::mem::forget(port),
+                Err(error) => {
+                    eprintln!("qa-gallery: the automation port did not start: {error}");
+                    std::process::exit(3);
+                }
+            }
+        }
 
         let rx = spawn_stdin();
         let dark = args.dark;

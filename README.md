@@ -15,6 +15,7 @@ Shared GPUI component library and design system for Isonomic apps.
 | `isonomic-ui-gallery` | `crates/gallery` | Isonomic UI Playground, the desktop app with one story per component (binary `isonomic-ui-playground`). |
 | `isonomic-ui-fps` | `crates/fps` | Performance HUD used by the gallery. |
 | `isonomic-ui-docs` | `crates/docs` | Compiles the examples of the component pages in `docs/components`. |
+| `isonomic-ui-automation-guard` | `crates/automation-guard` | Stops a build without debug assertions that turns on the automation port. |
 
 This is the only repository that names a GPUI version. Every other Isonomic
 repository gets GPUI through `isonomic-ui`.
@@ -67,6 +68,45 @@ gpui-pre-macros = { git = "https://github.com/isonomic-org/isonomic-ui-kit" }
 
 Or `cargo add isonomic-ui --git https://github.com/isonomic-org/isonomic-ui-kit`,
 then add the patch by hand.
+
+## Drive an app from a UI test
+
+A check build turns on the `automation` feature of `isonomic-ui` and starts
+the port on its window when a test runner asks for it:
+
+```rust
+use isonomic_ui::automation::{Automation, AutomationOptions};
+
+if let Some(options) = AutomationOptions::from_env() {
+    // ISONOMIC_UI_AUTOMATION_SOCKET names the socket.
+    let port = Automation::start(window.into(), options, cx)?;
+    // Keep `port` alive for as long as the window should answer.
+}
+```
+
+The port listens on a Unix socket only its owner can reach and answers one
+JSON line per request: `tree` (every control with its role, name, value,
+state, bounds, actions and id path), `find`, `act` (click, double, right,
+hover, press, release, drag_to, scroll, focus), `key`, `type`, `wait`
+(present, absent, focused, value, idle), `shot`, `window` (size, theme,
+scale, text size, reduced motion) and `log`. Input goes through the window's
+own event dispatch, so no system permission is needed. Every call and its
+answer are appended to `port.jsonl`. The protocol is documented on the
+`isonomic_ui::automation` module.
+
+The feature never compiles into a release build: it requires debug
+assertions, so a check build uses a profile that keeps them on:
+
+```toml
+[profile.check]
+inherits = "release"
+debug-assertions = true
+```
+
+Every accessibility node of a library control carries its element id path
+as its author id, the same string the port's `tree` writes, and
+`crates/ui/tests/named_controls.rs` checks that every pressable and every
+field in the library has an id, a role and a name.
 
 ## Design
 

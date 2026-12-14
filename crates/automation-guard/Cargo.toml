@@ -1,0 +1,13 @@
+[package]
+name = "isonomic-ui-automation-guard"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+license = "GPL-3.0-or-later"
+description = "Stops any build without debug assertions that turns on the automation port."
+
+[lints]
+workspace = true
+
+# No dependencies, on purpose: the release-build test compiles this crate on
+# its own in well under a second.
