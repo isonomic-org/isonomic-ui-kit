@@ -266,14 +266,24 @@ fn underlines(text: &'static str, runs: &'static [(usize, Option<u32>)]) -> Vec<
             None,
             window,
             cx,
-            |range, origin, width, _, _| strokes.push((range, origin.x, width)),
+            |range, origin, width, style, _| {
+                strokes.push((range, origin.x, width, style.color));
+            },
         )
         .expect("painted");
         strokes
     })
 }
 
-type Strokes = (std::ops::Range<usize>, Pixels, Pixels);
+type Strokes = (std::ops::Range<usize>, Pixels, Pixels, Option<gpui::Hsla>);
+
+fn red() -> Option<gpui::Hsla> {
+    Some(gpui::rgb(0xff0000).into())
+}
+
+fn blue() -> Option<gpui::Hsla> {
+    Some(gpui::rgb(0x0000ff).into())
+}
 
 #[test]
 fn each_span_of_a_right_to_left_line_keeps_its_underline() {
@@ -289,12 +299,33 @@ fn each_span_of_a_right_to_left_line_keeps_its_underline() {
     assert_eq!(
         strokes,
         [
-            (8..12, px(0.), px(16.)),
-            (4..8, px(16.), px(16.)),
-            (0..4, px(32.), px(16.)),
+            (8..12, px(0.), px(16.), red()),
+            (4..8, px(16.), px(16.), blue()),
+            (0..4, px(32.), px(16.), red()),
         ]
     );
     // Two spans with the same underline join, whichever comes first.
     let strokes = underlines("אבגד", &[(4, Some(0xff0000)), (4, Some(0xff0000))]);
-    assert_eq!(strokes, [(0..8, px(0.), px(32.))]);
+    assert_eq!(strokes, [(0..8, px(0.), px(32.), red())]);
+    // Left-to-right words inside a right-to-left line are drawn first, left
+    // to right, so the runs are walked forward, then back. A red span joins
+    // the red stroke only where the two meet in the text, and an empty span
+    // between runs changes nothing.
+    let strokes = underlines(
+        "אבab",
+        &[
+            (4, Some(0xff0000)),
+            (0, Some(0x0000ff)),
+            (1, Some(0x0000ff)),
+            (1, Some(0xff0000)),
+        ],
+    );
+    assert_eq!(
+        strokes,
+        [
+            (4..5, px(0.), px(8.), blue()),
+            (5..6, px(8.), px(8.), red()),
+            (0..4, px(16.), px(16.), red()),
+        ]
+    );
 }

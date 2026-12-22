@@ -645,15 +645,17 @@ fn paint_line(
                         run_start = style_run_start;
                         if let Some((_, underline_style, underline_range)) = &mut current_underline
                         {
+                            let style_run_end = style_run_start + style_run.len as usize;
+                            // A run joins the stroke only beside it in the
+                            // text: right to left, it may come before it.
                             if style_run.underline.as_ref() != Some(underline_style) {
                                 finished_underline = current_underline.take();
+                            } else if style_run_start == underline_range.end {
+                                underline_range.end = style_run_end;
+                            } else if style_run_end == underline_range.start {
+                                underline_range.start = style_run_start;
                             } else {
-                                // Right to left, the run joined may come
-                                // before the range rather than after it.
-                                underline_range.start = underline_range.start.min(style_run_start);
-                                underline_range.end = underline_range
-                                    .end
-                                    .max(style_run_start + style_run.len as usize);
+                                finished_underline = current_underline.take();
                             }
                         }
                         if let Some(run_underline) = style_run.underline.as_ref() {
