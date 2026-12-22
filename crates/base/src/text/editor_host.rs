@@ -36,6 +36,7 @@ use gpui::{
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use super::bidi_caret::BidiRows;
 use super::{
     TextViewDefaults, TextViewStyle,
     align::{AlignedLayout, AlignedRows},
@@ -444,8 +445,19 @@ impl LayoutSnapshot {
     fn position_for_index(&self, index: usize) -> Option<Point<Pixels>> {
         let mut origin = self.bounds.origin;
         let mut start = 0;
+        let mut row_base = 0;
         for line in &self.lines {
             if index <= start + line.len() {
+                let bidi = self
+                    .text
+                    .get(start..start + line.len())
+                    .and_then(|text| BidiRows::new(line, text));
+                if let Some((row, x)) =
+                    bidi.and_then(|bidi| bidi.position(index - start, CaretAffinity::Downstream))
+                {
+                    let x = self.rows.x(row_base + row, x);
+                    return Some(origin + point(x, self.line_height * row as f32));
+                }
                 return line
                     .position_for_index(index - start, self.line_height)
                     .map(|p| {
@@ -454,6 +466,7 @@ impl LayoutSnapshot {
                     });
             }
             start += line.len() + 1;
+            row_base += line.wrap_boundaries.len() + 1;
             origin.y += line.size(self.line_height).height;
         }
         None
@@ -685,6 +698,15 @@ impl LeafGeometry {
         if let Some(layout) = self.whole() {
             return whole_caret_at(layout, at);
         }
+        // A fragment with right-to-left text answers with the edge it hit.
+        if let Some(Piece::Text { start, layout }) = self.hit_piece(at)
+            && let Some(caret) = bidi_caret_at(layout, at)
+        {
+            return Caret {
+                index: (start + caret.index).min(self.len()),
+                affinity: caret.affinity,
+            };
+        }
         let index = self.index_for_position(at);
         // The hit ends a piece (the right end of a line in the flow): stay on
         // the line that was hit, not the next piece's.
@@ -795,6 +817,9 @@ impl LeafGeometry {
 
 /// The closest index in a whole-leaf layout for a window point.
 fn whole_index_at(layout: &LayoutSnapshot, at: Point<Pixels>) -> usize {
+    if let Some(caret) = bidi_caret_at(layout, at) {
+        return caret.index;
+    }
     let bounds = layout.bounds();
     let line_height = layout.line_height();
     let at = layout.rows.to_shaped(bounds.origin, line_height, at);
@@ -820,6 +845,38 @@ fn whole_index_at(layout: &LayoutSnapshot, at: Point<Pixels>) -> usize {
     0
 }
 
+/// The caret nearest to `at` when the hard line under it holds
+/// right-to-left text: the nearer edge of the character under the point.
+fn bidi_caret_at(layout: &LayoutSnapshot, at: Point<Pixels>) -> Option<Caret> {
+    let bounds = layout.bounds();
+    let line_height = layout.line_height();
+    let at = layout.rows.to_shaped(bounds.origin, line_height, at);
+    let mut top = bounds.top();
+    let mut start = 0;
+    let lines = layout.line_layouts();
+    for (ix, line) in lines.iter().enumerate() {
+        let height = line.size(line_height).height.max(line_height);
+        if at.y < top + height || ix + 1 == lines.len() {
+            let text = layout.text().get(start..start + line.len())?;
+            let bidi = BidiRows::new(line, text)?;
+            let row = if line_height > Pixels::ZERO {
+                ((at.y - top).max(px(0.)) / line_height) as usize
+            } else {
+                0
+            };
+            let row = row.min(line.wrap_boundaries.len());
+            let (offset, affinity) = bidi.hit(row, at.x - bounds.left())?;
+            return Some(Caret {
+                index: start + offset,
+                affinity,
+            });
+        }
+        top += height;
+        start += line.len() + 1;
+    }
+    None
+}
+
 /// The byte offsets where each soft-wrapped row after the first starts.
 fn wrap_starts(line: &WrappedLineLayout) -> impl Iterator<Item = usize> + '_ {
     line.wrap_boundaries
@@ -829,6 +886,9 @@ fn wrap_starts(line: &WrappedLineLayout) -> impl Iterator<Item = usize> + '_ {
 
 /// [`whole_index_at`] plus the affinity of the visual row that was hit.
 fn whole_caret_at(layout: &LayoutSnapshot, at: Point<Pixels>) -> Caret {
+    if let Some(caret) = bidi_caret_at(layout, at) {
+        return caret;
+    }
     let index = whole_index_at(layout, at);
     let bounds = layout.bounds();
     let line_height = layout.line_height();
@@ -864,6 +924,14 @@ fn whole_position_for_caret(layout: &LayoutSnapshot, caret: Caret) -> Option<Poi
     for line in layout.line_layouts() {
         if index <= start + line.len() {
             let local = index - start;
+            let bidi = layout
+                .text()
+                .get(start..start + line.len())
+                .and_then(|text| BidiRows::new(line, text));
+            if let Some((row, x)) = bidi.and_then(|bidi| bidi.position(local, caret.affinity)) {
+                let x = layout.rows.x(row_base + row, x);
+                return Some(origin + point(x, line_height * row as f32));
+            }
             let unwrapped = &line.unwrapped_layout;
             // Row starts: 0, then each wrap. Pick the last row starting at or
             // before `local`; upstream steps back off a row that starts there.
@@ -2058,5 +2126,101 @@ mod tests {
         let table = Table::new(vec![vec![paragraph]], vec![ColumnAlign::Center]);
         assert_eq!(table.rows().count(), 1);
         assert_eq!(table.column_aligns(), [ColumnAlign::Center]);
+    }
+
+    /// A leaf of one shaped line, drawn at `origin`.
+    fn shaped_leaf(text: &str, cuts: &[usize], origin: Point<Pixels>) -> LeafGeometry {
+        let line = crate::text::bidi_caret::tests::shaped(text, cuts);
+        let size = line.size(px(20.));
+        LeafGeometry {
+            pieces: vec![Piece::Whole(LayoutSnapshot {
+                bounds: Bounds::new(origin, size),
+                len: text.len(),
+                line_height: px(20.),
+                text: text.to_string().into(),
+                lines: vec![Arc::new(line)],
+                rows: Arc::new(AlignedRows::identity()),
+            })],
+        }
+    }
+
+    #[test]
+    fn right_to_left_carets_and_clicks_round_trip() {
+        for (text, cuts) in [
+            ("אבג abc דהו", vec![]),
+            ("abc אבג def", vec!["abc ".len()]),
+            ("مَرْحَبًا 12 بالعالم", vec!["مَرْحَبًا ".len()]),
+        ] {
+            let leaf = shaped_leaf(text, &cuts, point(px(100.), px(50.)));
+            let mut offsets: Vec<usize> = text.grapheme_indices(true).map(|(i, _)| i).collect();
+            offsets.push(text.len());
+            for index in offsets {
+                for caret in [Caret::new(index), Caret::upstream(index)] {
+                    let at = leaf.position_for_caret(caret);
+                    let back = leaf.caret_for_position(at + point(px(0.), px(5.)));
+                    assert_eq!(
+                        leaf.position_for_caret(back),
+                        at,
+                        "{text:?}: {caret:?} came back as {back:?}"
+                    );
+                    assert_eq!(
+                        leaf.index_for_position(at + point(px(0.), px(5.))),
+                        back.index
+                    );
+                }
+            }
+            // A Hebrew or Arabic start is drawn at the right of its row.
+            if !text.starts_with('a') {
+                let start = leaf.position_for_index(0);
+                assert!(start.x > px(100.) + px(30.), "{text:?} starts at {start:?}");
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn list_markers_and_quote_bars_stand_where_the_text_starts(cx: &mut TestAppContext) {
+        let item = |key: u64, rtl: bool| {
+            let mut paragraph = plain("item").with_leaf_key(key);
+            if rtl {
+                paragraph = paragraph.with_direction(crate::LayoutDirection::Rtl);
+            }
+            BlockNode::List {
+                children: vec![BlockNode::ListItem {
+                    children: vec![BlockNode::Paragraph(paragraph)],
+                    spread: false,
+                    checked: None,
+                    task_marker: None,
+                    span: None,
+                }],
+                ordered: true,
+                start: None,
+                span: None,
+            }
+        };
+        let quote = |key: u64, rtl: bool| {
+            let mut paragraph = plain("quote").with_leaf_key(key);
+            if rtl {
+                paragraph = paragraph.with_direction(crate::LayoutDirection::Rtl);
+            }
+            BlockNode::Blockquote {
+                children: vec![BlockNode::Paragraph(paragraph)],
+                span: None,
+            }
+        };
+        let blocks = vec![
+            item(1, false),
+            item(2, true),
+            quote(3, false),
+            quote(4, true),
+        ];
+        let width = px(300.);
+        let geometries = draw(cx, blocks, HashMap::new(), Default::default(), width);
+        let bounds = |key: u64| geometries[&key].bounds();
+        for (ltr, rtl) in [(1, 2), (3, 4)] {
+            // The left-to-right text is pushed right by its marker or bar,
+            // the right-to-left text left.
+            assert!(bounds(ltr).left() > bounds(rtl).left(), "{ltr} {rtl}");
+            assert!(bounds(rtl).right() < bounds(ltr).right(), "{ltr} {rtl}");
+        }
     }
 }

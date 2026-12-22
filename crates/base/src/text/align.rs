@@ -168,17 +168,17 @@ pub(crate) struct AlignedRows {
 
 /// One row of a wrapped line: its glyphs, in the order they paint, and its
 /// shaped extent.
-struct LineRow<'a> {
-    glyphs: Vec<(&'a ShapedRun, &'a ShapedGlyph)>,
-    start_x: Pixels,
-    end_x: Pixels,
+pub(crate) struct LineRow<'a> {
+    pub(crate) glyphs: Vec<(&'a ShapedRun, &'a ShapedGlyph)>,
+    pub(crate) start_x: Pixels,
+    pub(crate) end_x: Pixels,
     /// Whether a soft wrap ends the row.
     wraps: bool,
     /// Whether the row starts its hard line.
     first: bool,
 }
 
-fn line_rows(line: &WrappedLineLayout) -> Vec<LineRow<'_>> {
+pub(crate) fn line_rows(line: &WrappedLineLayout) -> Vec<LineRow<'_>> {
     let layout = &line.unwrapped_layout;
     let glyphs = layout
         .runs
