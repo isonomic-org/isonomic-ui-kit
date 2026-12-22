@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod align;
+mod bidi_caret;
 #[cfg(test)]
 mod block_surface_tests;
 #[cfg(test)]

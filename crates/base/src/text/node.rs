@@ -3977,6 +3977,24 @@ impl BlockNode {
     }
 }
 
+/// The direction a block's content starts in: that of its first
+/// paragraph, else the application's.
+fn start_direction(children: &[BlockNode], cx: &App) -> crate::LayoutDirection {
+    children
+        .iter()
+        .find_map(|child| match child {
+            BlockNode::Paragraph(paragraph) => Some(paragraph.direction),
+            _ => None,
+        })
+        .flatten()
+        .unwrap_or_else(|| crate::LayoutDirection::global(cx))
+}
+
+/// Pads `div` by `amount` on its start side.
+fn start_pad(div: Div, rtl: bool, amount: Pixels) -> Div {
+    if rtl { div.pr(amount) } else { div.pl(amount) }
+}
+
 impl BlockNode {
     /// `task_toggle` is the view's task toggle handler with the event a click
     /// on the item's checkbox reports, when the checkbox should be clickable.
@@ -3990,6 +4008,7 @@ impl BlockNode {
         style: &TextViewStyle,
         line_height: Pixels,
         indent: Pixels,
+        rtl: bool,
     ) -> Div {
         h_flex()
             .w_full()
@@ -3997,6 +4016,8 @@ impl BlockNode {
             .relative()
             .items_start()
             .content_start()
+            // The marker stands on the side the item's text starts.
+            .when(rtl, |this| this.flex_row_reverse())
             .when(!options.todo && checked.is_none(), |this| {
                 // The marker hangs in an indent column, right-aligned against
                 // the text like an outside list marker, and steps back in
@@ -4005,8 +4026,13 @@ impl BlockNode {
                     div()
                         .flex_none()
                         .min_w(indent)
-                        .pr(indent * 0.3)
-                        .text_right()
+                        .map(|this| {
+                            if rtl {
+                                this.pl(indent * 0.3).text_left()
+                            } else {
+                                this.pr(indent * 0.3).text_right()
+                            }
+                        })
                         .text_color(style.muted_foreground())
                         .refine_style(&style.list_style_for(options.ordered))
                         .child(
@@ -4031,7 +4057,7 @@ impl BlockNode {
                 this.child(
                     div()
                         .flex()
-                        .mr_2()
+                        .map(|this| if rtl { this.ml_2() } else { this.mr_2() })
                         .h(line_height)
                         .flex_none()
                         .items_center()
@@ -4114,6 +4140,7 @@ impl BlockNode {
                     ))) => width,
                     _ => body * 1.4,
                 };
+                let rtl = start_direction(children, cx).is_rtl();
                 let task_toggle = match (&node_cx.task_toggle_handler, checked, span, task_marker) {
                     (Some(handler), Some(checked), Some(item), Some(marker)) => Some((
                         handler.clone(),
@@ -4165,7 +4192,7 @@ impl BlockNode {
                                                 div().child(preceding_row).child(
                                                     div()
                                                         .w_full()
-                                                        .pl(indent)
+                                                        .map(|this| start_pad(this, rtl, indent))
                                                         .overflow_hidden()
                                                         .child(text),
                                                 ),
@@ -4182,7 +4209,7 @@ impl BlockNode {
                                             div()
                                                 .w_full()
                                                 .min_w_0()
-                                                .pl(indent)
+                                                .map(|this| start_pad(this, rtl, indent))
                                                 .overflow_hidden()
                                                 .child(text),
                                         );
@@ -4198,10 +4225,16 @@ impl BlockNode {
                                         &node_cx.style,
                                         window.line_height(),
                                         indent,
+                                        rtl,
                                     ));
                                 }
                                 BlockNode::List { .. } => {
-                                    items.push(div().ml(indent).child(child.render_block(
+                                    let nested = if rtl {
+                                        div().mr(indent)
+                                    } else {
+                                        div().ml(indent)
+                                    };
+                                    items.push(nested.child(child.render_block(
                                         NodeRenderOptions {
                                             depth: options.depth + 1,
                                             todo: checked.is_some(),
@@ -4243,6 +4276,7 @@ impl BlockNode {
                                             &node_cx.style,
                                             window.line_height(),
                                             indent,
+                                            rtl,
                                         ));
                                     } else {
                                         // Indent continuation blocks to align with a
@@ -4252,7 +4286,7 @@ impl BlockNode {
                                             div()
                                                 .w_full()
                                                 .min_w_0()
-                                                .pl(indent)
+                                                .map(|this| start_pad(this, rtl, indent))
                                                 .overflow_hidden()
                                                 .child(block),
                                         );
@@ -4701,9 +4735,16 @@ impl BlockNode {
                 div()
                     .w_full()
                     .text_color(node_cx.style.muted_foreground())
-                    .border_l_2()
+                    // The bar stands on the side the quote's text starts.
+                    .map(|this| {
+                        let pad = body_font_size(node_cx, window) * 0.9;
+                        if start_direction(children, cx).is_rtl() {
+                            this.border_r_2().pr(pad)
+                        } else {
+                            this.border_l_2().pl(pad)
+                        }
+                    })
                     .border_color(node_cx.style.border())
-                    .pl(body_font_size(node_cx, window) * 0.9)
                     .refine_style(node_cx.style.blockquote_style())
                     // Nested tables measure while rendering, before this div applies its text style.
                     .children({
