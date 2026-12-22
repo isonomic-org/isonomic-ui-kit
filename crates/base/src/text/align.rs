@@ -173,7 +173,7 @@ pub(crate) struct LineRow<'a> {
     pub(crate) start_x: Pixels,
     pub(crate) end_x: Pixels,
     /// Whether a soft wrap ends the row.
-    wraps: bool,
+    pub(crate) wraps: bool,
     /// Whether the row starts its hard line.
     first: bool,
 }
@@ -234,14 +234,17 @@ impl AlignedRows {
     }
 
     /// The rows of `lines` (the hard lines of `text`, in order) aligned by
-    /// `align` in `width`.
+    /// `align` in `width`. Rows the host set right to left (`rtl`) may
+    /// start with spaces that hang past the left edge, so they are measured
+    /// even when aligned left.
     pub(crate) fn new(
         lines: &[Arc<WrappedLineLayout>],
         text: &str,
         align: RowAlign,
         width: Pixels,
+        rtl: bool,
     ) -> Self {
-        if align == RowAlign::Left {
+        if align == RowAlign::Left && !rtl {
             return Self::identity();
         }
         let mut rows = Vec::new();
@@ -251,8 +254,13 @@ impl AlignedRows {
                 text.get(line_start + index..)
                     .and_then(|rest| rest.chars().next())
             };
+            // Only a line wrapped in reading order has right-to-left rows.
+            let line_rtl = rtl
+                && text
+                    .get(line_start..line_start + line.len())
+                    .is_some_and(super::bidi_caret::one_paragraph);
             for row in line_rows(line) {
-                rows.push(align_row(&row, align, width, &char_at));
+                rows.push(align_row(&row, align, width, line_rtl, &char_at));
             }
             line_start += line.len() + 1;
         }
@@ -394,6 +402,9 @@ impl AlignedRows {
 pub(crate) struct AlignedLayout {
     pub(crate) layout: TextLayout,
     pub(crate) rows: Arc<AlignedRows>,
+    /// The direction the text was shaped in, right-to-left when `true`;
+    /// `None` when its first strong character decided.
+    pub(crate) base_rtl: Option<bool>,
 }
 
 impl AlignedLayout {
@@ -418,10 +429,24 @@ fn align_row(
     row: &LineRow<'_>,
     align: RowAlign,
     width: Pixels,
+    rtl: bool,
     char_at: &dyn Fn(usize) -> Option<char>,
 ) -> RowShift {
     // The row's ink: spaces at either end hang past the edge it is aligned
     // to, so a row ending in the space before a wrap still meets the edge.
+    // Spaces starting a hard line are part of it, not hung: only a soft
+    // wrap leaves spaces at a row's edge. They are found by where they
+    // stand in the text, since a right-to-left row draws them at its right.
+    let lead = if row.first {
+        row.glyphs
+            .iter()
+            .filter(|(_, glyph)| !char_at(glyph.index).is_some_and(is_gap))
+            .map(|(_, glyph)| glyph.index)
+            .min()
+            .unwrap_or(usize::MAX)
+    } else {
+        0
+    };
     let mut ink: Option<(Pixels, Pixels)> = None;
     let mut spaces = Vec::new();
     for (ix, (_, glyph)) in row.glyphs.iter().enumerate() {
@@ -431,7 +456,7 @@ fn align_row(
             .get(ix + 1)
             .map_or(row.end_x, |next| next.1.position.x)
             - row.start_x;
-        if char_at(glyph.index).is_some_and(is_gap) {
+        if char_at(glyph.index).is_some_and(is_gap) && glyph.index >= lead {
             spaces.push((left, right - left));
         } else {
             ink = Some(match ink {
@@ -440,19 +465,23 @@ fn align_row(
             });
         }
     }
-    let (word_left, ink_right) = ink.unwrap_or_default();
-    // Spaces starting a hard line are part of it, not hung: only a soft
-    // wrap leaves spaces at a row's edge.
-    let ink_left = if row.first {
-        Pixels::ZERO.min(word_left)
-    } else {
-        word_left
-    };
+    let (ink_left, ink_right) = ink.unwrap_or_default();
+    let word_left = ink_left;
     let ink_width = ink_right - ink_left;
     // A row wider than the width starts at the left edge, as unaligned.
     let fit = |offset: Pixels| offset.max(-ink_left);
     let ink = (ink_left, ink_right);
-    let left = RowShift::default();
+    // Spaces a right-to-left row ends with are drawn at its left, and hang
+    // past the left edge. A left-to-right row is drawn as shaped.
+    let left = if rtl {
+        RowShift {
+            offset: -ink_left,
+            ..RowShift::default()
+        }
+        .hang(ink, width)
+    } else {
+        RowShift::default()
+    };
     let right = RowShift {
         offset: fit(width - ink_right),
         ..RowShift::default()

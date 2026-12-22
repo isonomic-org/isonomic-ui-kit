@@ -401,6 +401,9 @@ pub(super) struct Inline {
     editor_piece: Option<(u64, usize)>,
     /// The paragraph alignment; `None` follows the inherited text style.
     align: Option<RowAlign>,
+    /// The direction the host gave the paragraph, right-to-left when
+    /// `true`; `None` takes it from the first strong character.
+    base_rtl: Option<bool>,
     /// For one piece of a justified flow row: how much wider each space
     /// in the byte range is drawn.
     stretch: Option<FlowPiece>,
@@ -499,6 +502,7 @@ struct RetainedLayout {
     text: SharedString,
     runs: Vec<TextRun>,
     text_style: TextStyle,
+    base_rtl: Option<bool>,
 }
 
 thread_local! {
@@ -563,6 +567,21 @@ pub(super) fn init(cx: &mut App) {
 
 fn state_key(state: &Arc<Mutex<InlineState>>) -> usize {
     Arc::as_ptr(state) as usize
+}
+
+/// `text` shaped and wrapped in the direction the host gave, when there is
+/// one and the patched framework that reads it is in use.
+#[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
+fn with_base_direction(text: StyledText, base_rtl: Option<bool>) -> StyledText {
+    match base_rtl {
+        Some(rtl) => text.with_base_direction(rtl),
+        None => text,
+    }
+}
+
+#[cfg(not(all(feature = "bidi-direction", not(feature = "gpui-fast"))))]
+fn with_base_direction(text: StyledText, _: Option<bool>) -> StyledText {
+    text
 }
 
 /// Takes the layout retained for `state`, if the previous frame left one.
@@ -797,6 +816,7 @@ impl Inline {
                 text: self.text.clone(),
                 runs,
                 text_style,
+                base_rtl: self.base_rtl,
             },
             cx.try_global::<RetainedLayoutCleanup>()
                 .map(|cleanup| &cleanup.sender),
@@ -849,6 +869,7 @@ impl Inline {
             handed_over: false,
             editor_piece: None,
             align: None,
+            base_rtl: None,
             stretch: None,
             rows: Arc::new(AlignedRows::identity()),
             state,
@@ -858,6 +879,16 @@ impl Inline {
     /// Align the rows of the text; `None` follows the inherited text style.
     pub(super) fn align(mut self, align: Option<RowAlign>) -> Self {
         self.align = align;
+        self
+    }
+
+    /// Read the text in the direction the host gave its paragraph, when
+    /// the `bidi-direction` feature is on; otherwise the first strong
+    /// character decides, as it does for `None`.
+    pub(super) fn base_direction(mut self, direction: Option<crate::LayoutDirection>) -> Self {
+        if cfg!(all(feature = "bidi-direction", not(feature = "gpui-fast"))) {
+            self.base_rtl = direction.map(|direction| direction.is_rtl());
+        }
         self
     }
 
@@ -872,6 +903,7 @@ impl Inline {
         AlignedLayout {
             layout: self.styled_text.layout().clone(),
             rows: self.rows.clone(),
+            base_rtl: self.base_rtl,
         }
     }
 
@@ -888,7 +920,8 @@ impl Inline {
                     .unwrap_or_else(|| window.text_style().text_align.into()),
             ),
         };
-        if align == RowsKeyAlign::Align(RowAlign::Left) {
+        let rtl = self.base_rtl == Some(true);
+        if align == RowsKeyAlign::Align(RowAlign::Left) && !rtl {
             return Arc::new(AlignedRows::identity());
         }
         let key = RowsKey {
@@ -911,7 +944,9 @@ impl Inline {
                 piece.gaps.clone(),
                 piece.clamp.then_some(key.width),
             ),
-            RowsKeyAlign::Align(align) => AlignedRows::new(&lines, &self.text, *align, key.width),
+            RowsKeyAlign::Align(align) => {
+                AlignedRows::new(&lines, &self.text, *align, key.width, rtl)
+            }
         });
         if let Some(state) = &mut state {
             state.aligned_rows = Some((key, rows.clone()));
@@ -1448,11 +1483,17 @@ impl Element for Inline {
         // same text, runs and style; `StyledText` consumes its runs on every
         // layout, so they are handed over again either way.
         let retained = take_retained_layout(&self.state).filter(|retained| {
-            retained.text == self.text && retained.runs == runs && retained.text_style == text_style
+            retained.text == self.text
+                && retained.runs == runs
+                && retained.text_style == text_style
+                && retained.base_rtl == self.base_rtl
         });
         self.styled_text = match retained {
             Some(retained) => retained.styled_text.with_runs(runs.clone()),
-            None => StyledText::new(self.text.clone()).with_runs(runs.clone()),
+            None => with_base_direction(
+                StyledText::new(self.text.clone()).with_runs(runs.clone()),
+                self.base_rtl,
+            ),
         };
         self.retained_key = Some((runs, text_style));
         let (layout_id, _) =
@@ -2370,6 +2411,15 @@ mod range_highlight_tests {
     };
     use gpui::{AvailableSpace, TestApp, size};
 
+    #[test]
+    fn a_justified_row_that_starts_with_a_space_is_drawn_as_shaped() {
+        // A word that fits only without its space leaves that space to start
+        // the next row; a left-to-right row keeps it where it was shaped.
+        let text = "bbbbbbbbbbbb cc";
+        let rest = RowAlign::Justify { rest_right: false };
+        assert_eq!(boxes(text, 96., rest, 13..15), vec![(px(8.), px(24.), 1)]);
+    }
+
     /// Lays `text` out at `wrap_width` and returns the highlight boxes of
     /// `range` with rows aligned by `align`: the left and right edges past
     /// the text's origin, and the row.
@@ -2409,6 +2459,7 @@ mod range_highlight_tests {
                 text,
                 align,
                 layout.bounds().size.width,
+                false,
             ));
             let glyphs = glyph_boxes(&layout, &rows);
             let expected = range_boxes(&glyphs, range.clone());
@@ -3292,6 +3343,7 @@ mod retained_layout_tests {
                 text: text.into(),
                 runs: Vec::new(),
                 text_style: gpui::TextStyle::default(),
+                base_rtl: None,
             },
             cleanup,
         );

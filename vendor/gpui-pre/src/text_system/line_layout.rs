@@ -630,6 +630,7 @@ impl LineLayoutCache {
         runs: &[FontRun],
         wrap_width: Option<Pixels>,
         max_lines: Option<usize>,
+        base_rtl: Option<bool>,
     ) -> Arc<WrappedLineLayout>
     where
         Text: AsRef<str>,
@@ -642,6 +643,7 @@ impl LineLayoutCache {
             runs,
             wrap_width,
             force_width: None,
+            base_rtl,
         } as &dyn AsCacheKeyRef;
 
         let state = self.state.borrow();
@@ -665,12 +667,16 @@ impl LineLayoutCache {
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
             // Lines with right-to-left text are cut in reading order and
             // each row is put in drawn order by itself.
-            let rewrapped = wrap_width.and_then(|wrap_width| {
+            // A line with no width to wrap to is still ordered in the
+            // direction a host set.
+            let rewrap_width = wrap_width.or(base_rtl.map(|_| Pixels::MAX));
+            let rewrapped = rewrap_width.and_then(|wrap_width| {
                 super::bidi_wrap::wrap_in_reading_order(
                     &unwrapped_layout,
                     text.as_ref(),
                     wrap_width,
                     max_lines,
+                    base_rtl,
                 )
             });
             let (unwrapped_layout, wrap_boundaries) = match rewrapped {
@@ -700,6 +706,7 @@ impl LineLayoutCache {
                 runs: SmallVec::from(runs),
                 wrap_width,
                 force_width: None,
+                base_rtl,
             });
 
             let mut state = self.state.borrow_mut();
@@ -731,6 +738,7 @@ impl LineLayoutCache {
             runs,
             wrap_width: None,
             force_width,
+            base_rtl: None,
         } as &dyn AsCacheKeyRef;
 
         let state = self.state.borrow();
@@ -764,6 +772,7 @@ impl LineLayoutCache {
                 runs: SmallVec::from(runs),
                 wrap_width: None,
                 force_width,
+                base_rtl: None,
             });
             let layout = Arc::new(layout);
             current_frame.lines.insert(key.clone(), layout.clone());
@@ -839,6 +848,8 @@ struct CacheKey {
     runs: SmallVec<[FontRun; 1]>,
     wrap_width: Option<Pixels>,
     force_width: Option<Pixels>,
+    /// The paragraph direction a host set: right to left when `Some(true)`.
+    base_rtl: Option<bool>,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -848,6 +859,8 @@ struct CacheKeyRef<'a> {
     runs: &'a [FontRun],
     wrap_width: Option<Pixels>,
     force_width: Option<Pixels>,
+    /// The paragraph direction a host set: right to left when `Some(true)`.
+    base_rtl: Option<bool>,
 }
 
 impl PartialEq for dyn AsCacheKeyRef + '_ {
@@ -872,6 +885,7 @@ impl AsCacheKeyRef for CacheKey {
             runs: self.runs.as_slice(),
             wrap_width: self.wrap_width,
             force_width: self.force_width,
+            base_rtl: self.base_rtl,
         }
     }
 }

@@ -394,6 +394,7 @@ pub struct StyledText {
     delayed_highlights: Option<Vec<(Range<usize>, HighlightStyle)>>,
     delayed_font_family_overrides: Option<Vec<(Range<usize>, SharedString)>>,
     layout: TextLayout,
+    base_rtl: Option<bool>,
 }
 
 impl StyledText {
@@ -405,7 +406,16 @@ impl StyledText {
             delayed_highlights: None,
             delayed_font_family_overrides: None,
             layout: TextLayout::default(),
+            base_rtl: None,
         }
+    }
+
+    /// Reads every line in the given paragraph direction, right to left when
+    /// `rtl`, for ordering and wrapping, instead of the direction of each
+    /// line's first strong character.
+    pub fn with_base_direction(mut self, rtl: bool) -> Self {
+        self.base_rtl = Some(rtl);
+        self
     }
 
     /// Get the layout for this element. This can be used to map indices to pixels and vice versa.
@@ -571,7 +581,9 @@ impl Element for StyledText {
             Self::apply_font_family_overrides(runs, overrides);
         }
 
-        let layout_id = self.layout.layout(self.text.clone(), runs, window, cx);
+        let layout_id =
+            self.layout
+                .layout_in_direction(self.text.clone(), runs, self.base_rtl, window, cx);
         (layout_id, ())
     }
 
@@ -635,6 +647,17 @@ impl TextLayout {
         &self,
         text: SharedString,
         runs: Option<Vec<TextRun>>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> LayoutId {
+        self.layout_in_direction(text, runs, None, window, cx)
+    }
+
+    fn layout_in_direction(
+        &self,
+        text: SharedString,
+        runs: Option<Vec<TextRun>>,
+        base_rtl: Option<bool>,
         window: &mut Window,
         _: &mut App,
     ) -> LayoutId {
@@ -715,7 +738,14 @@ impl TextLayout {
                         )
                     } else if let Some(unclipped) = window
                         .text_system()
-                        .shape_text(text.clone(), font_size, &runs, None, None)
+                        .shape_text_in_direction(
+                            text.clone(),
+                            font_size,
+                            &runs,
+                            None,
+                            None,
+                            base_rtl,
+                        )
                         .log_err()
                         && unclipped
                             .iter()
@@ -744,12 +774,13 @@ impl TextLayout {
 
                 let Some(lines) = window
                     .text_system()
-                    .shape_text(
+                    .shape_text_in_direction(
                         text,
                         font_size,
                         &runs,
                         wrap_width,            // Wrap if we know the width.
                         text_style.line_clamp, // Limit the number of lines if line_clamp is set.
+                        base_rtl,
                     )
                     .log_err()
                 else {

@@ -21,7 +21,7 @@
 use std::{collections::HashMap, ops::Range};
 
 use gpui::{Pixels, WrappedLineLayout};
-use unicode_bidi::BidiInfo;
+use unicode_bidi::{BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::align::line_rows;
@@ -37,6 +37,9 @@ pub(crate) struct Cluster {
     pub(crate) right: Pixels,
     /// Whether it reads right to left.
     pub(crate) rtl: bool,
+    /// Whether it is a space ending a row at a soft wrap, which hangs past
+    /// the row's edge rather than standing beside its text.
+    pub(crate) hangs: bool,
 }
 
 impl Cluster {
@@ -55,15 +58,32 @@ pub(crate) struct BidiRows {
     pub(crate) rows: Vec<Vec<Cluster>>,
 }
 
+/// Whether hard line `line` is one bidirectional paragraph, as the
+/// framework copy asks before it wraps a line set right to left in reading
+/// order. A paragraph separator inside it starts another.
+pub(crate) fn one_paragraph(line: &str) -> bool {
+    BidiInfo::new(line, Some(Level::rtl())).paragraphs.len() <= 1
+}
+
 impl BidiRows {
-    /// The rows of `line`, whose text is `text`, or `None` when the line
-    /// holds no right-to-left character and the plain geometry applies.
-    pub(crate) fn new(line: &WrappedLineLayout, text: &str) -> Option<Self> {
+    /// The rows of `line`, whose text is `text` read in the direction
+    /// `base_rtl` gives (`None`: its first strong character), or `None`
+    /// when the line holds no right-to-left level and the plain geometry
+    /// applies.
+    pub(crate) fn new(
+        line: &WrappedLineLayout,
+        text: &str,
+        base_rtl: Option<bool>,
+    ) -> Option<Self> {
         if text.len() != line.len() {
             return None;
         }
-        let info = BidiInfo::new(text, None);
-        if !info.has_rtl() {
+        let level = base_rtl.map(|rtl| if rtl { Level::rtl() } else { Level::ltr() });
+        let info = BidiInfo::new(text, level);
+        // Right to left by the host's word, the line is wrapped in reading order
+        // only when it holds one paragraph.
+        let host_rtl = base_rtl == Some(true) && one_paragraph(text);
+        if !info.has_rtl() && !host_rtl {
             return None;
         }
         let starts: Vec<usize> = text.grapheme_indices(true).map(|(ix, _)| ix).collect();
@@ -108,6 +128,7 @@ impl BidiRows {
                                 range,
                                 left,
                                 right,
+                                hangs: false,
                             });
                         }
                     }
@@ -124,6 +145,7 @@ impl BidiRows {
                 for cluster in &mut clusters {
                     if cluster.range.start >= ink_end && blank(cluster) {
                         cluster.rtl = para_rtl;
+                        cluster.hangs = row.wraps;
                     }
                 }
                 clusters.sort_by(|a, b| {
@@ -150,8 +172,14 @@ impl BidiRows {
         offset: usize,
         affinity: CaretAffinity,
     ) -> Option<(usize, Pixels)> {
+        // A space hanging past a row's edge is not beside the text before
+        // it, so the caret before it stays with that text.
         let after = || {
-            self.find(|c| c.range.start == offset)
+            self.find(|c| c.range.start == offset && !c.hangs)
+                .map(|(row, c)| (row, c.leading()))
+        };
+        let hanging = || {
+            self.find(|c| c.range.start == offset && c.hangs)
                 .map(|(row, c)| (row, c.leading()))
         };
         let before = || {
@@ -166,6 +194,7 @@ impl BidiRows {
             CaretAffinity::Downstream => after().or_else(before),
             CaretAffinity::Upstream => before().or_else(after),
         }
+        .or_else(hanging)
         .or_else(inside)
     }
 
@@ -275,7 +304,7 @@ pub(crate) mod tests {
     }
 
     fn rows(text: &str, cuts: &[usize]) -> BidiRows {
-        BidiRows::new(&shaped(text, cuts), text).expect("right-to-left text")
+        BidiRows::new(&shaped(text, cuts), text, None).expect("right-to-left text")
     }
 
     /// Every caret maps to a place that a hit maps back to: the same caret,
@@ -304,7 +333,7 @@ pub(crate) mod tests {
 
     #[test]
     fn left_to_right_lines_keep_the_plain_geometry() {
-        assert!(BidiRows::new(&shaped("abc def", &[]), "abc def").is_none());
+        assert!(BidiRows::new(&shaped("abc def", &[]), "abc def", None).is_none());
     }
 
     #[test]
@@ -390,5 +419,14 @@ pub(crate) mod tests {
             rows.position("مَ".len(), CaretAffinity::Downstream),
             Some((0, px(10.)))
         );
+    }
+
+    #[test]
+    fn a_separator_inside_a_line_starts_another_paragraph() {
+        assert!(one_paragraph("abc def"));
+        assert!(one_paragraph("abc def\u{2029}"));
+        assert!(!one_paragraph("abc\u{2029}def"));
+        assert!(!one_paragraph("abc\rdef"));
+        assert!(!one_paragraph("abc\u{85}def"));
     }
 }

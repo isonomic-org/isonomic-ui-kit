@@ -3116,6 +3116,7 @@ impl Paragraph {
                 node_cx.link_click_handler.clone(),
             )
             .align(row_align)
+            .base_direction(self.direction)
             .range_backgrounds(backgrounds)
             .reveal(reveal)
             .into_any_element();
@@ -3151,6 +3152,7 @@ impl Paragraph {
                             node_cx.link_click_handler.clone(),
                         )
                         .align(row_align)
+                        .base_direction(self.direction)
                         .range_backgrounds(slice_backgrounds(
                             backgrounds,
                             consumed,
@@ -3241,6 +3243,7 @@ impl Paragraph {
                     node_cx.link_click_handler.clone(),
                 )
                 .align(row_align)
+                .base_direction(self.direction)
                 .range_backgrounds(slice_backgrounds(backgrounds, consumed, text_end))
                 .reveal(node_cx.reveal_at(fade_key, consumed, text_end))
                 .into_any_element(),

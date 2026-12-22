@@ -722,6 +722,21 @@ impl WindowTextSystem {
         wrap_width: Option<Pixels>,
         line_clamp: Option<usize>,
     ) -> Result<SmallVec<[WrappedLine; 1]>> {
+        self.shape_text_in_direction(text, font_size, runs, wrap_width, line_clamp, None)
+    }
+
+    /// [`Self::shape_text`] with each line read in a paragraph direction the
+    /// host sets: right to left when `base_rtl` is `Some(true)`. `None` takes
+    /// each line's direction from its first strong character.
+    pub fn shape_text_in_direction(
+        &self,
+        text: SharedString,
+        font_size: Pixels,
+        runs: &[TextRun],
+        wrap_width: Option<Pixels>,
+        line_clamp: Option<usize>,
+        base_rtl: Option<bool>,
+    ) -> Result<SmallVec<[WrappedLine; 1]>> {
         let mut runs = runs.iter().filter(|run| run.len > 0).cloned().peekable();
         let mut font_runs = self.font_runs_buffer.take();
 
@@ -788,6 +803,7 @@ impl WindowTextSystem {
                 &font_runs,
                 wrap_width,
                 max_wrap_lines.map(|max| max.saturating_sub(wrapped_lines)),
+                base_rtl,
             );
             wrapped_lines += layout.wrap_boundaries.len();
 
