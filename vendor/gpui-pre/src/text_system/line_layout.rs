@@ -463,11 +463,13 @@ impl WrappedLineLayout {
             .enumerate()
             .skip(start.run_ix)
         {
-            for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
+            let first = if run_ix == start.run_ix {
+                start.glyph_ix
+            } else {
+                0
+            };
+            for (glyph_ix, glyph) in run.glyphs.iter().enumerate().skip(first) {
                 let here = WrapBoundary { run_ix, glyph_ix };
-                if here < *start {
-                    continue;
-                }
                 if end.is_some_and(|end| here >= end) {
                     return min.min(self.len());
                 }
