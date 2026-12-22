@@ -553,6 +553,7 @@ fn paint_line(
         let runs_len: usize = decoration_runs.iter().map(|run| run.len as usize).sum();
         let mut wraps = wrap_boundaries.iter().peekable();
         let mut run_start = 0;
+        let mut style_runs = StyleRuns::new(decoration_runs);
         let mut run_end = 0;
         let mut color = black();
         let mut current_underline: Option<(Point<Pixels>, UnderlineStyle, Range<usize>)> = None;
@@ -596,7 +597,7 @@ fn paint_line(
                             underline_style,
                             window,
                         );
-                        if glyph.index < run_end {
+                        if (run_start..run_end).contains(&glyph.index) {
                             underline_origin.x = origin.x;
                             underline_origin.y += line_height;
                         } else {
@@ -614,7 +615,7 @@ fn paint_line(
                             glyph_origin.x - strikethrough_origin.x,
                             strikethrough_style,
                         );
-                        if glyph.index < run_end {
+                        if (run_start..run_end).contains(&glyph.index) {
                             strikethrough_origin.x = origin.x;
                             strikethrough_origin.y += line_height;
                         } else {
@@ -639,7 +640,7 @@ fn paint_line(
                 let mut finished_strikethrough: Option<(Point<Pixels>, StrikethroughStyle)> = None;
                 if glyph.index >= run_end || glyph.index < run_start {
                     if let Some((style_run_start, style_run)) =
-                        style_run_at(decoration_runs, glyph.index)
+                        style_runs.seek(glyph.index)
                     {
                         run_start = style_run_start;
                         if let Some((_, underline_style, underline_range)) = &mut current_underline
@@ -647,7 +648,12 @@ fn paint_line(
                             if style_run.underline.as_ref() != Some(underline_style) {
                                 finished_underline = current_underline.take();
                             } else {
-                                underline_range.end = style_run_start + style_run.len as usize;
+                                // Right to left, the run joined may come
+                                // before the range rather than after it.
+                                underline_range.start = underline_range.start.min(style_run_start);
+                                underline_range.end = underline_range
+                                    .end
+                                    .max(style_run_start + style_run.len as usize);
                             }
                         }
                         if let Some(run_underline) = style_run.underline.as_ref() {
@@ -808,6 +814,7 @@ fn paint_line_background(
         let runs_len: usize = decoration_runs.iter().map(|run| run.len as usize).sum();
         let mut wraps = wrap_boundaries.iter().peekable();
         let mut run_start = 0;
+        let mut style_runs = StyleRuns::new(decoration_runs);
         let mut run_end = 0;
         let mut current_background: Option<(Point<Pixels>, Hsla)> = None;
         let text_system = cx.text_system().clone();
@@ -844,7 +851,7 @@ fn paint_line_background(
                             },
                             *background_color,
                         ));
-                        if glyph.index < run_end {
+                        if (run_start..run_end).contains(&glyph.index) {
                             background_origin.x = origin.x;
                             background_origin.y += line_height;
                         } else {
@@ -867,7 +874,7 @@ fn paint_line_background(
                 let mut finished_background: Option<(Point<Pixels>, Hsla)> = None;
                 if glyph.index >= run_end || glyph.index < run_start {
                     if let Some((style_run_start, style_run)) =
-                        style_run_at(decoration_runs, glyph.index)
+                        style_runs.seek(glyph.index)
                     {
                         run_start = style_run_start;
                         if let Some((_, background_color)) = &mut current_background
@@ -1969,15 +1976,38 @@ mod tests {
     }
 }
 
-/// The style run holding byte `index`, with the byte it starts at.
-fn style_run_at(runs: &[DecorationRun], index: usize) -> Option<(usize, &DecorationRun)> {
-    let mut start = 0;
-    for run in runs {
-        let end = start + run.len as usize;
-        if index < end {
-            return Some((start, run));
+/// Finds the style run holding a byte, stepping from the run found last,
+/// so the runs of a row are walked once whichever way its glyphs go.
+struct StyleRuns<'a> {
+    runs: &'a [DecorationRun],
+    /// The run found last, and the byte it starts at.
+    ix: usize,
+    start: usize,
+}
+
+impl<'a> StyleRuns<'a> {
+    fn new(runs: &'a [DecorationRun]) -> Self {
+        Self {
+            runs,
+            ix: 0,
+            start: 0,
         }
-        start = end;
     }
-    None
+
+    /// The style run holding byte `index`, with the byte it starts at.
+    fn seek(&mut self, index: usize) -> Option<(usize, &'a DecorationRun)> {
+        while index < self.start && self.ix > 0 {
+            self.ix -= 1;
+            self.start -= self.runs[self.ix].len as usize;
+        }
+        while let Some(run) = self.runs.get(self.ix) {
+            let end = self.start + run.len as usize;
+            if index < end {
+                return Some((self.start, run));
+            }
+            self.start = end;
+            self.ix += 1;
+        }
+        None
+    }
 }
