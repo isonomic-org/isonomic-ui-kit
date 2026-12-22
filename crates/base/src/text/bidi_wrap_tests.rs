@@ -209,3 +209,28 @@ fn carets_follow_the_rows_in_reading_order() {
         Some((1, px(24.)))
     );
 }
+
+#[test]
+fn rows_keep_their_bytes_after_reordering() {
+    // The second row draws ט first, but its bytes start at ז.
+    let text = "אבג דהו זחט";
+    let line = wrapped(text, 60.);
+    let line_height = px(20.);
+    let row_of = |index: usize| line.position_for_index(index, line_height).map(|p| p.y);
+    assert_eq!(row_of("אבג דהו ז".len()), Some(line_height));
+    assert_eq!(row_of("אב".len()), Some(px(0.)));
+}
+
+#[test]
+fn a_space_ending_a_row_reads_in_the_paragraph_direction() {
+    // A left-to-right paragraph: the space after אבג ends the first row and
+    // is drawn at its right end, so its trailing edge is the right one.
+    let text = "abc אבג דהו def";
+    let line = wrapped(text, 60.);
+    let bidi = BidiRows::new(&line, text).expect("right-to-left");
+    let wrap = "abc אבג ".len();
+    assert_eq!(
+        bidi.position(wrap, CaretAffinity::Upstream),
+        Some((0, px(64.)))
+    );
+}

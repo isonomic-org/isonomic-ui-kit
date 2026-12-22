@@ -27,7 +27,13 @@
 //!
 //! [`TextView`]: super::TextView
 
-use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    ops::Range,
+    rc::Rc,
+    sync::{Arc, OnceLock},
+};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ElementId, HighlightStyle, Hsla, ImageSource,
@@ -411,6 +417,9 @@ struct LayoutSnapshot {
     lines: Vec<Arc<WrappedLineLayout>>,
     /// Where each row is drawn.
     rows: Arc<AlignedRows>,
+    /// The drawn characters of each hard line with right-to-left text,
+    /// worked out on first use.
+    bidi: Arc<OnceLock<Vec<Option<BidiRows>>>>,
 }
 
 impl LayoutSnapshot {
@@ -423,7 +432,30 @@ impl LayoutSnapshot {
             text: layout.text().into(),
             lines: layout.line_layouts().into_iter().collect(),
             rows: aligned.rows.clone(),
+            bidi: Arc::default(),
         }
+    }
+
+    /// The drawn characters of hard line `ix`, which starts at byte
+    /// `start`, when it holds right-to-left text.
+    fn bidi_line(&self, ix: usize) -> Option<&BidiRows> {
+        self.bidi
+            .get_or_init(|| {
+                let mut start = 0;
+                self.lines
+                    .iter()
+                    .map(|line| {
+                        let rows = self
+                            .text
+                            .get(start..start + line.len())
+                            .and_then(|text| BidiRows::new(line, text));
+                        start += line.len() + 1;
+                        rows
+                    })
+                    .collect()
+            })
+            .get(ix)?
+            .as_ref()
     }
 
     fn bounds(&self) -> Bounds<Pixels> {
@@ -446,12 +478,9 @@ impl LayoutSnapshot {
         let mut origin = self.bounds.origin;
         let mut start = 0;
         let mut row_base = 0;
-        for line in &self.lines {
+        for (line_ix, line) in self.lines.iter().enumerate() {
             if index <= start + line.len() {
-                let bidi = self
-                    .text
-                    .get(start..start + line.len())
-                    .and_then(|text| BidiRows::new(line, text));
+                let bidi = self.bidi_line(line_ix);
                 if let Some((row, x)) =
                     bidi.and_then(|bidi| bidi.position(index - start, CaretAffinity::Downstream))
                 {
@@ -857,8 +886,7 @@ fn bidi_caret_at(layout: &LayoutSnapshot, at: Point<Pixels>) -> Option<Caret> {
     for (ix, line) in lines.iter().enumerate() {
         let height = line.size(line_height).height.max(line_height);
         if at.y < top + height || ix + 1 == lines.len() {
-            let text = layout.text().get(start..start + line.len())?;
-            let bidi = BidiRows::new(line, text)?;
+            let bidi = layout.bidi_line(ix)?;
             let row = if line_height > Pixels::ZERO {
                 ((at.y - top).max(px(0.)) / line_height) as usize
             } else {
@@ -921,13 +949,10 @@ fn whole_position_for_caret(layout: &LayoutSnapshot, caret: Caret) -> Option<Poi
     let mut origin = layout.bounds().origin;
     let mut start = 0;
     let mut row_base = 0;
-    for line in layout.line_layouts() {
+    for (line_ix, line) in layout.line_layouts().iter().enumerate() {
         if index <= start + line.len() {
             let local = index - start;
-            let bidi = layout
-                .text()
-                .get(start..start + line.len())
-                .and_then(|text| BidiRows::new(line, text));
+            let bidi = layout.bidi_line(line_ix);
             if let Some((row, x)) = bidi.and_then(|bidi| bidi.position(local, caret.affinity)) {
                 let x = layout.rows.x(row_base + row, x);
                 return Some(origin + point(x, line_height * row as f32));
@@ -2140,6 +2165,7 @@ mod tests {
                 text: text.to_string().into(),
                 lines: vec![Arc::new(line)],
                 rows: Arc::new(AlignedRows::identity()),
+                bidi: Arc::default(),
             })],
         }
     }

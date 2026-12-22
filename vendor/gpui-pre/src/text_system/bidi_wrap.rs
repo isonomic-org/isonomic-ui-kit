@@ -47,6 +47,13 @@ pub(crate) fn wrap_in_reading_order(
         }
     }
     let rows = cut_rows(text, &widths, wrap_width, max_lines);
+    // The glyphs each byte offset draws, in drawn order.
+    let mut by_byte: Vec<SmallVec<[usize; 1]>> = vec![SmallVec::new(); text.len()];
+    for (ix, glyph) in glyphs.iter().enumerate() {
+        if let Some(slot) = by_byte.get_mut(glyph.glyph.index) {
+            slot.push(ix);
+        }
+    }
     let paragraph = &info.paragraphs[0];
 
     let mut runs: Vec<ShapedRun> = Vec::new();
@@ -57,10 +64,9 @@ pub(crate) fn wrap_in_reading_order(
         let (_, level_runs) = info.visual_runs(paragraph, row.clone());
         for run in level_runs {
             // This run's glyphs in the order the whole line drew them.
-            let picked: Vec<&DrawnGlyph> = glyphs
-                .iter()
-                .filter(|g| run.contains(&g.glyph.index))
-                .collect();
+            let mut order: Vec<usize> = by_byte[run.clone()].iter().flatten().copied().collect();
+            order.sort_unstable();
+            let picked: Vec<&DrawnGlyph> = order.iter().map(|ix| &glyphs[*ix]).collect();
             let Some(left) = picked
                 .iter()
                 .map(|g| g.glyph.position.x)
@@ -147,7 +153,14 @@ fn cut_rows(
     wrap_width: Pixels,
     max_lines: Option<usize>,
 ) -> Vec<Range<usize>> {
-    let width_of = |range: Range<usize>| widths[range].iter().fold(px(0.), |a, b| a + *b);
+    // Prefix sums: the width of bytes `a..b` is `sums[b] - sums[a]`.
+    let mut sums = Vec::with_capacity(widths.len() + 1);
+    sums.push(px(0.));
+    for width in widths {
+        let last = *sums.last().unwrap_or(&px(0.));
+        sums.push(last + *width);
+    }
+    let width_of = |range: Range<usize>| sums[range.end] - sums[range.start];
     let ink_end = |range: Range<usize>| {
         range.start
             + text[range.clone()]

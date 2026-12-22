@@ -402,7 +402,7 @@ impl WrappedLineLayout {
             };
             let run = &self.unwrapped_layout.runs[line_start_boundary.run_ix];
             let glyph = &run.glyphs[line_start_boundary.glyph_ix];
-            wrapped_line_start_index = glyph.index;
+            wrapped_line_start_index = self.row_start_index(wrapped_line_ix);
             wrapped_line_start_x = glyph.position.x;
         } else {
             wrapped_line_start_index = 0;
@@ -416,7 +416,7 @@ impl WrappedLineLayout {
             let next_wrap_boundary = self.wrap_boundaries[next_wrap_boundary_ix];
             let run = &self.unwrapped_layout.runs[next_wrap_boundary.run_ix];
             let glyph = &run.glyphs[next_wrap_boundary.glyph_ix];
-            wrapped_line_end_index = glyph.index;
+            wrapped_line_end_index = self.row_start_index(wrapped_line_ix + 1);
             wrapped_line_end_x = glyph.position.x;
         } else {
             wrapped_line_end_index = self.unwrapped_layout.len;
@@ -444,17 +444,44 @@ impl WrappedLineLayout {
         }
     }
 
+    /// The first byte of row `row`: the smallest index among its glyphs, which
+    /// is the boundary glyph's own index unless the row was reordered for
+    /// right-to-left text.
+    fn row_start_index(&self, row: usize) -> usize {
+        if row == 0 {
+            return 0;
+        }
+        let Some(start) = self.wrap_boundaries.get(row - 1) else {
+            return self.len();
+        };
+        let end = self.wrap_boundaries.get(row).copied();
+        let mut min = usize::MAX;
+        for (run_ix, run) in self
+            .unwrapped_layout
+            .runs
+            .iter()
+            .enumerate()
+            .skip(start.run_ix)
+        {
+            for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
+                let here = WrapBoundary { run_ix, glyph_ix };
+                if here < *start {
+                    continue;
+                }
+                if end.is_some_and(|end| here >= end) {
+                    return min.min(self.len());
+                }
+                min = min.min(glyph.index);
+            }
+        }
+        min.min(self.len())
+    }
+
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
         let mut line_start_ix = 0;
-        let line_end_indices = self
-            .wrap_boundaries
-            .iter()
-            .map(|wrap_boundary| {
-                let run = &self.unwrapped_layout.runs[wrap_boundary.run_ix];
-                let glyph = &run.glyphs[wrap_boundary.glyph_ix];
-                glyph.index
-            })
+        let line_end_indices = (1..=self.wrap_boundaries.len())
+            .map(|row| self.row_start_index(row))
             .chain([self.len()])
             .enumerate();
         for (ix, line_end_ix) in line_end_indices {

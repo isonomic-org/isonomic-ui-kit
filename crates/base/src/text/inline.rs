@@ -1222,14 +1222,20 @@ impl Inline {
         let mut y = origin.y;
         for line in lines {
             let layout = &line.unwrapped_layout;
-            let mut row_start = 0;
+            // Each row runs from its first drawn glyph to the next row's,
+            // whichever way its text reads.
+            let mut row_start = Pixels::ZERO;
             let row_ends = line
                 .wrap_boundaries
                 .iter()
-                .map(|boundary| layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix].index)
-                .chain([line.len()]);
+                .map(|boundary| {
+                    layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix]
+                        .position
+                        .x
+                })
+                .chain([layout.width]);
             for row_end in row_ends {
-                let shaped_width = layout.x_for_index(row_end) - layout.x_for_index(row_start);
+                let shaped_width = row_end - row_start;
                 let left = text_layout.rows.x(row_ix, Pixels::ZERO);
                 let mut width = text_layout.rows.x(row_ix, shaped_width) - left;
                 row_ix += 1;
