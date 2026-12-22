@@ -569,10 +569,9 @@ fn state_key(state: &Arc<Mutex<InlineState>>) -> usize {
     Arc::as_ptr(state) as usize
 }
 
-/// Takes the layout retained for `state`, if the previous frame left one.
 /// `text` shaped and wrapped in the direction the host gave, when there is
 /// one and the patched framework that reads it is in use.
-#[cfg(feature = "bidi-direction")]
+#[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
 fn with_base_direction(text: StyledText, base_rtl: Option<bool>) -> StyledText {
     match base_rtl {
         Some(rtl) => text.with_base_direction(rtl),
@@ -580,11 +579,12 @@ fn with_base_direction(text: StyledText, base_rtl: Option<bool>) -> StyledText {
     }
 }
 
-#[cfg(not(feature = "bidi-direction"))]
+#[cfg(not(all(feature = "bidi-direction", not(feature = "gpui-fast"))))]
 fn with_base_direction(text: StyledText, _: Option<bool>) -> StyledText {
     text
 }
 
+/// Takes the layout retained for `state`, if the previous frame left one.
 fn take_retained_layout(state: &Arc<Mutex<InlineState>>) -> Option<RetainedLayout> {
     RETAINED_LAYOUTS.with(|layouts| {
         let retained = layouts.borrow_mut().remove(&state_key(state))?;
@@ -886,7 +886,7 @@ impl Inline {
     /// the `bidi-direction` feature is on; otherwise the first strong
     /// character decides, as it does for `None`.
     pub(super) fn base_direction(mut self, direction: Option<crate::LayoutDirection>) -> Self {
-        if cfg!(feature = "bidi-direction") {
+        if cfg!(all(feature = "bidi-direction", not(feature = "gpui-fast"))) {
             self.base_rtl = direction.map(|direction| direction.is_rtl());
         }
         self
@@ -920,7 +920,12 @@ impl Inline {
                     .unwrap_or_else(|| window.text_style().text_align.into()),
             ),
         };
-        let rtl = self.base_rtl == Some(true);
+        // A line holding a paragraph separator is not wrapped in reading
+        // order, so its rows are not right-to-left rows.
+        let rtl = self.base_rtl == Some(true)
+            && !self
+                .text
+                .contains(['\u{2029}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}']);
         if align == RowsKeyAlign::Align(RowAlign::Left) && !rtl {
             return Arc::new(AlignedRows::identity());
         }
@@ -2414,6 +2419,15 @@ mod range_highlight_tests {
     /// Lays `text` out at `wrap_width` and returns the highlight boxes of
     /// `range` with rows aligned by `align`: the left and right edges past
     /// the text's origin, and the row.
+    #[test]
+    fn a_justified_row_that_starts_with_a_space_is_drawn_as_shaped() {
+        // A word that fits only without its space leaves that space to start
+        // the next row; a left-to-right row keeps it where it was shaped.
+        let text = "bbbbbbbbbbbb cc";
+        let rest = RowAlign::Justify { rest_right: false };
+        assert_eq!(boxes(text, 96., rest, 13..15), vec![(px(8.), px(24.), 1)]);
+    }
+
     fn boxes(
         text: &'static str,
         wrap_width: f32,

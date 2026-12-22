@@ -134,12 +134,12 @@ fn wrapped_in(
         };
         let runs = vec![style.to_run(text.len())];
         let styled = StyledText::new(SharedString::from(text)).with_runs(runs);
-        #[cfg(feature = "bidi-direction")]
+        #[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
         let styled = match base_rtl {
             Some(rtl) => styled.with_base_direction(rtl),
             None => styled,
         };
-        #[cfg(not(feature = "bidi-direction"))]
+        #[cfg(not(all(feature = "bidi-direction", not(feature = "gpui-fast"))))]
         let _ = base_rtl;
         let layout = styled.layout().clone();
         let mut element = styled.into_any_element();
@@ -353,7 +353,7 @@ fn each_span_of_a_right_to_left_line_keeps_its_underline() {
     );
 }
 
-#[cfg(feature = "bidi-direction")]
+#[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
 #[test]
 fn a_host_direction_orders_the_rows() {
     // Read right to left, the paragraph's first word is drawn at the right.
@@ -365,7 +365,7 @@ fn a_host_direction_orders_the_rows() {
     assert_eq!(rows_in("אבג abc", 400., None), ["abc גבא"]);
 }
 
-#[cfg(feature = "bidi-direction")]
+#[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
 #[test]
 fn carets_follow_the_host_direction() {
     let text = "abc אבג def";
@@ -381,4 +381,18 @@ fn carets_follow_the_host_direction() {
         bidi.position(text.len(), CaretAffinity::Upstream),
         Some((0, px(24.)))
     );
+}
+
+#[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
+#[test]
+fn a_caret_before_a_hanging_space_stays_with_its_text() {
+    // Read right to left, "abc def " is drawn with its space at the left, past
+    // the row's edge; the caret after "def" stays at the right of "def".
+    let text = "abc def ghi";
+    let line = wrapped_in(text, 64., Some(true));
+    let bidi = BidiRows::new(&line, text, Some(true)).expect("right to left");
+    let before_space = "abc def".len();
+    for affinity in [CaretAffinity::Downstream, CaretAffinity::Upstream] {
+        assert_eq!(bidi.position(before_space, affinity), Some((0, px(64.))));
+    }
 }

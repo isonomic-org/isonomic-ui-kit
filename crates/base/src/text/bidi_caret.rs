@@ -73,7 +73,10 @@ impl BidiRows {
         }
         let level = base_rtl.map(|rtl| if rtl { Level::rtl() } else { Level::ltr() });
         let info = BidiInfo::new(text, level);
-        if !info.has_rtl() && base_rtl != Some(true) {
+        // Right to left by the host's word, the line is wrapped in reading order
+        // only when it holds one paragraph.
+        let host_rtl = base_rtl == Some(true) && info.paragraphs.len() == 1;
+        if !info.has_rtl() && !host_rtl {
             return None;
         }
         let starts: Vec<usize> = text.grapheme_indices(true).map(|(ix, _)| ix).collect();

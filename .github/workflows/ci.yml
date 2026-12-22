@@ -102,5 +102,5 @@ jobs:
       - name: Build without the framework patch
         run: |
           sed -i '/^gpui-pre = { path = "vendor\/gpui-pre" }/d' Cargo.toml
-          ! grep -q 'vendor/gpui-pre"' Cargo.toml
+          if grep -q 'vendor/gpui-pre"' Cargo.toml; then echo "the patch is still in place"; exit 1; fi
           cargo check -p isonomic-ui

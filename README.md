@@ -81,7 +81,7 @@ feature of `isonomic-ui`. A paragraph given a direction with
 the one its first strong character implies, so `abc אבג` set right to left
 starts at the right. The feature needs the patch: without it the build
 fails. Pieces of paragraphs that hold inline images still take their
-direction from their text.
+direction from their text. With `gpui-fast` the feature does nothing.
 
 Or `cargo add isonomic-ui --git https://github.com/isonomic-org/isonomic-ui-kit`,
 then add the patch by hand.

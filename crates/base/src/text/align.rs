@@ -254,7 +254,7 @@ impl AlignedRows {
                     .and_then(|rest| rest.chars().next())
             };
             for row in line_rows(line) {
-                rows.push(align_row(&row, align, width, &char_at));
+                rows.push(align_row(&row, align, width, rtl, &char_at));
             }
             line_start += line.len() + 1;
         }
@@ -423,6 +423,7 @@ fn align_row(
     row: &LineRow<'_>,
     align: RowAlign,
     width: Pixels,
+    rtl: bool,
     char_at: &dyn Fn(usize) -> Option<char>,
 ) -> RowShift {
     // The row's ink: spaces at either end hang past the edge it is aligned
@@ -465,12 +466,16 @@ fn align_row(
     let fit = |offset: Pixels| offset.max(-ink_left);
     let ink = (ink_left, ink_right);
     // Spaces a right-to-left row ends with are drawn at its left, and hang
-    // past the left edge; nothing else starts a row with them.
-    let left = RowShift {
-        offset: -ink_left,
-        ..RowShift::default()
-    }
-    .hang(ink, width);
+    // past the left edge. A left-to-right row is drawn as shaped.
+    let left = if rtl {
+        RowShift {
+            offset: -ink_left,
+            ..RowShift::default()
+        }
+        .hang(ink, width)
+    } else {
+        RowShift::default()
+    };
     let right = RowShift {
         offset: fit(width - ink_right),
         ..RowShift::default()

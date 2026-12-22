@@ -160,7 +160,7 @@ fn drawn_glyphs(layout: &LineLayout) -> Vec<DrawnGlyph> {
 
 /// The rows `text` is cut into, in reading order: at line break
 /// opportunities, else between characters for a word wider than the row.
-/// Spaces that end a row hang past its edge.
+/// Spaces that end a row count toward its width.
 fn cut_rows(
     text: &str,
     widths: &[Pixels],

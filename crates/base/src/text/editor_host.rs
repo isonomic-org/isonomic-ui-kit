@@ -1449,7 +1449,8 @@ mod tests {
                 assert_carets_round_trip(&leaf, ALIGNED_TEXT);
                 // Shaped right to left, a row's spaces hang past its left
                 // edge, so a click there need not land on the wrap.
-                let shaped_rtl = cfg!(feature = "bidi-direction") && direction.is_rtl();
+                let shaped_rtl = cfg!(all(feature = "bidi-direction", not(feature = "gpui-fast")))
+                    && direction.is_rtl();
                 assert_carets_keep_their_line_with(&leaf, !shaped_rtl);
             }
         }
@@ -1597,8 +1598,11 @@ mod tests {
             let (at, mirrored) = (rtl.position_for_index(index), ltr.position_for_index(index));
             // Shaped right to left, a wrap's offset is the start of the row
             // after it, where the left-to-right geometry ends the row before.
-            if cfg!(feature = "bidi-direction") && at.y != mirrored.y {
-                assert!(at.y > mirrored.y);
+            if cfg!(all(feature = "bidi-direction", not(feature = "gpui-fast")))
+                && at.y != mirrored.y
+            {
+                let next_row = ltr.position_for_caret(Caret::new(index));
+                assert!(at.y == next_row.y && near(at.x, next_row.x), "{index}");
                 continue;
             }
             assert_eq!(at, mirrored);
@@ -1617,8 +1621,11 @@ mod tests {
                 end.position_for_index(index),
                 start.position_for_index(index),
             );
-            if cfg!(feature = "bidi-direction") && at.y != mirrored.y {
-                assert!(at.y > mirrored.y, "{index}");
+            if cfg!(all(feature = "bidi-direction", not(feature = "gpui-fast")))
+                && at.y != mirrored.y
+            {
+                let next_row = start.position_for_caret(Caret::new(index));
+                assert!(at.y == next_row.y && near(at.x, next_row.x), "{index}");
                 continue;
             }
             assert!(at.y == mirrored.y && near(at.x, mirrored.x), "{index}");
