@@ -71,7 +71,9 @@ gpui-pre = { git = "https://github.com/isonomic-org/isonomic-ui-kit" }
 Pin both patches to the same commit as the kit itself. Without the `gpui-pre`
 patch an app still builds, with one copy of GPUI, but right-to-left
 paragraphs longer than one row wrap in drawn order. Never depend on the copy
-by path or git outside `[patch]`: that links two copies of GPUI.
+by path or git outside `[patch]`: that links two copies of GPUI. The patch
+covers the default backend only: with the `gpui-fast` feature, right-to-left
+paragraphs still wrap in drawn order.
 
 Or `cargo add isonomic-ui --git https://github.com/isonomic-org/isonomic-ui-kit`,
 then add the patch by hand.
