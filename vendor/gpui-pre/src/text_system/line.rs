@@ -650,6 +650,10 @@ fn paint_line(
                             // text: right to left, it may come before it.
                             if style_run.underline.as_ref() != Some(underline_style) {
                                 finished_underline = current_underline.take();
+                            } else if style_run_start >= underline_range.start
+                                && style_run_end <= underline_range.end
+                            {
+                                // Back in a run the stroke already holds.
                             } else if style_run_start == underline_range.end {
                                 underline_range.end = style_run_end;
                             } else if style_run_end == underline_range.start {
