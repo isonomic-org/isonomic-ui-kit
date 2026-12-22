@@ -64,45 +64,56 @@ pub(crate) fn wrap_in_reading_order(
     let mut x = px(0.);
     for (row_ix, row) in rows.iter().enumerate() {
         let mut row_start = true;
-        let (_, level_runs) = info.visual_runs(paragraph, row.clone());
+        let (levels, level_runs) = info.visual_runs(paragraph, row.clone());
         for run in level_runs {
-            // This run's glyphs in the order the whole line drew them.
-            let mut order: Vec<usize> = by_byte[run.clone()].iter().flatten().copied().collect();
-            order.sort_unstable();
-            let picked: Vec<&DrawnGlyph> = order.iter().map(|ix| &glyphs[*ix]).collect();
-            let Some(left) = picked
-                .iter()
-                .map(|g| g.glyph.position.x)
-                .reduce(Pixels::min)
-            else {
-                continue;
-            };
-            for glyph in &picked {
-                let mut placed = glyph.glyph.clone();
-                placed.position.x = x + (glyph.glyph.position.x - left);
-                let continues = !row_start
-                    && runs
-                        .last()
-                        .is_some_and(|last| last.font_id == glyph.font_id);
-                if continues {
-                    if let Some(last) = runs.last_mut() {
-                        last.glyphs.push(placed);
-                    }
-                } else {
-                    if row_start && row_ix > 0 {
-                        boundaries.push(WrapBoundary {
-                            run_ix: runs.len(),
-                            glyph_ix: 0,
+            // The run's characters in the order they are drawn: each keeps
+            // the shape its glyphs were given, but the order comes from the
+            // levels, which the shaper may have resolved differently.
+            let mut clusters: Vec<Range<usize>> = text[run.clone()]
+                .grapheme_indices(true)
+                .map(|(ix, grapheme)| run.start + ix..run.start + ix + grapheme.len())
+                .collect();
+            if levels.get(run.start).is_some_and(|level| level.is_rtl()) {
+                clusters.reverse();
+            }
+            for cluster in clusters {
+                let mut order: Vec<usize> = by_byte[cluster].iter().flatten().copied().collect();
+                order.sort_unstable();
+                let picked: Vec<&DrawnGlyph> = order.iter().map(|ix| &glyphs[*ix]).collect();
+                let Some(left) = picked
+                    .iter()
+                    .map(|g| g.glyph.position.x)
+                    .reduce(Pixels::min)
+                else {
+                    continue;
+                };
+                for glyph in &picked {
+                    let mut placed = glyph.glyph.clone();
+                    placed.position.x = x + (glyph.glyph.position.x - left);
+                    let continues = !row_start
+                        && runs
+                            .last()
+                            .is_some_and(|last| last.font_id == glyph.font_id);
+                    if continues {
+                        if let Some(last) = runs.last_mut() {
+                            last.glyphs.push(placed);
+                        }
+                    } else {
+                        if row_start && row_ix > 0 {
+                            boundaries.push(WrapBoundary {
+                                run_ix: runs.len(),
+                                glyph_ix: 0,
+                            });
+                        }
+                        runs.push(ShapedRun {
+                            font_id: glyph.font_id,
+                            glyphs: vec![placed],
                         });
                     }
-                    runs.push(ShapedRun {
-                        font_id: glyph.font_id,
-                        glyphs: vec![placed],
-                    });
+                    row_start = false;
                 }
-                row_start = false;
+                x += picked.iter().map(|g| g.advance).fold(px(0.), |a, b| a + b);
             }
-            x += picked.iter().map(|g| g.advance).fold(px(0.), |a, b| a + b);
         }
     }
     Some((
@@ -164,12 +175,6 @@ fn cut_rows(
         sums.push(last + *width);
     }
     let width_of = |range: Range<usize>| sums[range.end] - sums[range.start];
-    let ink_end = |range: Range<usize>| {
-        range.start
-            + text[range.clone()]
-                .trim_end_matches(|c: char| c.is_whitespace())
-                .len()
-    };
     let mut breaks: Vec<usize> = LineWrapper::break_indices(text)
         .filter(|ix| *ix > 0 && *ix < text.len())
         .collect();
@@ -180,7 +185,10 @@ fn cut_rows(
     let mut segment_start = 0;
     for segment_end in breaks {
         let full = |rows: &Vec<Range<usize>>| max_lines.is_some_and(|max| rows.len() + 1 >= max);
-        let fits = |start: usize| width_of(start..ink_end(start..segment_end)) <= wrap_width;
+        // Spaces ending a row count toward its width, as they do when a
+        // line is wrapped in drawn order, so a paragraph wraps the same
+        // whichever wrapping it takes.
+        let fits = |start: usize| width_of(start..segment_end) <= wrap_width;
         if !fits(row_start) && row_start < segment_start && !full(&rows) {
             rows.push(row_start..segment_start);
             row_start = segment_start;
@@ -213,3 +221,4 @@ fn cut_rows(
     rows.push(row_start..text.len());
     rows
 }
+

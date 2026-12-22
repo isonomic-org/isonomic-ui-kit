@@ -115,6 +115,16 @@ impl PlatformTextSystem for Reordering {
 
 /// `text` laid out at `wrap_width`: its first hard line.
 fn wrapped(text: &'static str, wrap_width: f32) -> Arc<WrappedLineLayout> {
+    wrapped_in(text, wrap_width, None)
+}
+
+/// `text` laid out at `wrap_width` in the direction `base_rtl` gives, as
+/// a host sets it: its first hard line.
+fn wrapped_in(
+    text: &'static str,
+    wrap_width: f32,
+    base_rtl: Option<bool>,
+) -> Arc<WrappedLineLayout> {
     let mut app = TestApp::with_text_system(Arc::new(Reordering(WideMonoTextSystem)));
     in_prepaint(&mut app, move |window, cx| {
         let style = TextStyle {
@@ -124,6 +134,13 @@ fn wrapped(text: &'static str, wrap_width: f32) -> Arc<WrappedLineLayout> {
         };
         let runs = vec![style.to_run(text.len())];
         let styled = StyledText::new(SharedString::from(text)).with_runs(runs);
+        #[cfg(feature = "bidi-direction")]
+        let styled = match base_rtl {
+            Some(rtl) => styled.with_base_direction(rtl),
+            None => styled,
+        };
+        #[cfg(not(feature = "bidi-direction"))]
+        let _ = base_rtl;
         let layout = styled.layout().clone();
         let mut element = styled.into_any_element();
         element.layout_as_root(
@@ -142,7 +159,12 @@ fn wrapped(text: &'static str, wrap_width: f32) -> Arc<WrappedLineLayout> {
 /// The characters of each row, left to right, without the spaces at its
 /// ends.
 fn rows(text: &'static str, wrap_width: f32) -> Vec<String> {
-    let line = wrapped(text, wrap_width);
+    rows_in(text, wrap_width, None)
+}
+
+/// The characters of each row, read in the direction `base_rtl` gives.
+fn rows_in(text: &'static str, wrap_width: f32, base_rtl: Option<bool>) -> Vec<String> {
+    let line = wrapped_in(text, wrap_width, base_rtl);
     super::align::line_rows(&line)
         .into_iter()
         .map(|row| {
@@ -158,21 +180,22 @@ fn rows(text: &'static str, wrap_width: f32) -> Vec<String> {
         .collect()
 }
 
-// Each character of the body font is 8 pixels wide.
+// Each character of the body font is 8 pixels wide. A space ending a row
+// counts toward its width.
 
 #[test]
 fn a_right_to_left_paragraph_starts_on_the_first_row() {
     // Drawn whole, "אבג דהו זחט" is "טחז והד גבא": cut from the left it
     // would put the paragraph's end first.
-    assert_eq!(rows("אבג דהו זחט", 60.), ["והד גבא", "טחז"]);
-    assert_eq!(rows("אבג דהו זחט", 28.), ["גבא", "והד", "טחז"]);
+    assert_eq!(rows("אבג דהו זחט", 64.), ["והד גבא", "טחז"]);
+    assert_eq!(rows("אבג דהו זחט", 32.), ["גבא", "והד", "טחז"]);
 }
 
 #[test]
 fn each_row_is_ordered_by_itself() {
-    assert_eq!(rows("אבג דהו abc זחט", 60.), ["והד גבא", "טחז abc"]);
-    assert_eq!(rows("abc אבג דהו def", 60.), ["abc גבא", "והד def"]);
-    assert_eq!(rows("שנת 2026 היא", 68.), ["2026 תנש", "איה"]);
+    assert_eq!(rows("אבג דהו abc זחט", 64.), ["והד גבא", "טחז abc"]);
+    assert_eq!(rows("abc אבג דהו def", 64.), ["abc גבא", "והד def"]);
+    assert_eq!(rows("שנת 2026 היא", 72.), ["2026 תנש", "איה"]);
     assert_eq!(rows("אבגדהוזח", 28.), ["גבא", "והד", "חז"]);
 }
 
@@ -192,8 +215,8 @@ fn left_to_right_paragraphs_wrap_as_before() {
 #[test]
 fn carets_follow_the_rows_in_reading_order() {
     let text = "אבג דהו זחט";
-    let line = wrapped(text, 60.);
-    let bidi = BidiRows::new(&line, text).expect("right-to-left");
+    let line = wrapped(text, 64.);
+    let bidi = BidiRows::new(&line, text, None).expect("right-to-left");
     // The paragraph starts at the right of the first row and ends at the
     // left of the last.
     let (row, x) = bidi.position(0, CaretAffinity::Downstream).unwrap();
@@ -214,7 +237,7 @@ fn carets_follow_the_rows_in_reading_order() {
 fn rows_keep_their_bytes_after_reordering() {
     // The second row draws ט first, but its bytes start at ז.
     let text = "אבג דהו זחט";
-    let line = wrapped(text, 60.);
+    let line = wrapped(text, 64.);
     let line_height = px(20.);
     let row_of = |index: usize| line.position_for_index(index, line_height).map(|p| p.y);
     assert_eq!(row_of("אבג דהו ז".len()), Some(line_height));
@@ -226,8 +249,8 @@ fn a_space_ending_a_row_reads_in_the_paragraph_direction() {
     // A left-to-right paragraph: the space after אבג ends the first row and
     // is drawn at its right end, so its trailing edge is the right one.
     let text = "abc אבג דהו def";
-    let line = wrapped(text, 60.);
-    let bidi = BidiRows::new(&line, text).expect("right-to-left");
+    let line = wrapped(text, 64.);
+    let bidi = BidiRows::new(&line, text, None).expect("right-to-left");
     let wrap = "abc אבג ".len();
     assert_eq!(
         bidi.position(wrap, CaretAffinity::Upstream),
@@ -327,5 +350,35 @@ fn each_span_of_a_right_to_left_line_keeps_its_underline() {
             (5..6, px(8.), px(8.), red()),
             (0..4, px(16.), px(16.), red()),
         ]
+    );
+}
+
+#[cfg(feature = "bidi-direction")]
+#[test]
+fn a_host_direction_orders_the_rows() {
+    // Read right to left, the paragraph's first word is drawn at the right.
+    assert_eq!(rows_in("abc אבג def", 400., Some(true)), ["def גבא abc"]);
+    assert_eq!(rows_in("abc אבג def", 64., Some(true)), ["גבא abc", "def"]);
+    // Read left to right, a paragraph that starts in Hebrew starts at the
+    // left.
+    assert_eq!(rows_in("אבג abc", 400., Some(false)), ["גבא abc"]);
+    assert_eq!(rows_in("אבג abc", 400., None), ["abc גבא"]);
+}
+
+#[cfg(feature = "bidi-direction")]
+#[test]
+fn carets_follow_the_host_direction() {
+    let text = "abc אבג def";
+    let line = wrapped_in(text, 400., Some(true));
+    let bidi = BidiRows::new(&line, text, Some(true)).expect("right-to-left");
+    // The start of a right-to-left paragraph is its right edge, before "a".
+    assert_eq!(
+        bidi.position(0, CaretAffinity::Downstream),
+        Some((0, px(64.)))
+    );
+    // Its end, after "f", is at the left of "def", which is drawn first.
+    assert_eq!(
+        bidi.position(text.len(), CaretAffinity::Upstream),
+        Some((0, px(24.)))
     );
 }

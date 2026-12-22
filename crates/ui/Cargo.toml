@@ -12,6 +12,9 @@ workspace = true
 default = ["component", "assets"]
 # Select GPUI Fast across the core, platforms, and already-enabled layers.
 gpui-fast = ["dep:gpui-fast", "dep:gpui-fast-platform", "dep:gpui-fast-web", "isonomic-ui-base/gpui-fast", "isonomic-ui-component?/gpui-fast", "isonomic-ui-assets?/gpui-fast"]
+# Shape and wrap a paragraph in the direction the host gives it. Needs the
+# patched framework from `vendor/gpui-pre` (see the README).
+bidi-direction = ["isonomic-ui-base/bidi-direction"]
 # The styled component library, `isonomic_ui::component`. Initializes `isonomic-ui-base` too.
 component = ["dep:isonomic-ui-component"]
 # The default icon set for `isonomic-ui-component`, `isonomic_ui::assets`.

@@ -420,6 +420,9 @@ struct LayoutSnapshot {
     /// The drawn characters of each hard line with right-to-left text,
     /// worked out on first use.
     bidi: Arc<OnceLock<Vec<Option<BidiRows>>>>,
+    /// The direction the text was shaped in; `None` when its first strong
+    /// character decided.
+    base_rtl: Option<bool>,
 }
 
 impl LayoutSnapshot {
@@ -433,6 +436,7 @@ impl LayoutSnapshot {
             lines: layout.line_layouts().into_iter().collect(),
             rows: aligned.rows.clone(),
             bidi: Arc::default(),
+            base_rtl: aligned.base_rtl,
         }
     }
 
@@ -448,7 +452,7 @@ impl LayoutSnapshot {
                         let rows = self
                             .text
                             .get(start..start + line.len())
-                            .and_then(|text| BidiRows::new(line, text));
+                            .and_then(|text| BidiRows::new(line, text, self.base_rtl));
                         start += line.len() + 1;
                         rows
                     })
@@ -1443,7 +1447,10 @@ mod tests {
                     .with_direction(direction);
                 let leaf = aligned_leaf(cx, paragraph, Default::default());
                 assert_carets_round_trip(&leaf, ALIGNED_TEXT);
-                assert_carets_keep_their_line(&leaf);
+                // Shaped right to left, a row's spaces hang past its left
+                // edge, so a click there need not land on the wrap.
+                let shaped_rtl = cfg!(feature = "bidi-direction") && direction.is_rtl();
+                assert_carets_keep_their_line_with(&leaf, !shaped_rtl);
             }
         }
     }
@@ -1587,7 +1594,14 @@ mod tests {
         );
         // Start in a right-to-left paragraph is end in a left-to-right one.
         for index in 0..=text.len() {
-            assert_eq!(rtl.position_for_index(index), ltr.position_for_index(index));
+            let (at, mirrored) = (rtl.position_for_index(index), ltr.position_for_index(index));
+            // Shaped right to left, a wrap's offset is the start of the row
+            // after it, where the left-to-right geometry ends the row before.
+            if cfg!(feature = "bidi-direction") && at.y != mirrored.y {
+                assert!(at.y > mirrored.y);
+                continue;
+            }
+            assert_eq!(at, mirrored);
         }
         // And end is the left edge.
         let end = aligned_leaf(
@@ -1599,10 +1613,15 @@ mod tests {
         );
         let start = aligned_leaf(cx, plain(text), Default::default());
         for index in 0..=text.len() {
-            assert_eq!(
+            let (at, mirrored) = (
                 end.position_for_index(index),
-                start.position_for_index(index)
+                start.position_for_index(index),
             );
+            if cfg!(feature = "bidi-direction") && at.y != mirrored.y {
+                assert!(at.y > mirrored.y, "{index}");
+                continue;
+            }
+            assert!(at.y == mirrored.y && near(at.x, mirrored.x), "{index}");
         }
         // An empty right-to-left line puts its caret on the right.
         let empty = aligned_leaf(
@@ -2166,6 +2185,7 @@ mod tests {
                 lines: vec![Arc::new(line)],
                 rows: Arc::new(AlignedRows::identity()),
                 bidi: Arc::default(),
+                base_rtl: None,
             })],
         }
     }

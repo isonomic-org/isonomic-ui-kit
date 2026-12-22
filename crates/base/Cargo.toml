@@ -11,6 +11,9 @@ doctest = false
 [features]
 gpui-fast = ["dep:gpui-fast"]
 decimal = ["dep:rust_decimal"]
+# Shape and wrap a paragraph in the direction the host gives it. Needs the
+# patched framework from `vendor/gpui-pre` (see the README).
+bidi-direction = []
 test-support = ["gpui/test-support", "gpui-fast?/test-support"]
 inspector = ["gpui_macros/inspector", "gpui/inspector", "gpui-fast?/inspector"]
 

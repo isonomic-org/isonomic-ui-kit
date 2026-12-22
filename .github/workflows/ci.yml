@@ -72,3 +72,35 @@ jobs:
       # The notices file must credit the work the code derives from by name.
       blocked-names-exempt: |
         THIRD_PARTY_NOTICES.md
+
+  # The base direction setting is off by default and needs the patched
+  # framework. Test the crate with it on, and check that with it off the
+  # crate still builds against the framework as published, as it does in
+  # an app without the patch line.
+  bidi-direction:
+    name: base direction feature (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: System packages
+        run: script/bootstrap
+      - name: Rust toolchain
+        run: rustup toolchain install 1.98 --profile minimal -c clippy && rustup default 1.98
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: bidi-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: bidi-${{ runner.os }}-
+      - name: Test with the feature on
+        run: |
+          cargo clippy -p isonomic-ui-base --all-targets --features test-support,bidi-direction -- -D warnings
+          cargo test -p isonomic-ui-base --features test-support,bidi-direction
+      - name: Build without the framework patch
+        run: |
+          sed -i '/^gpui-pre = { path = "vendor\/gpui-pre" }/d' Cargo.toml
+          ! grep -q 'vendor/gpui-pre"' Cargo.toml
+          cargo check -p isonomic-ui
