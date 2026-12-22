@@ -2645,6 +2645,43 @@ pub(super) mod test_draw {
         let value = slot.borrow_mut().take();
         value.expect("prepaint probe did not run")
     }
+
+    struct PaintProbe {
+        body: Option<Box<dyn FnOnce(&mut Window, &mut App)>>,
+    }
+
+    impl Render for PaintProbe {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let body = self.body.take();
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, cx| {
+                    if let Some(body) = body {
+                        body(window, cx);
+                    }
+                },
+            )
+            .w(px(1000.))
+            .h(px(1000.))
+        }
+    }
+
+    /// Runs `f` inside a real paint pass and returns its value.
+    pub(crate) fn in_paint<R: 'static>(
+        app: &mut TestApp,
+        f: impl FnOnce(&mut Window, &mut App) -> R + 'static,
+    ) -> R {
+        let slot: Rc<RefCell<Option<R>>> = Rc::new(RefCell::new(None));
+        let out = slot.clone();
+        let mut window = app.open_window(|_, _| PaintProbe {
+            body: Some(Box::new(move |window, cx| {
+                *out.borrow_mut() = Some(f(window, cx));
+            })),
+        });
+        window.draw();
+        let value = slot.borrow_mut().take();
+        value.expect("paint probe did not run")
+    }
 }
 
 #[cfg(test)]

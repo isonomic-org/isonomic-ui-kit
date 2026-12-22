@@ -9,15 +9,15 @@ use std::{borrow::Cow, sync::Arc};
 use gpui::{
     AvailableSpace, Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, IntoElement,
     LineLayout, Pixels, PlatformTextSystem, RenderGlyphParams, ShapedGlyph, ShapedRun,
-    SharedString, Size, StyledText, TestApp, TextRenderingMode, TextStyle, WrappedLineLayout,
-    point, px, size,
+    SharedString, Size, StyledText, TestApp, TextAlign, TextRenderingMode, TextRun, TextStyle,
+    UnderlineStyle, WrappedLineLayout, point, px, size,
 };
 use unicode_bidi::BidiInfo;
 
 use super::bidi_caret::BidiRows;
 use super::editor_host::CaretAffinity;
 use super::inline::{
-    test_draw::in_prepaint,
+    test_draw::{in_paint, in_prepaint},
     test_fonts::{BODY, WideMonoTextSystem},
 };
 
@@ -232,5 +232,100 @@ fn a_space_ending_a_row_reads_in_the_paragraph_direction() {
     assert_eq!(
         bidi.position(wrap, CaretAffinity::Upstream),
         Some((0, px(64.)))
+    );
+}
+
+/// The underlines `text` paints, drawn whole with `runs` of `(bytes,
+/// underline color)`: each stroke's bytes, left edge and width.
+fn underlines(text: &'static str, runs: &'static [(usize, Option<u32>)]) -> Vec<Strokes> {
+    let mut app = TestApp::with_text_system(Arc::new(Reordering(WideMonoTextSystem)));
+    in_paint(&mut app, move |window, cx| {
+        let runs: Vec<TextRun> = runs
+            .iter()
+            .map(|(len, underline)| TextRun {
+                len: *len,
+                font: gpui::font(BODY),
+                color: gpui::black(),
+                background_color: None,
+                underline: underline.map(|color| UnderlineStyle {
+                    thickness: px(1.),
+                    color: Some(gpui::rgb(color).into()),
+                    wavy: false,
+                }),
+                strikethrough: None,
+            })
+            .collect();
+        let line = window
+            .text_system()
+            .shape_line(SharedString::from(text), px(16.), &runs, None);
+        let mut strokes = Vec::new();
+        line.paint_with_underline_handler(
+            point(px(0.), px(0.)),
+            px(20.),
+            TextAlign::Left,
+            None,
+            window,
+            cx,
+            |range, origin, width, style, _| {
+                strokes.push((range, origin.x, width, style.color));
+            },
+        )
+        .expect("painted");
+        strokes
+    })
+}
+
+type Strokes = (std::ops::Range<usize>, Pixels, Pixels, Option<gpui::Hsla>);
+
+fn red() -> Option<gpui::Hsla> {
+    Some(gpui::rgb(0xff0000).into())
+}
+
+fn blue() -> Option<gpui::Hsla> {
+    Some(gpui::rgb(0x0000ff).into())
+}
+
+#[test]
+fn each_span_of_a_right_to_left_line_keeps_its_underline() {
+    // "אבגדהו" is drawn "וההדגבא": its last two letters at the left.
+    let strokes = underlines(
+        "אבגדהו",
+        &[
+            (4, Some(0xff0000)),
+            (4, Some(0x0000ff)),
+            (4, Some(0xff0000)),
+        ],
+    );
+    assert_eq!(
+        strokes,
+        [
+            (8..12, px(0.), px(16.), red()),
+            (4..8, px(16.), px(16.), blue()),
+            (0..4, px(32.), px(16.), red()),
+        ]
+    );
+    // Two spans with the same underline join, whichever comes first.
+    let strokes = underlines("אבגד", &[(4, Some(0xff0000)), (4, Some(0xff0000))]);
+    assert_eq!(strokes, [(0..8, px(0.), px(32.), red())]);
+    // Left-to-right words inside a right-to-left line are drawn first, left
+    // to right, so the runs are walked forward, then back. A red span joins
+    // the red stroke only where the two meet in the text, and an empty span
+    // between runs changes nothing.
+    let strokes = underlines(
+        "אבab",
+        &[
+            (4, Some(0xff0000)),
+            (0, Some(0x0000ff)),
+            (1, Some(0x0000ff)),
+            (1, Some(0xff0000)),
+        ],
+    );
+    assert_eq!(
+        strokes,
+        [
+            (4..5, px(0.), px(8.), blue()),
+            (5..6, px(8.), px(8.), red()),
+            (0..4, px(16.), px(16.), red()),
+        ]
     );
 }
