@@ -1,0 +1,211 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Wrapping right-to-left paragraphs in reading order, through a shaper that
+//! draws each line the way a platform shaper does: reordered as a whole.
+
+use std::{borrow::Cow, sync::Arc};
+
+use gpui::{
+    AvailableSpace, Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, IntoElement,
+    LineLayout, Pixels, PlatformTextSystem, RenderGlyphParams, ShapedGlyph, ShapedRun,
+    SharedString, Size, StyledText, TestApp, TextRenderingMode, TextStyle, WrappedLineLayout,
+    point, px, size,
+};
+use unicode_bidi::BidiInfo;
+
+use super::bidi_caret::BidiRows;
+use super::editor_host::CaretAffinity;
+use super::inline::{
+    test_draw::in_prepaint,
+    test_fonts::{BODY, WideMonoTextSystem},
+};
+
+/// The test fonts, with every line drawn in bidirectional order.
+struct Reordering(WideMonoTextSystem);
+
+impl PlatformTextSystem for Reordering {
+    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> anyhow::Result<()> {
+        self.0.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        self.0.all_font_names()
+    }
+    fn font_id(&self, descriptor: &Font) -> anyhow::Result<FontId> {
+        self.0.font_id(descriptor)
+    }
+    fn font_metrics(&self, font_id: FontId) -> FontMetrics {
+        self.0.font_metrics(font_id)
+    }
+    fn typographic_bounds(
+        &self,
+        font_id: FontId,
+        glyph_id: GlyphId,
+    ) -> anyhow::Result<Bounds<f32>> {
+        self.0.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> anyhow::Result<Size<f32>> {
+        self.0.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
+        self.0.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(
+        &self,
+        params: &RenderGlyphParams,
+    ) -> anyhow::Result<Bounds<DevicePixels>> {
+        self.0.glyph_raster_bounds(params)
+    }
+    fn rasterize_glyph(
+        &self,
+        params: &RenderGlyphParams,
+        raster_bounds: Bounds<DevicePixels>,
+    ) -> anyhow::Result<(Size<DevicePixels>, Vec<u8>)> {
+        self.0.rasterize_glyph(params, raster_bounds)
+    }
+    fn recommended_rendering_mode(&self, font_id: FontId, font_size: Pixels) -> TextRenderingMode {
+        self.0.recommended_rendering_mode(font_id, font_size)
+    }
+
+    fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
+        let logical = self.0.layout_line(text, font_size, runs);
+        let info = BidiInfo::new(text, None);
+        let Some(paragraph) = info.paragraphs.first() else {
+            return logical;
+        };
+        let mut glyphs: Vec<(FontId, ShapedGlyph, Pixels)> = Vec::new();
+        let flat: Vec<(FontId, &ShapedGlyph)> = logical
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(move |g| (run.font_id, g)))
+            .collect();
+        for (ix, (font_id, glyph)) in flat.iter().enumerate() {
+            let next = flat.get(ix + 1).map_or(logical.width, |g| g.1.position.x);
+            glyphs.push((*font_id, (*glyph).clone(), next - glyph.position.x));
+        }
+        let (levels, level_runs) = info.visual_runs(paragraph, paragraph.range.clone());
+        let mut x = px(0.);
+        let mut out: Vec<ShapedRun> = Vec::new();
+        for run in level_runs {
+            let mut picked: Vec<&(FontId, ShapedGlyph, Pixels)> =
+                glyphs.iter().filter(|g| run.contains(&g.1.index)).collect();
+            if levels[run.start].is_rtl() {
+                picked.reverse();
+            }
+            for (font_id, glyph, advance) in picked {
+                let mut glyph = glyph.clone();
+                glyph.position.x = x;
+                x += *advance;
+                match out.last_mut() {
+                    Some(last) if last.font_id == *font_id => last.glyphs.push(glyph),
+                    _ => out.push(ShapedRun {
+                        font_id: *font_id,
+                        glyphs: vec![glyph],
+                    }),
+                }
+            }
+        }
+        LineLayout {
+            runs: out,
+            width: x,
+            ..logical
+        }
+    }
+}
+
+/// `text` laid out at `wrap_width`: its first hard line.
+fn wrapped(text: &'static str, wrap_width: f32) -> Arc<WrappedLineLayout> {
+    let mut app = TestApp::with_text_system(Arc::new(Reordering(WideMonoTextSystem)));
+    in_prepaint(&mut app, move |window, cx| {
+        let style = TextStyle {
+            font_family: BODY.into(),
+            font_size: px(16.).into(),
+            ..Default::default()
+        };
+        let runs = vec![style.to_run(text.len())];
+        let styled = StyledText::new(SharedString::from(text)).with_runs(runs);
+        let layout = styled.layout().clone();
+        let mut element = styled.into_any_element();
+        element.layout_as_root(
+            size(
+                AvailableSpace::Definite(px(wrap_width)),
+                AvailableSpace::MinContent,
+            ),
+            window,
+            cx,
+        );
+        element.prepaint_at(point(px(0.), px(0.)), window, cx);
+        layout.line_layouts()[0].clone()
+    })
+}
+
+/// The characters of each row, left to right, without the spaces at its
+/// ends.
+fn rows(text: &'static str, wrap_width: f32) -> Vec<String> {
+    let line = wrapped(text, wrap_width);
+    super::align::line_rows(&line)
+        .into_iter()
+        .map(|row| {
+            let mut glyphs: Vec<_> = row.glyphs.iter().map(|g| g.1).collect();
+            glyphs.sort_by(|a, b| a.position.x.partial_cmp(&b.position.x).unwrap());
+            glyphs
+                .iter()
+                .filter_map(|g| text[g.index..].chars().next())
+                .collect::<String>()
+                .trim()
+                .to_string()
+        })
+        .collect()
+}
+
+// Each character of the body font is 8 pixels wide.
+
+#[test]
+fn a_right_to_left_paragraph_starts_on_the_first_row() {
+    // Drawn whole, "אבג דהו זחט" is "טחז והד גבא": cut from the left it
+    // would put the paragraph's end first.
+    assert_eq!(rows("אבג דהו זחט", 60.), ["והד גבא", "טחז"]);
+    assert_eq!(rows("אבג דהו זחט", 28.), ["גבא", "והד", "טחז"]);
+}
+
+#[test]
+fn each_row_is_ordered_by_itself() {
+    assert_eq!(rows("אבג דהו abc זחט", 60.), ["והד גבא", "טחז abc"]);
+    assert_eq!(rows("abc אבג דהו def", 60.), ["abc גבא", "והד def"]);
+    assert_eq!(rows("שנת 2026 היא", 68.), ["2026 תנש", "איה"]);
+    assert_eq!(rows("אבגדהוזח", 28.), ["גבא", "והד", "חז"]);
+}
+
+#[test]
+fn left_to_right_paragraphs_wrap_as_before() {
+    assert_eq!(rows("the quick brown fox", 80.), ["the quick", "brown fox"]);
+    let line = wrapped("the quick brown fox", 80.);
+    let indices: Vec<usize> = line
+        .unwrapped_layout
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(|g| g.index))
+        .collect();
+    assert!(indices.windows(2).all(|w| w[0] < w[1]));
+}
+
+#[test]
+fn carets_follow_the_rows_in_reading_order() {
+    let text = "אבג דהו זחט";
+    let line = wrapped(text, 60.);
+    let bidi = BidiRows::new(&line, text).expect("right-to-left");
+    // The paragraph starts at the right of the first row and ends at the
+    // left of the last.
+    let (row, x) = bidi.position(0, CaretAffinity::Downstream).unwrap();
+    assert_eq!((row, x), (0, px(64.)));
+    let (row, x) = bidi.position(text.len(), CaretAffinity::Upstream).unwrap();
+    assert_eq!((row, x), (1, px(0.)));
+    // At the wrap, upstream ends the first row and downstream starts the
+    // second.
+    let wrap = "אבג דהו ".len();
+    assert_eq!(bidi.position(wrap, CaretAffinity::Upstream).unwrap().0, 0);
+    assert_eq!(
+        bidi.position(wrap, CaretAffinity::Downstream),
+        Some((1, px(24.)))
+    );
+}

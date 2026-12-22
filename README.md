@@ -61,10 +61,17 @@ isonomic-ui = { git = "https://github.com/isonomic-org/isonomic-ui-kit" }
 # The components for agent and assistant apps, when the app uses them.
 isonomic-ui-extra = { git = "https://github.com/isonomic-org/isonomic-ui-kit" }
 
-# GPUI's macros look for the `isonomic-ui` crate through this copy of them.
+# GPUI's macros look for the `isonomic-ui` crate through this copy of them,
+# and this copy of GPUI wraps right-to-left paragraphs in reading order.
 [patch.crates-io]
 gpui-pre-macros = { git = "https://github.com/isonomic-org/isonomic-ui-kit" }
+gpui-pre = { git = "https://github.com/isonomic-org/isonomic-ui-kit" }
 ```
+
+Pin both patches to the same commit as the kit itself. Without the `gpui-pre`
+patch an app still builds, with one copy of GPUI, but right-to-left
+paragraphs longer than one row wrap in drawn order. Never depend on the copy
+by path or git outside `[patch]`: that links two copies of GPUI.
 
 Or `cargo add isonomic-ui --git https://github.com/isonomic-org/isonomic-ui-kit`,
 then add the patch by hand.

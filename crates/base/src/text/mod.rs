@@ -4,6 +4,8 @@
 pub(crate) mod align;
 mod bidi_caret;
 #[cfg(test)]
+mod bidi_wrap_tests;
+#[cfg(test)]
 mod block_surface_tests;
 #[cfg(test)]
 mod code_fence_tests;

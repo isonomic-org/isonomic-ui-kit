@@ -152,3 +152,4 @@ ignored = ["log", "anyhow", "serde"]
 # GPUI's macros find the umbrella crate by name; this copy looks for ours.
 [patch.crates-io]
 gpui-pre-macros = { path = "vendor/gpui-pre-macros" }
+gpui-pre = { path = "vendor/gpui-pre" }
