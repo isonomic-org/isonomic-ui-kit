@@ -58,6 +58,13 @@ pub(crate) struct BidiRows {
     pub(crate) rows: Vec<Vec<Cluster>>,
 }
 
+/// Whether hard line `line` is one bidirectional paragraph, as the
+/// framework copy asks before it wraps a line set right to left in reading
+/// order. A paragraph separator inside it starts another.
+pub(crate) fn one_paragraph(line: &str) -> bool {
+    BidiInfo::new(line, Some(Level::rtl())).paragraphs.len() <= 1
+}
+
 impl BidiRows {
     /// The rows of `line`, whose text is `text` read in the direction
     /// `base_rtl` gives (`None`: its first strong character), or `None`
@@ -75,7 +82,7 @@ impl BidiRows {
         let info = BidiInfo::new(text, level);
         // Right to left by the host's word, the line is wrapped in reading order
         // only when it holds one paragraph.
-        let host_rtl = base_rtl == Some(true) && info.paragraphs.len() == 1;
+        let host_rtl = base_rtl == Some(true) && one_paragraph(text);
         if !info.has_rtl() && !host_rtl {
             return None;
         }
@@ -412,5 +419,14 @@ pub(crate) mod tests {
             rows.position("مَ".len(), CaretAffinity::Downstream),
             Some((0, px(10.)))
         );
+    }
+
+    #[test]
+    fn a_separator_inside_a_line_starts_another_paragraph() {
+        assert!(one_paragraph("abc def"));
+        assert!(one_paragraph("abc def\u{2029}"));
+        assert!(!one_paragraph("abc\u{2029}def"));
+        assert!(!one_paragraph("abc\rdef"));
+        assert!(!one_paragraph("abc\u{85}def"));
     }
 }

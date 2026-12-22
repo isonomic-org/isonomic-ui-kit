@@ -234,8 +234,9 @@ impl AlignedRows {
     }
 
     /// The rows of `lines` (the hard lines of `text`, in order) aligned by
-    /// `align` in `width`. `rtl` rows may start with spaces that hang past
-    /// the left edge, so they are measured even when aligned left.
+    /// `align` in `width`. Rows the host set right to left (`rtl`) may
+    /// start with spaces that hang past the left edge, so they are measured
+    /// even when aligned left.
     pub(crate) fn new(
         lines: &[Arc<WrappedLineLayout>],
         text: &str,
@@ -253,8 +254,13 @@ impl AlignedRows {
                 text.get(line_start + index..)
                     .and_then(|rest| rest.chars().next())
             };
+            // Only a line wrapped in reading order has right-to-left rows.
+            let line_rtl = rtl
+                && text
+                    .get(line_start..line_start + line.len())
+                    .is_some_and(super::bidi_caret::one_paragraph);
             for row in line_rows(line) {
-                rows.push(align_row(&row, align, width, rtl, &char_at));
+                rows.push(align_row(&row, align, width, line_rtl, &char_at));
             }
             line_start += line.len() + 1;
         }

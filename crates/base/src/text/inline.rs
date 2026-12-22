@@ -920,12 +920,7 @@ impl Inline {
                     .unwrap_or_else(|| window.text_style().text_align.into()),
             ),
         };
-        // A line holding a paragraph separator is not wrapped in reading
-        // order, so its rows are not right-to-left rows.
-        let rtl = self.base_rtl == Some(true)
-            && !self
-                .text
-                .contains(['\u{2029}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}']);
+        let rtl = self.base_rtl == Some(true);
         if align == RowsKeyAlign::Align(RowAlign::Left) && !rtl {
             return Arc::new(AlignedRows::identity());
         }
@@ -2416,9 +2411,6 @@ mod range_highlight_tests {
     };
     use gpui::{AvailableSpace, TestApp, size};
 
-    /// Lays `text` out at `wrap_width` and returns the highlight boxes of
-    /// `range` with rows aligned by `align`: the left and right edges past
-    /// the text's origin, and the row.
     #[test]
     fn a_justified_row_that_starts_with_a_space_is_drawn_as_shaped() {
         // A word that fits only without its space leaves that space to start
@@ -2428,6 +2420,9 @@ mod range_highlight_tests {
         assert_eq!(boxes(text, 96., rest, 13..15), vec![(px(8.), px(24.), 1)]);
     }
 
+    /// Lays `text` out at `wrap_width` and returns the highlight boxes of
+    /// `range` with rows aligned by `align`: the left and right edges past
+    /// the text's origin, and the row.
     fn boxes(
         text: &'static str,
         wrap_width: f32,
