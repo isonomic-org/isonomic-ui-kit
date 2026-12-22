@@ -18,7 +18,7 @@
 //!
 //! A line with no right-to-left character keeps the plain geometry.
 
-use std::ops::Range;
+use std::{collections::HashMap, ops::Range};
 
 use gpui::{Pixels, WrappedLineLayout};
 use unicode_bidi::BidiInfo;
@@ -74,10 +74,16 @@ impl BidiRows {
             let end = starts.get(ix + 1).copied().unwrap_or(text.len());
             Some(starts[ix]..end)
         };
+        let para_rtl = info
+            .paragraphs
+            .first()
+            .is_some_and(|para| para.level.is_rtl());
         let rows = line_rows(line)
             .into_iter()
             .map(|row| {
                 let mut clusters: Vec<Cluster> = Vec::new();
+                // Where each grapheme's cluster sits in `clusters`.
+                let mut at: HashMap<usize, usize> = HashMap::new();
                 for (ix, (_, glyph)) in row.glyphs.iter().enumerate() {
                     let Some(range) = grapheme(glyph.index) else {
                         continue;
@@ -89,17 +95,35 @@ impl BidiRows {
                         .map_or(row.end_x, |next| next.1.position.x)
                         - row.start_x;
                     let (left, right) = (left.min(right), left.max(right));
-                    match clusters.iter_mut().find(|c| c.range == range) {
-                        Some(cluster) => {
+                    match at.get(&range.start) {
+                        Some(&cluster) => {
+                            let cluster = &mut clusters[cluster];
                             cluster.left = cluster.left.min(left);
                             cluster.right = cluster.right.max(right);
                         }
-                        None => clusters.push(Cluster {
-                            rtl: info.levels.get(range.start).is_some_and(|l| l.is_rtl()),
-                            range,
-                            left,
-                            right,
-                        }),
+                        None => {
+                            at.insert(range.start, clusters.len());
+                            clusters.push(Cluster {
+                                rtl: info.levels.get(range.start).is_some_and(|l| l.is_rtl()),
+                                range,
+                                left,
+                                right,
+                            });
+                        }
+                    }
+                }
+                // Spaces that end a row read in the paragraph's direction
+                // (rule L1).
+                let blank = |c: &Cluster| text[c.range.clone()].chars().all(char::is_whitespace);
+                let ink_end = clusters
+                    .iter()
+                    .filter(|c| !blank(c))
+                    .map(|c| c.range.end)
+                    .max()
+                    .unwrap_or(0);
+                for cluster in &mut clusters {
+                    if cluster.range.start >= ink_end && blank(cluster) {
+                        cluster.rtl = para_rtl;
                     }
                 }
                 clusters.sort_by(|a, b| {

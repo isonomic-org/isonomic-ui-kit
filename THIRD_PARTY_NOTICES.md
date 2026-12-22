@@ -45,9 +45,17 @@ License text: [LICENSES/MIT-Tailwind-CSS.txt](LICENSES/MIT-Tailwind-CSS.txt)
 `vendor/gpui-pre-macros` is a copy of GPUI's macro crate with one change: it
 looks for the `isonomic-ui` umbrella crate.
 
+`vendor/gpui-pre` is a copy of GPUI with one change: a line holding
+right-to-left text is wrapped in reading order and each row put in drawn order
+by itself (`src/text_system/bidi_wrap.rs`, called from
+`src/text_system/line_layout.rs`, which also reads a row's first byte from its
+glyphs rather than from the glyph drawn first). Its examples, tests and benches
+are left out.
+
 Copyright Zed Industries, Inc. Licensed under the Apache License, Version 2.0.
 
-License text: [vendor/gpui-pre-macros/LICENSE-APACHE](vendor/gpui-pre-macros/LICENSE-APACHE)
+License text: [vendor/gpui-pre-macros/LICENSE-APACHE](vendor/gpui-pre-macros/LICENSE-APACHE),
+[vendor/gpui-pre/LICENSE-APACHE](vendor/gpui-pre/LICENSE-APACHE)
 
 ## Recorded reference outputs
 

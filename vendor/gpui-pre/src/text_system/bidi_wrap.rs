@@ -1,0 +1,212 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+//! Wrapping a line that holds right-to-left text in reading order.
+//!
+//! Shaping lays a whole line out in drawn order, where a right-to-left run
+//! goes from its last character to its first. Cutting that layout from the
+//! left would cut a right-to-left paragraph from its end. Here the line is
+//! cut on its characters as they are read (rule L1's input), and each row is
+//! then put in drawn order by itself (rules L1 and L2 of the Unicode
+//! bidirectional algorithm), reusing the shaped glyphs and their advances.
+//!
+//! The result is one layout holding the rows one after another, each row's
+//! glyphs in drawn order with x growing across the rows, and a wrap boundary
+//! at the first glyph of every row after the first: the shape a wrapped
+//! layout already has. Lines without right-to-left text are left alone.
+
+use std::ops::Range;
+
+use smallvec::SmallVec;
+use unicode_bidi::BidiInfo;
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::{LineLayout, LineWrapper, Pixels, ShapedGlyph, ShapedRun, WrapBoundary, px};
+
+/// `layout` (the shaped `text`) wrapped to `wrap_width` in reading order,
+/// or `None` when `text` holds no right-to-left character.
+pub(crate) fn wrap_in_reading_order(
+    layout: &LineLayout,
+    text: &str,
+    wrap_width: Pixels,
+    max_lines: Option<usize>,
+) -> Option<(LineLayout, SmallVec<[WrapBoundary; 1]>)> {
+    if text.is_empty() || text.len() != layout.len || text.contains('\n') {
+        return None;
+    }
+    let info = BidiInfo::new(text, None);
+    if !info.has_rtl() || info.paragraphs.len() != 1 {
+        return None;
+    }
+    let glyphs = drawn_glyphs(layout);
+    // The advance each byte offset draws.
+    let mut widths = vec![px(0.); text.len()];
+    for glyph in &glyphs {
+        if let Some(width) = widths.get_mut(glyph.glyph.index) {
+            *width += glyph.advance;
+        }
+    }
+    let rows = cut_rows(text, &widths, wrap_width, max_lines);
+    // The glyphs each byte offset draws, in drawn order.
+    let mut by_byte: Vec<SmallVec<[usize; 1]>> = vec![SmallVec::new(); text.len()];
+    for (ix, glyph) in glyphs.iter().enumerate() {
+        if let Some(slot) = by_byte.get_mut(glyph.glyph.index) {
+            slot.push(ix);
+        }
+    }
+    let paragraph = &info.paragraphs[0];
+
+    let mut runs: Vec<ShapedRun> = Vec::new();
+    let mut boundaries = SmallVec::new();
+    let mut x = px(0.);
+    for (row_ix, row) in rows.iter().enumerate() {
+        let mut row_start = true;
+        let (_, level_runs) = info.visual_runs(paragraph, row.clone());
+        for run in level_runs {
+            // This run's glyphs in the order the whole line drew them.
+            let mut order: Vec<usize> = by_byte[run.clone()].iter().flatten().copied().collect();
+            order.sort_unstable();
+            let picked: Vec<&DrawnGlyph> = order.iter().map(|ix| &glyphs[*ix]).collect();
+            let Some(left) = picked
+                .iter()
+                .map(|g| g.glyph.position.x)
+                .reduce(Pixels::min)
+            else {
+                continue;
+            };
+            for glyph in &picked {
+                let mut placed = glyph.glyph.clone();
+                placed.position.x = x + (glyph.glyph.position.x - left);
+                let continues = !row_start
+                    && runs
+                        .last()
+                        .is_some_and(|last| last.font_id == glyph.font_id);
+                if continues {
+                    if let Some(last) = runs.last_mut() {
+                        last.glyphs.push(placed);
+                    }
+                } else {
+                    if row_start && row_ix > 0 {
+                        boundaries.push(WrapBoundary {
+                            run_ix: runs.len(),
+                            glyph_ix: 0,
+                        });
+                    }
+                    runs.push(ShapedRun {
+                        font_id: glyph.font_id,
+                        glyphs: vec![placed],
+                    });
+                }
+                row_start = false;
+            }
+            x += picked.iter().map(|g| g.advance).fold(px(0.), |a, b| a + b);
+        }
+    }
+    Some((
+        LineLayout {
+            font_size: layout.font_size,
+            width: x,
+            ascent: layout.ascent,
+            descent: layout.descent,
+            runs,
+            len: layout.len,
+        },
+        boundaries,
+    ))
+}
+
+struct DrawnGlyph {
+    font_id: crate::FontId,
+    glyph: ShapedGlyph,
+    /// How far the next glyph drawn starts from this one.
+    advance: Pixels,
+}
+
+/// Every glyph of `layout` in drawn order, with its advance.
+fn drawn_glyphs(layout: &LineLayout) -> Vec<DrawnGlyph> {
+    let flat: Vec<(crate::FontId, &ShapedGlyph)> = layout
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(move |g| (run.font_id, g)))
+        .collect();
+    flat.iter()
+        .enumerate()
+        .map(|(ix, (font_id, glyph))| {
+            let next = flat
+                .get(ix + 1)
+                .map_or(layout.width, |(_, next)| next.position.x);
+            DrawnGlyph {
+                font_id: *font_id,
+                glyph: (*glyph).clone(),
+                advance: (next - glyph.position.x).max(px(0.)),
+            }
+        })
+        .collect()
+}
+
+/// The rows `text` is cut into, in reading order: at line break
+/// opportunities, else between characters for a word wider than the row.
+/// Spaces that end a row hang past its edge.
+fn cut_rows(
+    text: &str,
+    widths: &[Pixels],
+    wrap_width: Pixels,
+    max_lines: Option<usize>,
+) -> Vec<Range<usize>> {
+    // Prefix sums: the width of bytes `a..b` is `sums[b] - sums[a]`.
+    let mut sums = Vec::with_capacity(widths.len() + 1);
+    sums.push(px(0.));
+    for width in widths {
+        let last = *sums.last().unwrap_or(&px(0.));
+        sums.push(last + *width);
+    }
+    let width_of = |range: Range<usize>| sums[range.end] - sums[range.start];
+    let ink_end = |range: Range<usize>| {
+        range.start
+            + text[range.clone()]
+                .trim_end_matches(|c: char| c.is_whitespace())
+                .len()
+    };
+    let mut breaks: Vec<usize> = LineWrapper::break_indices(text)
+        .filter(|ix| *ix > 0 && *ix < text.len())
+        .collect();
+    breaks.push(text.len());
+
+    let mut rows = Vec::new();
+    let mut row_start = 0;
+    let mut segment_start = 0;
+    for segment_end in breaks {
+        let full = |rows: &Vec<Range<usize>>| max_lines.is_some_and(|max| rows.len() + 1 >= max);
+        let fits = |start: usize| width_of(start..ink_end(start..segment_end)) <= wrap_width;
+        if !fits(row_start) && row_start < segment_start && !full(&rows) {
+            rows.push(row_start..segment_start);
+            row_start = segment_start;
+        }
+        // A word wider than a row is cut between its characters.
+        while !fits(row_start) && !full(&rows) {
+            let mut cut = row_start;
+            for (ix, _) in text[row_start..segment_end].grapheme_indices(true) {
+                let at = row_start + ix;
+                if at > row_start && width_of(row_start..at) > wrap_width {
+                    break;
+                }
+                cut = at;
+            }
+            if cut <= row_start {
+                // Not even one character fits: it takes a row of its own.
+                cut = text[row_start..]
+                    .grapheme_indices(true)
+                    .nth(1)
+                    .map_or(segment_end, |(ix, _)| row_start + ix);
+            }
+            if cut >= segment_end {
+                break;
+            }
+            rows.push(row_start..cut);
+            row_start = cut;
+        }
+        segment_start = segment_end;
+    }
+    rows.push(row_start..text.len());
+    rows
+}
