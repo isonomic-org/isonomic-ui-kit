@@ -13,12 +13,13 @@
 //! The result is one layout holding the rows one after another, each row's
 //! glyphs in drawn order with x growing across the rows, and a wrap boundary
 //! at the first glyph of every row after the first: the shape a wrapped
-//! layout already has. Lines without right-to-left text are left alone.
+//! layout already has. Lines without right-to-left text are left alone,
+//! unless a host set the paragraph to read right to left.
 
 use std::ops::Range;
 
 use smallvec::SmallVec;
-use unicode_bidi::BidiInfo;
+use unicode_bidi::{BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{LineLayout, LineWrapper, Pixels, ShapedGlyph, ShapedRun, WrapBoundary, px};
@@ -30,12 +31,14 @@ pub(crate) fn wrap_in_reading_order(
     text: &str,
     wrap_width: Pixels,
     max_lines: Option<usize>,
+    base_rtl: Option<bool>,
 ) -> Option<(LineLayout, SmallVec<[WrapBoundary; 1]>)> {
     if text.is_empty() || text.len() != layout.len || text.contains('\n') {
         return None;
     }
-    let info = BidiInfo::new(text, None);
-    if !info.has_rtl() || info.paragraphs.len() != 1 {
+    let level = base_rtl.map(|rtl| if rtl { Level::rtl() } else { Level::ltr() });
+    let info = BidiInfo::new(text, level);
+    if (!info.has_rtl() && base_rtl != Some(true)) || info.paragraphs.len() != 1 {
         return None;
     }
     let glyphs = drawn_glyphs(layout);
