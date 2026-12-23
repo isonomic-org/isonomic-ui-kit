@@ -42,7 +42,7 @@ use std::{
 
 use syn::{Expr, visit::Visit};
 
-const CRATES: &[&str] = &["base", "component", "extra"];
+const CRATES: &[&str] = &["base", "component", "extra", "overlay"];
 const BASELINE: &str = "tests/named_controls_baseline.txt";
 
 const PRESSABLE_ROLES: &[&str] = &[

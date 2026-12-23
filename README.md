@@ -10,6 +10,7 @@ Shared GPUI component library and design system for Isonomic apps.
 | `isonomic-ui-base` | `crates/base` | Headless behavior: text editing, input methods, focus, overlays, virtual lists, accessibility. |
 | `isonomic-ui-component` | `crates/component` | The styled components and the theme. |
 | `isonomic-ui-extra` | `crates/extra` | Components for agent and assistant apps, built on the ones above. |
+| `isonomic-ui-overlay` | `crates/overlay` | A panel that floats over other applications and never takes the keyboard. |
 | `isonomic-ui-assets` | `crates/assets` | The IBM Carbon icon set and the IBM Plex typefaces. |
 | `isonomic-ui-macros` | `crates/macros` | Procedural macros. |
 | `isonomic-ui-gallery` | `crates/gallery` | Isonomic UI Playground, the desktop app with one story per component (binary `isonomic-ui-playground`). |

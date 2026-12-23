@@ -1,0 +1,376 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The overlay's window: opening a new one for every show, and following the
+//! pointer so that only the drawn surfaces take it.
+
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+    time::Duration,
+};
+
+use anyhow::Context as _;
+use isonomic_ui::{
+    AnyElement, AnyWindowHandle, App, AppContext as _, Context, IntoElement, MouseMoveEvent,
+    ParentElement as _, Pixels, PlatformInput, Point, Render, Size, Styled as _, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowKind, WindowOptions,
+    base::Root, div, px, transparent_black,
+};
+
+use crate::{
+    native::{self, Pointer},
+    placement::{OverlayPosition, SHADOW_ROOM, place},
+    surface::{Drawn, Hit, track, untrack},
+};
+
+/// The gap to the Dock or the screen's edge.
+const MARGIN: Pixels = px(24.);
+/// How close the pointer comes before it is followed at every frame.
+const NEAR: Pixels = px(160.);
+/// How often the pointer is read when it is near a surface.
+const NEAR_INTERVAL: Duration = Duration::from_millis(16);
+/// How often it is read otherwise. This is also how soon a change of Space
+/// is noticed.
+const FAR_INTERVAL: Duration = Duration::from_millis(60);
+
+type Content = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+/// A panel that floats over other applications and never takes the keyboard.
+///
+/// The value is a handle: clones show and hide the same panel, and the panel
+/// closes when the last one is dropped. See the [crate documentation](crate).
+#[derive(Clone)]
+pub struct Overlay(Rc<RefCell<State>>);
+
+struct State {
+    content: Content,
+    size: Size<Pixels>,
+    position: OverlayPosition,
+    margin: Pixels,
+    in_screen_sharing: bool,
+    shown: Option<Shown>,
+}
+
+/// The window an overlay is shown in.
+struct Shown {
+    window: AnyWindowHandle,
+    panel: native::Panel,
+    drawn: Rc<RefCell<Drawn>>,
+    desktop_changes: u64,
+    taking: Taking,
+}
+
+/// Whether the panel takes the pointer now, and what the pointer is on.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Taking {
+    hit: Hit,
+}
+
+/// What to change after the pointer moved.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Change {
+    /// Start or stop taking the pointer.
+    take: Option<bool>,
+    /// Show the hand, or put the arrow back.
+    hand: Option<bool>,
+}
+
+impl Taking {
+    /// The pointer is on `hit`. While a button is held nothing changes hands:
+    /// a drag that began in another application may cross the panel, and one
+    /// that began on the panel may leave it.
+    fn follow(&mut self, hit: Hit, pressed: bool) -> Change {
+        if pressed {
+            return Change::default();
+        }
+        let was = std::mem::replace(&mut self.hit, hit);
+        Change {
+            take: ((was == Hit::Outside) != (hit == Hit::Outside)).then_some(hit != Hit::Outside),
+            // The hand is asked for again on every step, because the active
+            // application sets the cursor too.
+            hand: match (was, hit) {
+                (_, Hit::Control) => Some(true),
+                (Hit::Control, _) => Some(false),
+                _ => None,
+            },
+        }
+    }
+}
+
+impl Overlay {
+    /// An overlay with room for content of up to `size`, hidden until
+    /// [`show`](Self::show).
+    ///
+    /// `content` draws it, and is called again whenever an entity it read
+    /// changes. Draw [`OverlaySurface`](crate::OverlaySurface)s of any size
+    /// up to `size`: they sit against the edge the overlay is anchored to,
+    /// and the rest of the room is invisible and lets clicks through. Keep
+    /// anything that must outlive one show in an entity, because each show is
+    /// a new window.
+    pub fn new(
+        size: Size<Pixels>,
+        content: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        Self(Rc::new(RefCell::new(State {
+            content: Rc::new(content),
+            size,
+            position: OverlayPosition::default(),
+            margin: MARGIN,
+            in_screen_sharing: false,
+            shown: None,
+        })))
+    }
+
+    /// Where it sits. [`OverlayPosition::BottomCenter`] by default. Takes
+    /// effect at the next [`show`](Self::show).
+    pub fn position(self, position: OverlayPosition) -> Self {
+        self.0.borrow_mut().position = position;
+        self
+    }
+
+    /// The gap to the Dock or the screen's edge, 24 by default. Takes effect
+    /// at the next [`show`](Self::show).
+    pub fn margin(self, margin: impl Into<Pixels>) -> Self {
+        self.0.borrow_mut().margin = margin.into();
+        self
+    }
+
+    /// Whether screenshots, recordings and shared screens include it. They
+    /// leave it out by default. Some capture tools include it regardless, so
+    /// do not promise that it is hidden. Takes effect at the next
+    /// [`show`](Self::show).
+    pub fn in_screen_sharing(self, visible: bool) -> Self {
+        self.0.borrow_mut().in_screen_sharing = visible;
+        self
+    }
+
+    /// Whether it is shown.
+    pub fn is_shown(&self) -> bool {
+        self.0.borrow().shown.is_some()
+    }
+
+    /// The window it is shown in. Every show has another one.
+    pub fn window(&self) -> Option<AnyWindowHandle> {
+        self.0.borrow().shown.as_ref().map(|shown| shown.window)
+    }
+
+    /// Shows it in a new window, on the screen the pointer is on, without
+    /// taking the keyboard or activating the application. When it is already
+    /// shown, the new window replaces the old one.
+    ///
+    /// When this fails, whatever was shown before stays.
+    pub fn show(&self, cx: &mut App) -> anyhow::Result<()> {
+        // Read first, so a change while the window opens is not missed.
+        let desktop_changes = native::desktop_changes();
+        let (content, size, position, margin, in_screen_sharing) = {
+            let state = self.0.borrow();
+            (
+                state.content.clone(),
+                state.size,
+                state.position,
+                state.margin,
+                state.in_screen_sharing,
+            )
+        };
+        let display = native::pointer_display()
+            .and_then(|id| cx.find_display(id))
+            .or_else(|| cx.primary_display())
+            .context("there is no screen to show the overlay on")?;
+        let bounds = place(
+            position,
+            size,
+            margin,
+            display.bounds(),
+            display.visible_bounds(),
+        );
+
+        let mut prepared = None;
+        let window = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: None,
+                focus: false,
+                show: !native::SHOWS_LATER,
+                kind: WindowKind::PopUp,
+                is_movable: false,
+                is_resizable: false,
+                is_minimizable: false,
+                display_id: Some(display.id()),
+                window_background: WindowBackgroundAppearance::Transparent,
+                window_decorations: Some(WindowDecorations::Server),
+                // Another application is always the active one.
+                inactive_frame_interval: None,
+                ..Default::default()
+            },
+            |window, cx| {
+                let drawn = track(window.window_handle().window_id(), cx);
+                prepared = Some((native::Panel::new(window, in_screen_sharing), drawn.clone()));
+                let content = cx.new(|_| OverlayRoot {
+                    content,
+                    position,
+                    drawn,
+                });
+                cx.new(|cx| Root::new(content, window, cx).bg(transparent_black()))
+            },
+        )?;
+        let window = AnyWindowHandle::from(window);
+        let (panel, drawn) = prepared.context("the window was not built")?;
+        let panel = match panel {
+            Ok(panel) => panel,
+            Err(error) => {
+                close(window, cx);
+                return Err(error);
+            }
+        };
+        panel.show();
+
+        let before = self.0.borrow_mut().shown.replace(Shown {
+            window,
+            panel,
+            drawn,
+            desktop_changes,
+            taking: Taking::default(),
+        });
+        // The new window is up, so nothing flickers.
+        if let Some(before) = before {
+            close(before.window, cx);
+        }
+        follow(Rc::downgrade(&self.0), window, cx);
+        Ok(())
+    }
+
+    /// Closes its window. Does nothing when it is hidden.
+    pub fn hide(&self, cx: &mut App) {
+        let shown = self.0.borrow_mut().shown.take();
+        if let Some(shown) = shown {
+            close(shown.window, cx);
+        }
+    }
+
+    /// Opens a new window when the Space or the screens changed, then hands
+    /// the pointer to the panel or to what is behind it. Returns how long to
+    /// wait before the next call, or `None` once `window` is not shown.
+    fn step(&self, window: AnyWindowHandle, cx: &mut App) -> Option<Duration> {
+        let changes = native::desktop_changes();
+        let (pointer, change, reopen, near) = {
+            let mut state = self.0.borrow_mut();
+            let shown = state.shown.as_mut()?;
+            if shown.window != window {
+                return None;
+            }
+            let pointer = shown.panel.pointer();
+            let (hit, near, pressed) = pointer.map_or((Hit::Outside, false, false), |pointer| {
+                let drawn = shown.drawn.borrow();
+                (
+                    drawn.hit(pointer.position),
+                    drawn.is_near(pointer.position, NEAR),
+                    pointer.pressed,
+                )
+            });
+            let change = shown.taking.follow(hit, pressed);
+            if let Some(take) = change.take {
+                shown.panel.take_pointer(take);
+            }
+            if let Some(hand) = change.hand {
+                shown.panel.set_hand_cursor(hand);
+            }
+            // Not in the middle of a click on the panel.
+            let reopen = shown.desktop_changes != changes && !pressed;
+            if reopen {
+                shown.desktop_changes = changes;
+            }
+            (pointer, change, reopen, near)
+        };
+
+        if reopen {
+            match self.show(cx) {
+                // The new window has a loop of its own.
+                Ok(()) => return None,
+                Err(error) => log::error!("could not move an overlay to a new window: {error:#}"),
+            }
+        }
+        if let (Some(_), Some(pointer)) = (change.take, pointer) {
+            tell(window, pointer, cx);
+        }
+        Some(if near { NEAR_INTERVAL } else { FAR_INTERVAL })
+    }
+}
+
+/// Follows the pointer for as long as `window` is the one shown, and closes
+/// it when the overlay is dropped.
+fn follow(state: Weak<RefCell<State>>, window: AnyWindowHandle, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        loop {
+            let wait = cx.update(|cx| match state.upgrade() {
+                Some(state) => Overlay(state).step(window, cx),
+                None => {
+                    close(window, cx);
+                    None
+                }
+            });
+            let Some(wait) = wait else { break };
+            cx.background_executor().timer(wait).await;
+        }
+    })
+    .detach();
+}
+
+/// Moves the pointer to `pointer` in the window's own eyes. The system tells
+/// it of no movement while clicks pass through, so without this a hover would
+/// start late and never end.
+fn tell(window: AnyWindowHandle, pointer: Pointer, cx: &mut App) {
+    let position: Point<Pixels> = pointer.position;
+    window
+        .update(cx, |_, window, cx| {
+            let event = MouseMoveEvent {
+                position,
+                pressed_button: None,
+                modifiers: window.modifiers(),
+            };
+            window.dispatch_event(PlatformInput::MouseMove(event), cx);
+        })
+        .ok();
+}
+
+/// Closes `window` once whatever it is handling has finished, so a button on
+/// the overlay can hide it.
+fn close(window: AnyWindowHandle, cx: &mut App) {
+    untrack(window.window_id(), cx);
+    cx.defer(move |cx| {
+        window
+            .update(cx, |_, window, _| window.remove_window())
+            .ok();
+    });
+}
+
+/// The root of an overlay's window: the content against its edge, with room
+/// for shadows around it.
+struct OverlayRoot {
+    content: Content,
+    position: OverlayPosition,
+    drawn: Rc<RefCell<Drawn>>,
+}
+
+impl Render for OverlayRoot {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let drawn = self.drawn.clone();
+        let room = div().size_full().flex().flex_col().p(SHADOW_ROOM);
+        match self.position {
+            OverlayPosition::BottomCenter => room.justify_end().items_center(),
+            OverlayPosition::TopRight => room.justify_start().items_end(),
+            OverlayPosition::RightCenter => room.justify_center().items_end(),
+        }
+        // Laid out before the content, so it clears the last frame's areas
+        // before this frame records its own.
+        .child(
+            isonomic_ui::canvas(move |_, _, _| drawn.borrow_mut().clear(), |_, _, _, _| {})
+                .absolute()
+                .size_0(),
+        )
+        .child((self.content)(window, cx))
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -262,6 +262,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "command",
             "popover",
             "hover_card",
+            "overlay",
             "tooltip",
             "dialog",
             "alert_dialog",
