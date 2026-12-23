@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Entity, IntoElement, SharedString, StyleRefinement, Styled,
-    Window, prelude::FluentBuilder as _,
+    AnyElement, App, AppContext as _, ElementId, Entity, IntoElement, SharedString,
+    StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
 };
 
 use crate::{
@@ -20,13 +20,16 @@ use crate::{
 pub(crate) struct StringField<T> {
     /// The setting's title, the input's accessible name.
     title: SharedString,
+    /// The text field's element id, when the setting names one.
+    id: Option<ElementId>,
     _marker: std::marker::PhantomData<T>,
 }
 
 impl<T> StringField<T> {
-    pub(crate) fn new(title: SharedString) -> Self {
+    pub(crate) fn new(title: SharedString, id: Option<ElementId>) -> Self {
         Self {
             title,
+            id,
             _marker: std::marker::PhantomData,
         }
     }
@@ -95,6 +98,7 @@ where
         let state = state_entity.read(cx);
 
         Input::new(&state.input)
+            .when_some(self.id.clone(), |this, id| this.id(id))
             .aria_label(self.title.clone())
             .disabled(options.is_disabled())
             .with_size(options.size())

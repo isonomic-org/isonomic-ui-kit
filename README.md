@@ -111,6 +111,19 @@ own event dispatch, so no system permission is needed. Every call and its
 answer are appended to `port.jsonl`. The protocol is documented on the
 `isonomic_ui::automation` module.
 
+Three calls are about the application rather than the window. `state`
+answers facts the application declares by implementing `AppState` and
+handing it to `AutomationOptions::state` (its route, the open dialog, what is
+running). `clock` pins and moves `isonomic_ui::clock`, and `seed` fixes
+`isonomic_ui::random`, so a view that reads the time or picks something at
+random through them behaves the same on every run, without waiting.
+
+A settings window takes ids for the controls it draws, so a test finds them
+by id rather than by their wording: `Settings::search_id`,
+`SettingPage::sidebar_id`, `SettingPage::tab_ids`, `SettingPage::back_id`
+and `SettingItem::id` (the switch, checkbox, text field or menu of a
+setting, or the row of a link).
+
 The feature never compiles into a release build: it requires debug
 assertions, so a check build uses a profile that keeps them on:
 

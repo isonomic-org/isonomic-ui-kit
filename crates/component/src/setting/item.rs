@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui::{
-    AnyElement, App, Axis, Div, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    Stateful, Styled, Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, Axis, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement,
+    SharedString, Stateful, Styled, Window, div, prelude::FluentBuilder as _,
 };
 use isonomic_ui_base::LogicalStyledExt as _;
 use std::{any::TypeId, ops::Deref, rc::Rc};
@@ -33,6 +33,8 @@ pub enum SettingItem {
         layout: Axis,
         disabled: bool,
         field: Rc<dyn AnySettingField>,
+        /// The element id of the field's control; see [`SettingItem::id`].
+        id: Option<ElementId>,
     },
     /// A full custom element to render.
     Element {
@@ -43,6 +45,8 @@ pub enum SettingItem {
         /// performs the reset.
         reset_handler: Option<ResetHandler>,
         render: Rc<dyn Fn(&RenderOptions, &mut Window, &mut App) -> AnyElement + 'static>,
+        /// The element id of the row; see [`SettingItem::id`].
+        id: Option<ElementId>,
     },
     /// A row that leads somewhere when pressed; see [`SettingItem::link`].
     Link {
@@ -51,6 +55,8 @@ pub enum SettingItem {
         keywords: Vec<SharedString>,
         disabled: bool,
         on_click: LinkHandler,
+        /// The element id of the row; see [`SettingItem::id`].
+        id: Option<ElementId>,
     },
 }
 
@@ -67,6 +73,7 @@ impl SettingItem {
             disabled: false,
             keywords: Vec::new(),
             field: Rc::new(field),
+            id: None,
         }
     }
 
@@ -83,6 +90,7 @@ impl SettingItem {
             render: Rc::new(move |options, window, cx| {
                 render(options, window, cx).into_any_element()
             }),
+            id: None,
         }
     }
 
@@ -131,6 +139,22 @@ impl SettingItem {
             SettingItem::Item { keywords: k, .. } => *k = keywords,
             SettingItem::Element { keywords: k, .. } => *k = keywords,
             SettingItem::Link { keywords: k, .. } => *k = keywords,
+        }
+        self
+    }
+
+    /// Give the setting an element id of its own, so a test finds it by id
+    /// rather than by its title: the control of a field (the switch,
+    /// checkbox, text field or menu button), the pressable row
+    /// of a [`SettingItem::link`], or the row of a [`SettingItem::render`].
+    /// Without one these are named after their kind ("check", "btn",
+    /// "link") or their place in the group. A number field keeps the ids of
+    /// its own parts.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        match &mut self {
+            SettingItem::Item { id: own, .. }
+            | SettingItem::Element { id: own, .. }
+            | SettingItem::Link { id: own, .. } => *own = Some(id.into()),
         }
         self
     }
@@ -231,6 +255,7 @@ impl SettingItem {
     fn render_field(
         title: SharedString,
         field: Rc<dyn AnySettingField>,
+        id: Option<ElementId>,
         options: RenderOptions,
         window: &mut Window,
         cx: &mut App,
@@ -240,22 +265,23 @@ impl SettingItem {
         let type_id = field.deref().type_id();
         let renderer: Box<dyn SettingFieldRender> = match type_id {
             t if t == std::any::TypeId::of::<bool>() => {
-                Box::new(BoolField::new(field_type.is_switch(), title))
+                Box::new(BoolField::new(field_type.is_switch(), title, id))
             }
             t if t == TypeId::of::<f64>() && field_type.is_number_input() => {
                 Box::new(NumberField::new(field_type.number_input_options(), title))
             }
             t if t == TypeId::of::<SharedString>() && field_type.is_input() => {
-                Box::new(StringField::<SharedString>::new(title))
+                Box::new(StringField::<SharedString>::new(title, id))
             }
             t if t == TypeId::of::<String>() && field_type.is_input() => {
-                Box::new(StringField::<String>::new(title))
+                Box::new(StringField::<String>::new(title, id))
             }
             t if t == TypeId::of::<SharedString>() && field_type.is_dropdown() => {
                 Box::new(DropdownField::<SharedString>::new(
                     field_type.dropdown_options(),
                     field_type.dropdown_scrollable(),
                     title,
+                    id,
                 ))
             }
             t if t == TypeId::of::<String>() && field_type.is_dropdown() => {
@@ -263,6 +289,7 @@ impl SettingItem {
                     field_type.dropdown_options(),
                     field_type.dropdown_scrollable(),
                     title,
+                    id,
                 ))
             }
             _ if field_type.is_element() => Box::new(ElementField::new(field_type.element())),
@@ -278,81 +305,85 @@ impl SettingItem {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
-        div()
-            .id(SharedString::from(format!("item-{}", options.item_ix())))
-            .w_full()
-            .child(match self {
-                SettingItem::Item {
-                    title,
-                    description,
-                    layout,
-                    disabled,
-                    field,
-                    ..
-                } => {
-                    let layout = if options.layout().is_vertical() {
-                        Axis::Vertical
-                    } else {
-                        layout
-                    };
+        let row_id = match &self {
+            SettingItem::Element { id: Some(id), .. } => id.clone(),
+            _ => SharedString::from(format!("item-{}", options.item_ix())).into(),
+        };
+        div().id(row_id).w_full().child(match self {
+            SettingItem::Item {
+                title,
+                description,
+                layout,
+                disabled,
+                field,
+                id,
+                ..
+            } => {
+                let layout = if options.layout().is_vertical() {
+                    Axis::Vertical
+                } else {
+                    layout
+                };
 
-                    div()
-                        .w_full()
-                        .when(disabled, |this| this.opacity(0.5))
-                        .map(|this| {
-                            if layout.is_horizontal() {
-                                this.h_flex()
-                                    .flex_row_dir(cx)
-                                    .justify_between()
-                                    .items_center()
-                            } else {
-                                this.v_flex()
-                            }
-                        })
-                        .gap_3()
-                        .child(
-                            v_flex()
-                                .map(|this| {
-                                    if layout.is_horizontal() {
-                                        this.flex_1().max_w_3_5()
-                                    } else {
-                                        this.w_full()
-                                    }
-                                })
-                                .child(Label::new(title.clone()).text_sm())
-                                .when_some(description, |this, description| {
-                                    this.child(
-                                        div()
-                                            .size_full()
-                                            .text_sm()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(description),
-                                    )
-                                }),
-                        )
-                        .child(div().id("field").child(Self::render_field(
-                            title,
-                            field,
-                            options.with_layout(layout).with_disabled(disabled),
-                            window,
-                            cx,
-                        )))
-                        .into_any_element()
-                }
-                SettingItem::Element {
-                    disabled, render, ..
-                } => div()
+                div()
                     .w_full()
                     .when(disabled, |this| this.opacity(0.5))
-                    .child((render)(&options.with_disabled(disabled), window, cx))
-                    .into_any_element(),
-                SettingItem::Link {
-                    title,
-                    description,
-                    disabled,
-                    on_click,
-                    ..
-                } => Self::render_link(title, description, disabled, on_click, cx),
-            })
+                    .map(|this| {
+                        if layout.is_horizontal() {
+                            this.h_flex()
+                                .flex_row_dir(cx)
+                                .justify_between()
+                                .items_center()
+                        } else {
+                            this.v_flex()
+                        }
+                    })
+                    .gap_3()
+                    .child(
+                        v_flex()
+                            .map(|this| {
+                                if layout.is_horizontal() {
+                                    this.flex_1().max_w_3_5()
+                                } else {
+                                    this.w_full()
+                                }
+                            })
+                            .child(Label::new(title.clone()).text_sm())
+                            .when_some(description, |this, description| {
+                                this.child(
+                                    div()
+                                        .size_full()
+                                        .text_sm()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(description),
+                                )
+                            }),
+                    )
+                    .child(div().id("field").child(Self::render_field(
+                        title,
+                        field,
+                        id,
+                        options.with_layout(layout).with_disabled(disabled),
+                        window,
+                        cx,
+                    )))
+                    .into_any_element()
+            }
+            SettingItem::Element {
+                disabled, render, ..
+            } => div()
+                .w_full()
+                .when(disabled, |this| this.opacity(0.5))
+                .child((render)(&options.with_disabled(disabled), window, cx))
+                .into_any_element(),
+            SettingItem::Link {
+                title,
+                description,
+                disabled,
+                on_click,
+                id,
+                ..
+            } => Self::render_link(title, description, disabled, on_click, id, cx),
+        })
     }
 }

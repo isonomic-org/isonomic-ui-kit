@@ -52,12 +52,16 @@
 //! | `wait` | `until`, `target`, `value`, `frames`, `limit` | Returns once `present`, `absent`, `focused`, `value` or `idle` holds |
 //! | `shot` | `path`, `target` | Writes the last frame as a PNG |
 //! | `window` | `size`, `theme`, `scale`, `text_size`, `reduce_motion` | Sets the window's presentation and answers it |
+//! | `state` | `key` | The facts the application declares through [`AppState`], or the one at `key` (dots step into objects) |
+//! | `clock` | `set`, `advance`, `release` | Pins the application's clock ([`crate::clock`]) at a UTC time or milliseconds since 1970, moves it by `advance` milliseconds, or lets it follow the system; answers the time it shows |
+//! | `seed` | `value`, `release` | Fixes the application's random choices ([`crate::random`]) or lets them differ again; answers the seed |
 //! | `log` | `path`, `note` | Answers where the call log is; `path` moves it, `note` adds a line |
 //!
 //! Every call and its answer are appended to the call log, `port.jsonl` next
 //! to the socket unless the options name another file.
 
 mod act;
+mod app;
 mod log;
 mod request;
 mod server;
@@ -67,6 +71,7 @@ mod wait;
 
 use std::{
     path::{Path, PathBuf},
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -76,6 +81,7 @@ use crate::{AnyWindowHandle, App, AppContext as _, AsyncApp, Task};
 use request::Request;
 use wait::{Condition, Look, Watch};
 
+pub use app::AppState;
 pub use server::MAX_SOCKET_PATH;
 
 /// The environment variable that names the socket for [`AutomationOptions::from_env`].
@@ -85,14 +91,26 @@ pub const LOG_VARIABLE: &str = "ISONOMIC_UI_AUTOMATION_LOG";
 
 /// The calls the port answers.
 pub const CALLS: &[&str] = &[
-    "hello", "tree", "find", "act", "key", "type", "wait", "shot", "window", "log",
+    "hello", "tree", "find", "act", "key", "type", "wait", "shot", "window", "state", "clock",
+    "seed", "log",
 ];
 
-/// Where the port listens and logs.
-#[derive(Clone, Debug)]
+/// Where the port listens and logs, and what the application declares.
+#[derive(Clone)]
 pub struct AutomationOptions {
     socket: PathBuf,
     log: Option<PathBuf>,
+    state: Option<Rc<dyn AppState>>,
+}
+
+impl std::fmt::Debug for AutomationOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AutomationOptions")
+            .field("socket", &self.socket)
+            .field("log", &self.log)
+            .field("state", &self.state.is_some())
+            .finish()
+    }
 }
 
 impl AutomationOptions {
@@ -103,7 +121,14 @@ impl AutomationOptions {
         Self {
             socket: socket.into(),
             log: None,
+            state: None,
         }
+    }
+
+    /// Answers the `state` call with `state`'s facts.
+    pub fn state(mut self, state: impl AppState) -> Self {
+        self.state = Some(Rc::new(state));
+        self
     }
 
     /// Writes the call log to `path` instead of `port.jsonl` beside the socket.
@@ -154,6 +179,7 @@ impl Automation {
         // leaves no log behind.
         let log = options.log_path();
         let mut port = Port::new(window, &log)?;
+        port.state = options.state;
         let task = cx.spawn(async move |cx| {
             while let Ok(incoming) = requests.recv().await {
                 let answer = port.call(&incoming.request, cx).await;
@@ -184,6 +210,7 @@ impl Automation {
 pub struct Port {
     window: AnyWindowHandle,
     log: log::Log,
+    state: Option<Rc<dyn AppState>>,
 }
 
 impl Port {
@@ -191,7 +218,17 @@ impl Port {
     pub fn new(window: AnyWindowHandle, log: &Path) -> Result<Self, String> {
         let log = log::Log::open(log)
             .map_err(|error| format!("could not open the call log {}: {error}", log.display()))?;
-        Ok(Self { window, log })
+        Ok(Self {
+            window,
+            log,
+            state: None,
+        })
+    }
+
+    /// Answers the `state` call with `state`'s facts.
+    pub fn with_state(mut self, state: impl AppState) -> Self {
+        self.state = Some(Rc::new(state));
+        self
     }
 
     /// Answers one request line with one answer line, and logs both.
@@ -251,6 +288,15 @@ impl Port {
             "type" => on_window(cx, act::type_text),
             "shot" => on_window(cx, settings::shot),
             "window" => on_window(cx, settings::window),
+            "clock" => on_window(cx, app::clock),
+            "seed" => on_window(cx, app::seed),
+            "state" => {
+                let facts = self.state.clone();
+                cx.update_window(window, |_, window, cx| {
+                    app::state(request, facts.as_ref(), window, cx)
+                })
+                .map_err(|error| format!("the window is gone: {error}"))?
+            }
             "wait" => self.wait(request, cx).await,
             "log" => {
                 if let Some(path) = request.str("path")? {

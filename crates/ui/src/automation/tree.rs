@@ -129,7 +129,7 @@ pub(crate) fn node(path: &str, element: &ElementSnapshot) -> Value {
 /// with its path. When only left-out segments tell two elements apart, the
 /// later ones in that order get `#2`, `#3` after the shared path.
 fn elements(window: &Window) -> Vec<(String, ElementSnapshot)> {
-    let mut elements: Vec<_> = observation::snapshots(window)
+    let mut elements: Vec<_> = observation::semantic_snapshots(window)
         .into_iter()
         .map(|element| (element.id_path(), element))
         .collect();

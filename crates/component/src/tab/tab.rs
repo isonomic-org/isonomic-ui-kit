@@ -582,6 +582,8 @@ impl Default for TabStyle {
 #[derive(IntoElement)]
 pub struct Tab {
     ix: usize,
+    /// The element id set with [`Tab::id`]; the tab's position otherwise.
+    id: Option<ElementId>,
     base: isonomic_ui_base::Tab,
     pub(super) label: Option<SharedString>,
     aria_label: Option<SharedString>,
@@ -648,6 +650,7 @@ impl Default for Tab {
     fn default() -> Self {
         Self {
             ix: 0,
+            id: None,
             base: isonomic_ui_base::Tab::new(0usize),
             label: None,
             aria_label: None,
@@ -682,6 +685,13 @@ impl Tab {
     /// Set label for the tab.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// Give the tab an element id of its own, so a test can find it whatever
+    /// its place in the bar. Without one the tab's id is its position.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = Some(id.into());
         self
     }
 
@@ -779,7 +789,7 @@ impl Tab {
     /// Set index to the tab.
     pub(crate) fn ix(mut self, ix: usize) -> Self {
         self.ix = ix;
-        self.base = self.base.id(ix);
+        self.base = self.base.id(self.id.clone().unwrap_or_else(|| ix.into()));
         self
     }
 
@@ -1029,7 +1039,7 @@ impl RenderOnce for Tab {
 
         let ring = cx.theme().ring;
         self.base
-            .id(self.ix)
+            .id(self.id.clone().unwrap_or_else(|| self.ix.into()))
             .selected(self.selected)
             .disabled(self.disabled)
             .when_some(aria_label, |this, label| this.accessibility_label(label))

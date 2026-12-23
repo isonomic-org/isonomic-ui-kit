@@ -6,13 +6,15 @@
 
 mod common;
 
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use common::driver::{Driver, find_node, scratch};
+
+use std::{cell::RefCell, rc::Rc};
 
 use isonomic_ui::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Element, ElementId, Entity,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Render, SharedString,
     TestAppContext, Window,
-    automation::{Automation, AutomationOptions, CALLS, Port},
+    automation::{Automation, AutomationOptions, CALLS},
     component::{
         button::Button,
         input::{Input, InputState},
@@ -73,18 +75,6 @@ impl Render for Profile {
 const SAVE: &str = "window-backdrop/root/profile/save";
 const STATUS: &str = "window-backdrop/root/profile/status";
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("iu-auto-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-    dir
-}
-
 fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
     cx.update(isonomic_ui::init);
     let (handle, _) = common::open_window(cx, Some(size(px(640.), px(480.))), |window, cx| {
@@ -94,56 +84,6 @@ fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
         })
     });
     handle.into()
-}
-
-/// A port called in process, one call at a time, as a test driver would.
-struct Driver {
-    port: Rc<RefCell<Option<Port>>>,
-}
-
-impl Driver {
-    fn new(window: AnyWindowHandle, log: &std::path::Path) -> Self {
-        Self {
-            port: Rc::new(RefCell::new(Some(Port::new(window, log).unwrap()))),
-        }
-    }
-
-    fn call(&self, cx: &mut TestAppContext, request: Value) -> Value {
-        let answer = Rc::new(RefCell::new(None));
-        let (slot, out, line) = (self.port.clone(), answer.clone(), request.to_string());
-        cx.spawn(async move |mut cx| {
-            let mut port = slot.borrow_mut().take().expect("one call at a time");
-            let text = port.call(&line, &mut cx).await;
-            *slot.borrow_mut() = Some(port);
-            *out.borrow_mut() = Some(text);
-        })
-        .detach();
-        cx.run_until_parked();
-        let text = answer.borrow_mut().take().expect("the call answered");
-        serde_json::from_str(&text).expect("the answer is JSON")
-    }
-
-    fn ok(&self, cx: &mut TestAppContext, request: Value) -> Value {
-        let answer = self.call(cx, request.clone());
-        assert_eq!(answer["ok"], json!(true), "{request} answered {answer}");
-        answer["result"].clone()
-    }
-
-    fn error(&self, cx: &mut TestAppContext, request: Value) -> String {
-        let answer = self.call(cx, request.clone());
-        assert_eq!(answer["ok"], json!(false), "{request} answered {answer}");
-        answer["error"].as_str().unwrap().to_string()
-    }
-}
-
-fn find_node<'a>(nodes: &'a Value, id: &str) -> Option<&'a Value> {
-    nodes.as_array()?.iter().find_map(|node| {
-        if node["id"] == json!(id) {
-            Some(node)
-        } else {
-            find_node(&node["children"], id)
-        }
-    })
 }
 
 #[isonomic_ui::test]
