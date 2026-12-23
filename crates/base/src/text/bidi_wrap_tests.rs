@@ -670,23 +670,18 @@ fn a_line_ending_in_a_carriage_return_is_listed_from_the_left() {
 }
 
 #[test]
-fn a_left_to_right_line_listed_from_its_left_is_kept() {
-    let text = "abc אבג def";
-    let left = wrapped(text, 400.);
-    let from_right = wrapped_by(
-        Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))),
-        text,
-        400.,
-        None,
-    );
-    let listing = |line: &WrappedLineLayout| -> Vec<(usize, Pixels)> {
-        line.unwrapped_layout
-            .runs
-            .iter()
-            .flat_map(|run| run.glyphs.iter().map(|g| (g.index, g.position.x)))
-            .collect()
-    };
-    assert_eq!(listing(&from_right), listing(&left));
+fn paragraphs_listed_different_ways_are_each_put_in_order() {
+    // A left-to-right paragraph, a separator, then one listed from its
+    // right; and the same the other way round.
+    for text in ["abc\u{2029}אבג דהו", "אבג דהו\u{2029}abc", "\u{2029}אבג"] {
+        let line = wrapped_by(
+            Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))),
+            text,
+            400.,
+            None,
+        );
+        assert!(listed_from_the_left(&line), "{text}");
+    }
 }
 
 /// Whether `line`'s glyphs are listed from the left.
