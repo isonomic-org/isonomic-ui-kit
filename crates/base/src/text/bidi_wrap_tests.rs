@@ -113,6 +113,65 @@ impl PlatformTextSystem for Reordering {
     }
 }
 
+/// The test fonts drawn as `Reordering` draws them, but listed from the
+/// right, as some platform shapers list a right-to-left line.
+struct ListedFromRight(Reordering);
+
+impl PlatformTextSystem for ListedFromRight {
+    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> anyhow::Result<()> {
+        self.0.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        self.0.all_font_names()
+    }
+    fn font_id(&self, descriptor: &Font) -> anyhow::Result<FontId> {
+        self.0.font_id(descriptor)
+    }
+    fn font_metrics(&self, font_id: FontId) -> FontMetrics {
+        self.0.font_metrics(font_id)
+    }
+    fn typographic_bounds(
+        &self,
+        font_id: FontId,
+        glyph_id: GlyphId,
+    ) -> anyhow::Result<Bounds<f32>> {
+        self.0.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> anyhow::Result<Size<f32>> {
+        self.0.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
+        self.0.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(
+        &self,
+        params: &RenderGlyphParams,
+    ) -> anyhow::Result<Bounds<DevicePixels>> {
+        self.0.glyph_raster_bounds(params)
+    }
+    fn rasterize_glyph(
+        &self,
+        params: &RenderGlyphParams,
+        raster_bounds: Bounds<DevicePixels>,
+    ) -> anyhow::Result<(Size<DevicePixels>, Vec<u8>)> {
+        self.0.rasterize_glyph(params, raster_bounds)
+    }
+    fn recommended_rendering_mode(&self, font_id: FontId, font_size: Pixels) -> TextRenderingMode {
+        self.0.recommended_rendering_mode(font_id, font_size)
+    }
+
+    fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
+        let mut layout = self.0.layout_line(text, font_size, runs);
+        if BidiInfo::new(text, None).has_rtl() {
+            layout.runs.reverse();
+            for run in &mut layout.runs {
+                run.glyphs.reverse();
+            }
+        }
+        layout
+    }
+}
+
 /// `text` laid out at `wrap_width`: its first hard line.
 fn wrapped(text: &'static str, wrap_width: f32) -> Arc<WrappedLineLayout> {
     wrapped_in(text, wrap_width, None)
@@ -125,7 +184,23 @@ fn wrapped_in(
     wrap_width: f32,
     base_rtl: Option<bool>,
 ) -> Arc<WrappedLineLayout> {
-    let mut app = TestApp::with_text_system(Arc::new(Reordering(WideMonoTextSystem)));
+    wrapped_by(
+        Arc::new(Reordering(WideMonoTextSystem)),
+        text,
+        wrap_width,
+        base_rtl,
+    )
+}
+
+/// `text` laid out by `system` at `wrap_width` in the direction `base_rtl`
+/// gives: its first hard line.
+fn wrapped_by(
+    system: Arc<dyn PlatformTextSystem>,
+    text: &'static str,
+    wrap_width: f32,
+    base_rtl: Option<bool>,
+) -> Arc<WrappedLineLayout> {
+    let mut app = TestApp::with_text_system(system);
     in_prepaint(&mut app, move |window, cx| {
         let style = TextStyle {
             font_family: BODY.into(),
@@ -164,8 +239,12 @@ fn rows(text: &'static str, wrap_width: f32) -> Vec<String> {
 
 /// The characters of each row, read in the direction `base_rtl` gives.
 fn rows_in(text: &'static str, wrap_width: f32, base_rtl: Option<bool>) -> Vec<String> {
-    let line = wrapped_in(text, wrap_width, base_rtl);
-    super::align::line_rows(&line)
+    row_text(text, &wrapped_in(text, wrap_width, base_rtl))
+}
+
+/// The characters of each row of `line`, the laid-out `text`.
+fn row_text(text: &str, line: &WrappedLineLayout) -> Vec<String> {
+    super::align::line_rows(line)
         .into_iter()
         .map(|row| {
             let mut glyphs: Vec<_> = row.glyphs.iter().map(|g| g.1).collect();
@@ -394,5 +473,32 @@ fn a_caret_before_a_hanging_space_stays_with_its_text() {
     let before_space = "abc def".len();
     for affinity in [CaretAffinity::Downstream, CaretAffinity::Upstream] {
         assert_eq!(bidi.position(before_space, affinity), Some((0, px(64.))));
+    }
+}
+
+#[test]
+fn a_line_listed_from_its_right_wraps_like_one_listed_from_its_left() {
+    // Each glyph's width is where the next one along the row is drawn, so the
+    // glyphs are put in drawn order first, however the shaper lists them.
+    for (text, width) in [
+        ("אבג דהו זחט", 64.),
+        ("abc אבג דהו def", 64.),
+        ("שנת 2026 היא", 72.),
+        ("אבגדהוזח", 28.),
+    ] {
+        let from_right = wrapped_by(
+            Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))),
+            text,
+            width,
+            None,
+        );
+        assert_eq!(row_text(text, &from_right), rows(text, width), "{text}");
+        let xs: Vec<Pixels> = from_right
+            .unwrapped_layout
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(|g| g.position.x))
+            .collect();
+        assert!(xs.windows(2).all(|w| w[0] < w[1]), "{text}: {xs:?}");
     }
 }

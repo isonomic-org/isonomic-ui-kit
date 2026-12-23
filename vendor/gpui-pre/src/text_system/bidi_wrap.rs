@@ -136,13 +136,22 @@ struct DrawnGlyph {
     advance: Pixels,
 }
 
-/// Every glyph of `layout` in drawn order, with its advance.
+/// Every glyph of `layout` in drawn order, from the left, with its advance.
+/// A shaper may list a right-to-left line from its right, so the glyphs are
+/// put in order by where they are drawn; glyphs drawn at one place, such as
+/// a mark on its base, keep the order they were listed in.
 fn drawn_glyphs(layout: &LineLayout) -> Vec<DrawnGlyph> {
-    let flat: Vec<(crate::FontId, &ShapedGlyph)> = layout
+    let mut flat: Vec<(crate::FontId, &ShapedGlyph)> = layout
         .runs
         .iter()
         .flat_map(|run| run.glyphs.iter().map(move |g| (run.font_id, g)))
         .collect();
+    flat.sort_by(|a, b| {
+        a.1.position
+            .x
+            .partial_cmp(&b.1.position.x)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     flat.iter()
         .enumerate()
         .map(|(ix, (font_id, glyph))| {
