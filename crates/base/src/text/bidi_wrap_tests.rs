@@ -113,6 +113,156 @@ impl PlatformTextSystem for Reordering {
     }
 }
 
+/// The test fonts drawn as `Reordering` draws them, but listed from the
+/// right, as some platform shapers list a right-to-left line.
+struct ListedFromRight(Reordering);
+
+impl PlatformTextSystem for ListedFromRight {
+    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> anyhow::Result<()> {
+        self.0.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        self.0.all_font_names()
+    }
+    fn font_id(&self, descriptor: &Font) -> anyhow::Result<FontId> {
+        self.0.font_id(descriptor)
+    }
+    fn font_metrics(&self, font_id: FontId) -> FontMetrics {
+        self.0.font_metrics(font_id)
+    }
+    fn typographic_bounds(
+        &self,
+        font_id: FontId,
+        glyph_id: GlyphId,
+    ) -> anyhow::Result<Bounds<f32>> {
+        self.0.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> anyhow::Result<Size<f32>> {
+        self.0.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
+        self.0.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(
+        &self,
+        params: &RenderGlyphParams,
+    ) -> anyhow::Result<Bounds<DevicePixels>> {
+        self.0.glyph_raster_bounds(params)
+    }
+    fn rasterize_glyph(
+        &self,
+        params: &RenderGlyphParams,
+        raster_bounds: Bounds<DevicePixels>,
+    ) -> anyhow::Result<(Size<DevicePixels>, Vec<u8>)> {
+        self.0.rasterize_glyph(params, raster_bounds)
+    }
+    fn recommended_rendering_mode(&self, font_id: FontId, font_size: Pixels) -> TextRenderingMode {
+        self.0.recommended_rendering_mode(font_id, font_size)
+    }
+
+    /// Shapes each paragraph of the line by itself and places them one
+    /// after another, as a separator splits a line.
+    fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
+        let mut ranges = Vec::new();
+        let mut from = 0;
+        for (ix, c) in text.char_indices() {
+            if matches!(c, '\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2029}') {
+                ranges.push(from..ix);
+                ranges.push(ix..ix + c.len_utf8());
+                from = ix + c.len_utf8();
+            }
+        }
+        ranges.push(from..text.len());
+        let mut line = LineLayout {
+            font_size,
+            len: text.len(),
+            ..Default::default()
+        };
+        for range in ranges.into_iter().filter(|range| !range.is_empty()) {
+            let mut clipped = Vec::new();
+            let mut at = 0;
+            for run in runs {
+                let (start, end) = (at.max(range.start), (at + run.len).min(range.end));
+                if start < end {
+                    clipped.push(FontRun {
+                        len: end - start,
+                        font_id: run.font_id,
+                    });
+                }
+                at += run.len;
+            }
+            let piece = self.paragraph(&text[range.clone()], font_size, &clipped);
+            for mut run in piece.runs {
+                for glyph in &mut run.glyphs {
+                    glyph.index += range.start;
+                    glyph.position.x += line.width;
+                }
+                line.runs.push(run);
+            }
+            line.width += piece.width;
+            line.ascent = line.ascent.max(piece.ascent);
+            line.descent = line.descent.max(piece.descent);
+        }
+        line
+    }
+}
+
+impl ListedFromRight {
+    /// Lays out a paragraph that reads right to left from its right edge,
+    /// in reading order: each glyph steps left by its advance and is placed
+    /// there, and a zero-width control takes no width, so it stands where
+    /// the glyph before it in reading order does. Any other paragraph is
+    /// listed from the left.
+    fn paragraph(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
+        let layout = self.0.layout_line(text, font_size, runs);
+        let rtl = BidiInfo::new(text, None)
+            .paragraphs
+            .first()
+            .is_some_and(|paragraph| paragraph.level.is_rtl());
+        if !rtl {
+            return layout;
+        }
+        let mut drawn: Vec<(FontId, ShapedGlyph, Pixels)> = Vec::new();
+        let flat: Vec<(FontId, &ShapedGlyph)> = layout
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(move |g| (run.font_id, g)))
+            .collect();
+        for (ix, (font_id, glyph)) in flat.iter().enumerate() {
+            let next = flat.get(ix + 1).map_or(layout.width, |g| g.1.position.x);
+            let zero_width = text[glyph.index..]
+                .chars()
+                .next()
+                .is_some_and(|c| matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}'));
+            let advance = if zero_width {
+                px(0.)
+            } else {
+                next - glyph.position.x
+            };
+            drawn.push((*font_id, (*glyph).clone(), advance));
+        }
+        let width: Pixels = drawn.iter().map(|g| g.2).fold(px(0.), |a, b| a + b);
+        let mut x = width;
+        let mut out: Vec<ShapedRun> = Vec::new();
+        for (font_id, mut glyph, advance) in drawn.into_iter().rev() {
+            x -= advance;
+            glyph.position.x = x;
+            match out.last_mut() {
+                Some(last) if last.font_id == font_id => last.glyphs.push(glyph),
+                _ => out.push(ShapedRun {
+                    font_id,
+                    glyphs: vec![glyph],
+                }),
+            }
+        }
+        LineLayout {
+            runs: out,
+            width,
+            ..layout
+        }
+    }
+}
+
 /// `text` laid out at `wrap_width`: its first hard line.
 fn wrapped(text: &'static str, wrap_width: f32) -> Arc<WrappedLineLayout> {
     wrapped_in(text, wrap_width, None)
@@ -125,7 +275,23 @@ fn wrapped_in(
     wrap_width: f32,
     base_rtl: Option<bool>,
 ) -> Arc<WrappedLineLayout> {
-    let mut app = TestApp::with_text_system(Arc::new(Reordering(WideMonoTextSystem)));
+    wrapped_by(
+        Arc::new(Reordering(WideMonoTextSystem)),
+        text,
+        wrap_width,
+        base_rtl,
+    )
+}
+
+/// `text` laid out by `system` at `wrap_width` in the direction `base_rtl`
+/// gives: its first hard line.
+fn wrapped_by(
+    system: Arc<dyn PlatformTextSystem>,
+    text: &'static str,
+    wrap_width: f32,
+    base_rtl: Option<bool>,
+) -> Arc<WrappedLineLayout> {
+    let mut app = TestApp::with_text_system(system);
     in_prepaint(&mut app, move |window, cx| {
         let style = TextStyle {
             font_family: BODY.into(),
@@ -164,8 +330,12 @@ fn rows(text: &'static str, wrap_width: f32) -> Vec<String> {
 
 /// The characters of each row, read in the direction `base_rtl` gives.
 fn rows_in(text: &'static str, wrap_width: f32, base_rtl: Option<bool>) -> Vec<String> {
-    let line = wrapped_in(text, wrap_width, base_rtl);
-    super::align::line_rows(&line)
+    row_text(text, &wrapped_in(text, wrap_width, base_rtl))
+}
+
+/// The characters of each row of `line`, the laid-out `text`.
+fn row_text(text: &str, line: &WrappedLineLayout) -> Vec<String> {
+    super::align::line_rows(line)
         .into_iter()
         .map(|row| {
             let mut glyphs: Vec<_> = row.glyphs.iter().map(|g| g.1).collect();
@@ -395,4 +565,132 @@ fn a_caret_before_a_hanging_space_stays_with_its_text() {
     for affinity in [CaretAffinity::Downstream, CaretAffinity::Upstream] {
         assert_eq!(bidi.position(before_space, affinity), Some((0, px(64.))));
     }
+}
+
+#[test]
+fn a_line_listed_from_its_right_wraps_like_one_listed_from_its_left() {
+    // Each glyph's width is where the next one along the row is drawn, so the
+    // framework puts a line listed from its right in order from the left.
+    for (text, width) in [
+        ("אבג דהו זחט", 64.),
+        ("abc אבג דהו def", 64.),
+        ("שנת 2026 היא", 72.),
+        ("אבגדהוזח", 28.),
+    ] {
+        let from_right = wrapped_by(
+            Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))),
+            text,
+            width,
+            None,
+        );
+        assert_eq!(row_text(text, &from_right), rows(text, width), "{text}");
+        assert!(listed_from_the_left(&from_right), "{text}");
+    }
+}
+
+#[test]
+fn a_zero_width_control_takes_no_letter_s_place() {
+    // Listed from the right, the mark stands where ב does; were it measured
+    // after ב, ב would take no width and be drawn over א.
+    let text = "אב\u{200f}ג דהו";
+    let line = wrapped_by(
+        Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))),
+        text,
+        400.,
+        None,
+    );
+    assert!(listed_from_the_left(&line));
+    let mut letters: Vec<Pixels> = line
+        .unwrapped_layout
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter())
+        .filter(|g| !text[g.index..].starts_with('\u{200f}'))
+        .map(|g| g.position.x)
+        .collect();
+    letters.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert!(
+        letters.windows(2).all(|w| w[1] - w[0] == px(8.)),
+        "{letters:?}"
+    );
+}
+
+#[test]
+fn a_line_shaped_without_wrapping_is_listed_from_the_left() {
+    let mut app =
+        TestApp::with_text_system(Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))));
+    let listed = in_prepaint(&mut app, |window, _| {
+        let text = "אבג דהו";
+        let run = TextRun {
+            len: text.len(),
+            font: gpui::font(BODY),
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window
+            .text_system()
+            .shape_line(SharedString::from(text), px(16.), &[run], None);
+        let xs: Vec<Pixels> = line
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(|g| g.position.x))
+            .collect();
+        xs.windows(2).all(|w| w[0] <= w[1])
+    });
+    assert!(listed);
+}
+
+#[test]
+fn a_line_ending_in_a_carriage_return_is_listed_from_the_left() {
+    // Shaped by paragraph, the letters come from the right and the return
+    // after them; each paragraph is put in order by itself.
+    let text = "אב\u{200f}ג דהו\r";
+    let line = wrapped_by(
+        Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))),
+        text,
+        400.,
+        None,
+    );
+    assert!(listed_from_the_left(&line));
+    let mut letters: Vec<Pixels> = line
+        .unwrapped_layout
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter())
+        .filter(|g| !text[g.index..].starts_with(['\u{200f}', '\r']))
+        .map(|g| g.position.x)
+        .collect();
+    letters.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert!(
+        letters.windows(2).all(|w| w[1] - w[0] == px(8.)),
+        "{letters:?}"
+    );
+}
+
+#[test]
+fn paragraphs_listed_different_ways_are_each_put_in_order() {
+    // A left-to-right paragraph, a separator, then one listed from its
+    // right; and the same the other way round.
+    for text in ["abc\u{2029}אבג דהו", "אבג דהו\u{2029}abc", "\u{2029}אבג"] {
+        let line = wrapped_by(
+            Arc::new(ListedFromRight(Reordering(WideMonoTextSystem))),
+            text,
+            400.,
+            None,
+        );
+        assert!(listed_from_the_left(&line), "{text}");
+    }
+}
+
+/// Whether `line`'s glyphs are listed from the left.
+fn listed_from_the_left(line: &WrappedLineLayout) -> bool {
+    let xs: Vec<Pixels> = line
+        .unwrapped_layout
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(|g| g.position.x))
+        .collect();
+    xs.windows(2).all(|w| w[0] <= w[1])
 }

@@ -136,13 +136,74 @@ struct DrawnGlyph {
     advance: Pixels,
 }
 
-/// Every glyph of `layout` in drawn order, with its advance.
+/// Lists the glyphs of `layout`, the shaped `text`, from the left, as the
+/// rest of the framework reads them. A shaper may list a right-to-left line
+/// from its right, in reading order, and a line split by paragraph
+/// separators one paragraph after another, each its own way. Reversing such
+/// a listing, rather than sorting it, keeps a glyph drawn at its
+/// neighbour's place (a mark, or a zero-width control) before the glyph
+/// whose width it shares no part of.
+pub(crate) fn list_from_the_left(layout: &mut LineLayout, text: &str) {
+    // The piece of the line each glyph is shaped in: the paragraphs and,
+    // between them, each separator by itself.
+    let separators: Vec<usize> = text
+        .char_indices()
+        .filter(|(_, c)| matches!(c, '\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2029}'))
+        .map(|(ix, _)| ix)
+        .collect();
+    let paragraph = |index: usize| {
+        let before = separators.partition_point(|at| *at < index);
+        2 * before + usize::from(separators.get(before) == Some(&index))
+    };
+    let mut glyphs: Vec<(crate::FontId, ShapedGlyph)> = layout
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(move |g| (run.font_id, g.clone())))
+        .collect();
+    let mut reversed = false;
+    let mut start = 0;
+    while start < glyphs.len() {
+        let of = paragraph(glyphs[start].1.index);
+        let end = glyphs[start..]
+            .iter()
+            .position(|(_, g)| paragraph(g.index) != of)
+            .map_or(glyphs.len(), |len| start + len);
+        let piece = &mut glyphs[start..end];
+        if let (Some(first), Some(last)) = (piece.first(), piece.last())
+            && first.1.position.x > last.1.position.x
+        {
+            piece.reverse();
+            reversed = true;
+        }
+        start = end;
+    }
+    if !reversed {
+        return;
+    }
+    let mut runs: Vec<ShapedRun> = Vec::new();
+    for (font_id, glyph) in glyphs {
+        match runs.last_mut() {
+            Some(run) if run.font_id == font_id => run.glyphs.push(glyph),
+            _ => runs.push(ShapedRun {
+                font_id,
+                glyphs: vec![glyph],
+            }),
+        }
+    }
+    layout.runs = runs;
+}
+
+/// Every glyph of `layout` in drawn order, from the left, with its advance.
+/// A shaper may list a right-to-left line from its right, so the glyphs are
+/// put in order by where they are drawn; glyphs drawn at one place, such as
+/// a mark on its base, keep the order they were listed in.
 fn drawn_glyphs(layout: &LineLayout) -> Vec<DrawnGlyph> {
-    let flat: Vec<(crate::FontId, &ShapedGlyph)> = layout
+    let mut flat: Vec<(crate::FontId, &ShapedGlyph)> = layout
         .runs
         .iter()
         .flat_map(|run| run.glyphs.iter().map(move |g| (run.font_id, g)))
         .collect();
+    flat.sort_by(|a, b| a.1.position.x.0.total_cmp(&b.1.position.x.0));
     flat.iter()
         .enumerate()
         .map(|(ix, (font_id, glyph))| {
