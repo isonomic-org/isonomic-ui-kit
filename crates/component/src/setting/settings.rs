@@ -48,6 +48,7 @@ pub struct Settings {
     default_selected_index: SelectIndex,
     selection: Option<Entity<SettingsSelection>>,
     header_style: StyleRefinement,
+    search_id: Option<ElementId>,
 }
 
 impl Settings {
@@ -64,10 +65,18 @@ impl Settings {
             default_selected_index: SelectIndex::default(),
             selection: None,
             header_style: StyleRefinement::default(),
+            search_id: None,
         }
     }
 
     /// Set the width of the sidebar, default is `250px`.
+    /// Give the search field at the top of the sidebar an element id of its
+    /// own, so a test finds it by id rather than by its placeholder.
+    pub fn search_id(mut self, id: impl Into<ElementId>) -> Self {
+        self.search_id = Some(id.into());
+        self
+    }
+
     pub fn sidebar_width(mut self, width: impl Into<Pixels>) -> Self {
         self.sidebar_width = width.into();
         self
@@ -259,7 +268,11 @@ impl Settings {
                             search_input.update(cx, |input, cx| input.clean(window, cx));
                         }
                     })
-                    .child(Input::new(&search_input).prefix(IconName::Search)),
+                    .child(
+                        Input::new(&search_input)
+                            .when_some(self.search_id.clone(), |this, id| this.id(id))
+                            .prefix(IconName::Search),
+                    ),
             )
             .children(sections.into_iter().map(|(section, pages)| {
                 SidebarGroup::new(section.unwrap_or_default()).child(
@@ -290,6 +303,7 @@ impl Settings {
         // the page on display again folds or unfolds them.
         let is_page_shown = selected_index.page_ix == page_ix;
         SidebarMenuItem::new(page.title.clone())
+            .when_some(page.sidebar_id.clone(), |this, id| this.id(id))
             .click_to_open(!is_page_shown)
             .click_to_toggle(is_page_shown)
             .when_some(page.icon.clone(), |this, icon| this.icon(icon))

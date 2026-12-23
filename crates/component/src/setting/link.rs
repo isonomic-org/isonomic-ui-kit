@@ -7,6 +7,7 @@ use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
 };
+use isonomic_ui_base::TestSupportExt as _;
 use isonomic_ui_base::{LogicalStyledExt as _, PressableExt as _};
 
 use crate::{
@@ -38,6 +39,7 @@ impl SettingItem {
             keywords: Vec::new(),
             disabled: false,
             on_click: Rc::new(on_click),
+            id: None,
         }
     }
 
@@ -46,12 +48,14 @@ impl SettingItem {
         description: Option<Text>,
         disabled: bool,
         on_click: LinkHandler,
+        id: Option<gpui::ElementId>,
         cx: &mut App,
     ) -> AnyElement {
         let ring = cx.theme().ring;
         let rtl = isonomic_ui_base::LayoutDirection::global(cx).is_rtl();
         h_flex()
-            .id("link")
+            .id(id.unwrap_or_else(|| "link".into()))
+            .test_support()
             .debug_selector(|| "settings-link".into())
             .w_full()
             .flex_row_dir(cx)

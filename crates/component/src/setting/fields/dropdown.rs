@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, IntoElement, SharedString, StyleRefinement, Styled, Window,
+    Anchor, AnyElement, App, ElementId, IntoElement, SharedString, StyleRefinement, Styled, Window,
     prelude::FluentBuilder as _,
 };
 
@@ -24,6 +24,8 @@ pub(crate) struct DropdownField<T> {
     /// The setting's title. The button shows only the selected option, so its
     /// accessible name puts the title in front of that option.
     title: SharedString,
+    /// The menu button's element id, "btn" when the setting names none.
+    id: ElementId,
     _marker: std::marker::PhantomData<T>,
 }
 
@@ -32,11 +34,13 @@ impl<T> DropdownField<T> {
         options: Option<&Vec<(SharedString, SharedString)>>,
         scrollable: bool,
         title: SharedString,
+        id: Option<ElementId>,
     ) -> Self {
         Self {
             options: options.cloned().unwrap_or_default(),
             scrollable,
             title,
+            id: id.unwrap_or_else(|| "btn".into()),
             _marker: std::marker::PhantomData,
         }
     }
@@ -65,7 +69,7 @@ where
             .map(|(_, label)| label.clone())
             .unwrap_or_else(|| old_value.clone().into());
 
-        Button::new("btn")
+        Button::new(self.id.clone())
             .when(options.layout().is_vertical(), |this| this.w_full())
             .accessibility_label(format!("{}: {}", self.title, old_label))
             .label(old_label)

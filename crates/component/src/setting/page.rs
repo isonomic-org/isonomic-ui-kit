@@ -5,9 +5,9 @@ use isonomic_ui_base::LogicalStyledExt as _;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ListAlignment, ListOffset,
-    ListState, ParentElement as _, SharedString, StyleRefinement, Styled, Window, div, list,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement, ListAlignment,
+    ListOffset, ListState, ParentElement as _, SharedString, StyleRefinement, Styled, Window, div,
+    list, prelude::FluentBuilder as _, px,
 };
 use rust_i18n::t;
 
@@ -37,6 +37,10 @@ pub struct SettingPage {
     pub(super) section: Option<SharedString>,
     pub(super) tabs: Vec<SharedString>,
     pub(super) sub_pages: Vec<SettingPage>,
+    /// Element ids for the page's sidebar row, its tabs and its Back button.
+    pub(super) sidebar_id: Option<ElementId>,
+    tab_ids: Vec<ElementId>,
+    back_id: Option<ElementId>,
 }
 
 /// How [`SettingPage::render`] presents a page: where it keeps its list, and
@@ -70,6 +74,9 @@ impl SettingPage {
             section: None,
             tabs: Vec::new(),
             sub_pages: Vec::new(),
+            sidebar_id: None,
+            tab_ids: Vec::new(),
+            back_id: None,
         }
     }
 
@@ -78,6 +85,33 @@ impl SettingPage {
     /// be opened with [`super::SettingsSelection::open_sub_page`].
     pub fn key(mut self, key: impl Into<SharedString>) -> Self {
         self.key = Some(key.into());
+        self
+    }
+
+    /// Give the page's row in the sidebar an element id of its own, so a test
+    /// finds it by id rather than by its title. Without one the row's id is
+    /// "item".
+    pub fn sidebar_id(mut self, id: impl Into<ElementId>) -> Self {
+        self.sidebar_id = Some(id.into());
+        self
+    }
+
+    /// Give the page's tabs element ids of their own, in the order of
+    /// [`SettingPage::tabs`]. A tab with no id here keeps its position as
+    /// its id.
+    pub fn tab_ids<I, S>(mut self, ids: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<ElementId>,
+    {
+        self.tab_ids = ids.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Give a sub-page's Back button an element id of its own. Without one
+    /// its id is "back".
+    pub fn back_id(mut self, id: impl Into<ElementId>) -> Self {
+        self.back_id = Some(id.into());
         self
     }
 
@@ -359,7 +393,7 @@ impl SettingPage {
                                     .flex_row_dir(cx)
                                     .gap_1()
                                     .when(chrome.back, |this| {
-                                        this.child(Self::render_back(&selection))
+                                        this.child(self.render_back(&selection))
                                     })
                                     .child(self.title.clone())
                                     .when_some(self.title_suffix.clone(), |this, suffix| {
@@ -429,9 +463,10 @@ impl SettingPage {
 }
 
 impl SettingPage {
-    fn render_back(selection: &Entity<SettingsSelection>) -> impl IntoElement {
+    fn render_back(&self, selection: &Entity<SettingsSelection>) -> impl IntoElement {
+        let id = self.back_id.clone().unwrap_or_else(|| "back".into());
         div().debug_selector(|| "settings-back".into()).child(
-            Button::new("back")
+            Button::new(id)
                 .icon(IconName::ChevronLeft)
                 .ghost()
                 .small()
@@ -457,7 +492,13 @@ impl SettingPage {
             .underline()
             .small()
             .selected_index(tab_ix)
-            .children(self.tabs.iter().cloned().map(Tab::from))
+            .children(self.tabs.iter().cloned().enumerate().map(|(ix, title)| {
+                let tab = Tab::from(title);
+                match self.tab_ids.get(ix) {
+                    Some(id) => tab.id(id.clone()),
+                    None => tab,
+                }
+            }))
             .on_click({
                 let selection = selection.clone();
                 move |&tab_ix, _, cx| {

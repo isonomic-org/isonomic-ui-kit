@@ -13,7 +13,8 @@ use crate::{
     switch::Switch,
 };
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement as _, SharedString, StyleRefinement, Window, div,
+    AnyElement, App, ElementId, IntoElement, ParentElement as _, SharedString, StyleRefinement,
+    Window, div,
 };
 
 pub(crate) struct BoolField {
@@ -21,11 +22,17 @@ pub(crate) struct BoolField {
     /// The setting's title. The control has no visible text of its own, so this is its
     /// accessible name.
     title: SharedString,
+    /// The control's element id, "check" when the setting names none.
+    id: ElementId,
 }
 
 impl BoolField {
-    pub(crate) fn new(use_switch: bool, title: SharedString) -> Self {
-        Self { use_switch, title }
+    pub(crate) fn new(use_switch: bool, title: SharedString, id: Option<ElementId>) -> Self {
+        Self {
+            use_switch,
+            title,
+            id: id.unwrap_or_else(|| "check".into()),
+        }
     }
 }
 
@@ -44,7 +51,7 @@ impl SettingFieldRender for BoolField {
         div()
             .refine_style(style)
             .child(if self.use_switch {
-                Switch::new("check")
+                Switch::new(self.id.clone())
                     .accessibility_label(self.title.clone())
                     .checked(checked)
                     .disabled(options.is_disabled())
@@ -54,7 +61,7 @@ impl SettingFieldRender for BoolField {
                     })
                     .into_any_element()
             } else {
-                Checkbox::new("check")
+                Checkbox::new(self.id.clone())
                     .accessibility_label(self.title.clone())
                     .checked(checked)
                     .disabled(options.is_disabled())

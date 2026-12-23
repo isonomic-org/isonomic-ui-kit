@@ -18,10 +18,8 @@ id 1 component/src/notification.rs::render
 id 1 component/src/pagination.rs::render
 id 1 component/src/questionnaire/components.rs::render
 id 1 component/src/setting/fields/number.rs::render
-id 1 component/src/setting/fields/string.rs::render
 id 1 component/src/setting/page.rs::render_tabs
-id 2 component/src/setting/settings.rs::render_page_item
-id 1 component/src/setting/settings.rs::render_sidebar
+id 1 component/src/setting/settings.rs::render_page_item
 id 1 component/src/stepper/item.rs::render
 id 1 component/src/time/date_picker.rs::render
 id 1 component/src/time/date_picker.rs::render_time_field

@@ -153,7 +153,7 @@ pub use ::gpui_platform as platform;
 pub use ::gpui_web as web;
 pub use ::isonomic_ui_base as base;
 pub mod a11y;
-pub use isonomic_ui_base::is_mobile;
+pub use isonomic_ui_base::{clock, is_mobile, random};
 
 /// The styled component library.
 ///

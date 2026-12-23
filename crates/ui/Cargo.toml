@@ -113,6 +113,10 @@ name = "automation"
 required-features = ["automation"]
 
 [[test]]
+name = "automation_app"
+required-features = ["automation"]
+
+[[test]]
 name = "rendering"
 # Requires Metal (macOS) or WGPU (Linux); select explicitly with --test rendering.
 test = false

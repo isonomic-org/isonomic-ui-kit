@@ -457,6 +457,41 @@ pub fn snapshots(window: &Window) -> Vec<ElementSnapshot> {
     })
 }
 
+/// Every observed element as a test sees it: a component frame that names a
+/// semantic owner reports the owner's role, name, value and state under its
+/// own path, and the owner is not listed again on its own.
+#[doc(hidden)]
+pub fn semantic_snapshots(window: &Window) -> Vec<ElementSnapshot> {
+    REGISTRY.with(|registry| {
+        let registry = registry.borrow();
+        let Some(entries) = registry.get(&window_key(window)) else {
+            return Vec::new();
+        };
+        let live: Vec<_> = entries.values().filter_map(Weak::upgrade).collect();
+        let owners: std::collections::HashSet<GlobalElementId> = live
+            .iter()
+            .filter_map(|entry| entry.semantic_owner.borrow().clone())
+            .filter(|owner| entries.get(owner).and_then(Weak::upgrade).is_some())
+            .collect();
+        live.iter()
+            .filter(|entry| !owners.contains(&entry.global_id))
+            .map(|entry| {
+                // A frame whose owner was not drawn reports its own facts.
+                let owner_live = entry
+                    .semantic_owner
+                    .borrow()
+                    .as_ref()
+                    .is_none_or(|owner| entries.get(owner).and_then(Weak::upgrade).is_some());
+                if owner_live {
+                    entry.snapshot(entries)
+                } else {
+                    entry.facts.borrow().clone()
+                }
+            })
+            .collect()
+    })
+}
+
 /// Internal focus membership check; unsupported bindings are not evidence of focus.
 #[doc(hidden)]
 pub fn has_observed_focus(window: &Window, scope: &[ElementId]) -> bool {
