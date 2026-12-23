@@ -51,7 +51,8 @@ by itself (`src/text_system/bidi_wrap.rs`, called from
 `src/text_system/line_layout.rs`, which also reads a row's first byte from its
 glyphs rather than from the glyph drawn first), and `src/text_system/line.rs`
 looks up the style run of each glyph rather than stepping through the runs in
-drawn order. A host can also give a text the direction it is shaped and wrapped
+drawn order. Each shaped line is listed from the left, whichever way the
+platform shaper lists it. A host can also give a text the direction it is shaped and wrapped
 in (`StyledText::with_base_direction`,
 `TextSystem::shape_text_in_direction`). Its examples, tests and benches are
 left out.

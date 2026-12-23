@@ -136,6 +136,27 @@ struct DrawnGlyph {
     advance: Pixels,
 }
 
+/// Lists the glyphs of `layout` from the left, as the rest of the
+/// framework reads them. A shaper may list a right-to-left line from its
+/// right, in reading order; reversing that listing, rather than sorting it,
+/// keeps a glyph drawn at its neighbour's place (a mark, or a zero-width
+/// control) before the glyph whose width it shares no part of.
+pub(crate) fn list_from_the_left(layout: &mut LineLayout) {
+    let mut xs = layout
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.position.x));
+    let (Some(first), Some(last)) = (xs.next(), xs.last()) else {
+        return;
+    };
+    if first > last {
+        layout.runs.reverse();
+        for run in &mut layout.runs {
+            run.glyphs.reverse();
+        }
+    }
+}
+
 /// Every glyph of `layout` in drawn order, from the left, with its advance.
 /// A shaper may list a right-to-left line from its right, so the glyphs are
 /// put in order by where they are drawn; glyphs drawn at one place, such as

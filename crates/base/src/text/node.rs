@@ -3981,8 +3981,9 @@ impl BlockNode {
 }
 
 /// A list marker as it is drawn: read right to left, a number's full stop
-/// stands at its left (".1"). The marker holds no strong character, so it
-/// is laid out in that order rather than left to the shaper.
+/// stands at its left (".1"). The marker is plain text laid out left to
+/// right (a number or a Latin letter, with no right-to-left base), so it is
+/// written in the order it is drawn.
 fn drawn_marker(marker: &str, rtl: bool) -> String {
     match marker.strip_suffix('.') {
         Some(label) if rtl => format!(".{label}"),
