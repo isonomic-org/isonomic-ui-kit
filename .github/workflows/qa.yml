@@ -13,8 +13,8 @@
 # - macos: build the QA gallery on macOS and check every story stays up. It
 #   runs on the project's own cloud Mac runners (labels self-hosted, macOS,
 #   isonomic-parity), never on GitHub's macOS machines.
-# - overlay: show the floating panel over a window and over a full-screen
-#   window on the same runners, and ask the system about each one.
+# - overlay: show the floating panel over a window, a full-screen
+#   window and another application on the same runners, and ask the system about each one.
 #
 # The QA gallery and runner live in the separate qa/ workspace and are never
 # part of a release build.

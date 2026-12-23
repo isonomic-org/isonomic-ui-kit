@@ -29,7 +29,7 @@ use objc2_app_kit::{
     NSWindowSharingType, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSNotification, NSNotificationCenter, NSNumber, NSPointInRect, ns_string,
+    MainThreadMarker, NSMouseInRect, NSNotification, NSNotificationCenter, NSNumber, ns_string,
 };
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 
@@ -77,7 +77,7 @@ pub(crate) fn pointer_display() -> Option<DisplayId> {
     let pointer = NSEvent::mouseLocation();
     let screen = NSScreen::screens(marker)
         .into_iter()
-        .find(|screen| NSPointInRect(pointer, screen.frame()))?;
+        .find(|screen| NSMouseInRect(pointer, screen.frame(), false))?;
     let number = screen
         .deviceDescription()
         .objectForKey(ns_string!("NSScreenNumber"))?

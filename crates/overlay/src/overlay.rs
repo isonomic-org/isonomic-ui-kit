@@ -15,11 +15,11 @@ use isonomic_ui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, IntoElement, MouseMoveEvent,
     ParentElement as _, Pixels, PlatformInput, Point, Render, Size, Styled as _, Window,
     WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowKind, WindowOptions,
-    base::Root, div, px, transparent_black,
+    base::Root, div, point, px, transparent_black,
 };
 
 use crate::{
-    native::{self, Pointer},
+    native,
     placement::{OverlayPosition, SHADOW_ROOM, place},
     surface::{Drawn, Hit, track, untrack},
 };
@@ -33,13 +33,19 @@ const NEAR_INTERVAL: Duration = Duration::from_millis(16);
 /// How often it is read otherwise. This is also how soon a change of Space
 /// is noticed.
 const FAR_INTERVAL: Duration = Duration::from_millis(60);
+/// How many steps to wait before trying again to move to a new window.
+const RETRY_STEPS: u32 = 16;
+/// A place in the window that no element can cover.
+const NOWHERE: Point<Pixels> = point(px(-100_000.), px(-100_000.));
 
 type Content = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// A panel that floats over other applications and never takes the keyboard.
 ///
 /// The value is a handle: clones show and hide the same panel, and the panel
-/// closes when the last one is dropped. See the [crate documentation](crate).
+/// closes when the last one is dropped. `content` must not hold a clone, or
+/// the last one is never dropped: a button that closes the panel calls
+/// [`Window::remove_window`] instead. See the [crate documentation](crate).
 #[derive(Clone)]
 pub struct Overlay(Rc<RefCell<State>>);
 
@@ -58,7 +64,20 @@ struct Shown {
     panel: native::Panel,
     drawn: Rc<RefCell<Drawn>>,
     desktop_changes: u64,
+    /// Steps left before the next try, after a move to a new window failed.
+    retry_in: u32,
     taking: Taking,
+    /// Where the pointer was at the last step.
+    position: Option<Point<Pixels>>,
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        // The panel goes away under the pointer.
+        if self.taking.hit == Hit::Control {
+            self.panel.set_hand_cursor(false);
+        }
+    }
 }
 
 /// Whether the panel takes the pointer now, and what the pointer is on.
@@ -175,7 +194,7 @@ impl Overlay {
         };
         let display = native::pointer_display()
             .and_then(|id| cx.find_display(id))
-            .or_else(|| cx.primary_display())
+            .or_else(|| cx.displays().into_iter().next())
             .context("there is no screen to show the overlay on")?;
         let bounds = place(
             position,
@@ -199,7 +218,7 @@ impl Overlay {
                 display_id: Some(display.id()),
                 window_background: WindowBackgroundAppearance::Transparent,
                 window_decorations: Some(WindowDecorations::Server),
-                // Another application is always the active one.
+                // Another application is usually the active one.
                 inactive_frame_interval: None,
                 ..Default::default()
             },
@@ -224,17 +243,24 @@ impl Overlay {
             }
         };
         panel.show();
+        let follows_pointer = panel.pointer().is_some();
 
         let before = self.0.borrow_mut().shown.replace(Shown {
             window,
             panel,
             drawn,
             desktop_changes,
+            retry_in: 0,
             taking: Taking::default(),
+            position: None,
         });
         // The new window is up, so nothing flickers.
         if let Some(before) = before {
             close(before.window, cx);
+        }
+        // A new window takes the pointer to be over it wherever it is.
+        if follows_pointer {
+            tell(window, NOWHERE, cx);
         }
         follow(Rc::downgrade(&self.0), window, cx);
         Ok(())
@@ -253,12 +279,22 @@ impl Overlay {
     /// wait before the next call, or `None` once `window` is not shown.
     fn step(&self, window: AnyWindowHandle, cx: &mut App) -> Option<Duration> {
         let changes = native::desktop_changes();
-        let (pointer, change, reopen, near) = {
+        let open = window
+            .downcast::<Root>()
+            .is_some_and(|window| window.read(cx).is_ok());
+        let (pointer, change, reopen, following) = {
             let mut state = self.0.borrow_mut();
-            let shown = state.shown.as_mut()?;
-            if shown.window != window {
+            if state.shown.as_ref()?.window != window {
                 return None;
             }
+            if !open {
+                // The content closed its own window.
+                state.shown = None;
+                drop(state);
+                untrack(window.window_id(), cx);
+                return None;
+            }
+            let shown = state.shown.as_mut()?;
             let pointer = shown.panel.pointer();
             let (hit, near, pressed) = pointer.map_or((Hit::Outside, false, false), |pointer| {
                 let drawn = shown.drawn.borrow();
@@ -276,11 +312,16 @@ impl Overlay {
                 shown.panel.set_hand_cursor(hand);
             }
             // Not in the middle of a click on the panel.
-            let reopen = shown.desktop_changes != changes && !pressed;
-            if reopen {
-                shown.desktop_changes = changes;
-            }
-            (pointer, change, reopen, near)
+            let reopen = shown.desktop_changes != changes && !pressed && shown.retry_in == 0;
+            shown.retry_in = if reopen {
+                RETRY_STEPS
+            } else {
+                shown.retry_in.saturating_sub(1)
+            };
+            // A pointer at rest is read less often, however near it is.
+            let position = pointer.map(|pointer| pointer.position);
+            let moved = std::mem::replace(&mut shown.position, position) != position;
+            (pointer, change, reopen, near && moved)
         };
 
         if reopen {
@@ -290,10 +331,14 @@ impl Overlay {
                 Err(error) => log::error!("could not move an overlay to a new window: {error:#}"),
             }
         }
-        if let (Some(_), Some(pointer)) = (change.take, pointer) {
-            tell(window, pointer, cx);
+        if let (Some(take), Some(pointer)) = (change.take, pointer) {
+            tell(window, if take { pointer.position } else { NOWHERE }, cx);
         }
-        Some(if near { NEAR_INTERVAL } else { FAR_INTERVAL })
+        Some(if following {
+            NEAR_INTERVAL
+        } else {
+            FAR_INTERVAL
+        })
     }
 }
 
@@ -316,11 +361,11 @@ fn follow(state: Weak<RefCell<State>>, window: AnyWindowHandle, cx: &mut App) {
     .detach();
 }
 
-/// Moves the pointer to `pointer` in the window's own eyes. The system tells
+/// Moves the pointer to `position` in the window's own eyes. The system tells
 /// it of no movement while clicks pass through, so without this a hover would
-/// start late and never end.
-fn tell(window: AnyWindowHandle, pointer: Pointer, cx: &mut App) {
-    let position: Point<Pixels> = pointer.position;
+/// start late and never end. A pointer that left is [`NOWHERE`], because the
+/// content may grow over the place where it left.
+fn tell(window: AnyWindowHandle, position: Point<Pixels>, cx: &mut App) {
     window
         .update(cx, |_, window, cx| {
             let event = MouseMoveEvent {

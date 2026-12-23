@@ -1,10 +1,14 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Shows an overlay 250 times on a real desktop, half of them over a
-//! full-screen window, and asks the system about each one: is it on screen in
-//! the active Space, did the window below keep the keyboard, and does the
-//! panel take the pointer over its surface and nowhere else.
+//! Shows an overlay 250 times on a real desktop: over a window of this
+//! program, over the same window in full screen, and with another application
+//! in front. Each time it asks the system whether the panel is on screen in
+//! the active Space, at its level and place and left out of screen sharing,
+//! whether whoever had the keyboard kept it, whether the panel accepts the
+//! pointer over its surface and nowhere else, and whether the pointer is a
+//! hand over a button. Where the session may post events, it also clicks the
+//! button.
 //!
 //! Run with `cargo test -p isonomic-ui-overlay --test native`. A macOS
 //! desktop session is required, and the pointer moves.
@@ -22,28 +26,48 @@ fn main() {
 #[cfg(target_os = "macos")]
 mod check {
     use std::{
-        process::exit,
+        cell::Cell,
+        ffi::c_void,
+        process::{Command, exit},
+        rc::Rc,
         time::{Duration, Instant},
     };
 
+    use isonomic_ui::component::button::Button;
     use isonomic_ui::{
         AnyWindowHandle, App, AppContext as _, AsyncApp, Context, IntoElement, ParentElement as _,
         QuitMode, Render, Styled as _, Window, WindowOptions, div, px, size,
     };
-    use isonomic_ui_overlay::{Overlay, OverlaySurface};
+    use isonomic_ui_overlay::{Overlay, OverlaySurface, overlay_control};
     use objc2::{MainThreadMarker, rc::Retained};
-    use objc2_app_kit::{NSView, NSWindow, NSWindowNumberListOptions};
+    use objc2_app_kit::{
+        NSCursor, NSStatusWindowLevel, NSView, NSWindow, NSWindowNumberListOptions,
+        NSWindowSharingType,
+    };
     use objc2_foundation::NSPoint;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-    /// Shows on the desktop, and again over a full-screen window.
-    const SHOWS: usize = 125;
+    /// Shows over a window, in full screen, and over another application.
+    const SHOWS: [usize; 3] = [80, 85, 85];
     /// How long a fact about the screen may take to become true.
     const PATIENCE: Duration = Duration::from_secs(2);
 
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGWarpMouseCursorPosition(position: NSPoint) -> i32;
+        fn CGPreflightPostEventAccess() -> bool;
+        fn CGEventCreateMouseEvent(
+            source: *const c_void,
+            kind: u32,
+            position: NSPoint,
+            button: u32,
+        ) -> *mut c_void;
+        fn CGEventPost(tap: u32, event: *mut c_void);
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(object: *const c_void);
     }
 
     /// The window below, which has the keyboard.
@@ -98,8 +122,9 @@ mod check {
         }
     }
 
-    /// Puts the pointer `up` points above the foot of `window`, in its middle.
-    fn point_at(window: &NSWindow, up: f64) {
+    /// The place `up` points above the foot of `window`, in its middle, as
+    /// the window server counts.
+    fn place_in(window: &NSWindow, up: f64) -> NSPoint {
         let frame = window.frame();
         let marker = MainThreadMarker::new().unwrap();
         let primary = objc2_app_kit::NSScreen::screens(marker)
@@ -107,26 +132,71 @@ mod check {
             .expect("a screen")
             .frame();
         // The window server counts from the top of the primary screen.
-        let target = NSPoint::new(
+        NSPoint::new(
             frame.origin.x + frame.size.width / 2.,
             primary.size.height - (frame.origin.y + up),
-        );
-        // SAFETY: a plain call with a point.
-        unsafe { CGWarpMouseCursorPosition(target) };
+        )
     }
 
-    async fn round(name: &str, below: AnyWindowHandle, cx: &mut AsyncApp) -> usize {
-        let overlay = Overlay::new(size(px(240.), px(120.)), |_, _| {
-            OverlaySurface::new()
-                .w(px(200.))
-                .h(px(36.))
-                .child("Listening")
-                .into_any_element()
+    /// Puts the pointer there.
+    fn point_at(window: &NSWindow, up: f64) {
+        // SAFETY: a plain call with a point.
+        unsafe { CGWarpMouseCursorPosition(place_in(window, up)) };
+    }
+
+    /// Presses and releases the left button there.
+    fn click_at(window: &NSWindow, up: f64) {
+        const LEFT_DOWN: u32 = 1;
+        const LEFT_UP: u32 = 2;
+        for kind in [LEFT_DOWN, LEFT_UP] {
+            // SAFETY: no source is needed, and the event is released once.
+            unsafe {
+                let event =
+                    CGEventCreateMouseEvent(std::ptr::null(), kind, place_in(window, up), 0);
+                CGEventPost(0, event);
+                CFRelease(event);
+            }
+        }
+    }
+
+    /// Whether the cursor on screen, whoever set it, is the hand.
+    #[allow(deprecated)]
+    fn shows_hand() -> bool {
+        let hand = NSCursor::pointingHandCursor();
+        NSCursor::currentSystemCursor().is_some_and(|cursor| {
+            cursor.hotSpot() == hand.hotSpot() && cursor.image().size() == hand.image().size()
+        })
+    }
+
+    async fn round(
+        name: &str,
+        shows: usize,
+        below: AnyWindowHandle,
+        in_front: bool,
+        cx: &mut AsyncApp,
+    ) -> usize {
+        let clicks = Rc::new(Cell::new(0));
+        let overlay = Overlay::new(size(px(240.), px(120.)), {
+            let clicks = clicks.clone();
+            move |_, _| {
+                let clicks = clicks.clone();
+                OverlaySurface::new()
+                    .child(overlay_control(
+                        Button::new("stop")
+                            .label("Stop")
+                            .w(px(200.))
+                            .h(px(36.))
+                            .on_click(move |_, _, _| clicks.set(clicks.get() + 1)),
+                    ))
+                    .into_any_element()
+            }
         });
+        // SAFETY: a plain call.
+        let can_click = unsafe { CGPreflightPostEventAccess() };
         let below = cx.update(|cx| native(below, cx));
         let mut misses = 0;
         let mut slowest = Duration::ZERO;
-        for show in 0..SHOWS {
+        for show in 0..shows {
             let start = Instant::now();
             cx.update(|cx| overlay.show(cx)).expect("shows");
             // A change of Space may replace the window, so look it up each time.
@@ -142,10 +212,44 @@ mod check {
             }
             slowest = slowest.max(start.elapsed());
 
+            cx.update(|cx| {
+                let panel = current(cx);
+                if panel.level() != NSStatusWindowLevel {
+                    problems.push("it is at the wrong level");
+                }
+                if panel.sharingType() != NSWindowSharingType::None {
+                    problems.push("screen sharing includes it");
+                }
+                let screen = panel.screen().expect("on a screen");
+                let (all, usable) = (screen.frame(), screen.visibleFrame());
+                let dock = usable.origin.y - all.origin.y;
+                let edge = all.origin.y + if dock > 8. { dock } else { 0. };
+                // The bar is 24 above the edge and the window 24 larger.
+                if (panel.frame().origin.y - edge).abs() > 1. {
+                    problems.push("it is at the wrong height");
+                }
+                if show == 0 {
+                    println!(
+                        "{name}: {dock} points of Dock, panel at {:?}",
+                        panel.frame()
+                    );
+                }
+            });
+
             // Over the middle of the bar, then over the room above it.
             cx.update(|cx| point_at(&current(cx), 24. + 18.));
             if !becomes(cx, |cx| !current(cx).ignoresMouseEvents()).await {
                 problems.push("the bar does not take the pointer");
+            }
+            if !becomes(cx, |_| shows_hand()).await {
+                problems.push("the pointer is not a hand over the button");
+            }
+            if can_click {
+                let before = clicks.get();
+                cx.update(|cx| click_at(&current(cx), 24. + 18.));
+                if !becomes(cx, |_| clicks.get() == before + 1).await {
+                    problems.push("the button was not clicked");
+                }
             }
             cx.update(|cx| point_at(&current(cx), 24. + 90.));
             if !becomes(cx, |cx| current(cx).ignoresMouseEvents()).await {
@@ -159,8 +263,8 @@ mod check {
                     problems.push("it took the keyboard");
                 }
             });
-            if !below.isKeyWindow() {
-                problems.push("the window below lost the keyboard");
+            if below.isKeyWindow() != in_front {
+                problems.push("the keyboard moved");
             }
             if !problems.is_empty() {
                 misses += 1;
@@ -172,7 +276,14 @@ mod check {
             }
         }
         cx.update(|cx| overlay.hide(cx));
-        println!("{name}: {SHOWS} shows, {misses} misses, on screen within {slowest:?}");
+        println!(
+            "{name}: {shows} shows, {misses} misses, on screen within {slowest:?}, {}",
+            if can_click {
+                "clicked"
+            } else {
+                "clicks not allowed here"
+            }
+        );
         misses
     }
 
@@ -189,17 +300,30 @@ mod check {
                 cx.spawn(async move |cx| {
                     let has_keyboard = becomes(cx, |cx| native(below, cx).isKeyWindow()).await;
                     assert!(has_keyboard, "the window below never got the keyboard");
-                    let mut misses = round("on the desktop", below, cx).await;
+                    let mut misses = round("over a window", SHOWS[0], below, true, cx).await;
 
-                    cx.update(|cx| below.update(cx, |_, window, _| window.toggle_fullscreen()))
-                        .expect("goes full screen");
+                    let full_screen = |cx: &mut AsyncApp| {
+                        cx.update(|cx| below.update(cx, |_, window, _| window.toggle_fullscreen()))
+                            .expect("the window is open");
+                    };
+                    full_screen(cx);
                     // The move to its own Space is animated.
                     cx.background_executor().timer(Duration::from_secs(3)).await;
                     let full = cx
                         .update(|cx| below.update(cx, |_, window, _| window.is_fullscreen()))
                         .expect("the window is open");
                     assert!(full, "the window below did not go full screen");
-                    misses += round("over a full-screen window", below, cx).await;
+                    misses += round("in full screen", SHOWS[1], below, true, cx).await;
+                    full_screen(cx);
+                    cx.background_executor().timer(Duration::from_secs(3)).await;
+
+                    Command::new("open")
+                        .args(["-a", "Finder"])
+                        .status()
+                        .expect("brings another application to the front");
+                    let behind = becomes(cx, |cx| !native(below, cx).isKeyWindow()).await;
+                    assert!(behind, "no other application came to the front");
+                    misses += round("over another application", SHOWS[2], below, false, cx).await;
                     exit(if misses == 0 { 0 } else { 1 });
                 })
                 .detach();

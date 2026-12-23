@@ -78,8 +78,8 @@ after the update.
 
 Buttons keep their own hover, pressed and cursor styles. Wrap each one in
 `overlay_control` as well: the system takes the shape of the pointer from the
-active application, which an overlay never belongs to, so the overlay sets
-the hand itself.
+key window, which an overlay never is, so the overlay asks for the hand
+itself.
 
 ```rust
 use isonomic_ui::component::Sizable as _;
@@ -108,7 +108,31 @@ fn cancelled(undo: impl Fn(&mut App) + Clone + 'static) -> Overlay {
 }
 ```
 
-A button may hide the overlay it is on.
+A button closes the overlay it is on with `window.remove_window()`. Do not
+hold a clone of the `Overlay` in its own content: it would keep itself open.
+
+```rust
+use isonomic_ui::component::Sizable as _;
+use isonomic_ui::component::button::Button;
+use isonomic_ui::*;
+use isonomic_ui_overlay::{OverlaySurface, overlay_control};
+
+fn dismissible(text: SharedString) -> impl IntoElement {
+    OverlaySurface::new()
+        .flex()
+        .items_center()
+        .gap_3()
+        .px_4()
+        .py_2()
+        .child(text)
+        .child(overlay_control(
+            Button::new("dismiss")
+                .label("Dismiss")
+                .small()
+                .on_click(|_event, window, _cx| window.remove_window()),
+        ))
+}
+```
 
 ### A card above a bar
 
@@ -169,6 +193,8 @@ so do not promise that it is hidden.
   showing or clicking it does not activate the application.
 - **Pointer.** Only the rounded shape of each surface takes it. While a
   button is held nothing changes hands, so a drag can cross the panel.
+- **Cost.** A shown overlay reads the pointer about 17 times a second, and
+  60 times while the pointer moves close to it. A hidden one does nothing.
 - **Spaces.** It is on every Space and over full-screen windows, stays when
   the application is hidden, and is not listed among its windows.
 - **Quitting.** An overlay is a window. An application that quits with its

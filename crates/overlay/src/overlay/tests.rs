@@ -94,7 +94,7 @@ fn only_the_drawn_shape_takes_the_pointer(cx: &mut TestAppContext) {
 }
 
 #[isonomic_ui::test]
-fn a_button_works_and_can_hide_the_overlay(cx: &mut TestAppContext) {
+fn a_button_on_the_overlay_works(cx: &mut TestAppContext) {
     start(cx);
     let pressed = Rc::new(Cell::new(0));
     let overlay = bar(pressed.clone());
@@ -103,34 +103,6 @@ fn a_button_works_and_can_hide_the_overlay(cx: &mut TestAppContext) {
     window.run_until_parked();
     window.simulate_click(point(px(264.), px(166.)), Modifiers::default());
     assert_eq!(pressed.get(), 1);
-
-    let own: Rc<RefCell<Option<Overlay>>> = Rc::default();
-    let closing = Overlay::new(size(px(100.), px(40.)), {
-        let own = own.clone();
-        move |_, cx| {
-            let own = own.clone();
-            OverlaySurface::new()
-                .child(
-                    div()
-                        .id("close")
-                        .size(px(40.))
-                        .pressable(true)
-                        .press_tint(cx)
-                        .on_click(move |_, _, cx| {
-                            own.borrow().as_ref().expect("set").hide(cx);
-                        }),
-                )
-                .into_any_element()
-        }
-    });
-    *own.borrow_mut() = Some(closing.clone());
-    window.update(|_, cx| closing.show(cx)).unwrap();
-    let mut second = VisualTestContext::from_window(closing.window().unwrap(), &window);
-    second.run_until_parked();
-    second.simulate_click(point(px(74.), px(44.)), Modifiers::default());
-    assert!(!closing.is_shown());
-    assert_eq!(second.windows(), vec![overlay.window().unwrap()]);
-    own.borrow_mut().take();
 }
 
 #[isonomic_ui::test]
@@ -171,4 +143,121 @@ fn a_held_button_changes_nothing() {
     // A press on the panel leaves it, and is let go outside.
     assert_eq!(taking.follow(Hit::Outside, true), Change::default());
     assert_eq!(taking.follow(Hit::Outside, false).take, Some(false));
+}
+
+/// The system's side of the overlay is scripted, so these run where the crate
+/// has no native panel.
+#[cfg(not(target_os = "macos"))]
+mod scripted {
+    use super::*;
+    use crate::native::{Pointer, script};
+
+    fn pointer_at(x: f32, y: f32) {
+        script::POINTER.set(Some(Pointer {
+            position: point(px(x), px(y)),
+            pressed: false,
+        }));
+    }
+
+    fn wait(cx: &mut TestAppContext, steps: u32) {
+        for _ in 0..steps {
+            cx.executor().advance_clock(FAR_INTERVAL);
+            cx.run_until_parked();
+        }
+    }
+
+    fn mouse(overlay: &Overlay, cx: &mut TestAppContext) -> Point<Pixels> {
+        let window = overlay.window().expect("shown");
+        cx.update(|cx| window.update(cx, |_, window, _| window.mouse_position()))
+            .expect("open")
+    }
+
+    #[isonomic_ui::test]
+    fn content_that_closes_its_window_hides_the_overlay(cx: &mut TestAppContext) {
+        start(cx);
+        let overlay = Overlay::new(size(px(100.), px(40.)), |_, cx| {
+            OverlaySurface::new()
+                .child(
+                    div()
+                        .id("close")
+                        .size(px(40.))
+                        .pressable(true)
+                        .press_tint(cx)
+                        .on_click(|_, window, _| window.remove_window()),
+                )
+                .into_any_element()
+        });
+        cx.update(|cx| overlay.show(cx)).unwrap();
+        let mut window = VisualTestContext::from_window(overlay.window().unwrap(), cx);
+        window.run_until_parked();
+        window.simulate_click(point(px(74.), px(44.)), Modifiers::default());
+        wait(cx, 1);
+        assert!(!overlay.is_shown());
+
+        script::CHANGES.set(1);
+        wait(cx, 2);
+        assert!(cx.windows().is_empty(), "a change of Space brought it back");
+    }
+
+    #[isonomic_ui::test]
+    fn a_change_of_space_opens_a_new_window(cx: &mut TestAppContext) {
+        start(cx);
+        let overlay = bar(Rc::default());
+        cx.update(|cx| overlay.show(cx)).unwrap();
+        cx.run_until_parked();
+        let first = overlay.window();
+        script::CHANGES.set(1);
+        wait(cx, 1);
+        assert_ne!(overlay.window(), first);
+        assert_eq!(cx.windows().len(), 1);
+        let second = overlay.window();
+        wait(cx, 3);
+        assert_eq!(overlay.window(), second, "one change, one new window");
+    }
+
+    #[isonomic_ui::test]
+    fn a_failed_move_is_tried_again(cx: &mut TestAppContext) {
+        start(cx);
+        let overlay = bar(Rc::default());
+        cx.update(|cx| overlay.show(cx)).unwrap();
+        cx.run_until_parked();
+        let first = overlay.window();
+        script::FAILS.set(true);
+        script::CHANGES.set(1);
+        wait(cx, 2);
+        assert_eq!(overlay.window(), first, "the old window stays");
+        assert_eq!(cx.windows().len(), 1);
+        script::FAILS.set(false);
+        wait(cx, RETRY_STEPS + 1);
+        assert_ne!(overlay.window(), first);
+        assert_eq!(cx.windows().len(), 1);
+    }
+
+    #[isonomic_ui::test]
+    fn the_hand_does_not_outlive_the_panel(cx: &mut TestAppContext) {
+        start(cx);
+        let overlay = bar(Rc::default());
+        pointer_at(264., 166.);
+        cx.update(|cx| overlay.show(cx)).unwrap();
+        wait(cx, 2);
+        assert!(script::HAND.get());
+        cx.update(|cx| overlay.hide(cx));
+        assert!(!script::HAND.get());
+    }
+
+    #[isonomic_ui::test]
+    fn a_pointer_that_left_is_over_nothing(cx: &mut TestAppContext) {
+        start(cx);
+        let overlay = bar(Rc::default());
+        pointer_at(184., 100.);
+        cx.update(|cx| overlay.show(cx)).unwrap();
+        wait(cx, 2);
+        assert_eq!(mouse(&overlay, cx), NOWHERE, "it never was on the bar");
+        pointer_at(184., 166.);
+        wait(cx, 1);
+        assert_eq!(mouse(&overlay, cx), point(px(184.), px(166.)));
+        pointer_at(184., 140.);
+        wait(cx, 1);
+        assert_eq!(mouse(&overlay, cx), NOWHERE);
+    }
 }

@@ -197,9 +197,8 @@ impl RenderOnce for OverlaySurface {
 /// Wraps a button, or anything else that can be pressed, on an
 /// [`OverlaySurface`], so the pointer turns into a hand over it.
 ///
-/// The system asks the active application for the shape of the pointer, and
-/// an overlay is never part of the active application. A control on an
-/// overlay therefore keeps its own cursor, hover and pressed styles, and is
+/// The system asks the key window for the shape of the pointer, and an
+/// overlay is never the key window. A control on an overlay therefore keeps its own cursor, hover and pressed styles, and is
 /// wrapped in this as well. Leave out the wrapper while the control is
 /// disabled.
 pub fn overlay_control(control: impl IntoElement) -> Div {
