@@ -115,7 +115,9 @@ pub(crate) fn untrack(window: WindowId, cx: &mut App) {
 
 /// An invisible layer that covers its parent and records its bounds each
 /// frame, when the window is an overlay's.
-fn recorder(record: impl FnOnce(&mut Drawn, Bounds<Pixels>) + 'static) -> impl IntoElement {
+fn recorder(
+    record: impl FnOnce(&mut Drawn, Bounds<Pixels>) + 'static,
+) -> impl IntoElement + Styled {
     canvas(
         move |bounds, window, cx| {
             let id = window.window_handle().window_id();
@@ -129,9 +131,7 @@ fn recorder(record: impl FnOnce(&mut Drawn, Bounds<Pixels>) + 'static) -> impl I
         |_, _, _, _| {},
     )
     .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
+    .inset_0()
 }
 
 /// A visible piece of an [`Overlay`](crate::Overlay): the part of the window
@@ -142,6 +142,9 @@ fn recorder(record: impl FnOnce(&mut Drawn, Bounds<Pixels>) + 'static) -> impl I
 /// defaults. Clicks outside its rounded shape go to what is behind it. An
 /// overlay can draw several, such as a bar with a card above it, and clicks
 /// between them pass through.
+///
+/// Do not put one inside a view drawn with `cached`: a frame that reuses the
+/// view does not record where the surface is, and clicks pass through it.
 ///
 /// In a window that is not an overlay it only draws.
 #[derive(IntoElement, Default)]
@@ -177,20 +180,27 @@ impl RenderOnce for OverlaySurface {
         surface.style().refine(&self.style);
         let rem = window.rem_size();
         let radii = &surface.style().corner_radii;
-        let radius = |length: Option<isonomic_ui::AbsoluteLength>| {
+        let pixels = |length: Option<isonomic_ui::AbsoluteLength>| {
             length.map_or(px(0.), |length| length.to_pixels(rem))
         };
         let corners = Corners {
-            top_left: radius(radii.top_left),
-            top_right: radius(radii.top_right),
-            bottom_right: radius(radii.bottom_right),
-            bottom_left: radius(radii.bottom_left),
+            top_left: pixels(radii.top_left),
+            top_right: pixels(radii.top_right),
+            bottom_right: pixels(radii.bottom_right),
+            bottom_left: pixels(radii.bottom_left),
         };
-        surface
-            .children(self.children)
-            .child(recorder(move |drawn, bounds| {
-                drawn.surfaces.push((bounds, corners))
-            }))
+        // An absolute child starts inside the border, which can be clicked too.
+        let border = surface.style().border_widths.clone();
+        let outset = |width| -pixels(width);
+        let (top, right) = (outset(border.top), outset(border.right));
+        let (bottom, left) = (outset(border.bottom), outset(border.left));
+        surface.children(self.children).child(
+            recorder(move |drawn, bounds| drawn.surfaces.push((bounds, corners)))
+                .top(top)
+                .right(right)
+                .bottom(bottom)
+                .left(left),
+        )
     }
 }
 

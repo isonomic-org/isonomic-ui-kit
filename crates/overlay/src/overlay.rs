@@ -106,12 +106,12 @@ impl Taking {
         let was = std::mem::replace(&mut self.hit, hit);
         Change {
             take: ((was == Hit::Outside) != (hit == Hit::Outside)).then_some(hit != Hit::Outside),
-            // The hand is asked for again on every step, because the active
-            // application sets the cursor too.
+            // The cursor is asked for again on every step, because the active
+            // application sets it too, such as to a text cursor.
             hand: match (was, hit) {
                 (_, Hit::Control) => Some(true),
-                (Hit::Control, _) => Some(false),
-                _ => None,
+                (_, Hit::Surface) | (Hit::Control, _) => Some(false),
+                (_, Hit::Outside) => None,
             },
         }
     }
@@ -258,8 +258,13 @@ impl Overlay {
         if let Some(before) = before {
             close(before.window, cx);
         }
-        // A new window takes the pointer to be over it wherever it is.
         if follows_pointer {
+            // The window was put on screen while it could not be told of it,
+            // and a screen of another density changes its scale.
+            window
+                .update(cx, |_, window, cx| window.bounds_changed(cx))
+                .ok();
+            // A new window takes the pointer to be over it wherever it is.
             tell(window, NOWHERE, cx);
         }
         follow(Rc::downgrade(&self.0), window, cx);

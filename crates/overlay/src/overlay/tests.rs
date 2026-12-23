@@ -94,6 +94,25 @@ fn only_the_drawn_shape_takes_the_pointer(cx: &mut TestAppContext) {
 }
 
 #[isonomic_ui::test]
+fn a_border_takes_the_pointer(cx: &mut TestAppContext) {
+    start(cx);
+    let overlay = Overlay::new(size(px(100.), px(40.)), |_, _| {
+        OverlaySurface::new()
+            .size(px(40.))
+            .rounded(px(0.))
+            .border_4()
+            .into_any_element()
+    });
+    cx.update(|cx| overlay.show(cx)).unwrap();
+    cx.run_until_parked();
+    // 40 by 40 in the middle of a window 148 wide.
+    for (x, y) in [(55., 44.), (93., 44.), (74., 25.), (74., 63.)] {
+        assert_eq!(hit(&overlay, x, y), Hit::Surface, "{x}, {y}");
+    }
+    assert_eq!(hit(&overlay, 53., 44.), Hit::Outside);
+}
+
+#[isonomic_ui::test]
 fn a_button_on_the_overlay_works(cx: &mut TestAppContext) {
     start(cx);
     let pressed = Rc::new(Cell::new(0));
@@ -126,8 +145,9 @@ fn dropping_the_last_handle_closes_the_window(cx: &mut TestAppContext) {
 fn the_panel_takes_the_pointer_only_over_a_surface() {
     let mut taking = Taking::default();
     assert_eq!(taking.follow(Hit::Outside, false), Change::default());
-    assert_eq!(taking.follow(Hit::Surface, false).take, Some(true));
-    assert_eq!(taking.follow(Hit::Surface, false), Change::default());
+    let entered = taking.follow(Hit::Surface, false);
+    assert_eq!((entered.take, entered.hand), (Some(true), Some(false)));
+    assert_eq!(taking.follow(Hit::Surface, false).take, None);
     let on_control = taking.follow(Hit::Control, false);
     assert_eq!((on_control.take, on_control.hand), (None, Some(true)));
     let left = taking.follow(Hit::Outside, false);

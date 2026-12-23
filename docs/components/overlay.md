@@ -63,7 +63,8 @@ fn start(recording: Entity<Recording>, cx: &mut App) -> Result<Overlay> {
 }
 ```
 
-Keep the `Overlay`: its window closes when the last clone is dropped. The
+Do not draw a surface inside a view that uses `cached`: clicks would pass
+through it. Keep the `Overlay`: its window closes when the last clone is dropped. The
 content is drawn again when an entity it read changes.
 
 Every `show` opens a new window, on the screen the pointer is on, and a shown
@@ -172,7 +173,7 @@ fn call_offer() -> Overlay {
             .into_any_element()
     })
     .position(OverlayPosition::TopRight)
-    .margin(px(16.))
+    .margin(px(32.))
     .in_screen_sharing(true)
 }
 ```

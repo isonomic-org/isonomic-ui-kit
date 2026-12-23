@@ -38,7 +38,7 @@ mod check {
         AnyWindowHandle, App, AppContext as _, AsyncApp, Context, IntoElement, ParentElement as _,
         QuitMode, Render, Styled as _, Window, WindowOptions, div, px, size,
     };
-    use isonomic_ui_overlay::{Overlay, OverlaySurface, overlay_control};
+    use isonomic_ui_overlay::{Overlay, OverlayPosition, OverlaySurface, overlay_control};
     use objc2::{MainThreadMarker, rc::Retained};
     use objc2_app_kit::{
         NSCursor, NSStatusWindowLevel, NSView, NSWindow, NSWindowNumberListOptions,
@@ -306,9 +306,35 @@ mod check {
                         cx.update(|cx| below.update(cx, |_, window, _| window.toggle_fullscreen()))
                             .expect("the window is open");
                     };
+                    // Shown before the Space changes, it moves along.
+                    let moves = Overlay::new(size(px(100.), px(40.)), |_, _| {
+                        OverlaySurface::new().child("Stays").into_any_element()
+                    })
+                    .position(OverlayPosition::TopRight)
+                    .margin(px(16.));
+                    cx.update(|cx| moves.show(cx)).expect("shows");
+                    let first = moves.window();
+                    let panel = cx.update(|cx| native(first.expect("shown"), cx));
+                    let usable = panel.screen().expect("on a screen").visibleFrame();
+                    let top = usable.origin.y + usable.size.height;
+                    let frame = panel.frame();
+                    // 16 under the menu bar, and the window is 24 larger.
+                    if (frame.origin.y + frame.size.height - (top + 8.)).abs() > 1. {
+                        misses += 1;
+                        println!("at the top right: {frame:?} in {usable:?}");
+                    }
                     full_screen(cx);
                     // The move to its own Space is animated.
                     cx.background_executor().timer(Duration::from_secs(3)).await;
+                    let moved = cx.update(|cx| {
+                        moves.window() != first
+                            && on_screen(&native(moves.window().expect("shown"), cx))
+                    });
+                    if !moved {
+                        misses += 1;
+                        println!("a shown panel did not move to the new Space");
+                    }
+                    cx.update(|cx| moves.hide(cx));
                     let full = cx
                         .update(|cx| below.update(cx, |_, window, _| window.is_fullscreen()))
                         .expect("the window is open");
