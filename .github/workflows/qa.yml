@@ -13,6 +13,8 @@
 # - macos: build the QA gallery on macOS and check every story stays up. It
 #   runs on the project's own cloud Mac runners (labels self-hosted, macOS,
 #   isonomic-parity), never on GitHub's macOS machines.
+# - overlay: show the floating panel over a window, a full-screen
+#   window and another application on the same runners, and ask the system about each one.
 #
 # The QA gallery and runner live in the separate qa/ workspace and are never
 # part of a release build.
@@ -30,6 +32,11 @@ on:
         default: false
       macos:
         description: "Smoke-launch every story on a cloud Mac runner"
+        type: boolean
+        default: false
+
+      overlay:
+        description: "Show the overlay 250 times on a cloud Mac runner"
         type: boolean
         default: false
 
@@ -191,3 +198,15 @@ jobs:
             fi
           done < /tmp/stories.txt
           exit $status
+
+  overlay:
+    name: Overlay over other windows (macOS)
+    if: inputs.overlay
+    runs-on: [self-hosted, macOS, isonomic-parity]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Rust toolchain
+        run: rustup toolchain install 1.98 --profile minimal && rustup default 1.98
+      - name: Show it 250 times
+        run: cargo test -p isonomic-ui-overlay --test native

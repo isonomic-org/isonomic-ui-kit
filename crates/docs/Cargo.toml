@@ -9,6 +9,7 @@ description = "Compiles every Rust example in docs/components and checks the pag
 [dependencies]
 isonomic-ui = { workspace = true }
 isonomic-ui-extra = { workspace = true }
+isonomic-ui-overlay = { workspace = true }
 
 [lints]
 workspace = true

@@ -4503,6 +4503,7 @@ version = "0.1.0"
 dependencies = [
  "isonomic-ui",
  "isonomic-ui-extra",
+ "isonomic-ui-overlay",
 ]
 
 [[package]]
@@ -4547,6 +4548,7 @@ dependencies = [
  "isonomic-ui",
  "isonomic-ui-extra",
  "isonomic-ui-fps",
+ "isonomic-ui-overlay",
  "itertools 0.14.0",
  "lsp-types",
  "objc2 0.6.4",
@@ -4572,6 +4574,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "isonomic-ui-overlay"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "block2 0.6.2",
+ "isonomic-ui",
+ "log",
+ "objc2 0.6.4",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
 ]
 
 [[package]]

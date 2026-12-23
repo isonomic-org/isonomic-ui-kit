@@ -29,7 +29,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const CRATES: &[&str] = &["base", "component", "extra", "gallery", "fps"];
+const CRATES: &[&str] = &["base", "component", "extra", "gallery", "fps", "overlay"];
 const BASELINE: &str = "tests/cursor_rule_baseline.txt";
 
 /// What a function is missing.

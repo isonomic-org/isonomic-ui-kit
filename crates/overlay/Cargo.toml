@@ -1,0 +1,58 @@
+[package]
+name = "isonomic-ui-overlay"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+license = "GPL-3.0-or-later"
+description = "Panels for Isonomic UI that float over other applications."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+anyhow.workspace = true
+isonomic-ui = { workspace = true }
+log.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = [
+    "NSApplication",
+    "NSCursor",
+    "NSEvent",
+    "NSGraphics",
+    "NSImage",
+    "NSPanel",
+    "NSResponder",
+    "NSScreen",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+    "block2",
+] }
+objc2-foundation = { version = "0.3", features = [
+    "NSDictionary",
+    "NSGeometry",
+    "NSNotification",
+    "NSOperation",
+    "NSString",
+    "NSValue",
+    "block2",
+] }
+raw-window-handle.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+isonomic-ui = { workspace = true, features = ["test-support"] }
+
+
+[[test]]
+name = "native"
+# Shows real panels on a real desktop and asks the system about each one.
+# Requires a macOS desktop session. Select explicitly with
+# `cargo test -p isonomic-ui-overlay --test native`.
+test = false
+harness = false
