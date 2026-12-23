@@ -761,7 +761,7 @@ impl LineLayoutCache {
             let mut layout = self
                 .platform_text_system
                 .layout_line(&text, font_size, runs);
-            super::bidi_wrap::list_from_the_left(&mut layout);
+            super::bidi_wrap::list_from_the_left(&mut layout, &text);
 
             if let Some(force_width) = force_width {
                 apply_force_width_to_layout(&mut layout, force_width);
