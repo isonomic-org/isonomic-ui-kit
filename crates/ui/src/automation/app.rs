@@ -97,7 +97,13 @@ pub(crate) fn clock(request: &Request, _: &mut Window, cx: &mut App) -> Result<V
         let ms = advance
             .as_u64()
             .ok_or("\"advance\" must be a whole number of milliseconds, 0 or more")?;
-        clock::advance(cx, Duration::from_millis(ms));
+        if ms > MAX_ADVANCE_MS {
+            return Err(format!(
+                "\"advance\" moves the clock by at most {MAX_ADVANCE_MS} ms (100 years) a call"
+            ));
+        }
+        clock::advance(cx, Duration::from_millis(ms))
+            .ok_or("\"advance\" moves the clock past what this platform can hold")?;
     }
     if release || set.is_some() || advance.is_some() {
         cx.refresh_windows();
@@ -109,6 +115,9 @@ pub(crate) fn clock(request: &Request, _: &mut Window, cx: &mut App) -> Result<V
         "utc": utc(now),
     }))
 }
+
+/// The most one `advance` moves the clock: 100 years.
+const MAX_ADVANCE_MS: u64 = 100 * 366 * 86_400_000;
 
 /// `seed`: fixes the application's random choices with `value`, or lets
 /// them differ again with `release`; answers the seed in force.
@@ -141,7 +150,7 @@ fn time(value: &Value) -> Result<SystemTime, String> {
     })
 }
 
-/// Parses `YYYY-MM-DDTHH:MM:SS[.fraction]Z`, from 1970 on.
+/// Parses `YYYY-MM-DDTHH:MM:SS[.fraction]Z`, from 1970 to 9999.
 fn parse_utc(text: &str) -> Option<SystemTime> {
     let text = text.strip_suffix('Z').or_else(|| text.strip_suffix('z'))?;
     let (date, clock) = text.split_once(['T', 't', ' '])?;
@@ -157,7 +166,8 @@ fn parse_utc(text: &str) -> Option<SystemTime> {
     let hour: u64 = clock.next()?.parse().ok()?;
     let minute: u64 = clock.next()?.parse().ok()?;
     let second: u64 = clock.next()?.parse().ok()?;
-    if !(1..=12).contains(&month)
+    if !(1970..=9999).contains(&year)
+        || !(1..=12).contains(&month)
         || day == 0
         || day > days_in_month(year, month)
         || hour > 23
@@ -170,12 +180,13 @@ fn parse_utc(text: &str) -> Option<SystemTime> {
     let days = u64::try_from(days_from_civil(year, month, day)).ok()?;
     let nanos = format!("{fraction:0<9}").get(..9)?.parse::<u32>().ok()?;
     let secs = days * 86_400 + hour * 3_600 + minute * 60 + second;
-    Some(UNIX_EPOCH + Duration::new(secs, nanos))
+    UNIX_EPOCH.checked_add(Duration::new(secs, nanos))
 }
 
 fn millis(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64)
+    time.duration_since(UNIX_EPOCH).map_or(0, |since| {
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    })
 }
 
 /// `time` as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
@@ -256,6 +267,8 @@ mod tests {
             "1969-12-31T23:59:59Z",
             "2026-12-23T09:30:05.x1Z",
             "yesterday",
+            "10000-01-01T00:00:00Z",
+            "9999999999999999-01-01T00:00:00Z",
         ] {
             assert_eq!(parse_utc(bad), None, "{bad}");
         }

@@ -66,19 +66,20 @@ pub fn pin(cx: &mut App, at: SystemTime) {
 
 /// Moves the clock forward by `by`, both wall-clock and monotonic, and
 /// answers the new time. An unpinned clock is pinned at the current time
-/// first.
+/// first. Answers `None`, and leaves the clock alone, when the new time is
+/// past what the platform can hold.
 #[cfg(feature = "test-support")]
-pub fn advance(cx: &mut App, by: Duration) -> SystemTime {
+pub fn advance(cx: &mut App, by: Duration) -> Option<SystemTime> {
     let current = pinned(cx).unwrap_or_else(|| Pinned {
         system: SystemTime::now(),
         instant: Instant::now(),
     });
     let next = Pinned {
-        system: current.system + by,
-        instant: current.instant + by,
+        system: current.system.checked_add(by)?,
+        instant: current.instant.checked_add(by)?,
     };
     cx.default_global::<ClockState>().pinned = Some(next);
-    next.system
+    Some(next.system)
 }
 
 /// Lets the clock follow the system again.
@@ -107,8 +108,10 @@ mod tests {
             assert_eq!(instant(cx), start);
             assert_eq!(
                 advance(cx, Duration::from_secs(90)),
-                at + Duration::from_secs(90)
+                Some(at + Duration::from_secs(90))
             );
+            assert_eq!(advance(cx, Duration::MAX), None);
+            assert_eq!(now(cx), at + Duration::from_secs(90));
             assert_eq!(now(cx), at + Duration::from_secs(90));
             assert_eq!(instant(cx) - start, Duration::from_secs(90));
             unpin(cx);

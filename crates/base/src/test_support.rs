@@ -475,7 +475,19 @@ pub fn semantic_snapshots(window: &Window) -> Vec<ElementSnapshot> {
             .collect();
         live.iter()
             .filter(|entry| !owners.contains(&entry.global_id))
-            .map(|entry| entry.snapshot(entries))
+            .map(|entry| {
+                // A frame whose owner was not drawn reports its own facts.
+                let owner_live = entry
+                    .semantic_owner
+                    .borrow()
+                    .as_ref()
+                    .is_none_or(|owner| entries.get(owner).and_then(Weak::upgrade).is_some());
+                if owner_live {
+                    entry.snapshot(entries)
+                } else {
+                    entry.facts.borrow().clone()
+                }
+            })
             .collect()
     })
 }

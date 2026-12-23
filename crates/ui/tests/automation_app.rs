@@ -125,6 +125,11 @@ fn moves_the_application_clock(cx: &mut TestAppContext) {
         (json!({"call": "clock", "set": "tomorrow"}), "bad time"),
         (json!({"call": "clock", "set": true}), "UTC time"),
         (json!({"call": "clock", "advance": -5}), "whole number"),
+        (json!({"call": "clock", "advance": u64::MAX}), "at most"),
+        (
+            json!({"call": "clock", "set": "9999999999999999-01-01T00:00:00Z"}),
+            "bad time",
+        ),
         (
             json!({"call": "clock", "release": true, "advance": 5}),
             "goes alone",
