@@ -47,8 +47,8 @@
 //! | `tree` | `texts` | Every observed element, nested, with role, name, value, state, bounds, actions and id path; `texts: true` adds drawn text |
 //! | `find` | `target` | Every element the target matches |
 //! | `act` | `target`, `action`, `button`, `offset`, `to`, `delta` | `click`, `double`, `right`, `hover`, `press`, `release`, `drag_to` (to `to`), `scroll` (by `delta`) or `focus` |
-//! | `key` | `keys` | Presses keystrokes such as `"cmd-a"` at the focus |
-//! | `type` | `text` | Types text at the focus |
+//! | `key` | `keys` | Presses keystrokes such as `"cmd-a"` at the focus, each once what the last one changed has reached every view |
+//! | `type` | `text` | Types text at the focus, a character at a time, the same way |
 //! | `wait` | `until`, `target`, `value`, `frames`, `limit` | Returns once `present`, `absent`, `focused`, `value` or `idle` holds |
 //! | `shot` | `path`, `target` | Writes the last frame as a PNG |
 //! | `window` | `size`, `theme`, `scale`, `text_size`, `reduce_motion` | Sets the window's presentation and answers it |
@@ -77,7 +77,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-use crate::{AnyWindowHandle, App, AppContext as _, AsyncApp, Task};
+use crate::{AnyWindowHandle, App, AppContext as _, AsyncApp, Keystroke, Task};
 use request::Request;
 use wait::{Condition, Look, Watch};
 
@@ -88,6 +88,10 @@ pub use server::MAX_SOCKET_PATH;
 pub const SOCKET_VARIABLE: &str = "ISONOMIC_UI_AUTOMATION_SOCKET";
 /// The environment variable that names the call log for [`AutomationOptions::from_env`].
 pub const LOG_VARIABLE: &str = "ISONOMIC_UI_AUTOMATION_LOG";
+
+fn gone(error: impl std::fmt::Display) -> String {
+    format!("the window is gone: {error}")
+}
 
 /// The calls the port answers.
 pub const CALLS: &[&str] = &[
@@ -254,13 +258,51 @@ impl Port {
         answer.to_string()
     }
 
+    fn read_keys(
+        &self,
+        request: &Request,
+        read: fn(&Request, &mut crate::Window, &mut App) -> Result<Vec<Keystroke>, String>,
+        cx: &mut AsyncApp,
+    ) -> Result<Vec<Keystroke>, String> {
+        cx.update_window(self.window, |_, window, cx| read(request, window, cx))
+            .map_err(gone)?
+    }
+
+    /// Presses each key, or types it when it is only a character. What a key
+    /// changes reaches the views when an update of the window ends, and an
+    /// event can draw a frame before it is handled: a field its owner keeps
+    /// would be drawn back to the value it had. So each event has an update
+    /// of its own, as it has when a person types. A key may close the
+    /// window: that fails only a key that comes after it.
+    fn strike(&self, keys: &[Keystroke], typed: bool, cx: &mut AsyncApp) -> Result<(), String> {
+        use crate::test::{TestWindowExt as _, key_down, key_up};
+        for key in keys {
+            let key = key.clone();
+            let down = cx.update_window(self.window, |_, window, cx| {
+                window.render_frame(cx);
+                if typed {
+                    window.dispatch_keystroke(key.clone(), cx);
+                    key
+                } else {
+                    key_down(window, key, cx)
+                }
+            });
+            let key = down.map_err(gone)?;
+            if !typed {
+                let _ = cx.update_window(self.window, |_, window, cx| key_up(window, key, cx));
+            }
+        }
+        let _ = cx.update_window(self.window, |_, window, cx| window.render_frame(cx));
+        Ok(())
+    }
+
     async fn answer(&mut self, request: &Request, cx: &mut AsyncApp) -> Result<Value, String> {
         let window = self.window;
         let on_window =
             |cx: &mut AsyncApp,
              f: fn(&Request, &mut crate::Window, &mut App) -> Result<Value, String>| {
                 cx.update_window(window, |_, window, cx| f(request, window, cx))
-                    .map_err(|error| format!("the window is gone: {error}"))?
+                    .map_err(gone)?
             };
         match request.call.as_str() {
             "hello" => Ok(json!({
@@ -284,8 +326,20 @@ impl Port {
                 Ok(json!({ "found": found.iter().map(tree::Found::json).collect::<Vec<_>>() }))
             }),
             "act" => on_window(cx, act::act),
-            "key" => on_window(cx, act::key),
-            "type" => on_window(cx, act::type_text),
+            "key" => {
+                let keys = self.read_keys(request, act::keys, cx)?;
+                self.strike(&keys, false, cx)?;
+                let named = match &request.args["keys"] {
+                    Value::String(one) => json!([one]),
+                    list => list.clone(),
+                };
+                Ok(json!({ "keys": named }))
+            }
+            "type" => {
+                let keys = self.read_keys(request, act::characters, cx)?;
+                self.strike(&keys, true, cx)?;
+                Ok(json!({ "typed": keys.len() }))
+            }
             "shot" => on_window(cx, settings::shot),
             "window" => on_window(cx, settings::window),
             "clock" => on_window(cx, app::clock),
@@ -295,7 +349,7 @@ impl Port {
                 cx.update_window(window, |_, window, cx| {
                     app::state(request, facts.as_ref(), window, cx)
                 })
-                .map_err(|error| format!("the window is gone: {error}"))?
+                .map_err(gone)?
             }
             "wait" => self.wait(request, cx).await,
             "log" => {
@@ -329,7 +383,7 @@ impl Port {
                 .update_window(window, |_, window, cx| {
                     watch.look_after(drawn, &condition, window, cx)
                 })
-                .map_err(|error| format!("the window is gone: {error}"))?;
+                .map_err(gone)?;
             frames += 1;
             let why = match look {
                 Look::Met(found) => {
@@ -357,7 +411,7 @@ impl Port {
                 });
                 window.refresh();
             })
-            .map_err(|error| format!("the window is gone: {error}"))?;
+            .map_err(gone)?;
             let timer = cx.background_executor().timer(Duration::from_millis(100));
             drawn = smol::future::or(async { finished.recv().await.is_ok() }, async {
                 timer.await;

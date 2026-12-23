@@ -15,7 +15,7 @@ use super::{
 use crate::{
     App, InputEvent as _, Keystroke, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, Window,
     point, px,
-    test::{TestWindowExt as _, mouse_down, mouse_up, move_pointer},
+    test::{TestWindowExt as _, character, mouse_down, mouse_up, move_pointer},
 };
 
 /// The actions `act` takes.
@@ -170,45 +170,40 @@ fn focus(window: &mut Window, target: &Found, cx: &mut App) -> Result<(), String
     ))
 }
 
-fn keystroke(source: &str, cx: &App) -> Result<(), String> {
+fn keystroke(source: &str, cx: &App) -> Result<Keystroke, String> {
     if source.trim().is_empty() {
         return Err("bad keystroke \"\": name a key, such as \"enter\"".into());
     }
     Keystroke::parse_with_os(source, cx.platform_info().os)
-        .map(|_| ())
         .map_err(|error| format!("bad keystroke {source:?}: {error}"))
 }
 
 /// `key`: one keystroke, as `"cmd-a"`, or a list of them, to the focus.
-pub(crate) fn key(request: &Request, window: &mut Window, cx: &mut App) -> Result<Value, String> {
-    let keys: Vec<String> = match request.args.get("keys") {
-        Some(Value::String(one)) => vec![one.clone()],
+pub(crate) fn keys(
+    request: &Request,
+    _: &mut Window,
+    cx: &mut App,
+) -> Result<Vec<Keystroke>, String> {
+    let keys: Vec<&str> = match request.args.get("keys") {
+        Some(Value::String(one)) => vec![one],
         Some(Value::Array(items)) => items
             .iter()
             .map(|item| {
                 item.as_str()
-                    .map(str::to_string)
                     .ok_or_else(|| "\"keys\" holds keystrokes as strings".to_string())
             })
             .collect::<Result<_, _>>()?,
         _ => return Err("key needs \"keys\": a keystroke such as \"cmd-a\", or a list".into()),
     };
-    for source in &keys {
-        keystroke(source, cx)?;
-    }
-    for source in &keys {
-        window.press(source, cx);
-    }
-    Ok(json!({ "keys": keys }))
+    keys.into_iter().map(|key| keystroke(key, cx)).collect()
 }
 
-/// `type`: text to the focus, one character at a time.
-pub(crate) fn type_text(
+/// `type`: the keystrokes that bring `text` to the focus, one a character.
+pub(crate) fn characters(
     request: &Request,
-    window: &mut Window,
+    _: &mut Window,
     cx: &mut App,
-) -> Result<Value, String> {
+) -> Result<Vec<Keystroke>, String> {
     let text = request.require_str("text")?;
-    window.input(text, cx);
-    Ok(json!({ "typed": text.chars().count() }))
+    Ok(text.chars().map(|one| character(one, cx)).collect())
 }
