@@ -182,7 +182,7 @@ use isonomic_ui::component::{ActiveTheme as _, IconName, StyledExt as _, h_flex,
 use isonomic_ui::*;
 
 fn teammate() -> impl IntoElement {
-    div().id("teammate").child("Priya").tooltip(|window, cx| {
+    div().id("teammate").child("Asha").tooltip(|window, cx| {
         Tooltip::element(|_, cx| {
             v_flex()
                 .gap_1()

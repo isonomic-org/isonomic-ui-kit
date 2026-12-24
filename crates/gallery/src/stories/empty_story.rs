@@ -259,10 +259,10 @@ impl Render for EmptyStory {
                                                 .src("https://github.com/identicons/aster.png"),
                                         ),
                                     )
-                                    .title(EmptyTitle::new().child("Alex is offline"))
+                                    .title(EmptyTitle::new().child("Robin is offline"))
                                     .description(
                                         EmptyDescription::new().child(
-                                            "You can leave a message for Alex to read when they're back.",
+                                            "You can leave a message for Robin to read when they're back.",
                                         ),
                                     ),
                             )
@@ -273,7 +273,7 @@ impl Render for EmptyStory {
                                         .label("Leave a message…")
                                         .on_click(|_, window, cx| {
                                             window.open_dialog(cx, |dialog, _, _| {
-                                                dialog.title("Message Alex").child(
+                                                dialog.title("Message Robin").child(
                                                     "Your message composer can open here while the empty state stays in the background.",
                                                 )
                                             });

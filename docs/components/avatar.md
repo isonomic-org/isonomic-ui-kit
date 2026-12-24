@@ -25,7 +25,7 @@ use isonomic_ui::*;
 fn author() -> impl IntoElement {
     Avatar::new()
         .name("Asha Rowan")
-        .src("https://images.example.org/team/priya.png")
+        .src("https://images.example.org/team/asha.png")
 }
 ```
 

@@ -53,7 +53,7 @@ fn complete() -> impl IntoElement {
         .child("The invoice is attached, due Friday.");
     Message::new()
         .avatar_slot(MessageAvatar::new().child(Avatar::new().name("Asha Rowan").size_8()))
-        .header(MessageHeader::new().child("Priya").child("14:02"))
+        .header(MessageHeader::new().child("Asha").child("14:02"))
         .content(MessageContent::new().bubble(body))
         .footer(MessageFooter::new().child("Seen"))
 }

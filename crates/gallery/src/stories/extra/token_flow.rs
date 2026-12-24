@@ -106,7 +106,7 @@ impl Render for TokenFlowStory {
             .child(
                 TokenFlow::new("token-flow", sources, models, outcomes, links)
                     .title("Answer a return question")
-                    .previous(Some(232_000.), Some(1.12)),
+                    .previous(Some(232_000.), Some(0.90)),
             )
             .child(live)
     }

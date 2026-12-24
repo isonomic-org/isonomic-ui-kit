@@ -13,7 +13,7 @@ use isonomic_ui_extra::handoff_swimlanes::{
     HandoffSwimlanes, LaneKind, SwimLane, SwimTask, TaskKind, TaskStatus,
 };
 
-/// A made-up billing fix moving between you, a lead, a coder, a reviewer
+/// A made-up order export fix moving between you, a lead, a coder, a reviewer
 /// and a deploy tool, waiting on your approval; and the same run finished.
 pub struct HandoffSwimlanesStory {
     approved: bool,

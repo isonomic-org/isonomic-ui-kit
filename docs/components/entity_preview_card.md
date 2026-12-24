@@ -37,14 +37,14 @@ use isonomic_ui_extra::entity_preview_card::{EntityKind, EntityPreview, EntityPr
 
 fn handoff_note() -> impl IntoElement {
     let teammate = EntityPreviewCard::new(
-        "owner-priya",
-        "Priya",
+        "owner-asha",
+        "Asha",
         EntityPreview::new(EntityKind::Person, "Asha Rowan", "Help desk lead, Lisbon")
             .status("On call", Tone::Success)
             .fact("Queue", "14 open tickets")
             .fact("Local time", "16:40"),
     )
-    .on_open(|_window, _cx| println!("open Priya's profile"));
+    .on_open(|_window, _cx| println!("open Asha's profile"));
 
     h_flex()
         .flex_wrap()

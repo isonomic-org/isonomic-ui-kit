@@ -13,7 +13,7 @@ use isonomic_ui_extra::agent_loop::{
     AgentLoop, ArtifactKind, ArtifactStatus, LoopArtifact, LoopBack, LoopStep, StepStatus,
 };
 
-/// A made-up dev loop on a shop's coupon feature, and a small finished one.
+/// A made-up dev loop on an app's profile screen, and a small finished one.
 pub struct AgentLoopStory;
 
 impl AgentLoopStory {

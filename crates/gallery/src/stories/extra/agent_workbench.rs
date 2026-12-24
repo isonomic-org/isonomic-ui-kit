@@ -55,8 +55,8 @@ fn tools(cx: &App) -> Vec<WorkbenchTool> {
             .color(theme.info)
             .scope("View & post · Team")
             .last("Booked the design sync", "Yesterday")
-            .detail("Calendar", "Work")
-            .detail("May", "Read and book"),
+            .detail("Calendar", "Team")
+            .detail("May", "View and post"),
         WorkbenchTool::new("drive", "Shared drive", AssetIcon::FolderShared)
             .color(theme.success)
             .scope("Read & share · Product")

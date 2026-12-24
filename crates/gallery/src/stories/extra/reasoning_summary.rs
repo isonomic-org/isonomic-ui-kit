@@ -13,7 +13,7 @@ use isonomic_ui_extra::reasoning_summary::{
     Effort, ReasonModel, ReasonSource, ReasonStep, ReasoningSummary,
 };
 
-/// A made-up answer about rate limits, reasoned by three models, and the
+/// A made-up answer about upload caps, reasoned by three models, and the
 /// same kind of answer still reasoning.
 pub struct ReasoningSummaryStory;
 
