@@ -563,6 +563,72 @@ fn home_and_end_move_in_a_menu(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+/// A menu with a control of its own that answers Home and End.
+struct MenuWithControl {
+    control: FocusHandle,
+    heard: Rc<RefCell<Vec<String>>>,
+}
+
+impl Render for MenuWithControl {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (control, heard) = (self.control.clone(), self.heard.clone());
+        div()
+            .size_full()
+            .p_4()
+            .child(
+                Button::new("view")
+                    .label("View")
+                    .dropdown_menu(move |menu, _, _| {
+                        let (control, heard) = (control.clone(), heard.clone());
+                        menu.item(PopupMenuItem::new("First"))
+                            .item(PopupMenuItem::element(move |_, _| {
+                                let heard = heard.clone();
+                                div()
+                                    .id("control")
+                                    .test_support()
+                                    .track_focus(&control)
+                                    .size(px(20.))
+                                    .on_key_down(move |event, _, _| {
+                                        heard.borrow_mut().push(event.keystroke.key.clone())
+                                    })
+                            }))
+                    }),
+            )
+    }
+}
+
+/// A focused control inside a menu gets Home, End and Space, and the menu
+/// neither moves nor chooses.
+#[isonomic_ui::test]
+fn a_control_inside_a_menu_keeps_its_keys(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let heard = Rc::<RefCell<Vec<String>>>::default();
+    let (handle, view) = common::open_window(cx, Some(size(px(640.), px(480.))), {
+        let heard = heard.clone();
+        |_, cx| {
+            cx.new(|cx| MenuWithControl {
+                control: cx.focus_handle(),
+                heard,
+            })
+        }
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("view", cx);
+        window.render_frame(cx);
+        view.read(cx).control.clone().focus(window, cx);
+        window.render_frame(cx);
+        for key in ["home", "end", "space"] {
+            window.press(key, cx);
+        }
+        assert_eq!(*heard.borrow(), ["home", "end", "space"]);
+        let menu = window.within("popup-menu");
+        assert_ne!(menu.find(0usize).selected(), Some(true));
+        assert_ne!(menu.find(1usize).selected(), Some(true));
+    })
+    .unwrap();
+}
+
 /// Assistive technology hears which items are disabled, and that a separator
 /// is not an item.
 #[isonomic_ui::test]

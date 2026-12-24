@@ -623,7 +623,7 @@ fn job_actions(id: SharedString, pinned: bool) -> impl IntoElement {
 | Key | Action |
 | --- | --- |
 | `Down` or `Up` | Next or previous row, wrapping round and skipping disabled rows. |
-| `Home` or `End` | First or last row that can be picked. |
+| `Home` or `End` | First or last row that can be picked. A control inside the menu, such as a slider, keeps these keys while it has focus. |
 | a letter | Jump to the next row that starts with what you typed. |
 | `Enter` or `Space` | Pick the row, or open its submenu. While you are typing a row's name, `Space` is part of the name. |
 | `Right` or `Left` | Step into a submenu and back out. |

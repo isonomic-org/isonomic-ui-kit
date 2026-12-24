@@ -1176,7 +1176,12 @@ impl PopupMenu {
         }
     }
 
-    fn select_first(&mut self, _: &SelectFirst, _: &mut Window, cx: &mut Context<Self>) {
+    fn select_first(&mut self, _: &SelectFirst, window: &mut Window, cx: &mut Context<Self>) {
+        // A slider or other control inside the menu has these keys itself.
+        if !self.focus_handle.is_focused(window) {
+            cx.propagate();
+            return;
+        }
         cx.stop_propagation();
         let first = self.clickable_menu_items().next().map(|(ix, _)| ix);
         if let Some(ix) = first {
@@ -1184,7 +1189,12 @@ impl PopupMenu {
         }
     }
 
-    fn select_last(&mut self, _: &SelectLast, _: &mut Window, cx: &mut Context<Self>) {
+    fn select_last(&mut self, _: &SelectLast, window: &mut Window, cx: &mut Context<Self>) {
+        // A slider or other control inside the menu has these keys itself.
+        if !self.focus_handle.is_focused(window) {
+            cx.propagate();
+            return;
+        }
         cx.stop_propagation();
         let last = self.clickable_menu_items().last().map(|(ix, _)| ix);
         if let Some(ix) = last {
