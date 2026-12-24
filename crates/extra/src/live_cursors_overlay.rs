@@ -6,9 +6,9 @@
 //! The document is laid out word by word. Each collaborator, person or
 //! assistant, has a colour: their selection is tinted in it, their cursor
 //! is a bar of it with their name on a flag, and their suggestions show the
-//! words they'd remove struck through beside the words they'd add. A list
-//! at the side names everyone present and every open suggestion, with
-//! accept and reject buttons.
+//! words they'd remove struck through beside the words they'd add. The
+//! header shows everyone present, and a list at the side holds every open
+//! suggestion with accept and reject buttons.
 
 use std::rc::Rc;
 

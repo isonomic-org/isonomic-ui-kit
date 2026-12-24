@@ -142,7 +142,7 @@ fn focus_code(field: &Entity<VerificationCodeField>, window: &mut Window, cx: &m
 | `groups` | `Vec<usize>` | one group | Splits the boxes, such as `vec![3, 3]`, with a short dash between groups; ignored unless the sizes add up to the length. |
 | `heading` | `impl Into<SharedString>` | none | A heading over the boxes, which then sit on a card. |
 | `sent_to` | `impl Into<SharedString>` | none | The address the code went to, named under the heading. |
-| `icon` | `impl Into<Icon>` | none | An icon above the heading. |
+| `icon` | `impl Into<Icon>` | an envelope | An icon above the heading. |
 | `footer` | `impl Into<SharedString>` | none | A quiet line under everything. |
 | `code` | returns `&str` | empty | The digits typed so far. |
 | `set_code` | `(&str, cx)` | empty | Fills the boxes, such as from a message the app read. |

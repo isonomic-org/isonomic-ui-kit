@@ -175,8 +175,12 @@ fn in_minutes() -> impl IntoElement {
 
 ## Keyboard interactions
 
-The timeline has no keyboard stops of its own; it is read as a list by
-screen readers, and everything it draws is also in the words of each row.
+| Key | Action |
+| --- | --- |
+| `Tab` | Moves through the steps; the focused one comes forward with what it waits on, as under the pointer |
+
+Screen readers read the timeline as a list, and everything it draws is also
+in the words of each row.
 
 ## Accessibility
 

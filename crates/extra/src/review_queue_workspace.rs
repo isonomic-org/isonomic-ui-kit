@@ -579,7 +579,11 @@ impl RenderOnce for ReviewQueueWorkspace {
                     "s" => Some(Some(ReviewDecision::Skip)),
                     "u" => Some(None),
                     "e" => {
-                        if let (Some(id), Some(edit)) = (&current, &edit) {
+                        // A decided one is reopened first.
+                        let open = proposals
+                            .iter()
+                            .any(|p| Some(&p.id) == current.as_ref() && p.decision.is_none());
+                        if let (true, Some(id), Some(edit)) = (open, &current, &edit) {
                             edit(id, window, cx);
                             cx.stop_propagation();
                         }

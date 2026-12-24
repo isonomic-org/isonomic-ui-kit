@@ -503,6 +503,8 @@ pub struct AgentFinder {
     focus: FocusHandle,
     /// The search field, made on the first paint.
     search: Option<(Entity<InputState>, Subscription)>,
+    /// Text to put in the search field on the next paint.
+    refill: Option<SharedString>,
     query: SharedString,
     /// The icon view's width at the last paint, for the arrow keys.
     width: Rc<Cell<Pixels>>,
@@ -536,6 +538,7 @@ impl AgentFinder {
             quick_look: None,
             focus: cx.focus_handle().tab_stop(true),
             search: None,
+            refill: None,
             query: SharedString::default(),
             width: Rc::new(Cell::new(px(CELL * 5.))),
         }
@@ -613,6 +616,20 @@ impl AgentFinder {
 
     /// Set what to search the run for; empty shows the folder again.
     pub fn set_query(&mut self, query: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let query = query.into();
+        self.refill = Some(query.clone());
+        self.search_for(query, cx);
+    }
+
+    /// Give the focus back to the items after a press on the toolbar, so
+    /// their keys keep working. The keyboard keeps its place on the button.
+    fn refocus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.last_input_was_keyboard() {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    fn search_for(&mut self, query: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.query = query.into().trim().to_lowercase().into();
         self.quick_look = None;
         self.selected = None;
@@ -1746,13 +1763,16 @@ impl Render for AgentFinder {
                 let events = cx.subscribe(&field, |this, field, event, cx| {
                     if matches!(event, InputEvent::Change) {
                         let query = field.read(cx).value();
-                        this.set_query(query, cx);
+                        this.search_for(query, cx);
                     }
                 });
                 self.search = Some((field.clone(), events));
                 field
             }
         };
+        if let Some(text) = self.refill.take() {
+            search.update(cx, |field, cx| field.set_value(text, window, cx));
+        }
         let theme = cx.theme().clone();
         let ink = theme.foreground;
         let text = look::ink::muted(cx);
@@ -1805,8 +1825,11 @@ impl Render for AgentFinder {
         let entity = cx.entity().downgrade();
         let act = move |f: fn(&mut AgentFinder, &mut Context<AgentFinder>)| {
             let entity = entity.clone();
-            Box::new(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                _ = entity.update(cx, |this, cx| f(this, cx));
+            Box::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                _ = entity.update(cx, |this, cx| {
+                    f(this, cx);
+                    this.refocus(window, cx);
+                });
             }) as Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>
         };
 
@@ -1834,8 +1857,11 @@ impl Render for AgentFinder {
                     })
                     .key_stop(cx)
                     .pressable(true)
-                    .on_click(move |_, _, cx| {
-                        _ = entity.update(cx, |this, cx| this.set_view(view, cx));
+                    .on_click(move |_, window, cx| {
+                        _ = entity.update(cx, |this, cx| {
+                            this.set_view(view, cx);
+                            this.refocus(window, cx);
+                        });
                     })
                     .child(Icon::new(icon).size(px(16.)))
             };
@@ -1965,6 +1991,7 @@ impl Render for AgentFinder {
                         _ = entity.update(cx, |this, cx| {
                             this.clear_search(window, cx);
                             this.go(path, cx);
+                            this.refocus(window, cx);
                         });
                     })
                     .child(folder_art(14., None, cx))

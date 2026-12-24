@@ -379,11 +379,12 @@ impl RenderOnce for TaskInboxBoard {
                 task
             })
             .collect();
-        let any_running = tasks
+        let any_ticking = tasks
             .iter()
-            .any(|task| task.status == InboxStatus::Running && task.started.is_some());
+            .filter(|task| matches!(task.status, InboxStatus::Running | InboxStatus::Waiting))
+            .any(|task| task.started.is_some());
         ui.update(cx, |ui, cx| {
-            if any_running && ui.ticker.is_none() {
+            if any_ticking && ui.ticker.is_none() {
                 ui.ticker = Some(cx.spawn(async move |this, cx| {
                     loop {
                         cx.background_executor().timer(TICK).await;
@@ -392,7 +393,7 @@ impl RenderOnce for TaskInboxBoard {
                         }
                     }
                 }));
-            } else if !any_running {
+            } else if !any_ticking {
                 ui.ticker = None;
             }
         });

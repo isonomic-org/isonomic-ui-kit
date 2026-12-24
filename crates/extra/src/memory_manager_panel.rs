@@ -306,6 +306,8 @@ pub struct MemoryManagerPanel {
     in_use: bool,
     /// The field a new memory is typed into, while it is open.
     adding: Option<(Entity<InputState>, Subscription)>,
+    /// The New memory row, which takes the focus back from that field.
+    add_focus: FocusHandle,
     _search_events: Subscription,
     _edit_events: Option<Subscription>,
     _undo_timer: Option<Task<()>>,
@@ -344,6 +346,7 @@ impl MemoryManagerPanel {
             confirm_forget: false,
             in_use: true,
             adding: None,
+            add_focus: cx.focus_handle().tab_stop(true),
             _search_events: search_events,
             _edit_events: None,
             _undo_timer: None,
@@ -991,9 +994,10 @@ impl Render for MemoryManagerPanel {
             Some(field) => div()
                 .px_1()
                 .py_1()
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
                         this.adding = None;
+                        this.add_focus.focus(window, cx);
                         cx.stop_propagation();
                         cx.notify();
                     }
@@ -1016,6 +1020,7 @@ impl Render for MemoryManagerPanel {
                 .cursor_pointer()
                 .press_tint(cx)
                 .key_stop(cx)
+                .track_focus(&self.add_focus)
                 .text_color(quiet)
                 .child(Icon::new(IconName::Plus).xsmall())
                 .child("New memory")

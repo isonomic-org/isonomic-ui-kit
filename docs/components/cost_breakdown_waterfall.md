@@ -199,8 +199,8 @@ as cents or dollars and tokens in short form, such as "12.4k".
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the measure switch and the rows |
-| `Enter` / `Space` | Selects the focused row |
+| `Tab` | Moves through the measure switch, the rows and their folds |
+| `Enter` / `Space` | Selects the focused row, or folds and unfolds |
 
 ## Accessibility
 

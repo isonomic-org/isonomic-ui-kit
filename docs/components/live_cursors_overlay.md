@@ -252,7 +252,7 @@ draws, and is handy in tests.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the Reject and Accept buttons of each suggestion |
+| `Tab` | Moves through the Doc and Table tabs, Accept all, and the Reject and Accept buttons of each suggestion |
 | `Enter` or `Space` | Presses the focused button |
 
 ## Accessibility

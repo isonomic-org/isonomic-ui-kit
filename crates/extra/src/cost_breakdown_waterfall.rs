@@ -515,6 +515,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                                             .rounded(px(4.))
                                             .bg(crate::common::faded(line, fold_fade))
                                             .on_hover(fold_on_hover)
+                                            .key_stop(cx)
                                             .on_click(move |_, window, cx| {
                                                 cx.stop_propagation();
                                                 if let Some(toggle) = &toggle {

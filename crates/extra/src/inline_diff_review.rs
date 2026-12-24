@@ -533,6 +533,7 @@ impl RenderOnce for InlineDiffReview {
         let current_decision = decisions.get(current).copied().flatten();
 
         let key_down = {
+            let focus_for_keys = focus.clone();
             let state = state.clone();
             let decide = decide.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
@@ -543,6 +544,8 @@ impl RenderOnce for InlineDiffReview {
                     let state = state.read(cx);
                     (state.current, state.decisions.clone())
                 };
+                // Enter on one of the buttons inside belongs to that button.
+                let own = focus_for_keys.is_focused(window);
                 let step = |forward: bool, cx: &mut App| {
                     let next = next_open(&decisions, current, forward).unwrap_or_else(|| {
                         if forward {
@@ -559,6 +562,7 @@ impl RenderOnce for InlineDiffReview {
                 match event.keystroke.key.as_str() {
                     "right" | "down" | "j" => step(true, cx),
                     "left" | "up" | "k" => step(false, cx),
+                    "enter" if !own => return,
                     "a" | "y" | "enter" => decide(current, Some(true), window, cx),
                     "r" | "n" | "backspace" => decide(current, Some(false), window, cx),
                     "u" => decide(current, None, window, cx),

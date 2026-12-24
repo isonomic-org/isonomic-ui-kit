@@ -553,7 +553,7 @@ impl RenderOnce for OptionTree {
                 .text_caption()
                 .text_color(paint.quiet)
                 .children((1..=of.min(8)).map(|n| {
-                    div().size(px(5.)).rounded_full().bg(if n == at {
+                    div().size(px(5.)).rounded_full().bg(if n == at.min(8) {
                         paint.ink
                     } else {
                         paint.ink.opacity(0.2)
@@ -670,7 +670,7 @@ impl RenderOnce for OptionTree {
                         this.child("\u{2013}")
                             .child(key_cap(count.min(9).to_string(), cx))
                     })
-                    .when(self.on_step.is_some(), |this| {
+                    .when(self.on_step.is_some() && self.place.is_some(), |this| {
                         this.child("\u{b7} next").child(key_cap("\u{2192}", cx))
                     }),
             )

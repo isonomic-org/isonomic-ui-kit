@@ -298,7 +298,10 @@ impl RenderOnce for PlannedVsActualTimeline {
                     .clone()
             })
             .collect();
-        let focused = step_focus.iter().position(|focus| focus.is_focused(window));
+        let focused = step_focus
+            .iter()
+            .position(|focus| focus.is_focused(window))
+            .filter(|_| window.last_input_was_keyboard());
         let hovered = state
             .read(cx)
             .hovered

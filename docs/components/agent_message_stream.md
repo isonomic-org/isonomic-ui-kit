@@ -204,7 +204,7 @@ The source is in [`agent_message_stream.rs`].
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves to the composer and its Send button |
+| `Tab` | Moves through the filter chips, then to the composer and its Send button |
 | `@` | In the composer, opens the participant picker; letters typed after it filter the list |
 | `Up` / `Down` | Moves through the picker while it is open |
 | `Enter` | Completes the highlighted mention while the picker is open, otherwise sends |
