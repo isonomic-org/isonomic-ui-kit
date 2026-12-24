@@ -9,9 +9,13 @@ use std::{
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription,
-    Task, WeakEntity, Window, WindowId,
+    Task, Window, WindowId,
 };
 use isonomic_ui_base::slider::{SliderEvent, SliderState};
+
+mod showing;
+
+use showing::LOOK;
 
 use super::{
     VideoEngine, VideoError, VideoFrame, VideoInfo, VideoPlayback, VideoSource, VideoStatus,
@@ -27,14 +31,6 @@ const STEP: Duration = Duration::from_secs(5);
 
 /// How long the controls stay after the pointer stops.
 const CONTROLS_STAY: Duration = Duration::from_millis(2500);
-
-/// How many frames of a window may pass without the player in them before the
-/// window counts as not showing it any more.
-const AWAY: u32 = 30;
-
-/// How many frames to look for a new picture after something other than playing
-/// changed it, such as a jump.
-const LOOK: u32 = 240;
 
 /// What a [`VideoPlayerState`] reports.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,7 +67,9 @@ pub struct VideoPlayerState {
     /// How many more window frames to look for a new picture while paused.
     look: u32,
     /// The windows that show it, with how many frames each drew without it.
-    pub(super) windows: HashMap<WindowId, u32>,
+    windows: HashMap<WindowId, u32>,
+    /// How often its place was read while it played and no window showed it.
+    unseen: u32,
     /// In seconds, once the length is known.
     pub(super) seek_slider: Option<Entity<SliderState>>,
     seek_changed: Option<Subscription>,
@@ -130,6 +128,7 @@ impl VideoPlayerState {
             frame: None,
             look: 0,
             windows: HashMap::new(),
+            unseen: 0,
             seek_slider: None,
             seek_changed: None,
             scrub: None,
@@ -172,14 +171,22 @@ impl VideoPlayerState {
                 .default_value(position)
         });
         self.seek_changed =
-            Some(
-                cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| match event {
-                    SliderEvent::Change(value) => this.drag_to(seconds(value.end()), cx),
-                    SliderEvent::Release(value) => this.let_go(seconds(value.end()), cx),
-                }),
-            );
+            Some(cx.subscribe(
+                &slider,
+                move |this, _, event: &SliderEvent, cx| match event {
+                    SliderEvent::Change(value) => this.drag_to(place(value.end(), length), cx),
+                    SliderEvent::Release(value) => this.let_go(place(value.end(), length), cx),
+                },
+            ));
         self.seek_slider = Some(slider);
         self.info = Some(info);
+        // The line that was dragged is gone.
+        if self.scrub.take().is_some()
+            && self.playing
+            && let Some(playback) = &mut self.playback
+        {
+            playback.play();
+        }
         cx.notify();
     }
 
@@ -198,13 +205,6 @@ impl VideoPlayerState {
         self.position = Duration::ZERO;
         self.show_frame(None, cx);
         cx.notify();
-    }
-
-    fn show_frame(&mut self, frame: Option<VideoFrame>, cx: &mut Context<Self>) {
-        // Not at once: the window that is being updated could not let go of it.
-        if let Some(VideoFrame::Image(image)) = std::mem::replace(&mut self.frame, frame) {
-            cx.defer(move |cx| cx.drop_image(image, None));
-        }
     }
 
     /// Opens the video, unless that was done.
@@ -230,60 +230,6 @@ impl VideoPlayerState {
                 }
             }
             Err(error) => self.fail(error, cx),
-        }
-    }
-
-    /// A player draws it in `window` now, with a still picture or without.
-    pub(super) fn shown(&mut self, still: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_slider(window, cx);
-        if !still || self.info.is_none() {
-            self.open(cx);
-        }
-        let id = window.window_handle().window_id();
-        let known = self.windows.insert(id, 0).is_some();
-        if !known && self.wants_frames() {
-            follow(cx.entity().downgrade(), id, window);
-        } else if !known {
-            self.windows.remove(&id);
-        }
-    }
-
-    /// Whether another picture may come.
-    fn wants_frames(&self) -> bool {
-        self.playback.is_some() && (self.playing || self.scrub.is_some() || self.look > 0)
-    }
-
-    /// Looks for a new picture, once for each frame that `window` draws. False
-    /// when that is over.
-    pub(super) fn follow(&mut self, window: WindowId, cx: &mut Context<Self>) -> bool {
-        let Some(unseen) = self.windows.get_mut(&window) else {
-            return false;
-        };
-        *unseen += 1;
-        if *unseen > AWAY {
-            self.windows.remove(&window);
-            self.pause_unless_shown(cx);
-            return false;
-        }
-        if *unseen > AWAY / 2 {
-            cx.notify();
-        }
-        self.read(cx);
-        self.look = self.look.saturating_sub(1);
-        if let Some(frame) = self.playback.as_mut().and_then(|playback| playback.frame()) {
-            self.show_frame(Some(frame), cx);
-            cx.notify();
-        }
-        let more = self.wants_frames();
-        if !more {
-            self.windows.remove(&window);
-        }
-        more
-    }
-
-    fn pause_unless_shown(&mut self, cx: &mut Context<Self>) {
-        if self.windows.is_empty() {
-            self.pause(cx);
         }
     }
 
@@ -324,7 +270,8 @@ impl VideoPlayerState {
             .map_or(position, |duration| position.min(duration))
     }
 
-    /// Play on from the current place, or from the start after the end.
+    /// Play on from the current place, or from the start after the end. It
+    /// pauses again if no window comes to show it.
     pub fn play(&mut self, cx: &mut Context<Self>) {
         if self.playing {
             return;
@@ -345,6 +292,7 @@ impl VideoPlayerState {
             playback.play();
         }
         self.playing = true;
+        self.unseen = 0;
         self.started = true;
         let this = cx.entity().downgrade();
         now_playing::start(
@@ -430,6 +378,7 @@ impl VideoPlayerState {
     /// The person drags: the picture follows, silent, and events wait.
     fn drag_to(&mut self, position: Duration, cx: &mut Context<Self>) {
         self.open(cx);
+        let position = self.duration().map_or(position, |end| position.min(end));
         if let Some(playback) = &mut self.playback {
             if self.scrub.is_none() && self.playing {
                 playback.pause();
@@ -528,11 +477,7 @@ impl VideoPlayerState {
 
     fn tick(&mut self, cx: &mut Context<Self>) {
         self.read(cx);
-        if !self.windows.is_empty() {
-            let open: Vec<_> = cx.windows().iter().map(|it| it.window_id()).collect();
-            self.windows.retain(|window, _| open.contains(window));
-            self.pause_unless_shown(cx);
-        }
+        self.look_for_windows(cx);
         cx.notify();
     }
 
@@ -569,7 +514,7 @@ impl VideoPlayerState {
     }
 
     /// The slider says where the video is, unless the person drags it.
-    fn move_slider(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn move_slider(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let (Some(slider), None) = (&self.seek_slider, self.scrub) {
             let position = self.position.as_secs_f32();
             if slider.read(cx).value().end() != position {
@@ -593,20 +538,16 @@ impl VideoPlayerState {
     /// Tries again after an error.
     pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
         self.error = self.engine.is_none().then_some(VideoError::NoEngine);
+        self.open(cx);
         cx.notify();
     }
 }
 
-/// Looks for pictures as long as `window` draws frames and more may come.
-fn follow(state: WeakEntity<VideoPlayerState>, id: WindowId, window: &Window) {
-    window.on_next_frame(move |window, cx| {
-        let more = state.update(cx, |state, cx| state.follow(id, cx));
-        if more.unwrap_or(false) {
-            follow(state, id, window);
-        }
-    });
-}
-
-fn seconds(value: f32) -> Duration {
-    Duration::try_from_secs_f32(value).unwrap_or_default()
+/// The place that a value of a line of this `length` stands for. The end is past
+/// every video's end, which a number of this size only comes close to.
+fn place(value: f32, length: f32) -> Duration {
+    match value >= length {
+        true => Duration::MAX,
+        false => Duration::try_from_secs_f32(value).unwrap_or_default(),
+    }
 }

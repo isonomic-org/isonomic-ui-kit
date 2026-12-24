@@ -43,15 +43,15 @@ over at its end; `looping` on the state does so from the start.
 ## The video
 
 Turn on the `video` feature to play videos. It plays them with the system's own
-player, on macOS only so far, and reads what the system reads, such as H.264,
-HEVC and ProRes in MP4 and MOV files.
+player, on macOS only so far, and reads what the system reads, such as H.264
+and HEVC in MP4 and MOV files.
 
 On other systems, and without the feature, a player needs an engine of its own,
 see below. Otherwise it shows its still picture and says that the video cannot be
 played.
 
 Only one player in the app plays at a time, counting sounds: starting one pauses
-the one before. A video pauses when its player is not shown any more, when its
+the one before. A video pauses when its player is out of sight or gone, when its
 window closes, and when the sound output goes away, such as when wireless
 headphones are switched off.
 

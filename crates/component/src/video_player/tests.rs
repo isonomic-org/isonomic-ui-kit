@@ -23,6 +23,7 @@ struct Fake {
     /// The next new picture.
     frame: RefCell<Option<VideoFrame>>,
     readable: RefCell<bool>,
+    info: RefCell<Option<VideoInfo>>,
 }
 
 #[derive(Clone)]
@@ -35,6 +36,7 @@ impl FakeEngine {
             status: RefCell::new(VideoStatus::Paused(Duration::ZERO)),
             frame: RefCell::new(Some(picture())),
             readable: RefCell::new(true),
+            info: RefCell::new(Some(info())),
         }))
     }
 
@@ -67,7 +69,7 @@ impl FakePlayback {
 
 impl VideoPlayback for FakePlayback {
     fn info(&self) -> Option<VideoInfo> {
-        Some(info())
+        *self.0.info.borrow()
     }
 
     fn play(&mut self) {
@@ -125,12 +127,16 @@ struct Page {
     players: Vec<Entity<VideoPlayerState>>,
     still: bool,
     shown: bool,
+    /// How far above the top of the page the players are.
+    scrolled: f32,
 }
 
 impl Render for Page {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let (still, shown) = (self.still, self.shown);
         div()
+            .relative()
+            .top(px(-self.scrolled))
             .w(px(600.))
             .children(self.players.iter().filter(|_| shown).map(|player| {
                 let player = VideoPlayer::new(player).loop_button();
@@ -169,6 +175,7 @@ fn open(cx: &mut TestAppContext, count: usize, still: bool, engine: FakeEngine) 
             players,
             still,
             shown: true,
+            scrolled: 0.,
         }
     });
     let players = cx.update(|window, cx| {
@@ -458,6 +465,68 @@ fn it_pauses_when_it_is_not_shown_any_more(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn it_pauses_when_it_is_scrolled_away(cx: &mut TestAppContext) {
+    let mut test = open(cx, 1, false, FakeEngine::new());
+    test.click(PICTURE);
+    test.page.clone().update(test.cx, |page, cx| {
+        page.scrolled = 400.;
+        cx.notify();
+    });
+    for _ in 0..12 {
+        test.settle();
+    }
+    assert!(!test.is_playing());
+}
+
+#[gpui::test]
+fn it_pauses_when_no_window_comes_to_show_it(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let engine = Rc::new(FakeEngine::new());
+    let player = cx.new(|cx| VideoPlayerState::with_engine(Path::new("a.mp4"), engine.clone(), cx));
+    player.update(cx, |player, cx| player.play(cx));
+    for _ in 0..30 {
+        cx.executor().advance_clock(Duration::from_millis(60));
+        cx.run_until_parked();
+    }
+    assert!(!player.read_with(cx, |player, _| player.is_playing()));
+}
+
+#[gpui::test]
+fn a_slow_video_still_shows_its_first_picture(cx: &mut TestAppContext) {
+    let engine = FakeEngine::new();
+    engine.0.info.take();
+    let first = engine.0.frame.take();
+    let mut test = open(cx, 1, false, engine);
+    for _ in 0..200 {
+        test.settle();
+    }
+    assert!(test.read(|player| player.frame().is_none()));
+    *test.engine.0.info.borrow_mut() = Some(info());
+    *test.engine.0.frame.borrow_mut() = first;
+    test.settle();
+    assert!(test.read(|player| player.frame().is_some()));
+    assert_eq!(test.read(|player| player.loaded_info()), Some(info()));
+}
+
+#[gpui::test]
+fn it_starts_over_from_an_end_that_is_no_round_number(cx: &mut TestAppContext) {
+    let engine = FakeEngine::new();
+    let duration = Duration::from_millis(7100);
+    *engine.0.info.borrow_mut() = Some(VideoInfo { duration, ..info() });
+    let mut test = open(cx, 1, false, engine);
+    let focus = test.read(|player| player.focus_handle.clone());
+    test.cx.update(|window, cx| window.focus(&focus, cx));
+    test.settle();
+    test.key("space");
+    test.key("space");
+    test.key("end");
+    assert_eq!(test.read(|player| player.position()), duration);
+    test.engine.told();
+    test.key("space");
+    assert_eq!(test.engine.told(), ["seek 0", "play"]);
+}
+
+#[gpui::test]
 fn it_pauses_when_its_window_closes(cx: &mut TestAppContext) {
     let mut test = open(cx, 1, false, FakeEngine::new());
     test.click(PICTURE);
@@ -518,6 +587,7 @@ fn without_an_engine_it_shows_the_still_and_says_so(cx: &mut TestAppContext) {
         players: vec![cx.new(|cx| VideoPlayerState::new(Path::new("a.mp4"), cx))],
         still: true,
         shown: true,
+        scrolled: 0.,
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let labels: Vec<_> = cx.update(|window, _| {

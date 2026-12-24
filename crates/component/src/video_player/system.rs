@@ -5,6 +5,7 @@
 
 use std::{
     cell::Cell,
+    panic::AssertUnwindSafe,
     path::Path,
     sync::{
         Arc,
@@ -22,10 +23,10 @@ use objc2::{
     runtime::{AnyObject, Bool},
 };
 use objc2_av_foundation::{
-    AVMediaTypeVideo, AVPlayer, AVPlayerItem, AVPlayerItemStatus, AVPlayerItemVideoOutput,
-    AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey, AVVideoColorPropertiesKey,
-    AVVideoComposition, AVVideoTransferFunction_ITU_R_709_2, AVVideoTransferFunctionKey,
-    AVVideoYCbCrMatrix_ITU_R_601_4, AVVideoYCbCrMatrixKey,
+    AVAssetTrack, AVMediaTypeVideo, AVPlayer, AVPlayerItem, AVPlayerItemStatus,
+    AVPlayerItemVideoOutput, AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey,
+    AVVideoColorPropertiesKey, AVVideoComposition, AVVideoTransferFunction_ITU_R_709_2,
+    AVVideoTransferFunctionKey, AVVideoYCbCrMatrix_ITU_R_601_4, AVVideoYCbCrMatrixKey,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_media::CMTime;
@@ -33,7 +34,7 @@ use objc2_core_video::{
     kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey,
     kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
 };
-use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSURL};
 
 use super::{
     VideoEngine, VideoError, VideoFrame, VideoInfo, VideoPlayback, VideoSource, VideoStatus,
@@ -47,8 +48,8 @@ const TIMESCALE: i32 = 90_000;
 const LOOK_AT_DEVICE: Duration = Duration::from_millis(500);
 
 /// Plays videos with the system's own player, which decodes on the media
-/// hardware. It reads what the system reads, such as H.264, HEVC and ProRes in
-/// MP4 and MOV.
+/// hardware. It reads what the system reads, such as H.264 and HEVC in MP4
+/// and MOV.
 #[derive(Clone, Debug, Default)]
 pub struct SystemVideo {
     _private: (),
@@ -73,6 +74,8 @@ struct Playback {
     item: Retained<AVPlayerItem>,
     output: Retained<AVPlayerItemVideoOutput>,
     info: Option<VideoInfo>,
+    /// Whether the file has a video to show, once that is known.
+    has_video: Option<bool>,
     playing: bool,
     /// Where it is on the way to.
     seeking: Option<Seek>,
@@ -97,10 +100,7 @@ impl Playback {
         // settings hold the types their keys ask for.
         unsafe {
             let item = AVPlayerItem::playerItemWithURL(&url, main);
-            let output = AVPlayerItemVideoOutput::initWithOutputSettings(
-                AVPlayerItemVideoOutput::alloc(),
-                Some(&settings()),
-            );
+            let output = output();
             item.addOutput(&output);
             let player = AVPlayer::playerWithPlayerItem(Some(&item), main);
             Ok(Self {
@@ -108,6 +108,7 @@ impl Playback {
                 item,
                 output,
                 info: None,
+                has_video: None,
                 playing: false,
                 seeking: None,
                 next: Cell::new(None),
@@ -127,11 +128,13 @@ impl Playback {
             if self.item.status() != AVPlayerItemStatus::ReadyToPlay {
                 return;
             }
+            let tracks = video_tracks(&self.item);
+            self.has_video = Some(!tracks.is_empty());
             let (duration, size) = (self.item.duration().seconds(), self.item.presentationSize());
             if !(duration > 0. && size.width > 0. && size.height > 0.) {
                 return;
             }
-            if is_turned(&self.item) {
+            if is_turned(&tracks) {
                 // The output gives pictures as they are stored, which for a
                 // phone that was held upright is on their side.
                 #[allow(deprecated)]
@@ -230,6 +233,9 @@ impl VideoPlayback for Playback {
                 return VideoStatus::Failed(VideoError::Unreadable(reason.into()));
             }
             self.learn();
+            if self.has_video == Some(false) {
+                return VideoStatus::Failed(VideoError::Unreadable("it has no video".into()));
+            }
             if self.is_ready() {
                 self.go_on();
             }
@@ -250,15 +256,15 @@ impl VideoPlayback for Playback {
             // The player stops by itself at the end, a little short of it when
             // the last picture is long.
             let stopped = on_the_way.is_none() && self.is_ready() && self.player.rate() == 0.;
+            if !stopped {
+                return VideoStatus::Playing(position);
+            }
+            self.pause();
             match self.info {
-                Some(info) if stopped => {
-                    self.pause();
-                    match position + Duration::from_millis(250) >= info.duration {
-                        true => VideoStatus::Ended,
-                        false => VideoStatus::Paused(position),
-                    }
+                Some(info) if position + Duration::from_millis(250) < info.duration => {
+                    VideoStatus::Paused(position)
                 }
-                _ => VideoStatus::Playing(position),
+                _ => VideoStatus::Ended,
             }
         }
     }
@@ -284,29 +290,55 @@ impl Drop for Playback {
     }
 }
 
-/// Whether the pictures have to be turned or mirrored to be shown.
+/// The parts of the item that are video.
 ///
 /// # Safety
 ///
 /// The item is ready to play.
-unsafe fn is_turned(item: &AVPlayerItem) -> bool {
+unsafe fn video_tracks(item: &AVPlayerItem) -> Retained<NSArray<AVAssetTrack>> {
     // SAFETY: The tracks of a ready item are loaded.
     unsafe {
-        let Some(video) = AVMediaTypeVideo else {
-            return false;
-        };
         #[allow(deprecated)]
-        let tracks = item.asset().tracksWithMediaType(video);
-        tracks.iter().any(|track| {
-            let how = track.preferredTransform();
-            (how.a, how.b, how.c, how.d) != (1., 0., 0., 1.)
+        AVMediaTypeVideo.map_or_else(NSArray::new, |video| {
+            item.asset().tracksWithMediaType(video)
         })
     }
 }
 
+/// Whether the pictures have to be turned or mirrored to be shown.
+fn is_turned(tracks: &NSArray<AVAssetTrack>) -> bool {
+    tracks.iter().any(|track| {
+        // SAFETY: The track is loaded.
+        let how = unsafe { track.preferredTransform() };
+        (how.a, how.b, how.c, how.d) != (1., 0., 0., 1.)
+    })
+}
+
+/// Gives the pictures in the colours the window's renderer expects. Should a
+/// system refuse to convert the colours, they are only close.
+fn output() -> Retained<AVPlayerItemVideoOutput> {
+    let output = |settings: &NSDictionary<NSString, AnyObject>| {
+        let settings = AssertUnwindSafe(settings);
+        // SAFETY: The settings hold the types their keys ask for.
+        objc2::exception::catch(move || unsafe {
+            AVPlayerItemVideoOutput::initWithOutputSettings(
+                AVPlayerItemVideoOutput::alloc(),
+                Some(*settings),
+            )
+        })
+    };
+    output(&settings(true))
+        .or_else(|_| {
+            log::warn!("the system does not convert the colours of videos");
+            output(&settings(false))
+        })
+        // SAFETY: Without settings there is nothing to refuse.
+        .unwrap_or_else(|_| unsafe { AVPlayerItemVideoOutput::new() })
+}
+
 /// What the window's renderer draws: full-range 4:2:0 in the BT.601 matrix,
 /// whatever the file has, so that the colours come out right.
-fn settings() -> Retained<NSDictionary<NSString, AnyObject>> {
+fn settings(convert: bool) -> Retained<NSDictionary<NSString, AnyObject>> {
     // SAFETY: These are constants of the system's.
     unsafe {
         let colours: [(Option<&NSString>, Option<&NSString>); 3] = [
@@ -331,7 +363,7 @@ fn settings() -> Retained<NSDictionary<NSString, AnyObject>> {
         let surface_key: &NSString = kCVPixelBufferIOSurfacePropertiesKey.as_ref();
         let mut keys: Vec<&NSString> = vec![format_key, metal_key, surface_key];
         let mut values: Vec<&AnyObject> = vec![&format, &metal, &surface];
-        if let Some(key) = AVVideoColorPropertiesKey {
+        if convert && let Some(key) = AVVideoColorPropertiesKey {
             keys.push(key);
             values.push(&colours);
         }

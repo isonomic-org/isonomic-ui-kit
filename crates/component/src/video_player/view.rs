@@ -4,7 +4,8 @@
 use gpui::{
     AnyElement, App, Entity, ImageSource, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, StyledImage as _, Window, div, img, prelude::FluentBuilder as _, px,
+    StyleRefinement, Styled, StyledImage as _, Window, canvas, div, img,
+    prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_base::{LayoutDirection, TestSupportExt as _};
 use rust_i18n::t;
@@ -86,7 +87,7 @@ impl RenderOnce for VideoPlayer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let still = self.poster.is_some();
         self.state
-            .update(cx, |state, cx| state.shown(still, window, cx));
+            .update(cx, |state, cx| state.move_slider(window, cx));
         let state = self.state.read(cx);
         let label = self
             .label
@@ -96,8 +97,8 @@ impl RenderOnce for VideoPlayer {
         let playing = state.is_playing();
         // Its own picture takes over once it was played.
         let picture = match (state.frame(), self.poster) {
-            (Some(frame), None) => Some(draw(frame)),
-            (Some(frame), Some(_)) if state.is_started() && !failed => Some(draw(frame)),
+            (Some(frame), None) => Some(draw(frame, ratio)),
+            (Some(frame), Some(_)) if state.is_started() && !failed => Some(draw(frame, ratio)),
             (_, Some(poster)) => Some(
                 img(poster)
                     .size_full()
@@ -141,6 +142,7 @@ impl RenderOnce for VideoPlayer {
                     state.point(*inside, cx);
                 }),
             )
+            .child(watch(&self.state, still))
             .children(picture.map(|picture| div().absolute().inset_0().child(picture)))
             .map(|this| match failed {
                 true => this.child(cannot_play(&self.state, window, cx)),
@@ -151,12 +153,40 @@ impl RenderOnce for VideoPlayer {
     }
 }
 
-fn draw(frame: &VideoFrame) -> AnyElement {
+/// Tells the state when the person can see the player: a player that is scrolled
+/// out of sight is drawn too.
+fn watch(state: &Entity<VideoPlayerState>, still: bool) -> impl IntoElement + use<> {
+    let state = state.clone();
+    canvas(
+        move |bounds, window, cx| {
+            let seen = window.content_mask().bounds.intersect(&bounds);
+            if seen.size.width > px(0.) && seen.size.height > px(0.) {
+                // A change that is made while the window draws would not show.
+                window.defer(cx, move |window, cx| {
+                    state.update(cx, |state, cx| state.seen(still, window, cx));
+                });
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+fn draw(frame: &VideoFrame, ratio: f32) -> AnyElement {
     match frame {
+        // Not every buffer has the shape its picture is shown in.
         #[cfg(target_os = "macos")]
-        VideoFrame::Surface(surface) => gpui::surface(surface.clone())
+        VideoFrame::Surface(gpui::SurfaceSource::Surface(buffer)) => {
+            let buffer = buffer.clone();
+            canvas(
+                move |bounds, _, _| fit(bounds, ratio),
+                move |_, bounds, window, _| window.paint_surface(bounds, buffer),
+            )
             .size_full()
-            .into_any_element(),
+            .into_any_element()
+        }
         #[cfg(not(target_os = "macos"))]
         VideoFrame::Surface(_) => div().into_any_element(),
         VideoFrame::Image(image) => img(image.clone())
@@ -164,6 +194,13 @@ fn draw(frame: &VideoFrame) -> AnyElement {
             .object_fit(ObjectFit::Contain)
             .into_any_element(),
     }
+}
+
+/// The largest place of this `ratio` in the middle of `bounds`.
+#[cfg(any(target_os = "macos", test))]
+fn fit(bounds: gpui::Bounds<Pixels>, ratio: f32) -> gpui::Bounds<Pixels> {
+    let width = bounds.size.width.min(bounds.size.height * ratio);
+    gpui::Bounds::centered_at(bounds.center(), gpui::size(width, width / ratio))
 }
 
 /// The whole picture is a button. Before the first play it says so.
@@ -183,8 +220,10 @@ fn press(
         .test_support()
         .role(Role::Button)
         .aria_label(name)
-        // Later the button among the controls takes the keyboard.
-        .when(first, |this| this.tab_index(0))
+        // Later the time line takes the keyboard.
+        .when(first, |this| {
+            this.track_focus(&state.read(cx).focus_handle.clone().tab_stop(true))
+        })
         .absolute()
         .inset_0()
         .flex()
@@ -194,13 +233,7 @@ fn press(
         .hover(|style| style.bg(look::ink::wash(cx)))
         .active(|style| style.bg(look::ink::wash_strong(cx)))
         .focus_visible(|style| style.border_2().border_color(cx.theme().ring))
-        .on_click(window.listener_for(state, move |state, _, window, cx| {
-            state.toggle(cx);
-            // This is no stop for the keyboard any more; the time line is.
-            if first {
-                state.focus_handle.focus(window, cx);
-            }
-        }))
+        .on_click(window.listener_for(state, |state, _, _, cx| state.toggle(cx)))
         .when(first, |this| {
             this.child(
                 div()
@@ -401,4 +434,20 @@ fn cannot_play(state: &Entity<VideoPlayerState>, window: &mut Window, cx: &App) 
             },
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Bounds, point, size};
+
+    use super::*;
+
+    #[test]
+    fn a_picture_fits_in_the_middle() {
+        let bounds = Bounds::new(point(px(10.), px(0.)), size(px(400.), px(100.)));
+        let wide = fit(bounds, 2.);
+        assert_eq!(wide.size, size(px(200.), px(100.)));
+        assert_eq!(wide.origin, point(px(110.), px(0.)));
+        assert_eq!(fit(bounds, 8.).size, size(px(400.), px(50.)));
+    }
 }
