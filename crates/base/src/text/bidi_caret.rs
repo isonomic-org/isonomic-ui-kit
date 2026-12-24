@@ -201,7 +201,17 @@ impl BidiRows {
     /// The caret nearest to `x` (from the row's left edge) on row `row`.
     pub(crate) fn hit(&self, row: usize, x: Pixels) -> Option<(usize, CaretAffinity)> {
         let clusters = self.rows.get(row.min(self.rows.len().saturating_sub(1)))?;
-        let cluster = clusters.iter().find(|c| x < c.right).or(clusters.last())?;
+        let mut cluster = clusters.iter().find(|c| x < c.right).or(clusters.last())?;
+        // The half of a hanging space next to the row's text would give the
+        // offset before the space, whose caret stands beside the text before
+        // it, which may be drawn anywhere on the row. The click goes to the
+        // text nearest it instead.
+        if cluster.hangs && (x < (cluster.left + cluster.right) / 2.) != cluster.rtl {
+            let text = || clusters.iter().filter(|c| !c.hangs);
+            if let Some(nearest) = text().find(|c| x < c.right).or(text().next_back()) {
+                cluster = nearest;
+            }
+        }
         let left_half = x < (cluster.left + cluster.right) / 2.;
         let (offset, affinity) = if left_half != cluster.rtl {
             (cluster.range.start, CaretAffinity::Downstream)
