@@ -193,7 +193,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         };
         self.search_session.activate();
         self.search_session.update_query(query, case_insensitive);
-        self.search_session.matcher.update(&self.text);
+        self.sync_search_matcher();
         if query_changed && let Some(anchor) = self.search_session.anchor_offset {
             self.search_session.matcher.update_cursor_by_offset(anchor);
         }
@@ -295,8 +295,13 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.sync_search_matcher();
     }
 
-    /// Recompute the matches if the text changed since the last scan.
-    fn sync_search_matcher(&mut self) {
+    /// Recompute the matches if the text changed since the last scan. A masked
+    /// value has none: their count would tell what it says.
+    pub(super) fn sync_search_matcher(&mut self) {
+        if self.masked {
+            self.search_session.matcher.update(&Rope::new());
+            return;
+        }
         self.search_session.matcher.update(&self.text);
     }
 

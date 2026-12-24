@@ -949,7 +949,17 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// from it. Only [`crate::input::InputState`] and
     /// [`crate::input::TextareaState`] can start out masked.
     pub fn toggle_masked(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.masked = !self.masked;
+        self.apply_mask(!self.masked, cx);
+    }
+
+    /// Hide or show the value. Hiding it ends a search, whose matches would
+    /// tell what it says.
+    fn apply_mask(&mut self, masked: bool, cx: &mut Context<Self>) {
+        self.masked = masked;
+        if masked {
+            self.search_session.close();
+        }
+        self.sync_search_matcher();
         self.sync_mask(cx);
         cx.notify();
     }
@@ -8811,6 +8821,76 @@ mod tests {
         });
     }
 
+    /// Widths measured for tokens and rows cut without an indent must not cut
+    /// a masked line inside a character.
+    #[gpui::test]
+    fn test_masking_a_wrapped_textarea_with_token_widths(cx: &mut TestAppContext) {
+        let input_view = InputView::build_textarea(cx, |state| {
+            state.wrapping_indent(crate::input::WrappingIndent::None)
+        });
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        cx.simulate_resize(gpui::size(px(120.), px(400.)));
+        let value = format!("@Ada {}", "中文🎉".repeat(20));
+        cx.update(|window, cx| {
+            input_view
+                .input
+                .update(cx, |state, cx| state.set_value(value.clone(), window, cx));
+            window.draw(cx).clear(cx);
+            input_view.input.update(cx, |state, cx| {
+                state
+                    .display_map
+                    .set_inline_metrics(Rc::from([(0..4, px(30.))]), cx);
+                state.toggle_masked(window, cx);
+                let line = state.display_map().line(0).unwrap();
+                assert!(line.lines_len() > 1);
+                assert!(line.wrapped_lines.iter().all(|row| {
+                    value.is_char_boundary(row.start) && value.is_char_boundary(row.end)
+                }));
+            });
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    /// Nothing that reads the text on a person's behalf tells what a masked
+    /// value says.
+    #[gpui::test]
+    fn test_masked_textarea_answers_no_search_or_spelling(cx: &mut TestAppContext) {
+        struct KnowsNothing;
+        impl crate::input::SpellChecker for KnowsNothing {
+            fn is_known(&self, _: &str) -> bool {
+                false
+            }
+            fn suggestions(&self, _: &str) -> Vec<SharedString> {
+                Vec::new()
+            }
+            fn learn(&self, _: &str) {}
+        }
+        let input_view = InputView::build_textarea(cx, |state| state.searchable(true));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        cx.update(|window, cx| {
+            input_view.input.update(cx, |state, cx| {
+                state.set_value("maple river\nmaple stone", window, cx);
+                state.set_spell_checker(Some(Rc::new(KnowsNothing)), cx);
+                state.open_search(false, cx);
+                state.set_search_query("maple", true, cx);
+                assert_eq!(state.search_session().matcher.len(), 2);
+                assert!(state.misspelled_word_at(2).is_some());
+
+                state.set_masked(true, window, cx);
+                assert!(!state.search_session().open);
+                assert_eq!(state.search_session().matcher.len(), 0);
+                state.set_search_query("river", true, cx);
+                assert_eq!(state.search_session().matcher.len(), 0);
+                assert_eq!(state.next_search_match(cx), None);
+                assert!(state.misspelled_word_at(2).is_none());
+
+                state.set_masked(false, window, cx);
+                state.set_search_query("river", true, cx);
+                assert_eq!(state.search_session().matcher.len(), 1);
+            });
+        });
+    }
+
     #[gpui::test]
     fn test_masked_input_collapses_word_boundaries(cx: &mut TestAppContext) {
         let input_view = InputView::build(cx, |state| state);
@@ -13295,8 +13375,7 @@ impl InputBaseState<crate::input::InputMode> {
 
     /// Set the password masked state of the input field.
     pub fn set_masked(&mut self, masked: bool, _: &mut Window, cx: &mut Context<Self>) {
-        self.masked = masked;
-        cx.notify();
+        self.apply_mask(masked, cx);
     }
 
     /// Set the regular expression pattern of the input field.
@@ -13510,9 +13589,7 @@ impl InputBaseState<crate::input::TextareaMode> {
 
     /// Hide or show the value; see [`Self::masked`].
     pub fn set_masked(&mut self, masked: bool, _: &mut Window, cx: &mut Context<Self>) {
-        self.masked = masked;
-        self.sync_mask(cx);
-        cx.notify();
+        self.apply_mask(masked, cx);
     }
 
     pub fn set_auto_grow(&mut self, min_rows: usize, max_rows: usize, cx: &mut Context<Self>) {

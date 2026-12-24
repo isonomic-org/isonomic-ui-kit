@@ -215,8 +215,8 @@ fn key_field(state: &Entity<TextareaState>) -> impl IntoElement {
 
 Each line is drawn as asterisks, and line breaks still show. A character
 outside ASCII takes more than one asterisk. As on a masked `Input`, Copy and
-Cut do nothing, a double click picks the whole value, and a screen reader is
-not told what it is.
+Cut do nothing, a double click picks the whole value, a screen reader is
+not told what it is, and search and spelling find nothing in it.
 
 ## Atomic inline tokens
 

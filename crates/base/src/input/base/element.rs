@@ -243,6 +243,7 @@ pub(super) struct LongestLineKey {
     document_revision: u64,
     row: usize,
     len: usize,
+    masked: bool,
     font: gpui::Font,
     text_size: Pixels,
     wrap_width: Option<Pixels>,
@@ -2760,7 +2761,10 @@ impl<M: InputModeKind> TextElement<M> {
         let mut run_offset = 0;
 
         for (vi, &buffer_line) in last_layout.visible_buffer_lines.iter().enumerate() {
-            let line_text: String = display_text.slice_line(buffer_line).into();
+            let mut line_text: String = display_text.slice_line(buffer_line).into();
+            if state.masks_by_byte() {
+                line_text = mask_line(&line_text);
+            }
             let line_item = state
                 .display_map
                 .line(buffer_line)
@@ -3289,9 +3293,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
                 &Rope::from(placeholder.as_str()),
                 dim(state.editor_style.placeholder),
             )
-        } else if state.masks_by_byte() {
-            (&Rope::from(mask_line(&text.to_string())), fg)
-        } else if state.masked {
+        } else if state.masks_by_char() {
             (
                 &Rope::from(MASK_CHAR.to_string().repeat(text.chars().count())),
                 fg,
@@ -3496,6 +3498,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
                 document_revision: state.document_revision,
                 row: longest_row,
                 len: longest_line.len(),
+                masked: state.masked,
                 font: style.font(),
                 text_size,
                 wrap_width,
@@ -3508,7 +3511,11 @@ impl<M: InputModeKind> Element for TextElement<M> {
             longest_line_width = match cached {
                 Some((_, width)) => width.max(widest_laid_out_line),
                 None => {
-                    let longest_line: SharedString = longest_line.to_string().into();
+                    let mut longest_line = longest_line.to_string();
+                    if state.masks_by_byte() {
+                        longest_line = mask_line(&longest_line);
+                    }
+                    let longest_line: SharedString = longest_line.into();
                     let tab_stop =
                         tab_stop_width(window.text_system(), &key.font, text_size, key.tab_size);
                     let shaped = window.text_system().shape_line(

@@ -355,6 +355,25 @@ pub(crate) fn mask_line(line: &str) -> String {
         .collect()
 }
 
+/// Where a line drawn by [`mask_line`] wraps: as many whole characters to a row
+/// as fit, and at least one.
+fn wrap_mask(line: &str, wrap_width: Pixels, glyph: Pixels) -> Vec<gpui::Boundary> {
+    let mut boundaries = Vec::new();
+    let mut row_start = 0;
+    for (ix, character) in line.char_indices() {
+        // Drawn as itself, so it takes no room.
+        if character == '\r' {
+            continue;
+        }
+        let end = ix + character.len_utf8();
+        if ix > row_start && glyph * (end - row_start) as f32 > wrap_width {
+            boundaries.push(gpui::Boundary { ix, next_indent: 0 });
+            row_start = ix;
+        }
+    }
+    boundaries
+}
+
 /// Used to prepare the text with soft wrap to be get lines to displayed in the Editor.
 ///
 /// After use lines to calculate the scroll size of the Editor.
@@ -584,17 +603,29 @@ impl TextWrapper {
         let font = self.font.clone();
         let font_size = self.font_size;
         let wrapping_indent = self.wrapping_indent;
-        let masked = self.masked;
         let tab_stop = tab_stop_width(&text_system, &font, font_size, self.tab_size);
+        let mask_width = self.masked.then(|| {
+            let asterisk = gpui::TextRun {
+                len: 1,
+                font: font.clone(),
+                color: gpui::black(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            text_system
+                .layout_line("*", font_size, &[asterisk], None)
+                .width
+        });
         self.update_lines(
             changed_text,
             range,
             new_text,
             reuse_widths,
             &mut |line_str, wrap_width, line_start| {
-                let raw_line = line_str;
-                let masked_line = masked.then(|| mask_line(raw_line));
-                let line_str = masked_line.as_deref().unwrap_or(raw_line);
+                if let Some(glyph) = mask_width {
+                    return MeasuredWrap::uncached(wrap_mask(line_str, wrap_width, glyph));
+                }
                 let mut fragments = Vec::new();
                 let mut offset = 0;
                 let first = metrics.partition_point(|(r, _)| r.end <= line_start);
@@ -618,7 +649,7 @@ impl TextWrapper {
                     offset = range.end;
                 }
                 if fragments.is_empty() {
-                    let mut wrap = measured_wrap(line_str, wrap_width, wrapping_indent, |text| {
+                    return measured_wrap(line_str, wrap_width, wrapping_indent, |text| {
                         measurements.borrow_mut().measure(text, || {
                             let layout = text_system.layout_line(
                                 text,
@@ -636,18 +667,6 @@ impl TextWrapper {
                             expanded_width(&layout, text, tab_stop)
                         })
                     });
-                    if masked {
-                        // The mask can break inside a character that takes
-                        // several bytes; the text itself can't.
-                        let mut previous = 0;
-                        wrap.boundaries.retain_mut(|boundary| {
-                            boundary.ix = raw_line.floor_char_boundary(boundary.ix);
-                            let keep = boundary.ix > previous;
-                            previous = previous.max(boundary.ix);
-                            keep
-                        });
-                    }
-                    return wrap;
                 }
                 if offset < line_str.len() {
                     fragments.push(LineFragment::text(&line_str[offset..]));
@@ -1358,6 +1377,27 @@ mod tests {
     #[cfg(target_os = "linux")]
     use gpui::TestAppContext;
     use gpui::{Boundary, FontFeatures, FontStyle, FontWeight, px};
+
+    #[test]
+    fn a_mask_keeps_offsets_and_wraps_between_characters() {
+        assert_eq!(mask_line("a中🎉\tb\r"), "**********\r");
+
+        let breaks = |line: &str, width: f32| {
+            wrap_mask(line, px(width), px(10.))
+                .iter()
+                .map(|boundary| boundary.ix)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(breaks("", 40.), [0; 0]);
+        assert_eq!(breaks("abcd", 40.), [0; 0]);
+        assert_eq!(breaks("abcd\r", 40.), [0; 0]);
+        assert_eq!(breaks("abcdefghi", 40.), [4, 8]);
+        // No row is wider than the field when characters take several bytes.
+        assert_eq!(breaks("🎉🎉🎉", 90.), [8]);
+        assert_eq!(breaks("a中中", 40.), [4]);
+        // A character wider than the field still gets a row of its own.
+        assert_eq!(breaks("🎉🎉", 5.), [4]);
+    }
 
     #[cfg(target_os = "linux")]
     fn shaped_width(text: &str, font: &Font, font_size: Pixels, cx: &App) -> Pixels {
