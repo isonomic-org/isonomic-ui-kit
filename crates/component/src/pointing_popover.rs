@@ -8,7 +8,7 @@ use gpui::{
     PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _, px, rems,
 };
-use isonomic_ui_base::{Placement, TestSupportExt as _};
+use isonomic_ui_base::{LogicalStyledExt as _, Placement, TestSupportExt as _};
 use rust_i18n::t;
 use smallvec::SmallVec;
 
@@ -142,12 +142,13 @@ impl RenderOnce for PointingPopover {
             .popover_style(cx)
             .text_body()
             .p_3()
-            .when(self.on_close.is_some(), |this| this.pr_8())
             .refine_style(&self.style)
+            // Whatever the owner's padding, the text stays clear of the button.
+            .when(self.on_close.is_some(), |this| this.pe(px(32.), cx))
             .children(self.children)
             .when_some(self.on_close, |this, close| {
                 this.child(
-                    div().absolute().top(px(6.)).right(px(6.)).child(
+                    div().absolute().top(px(6.)).inset_e(px(6.), cx).child(
                         Button::new("close")
                             .ghost()
                             .xsmall()
@@ -198,13 +199,15 @@ impl RenderOnce for PointingPopover {
             .test_support()
             .flex()
             .flex_none()
+            // A parent can stretch it: the surface stays where the tip is.
             .map(|this| match side {
-                Placement::Top => this.pb(reach),
-                Placement::Bottom => this.pt(reach),
-                Placement::Left => this.pr(reach),
-                Placement::Right => this.pl(reach),
+                Placement::Top => this.pb(reach).justify_center().items_end(),
+                Placement::Bottom => this.pt(reach).justify_center().items_start(),
+                Placement::Left => this.pr(reach).justify_end().items_center(),
+                Placement::Right => this.pl(reach).justify_start().items_center(),
             })
-            .child(surface.occlude());
+            // Scrolling goes on, so a map still zooms under the pointer.
+            .child(surface.block_mouse_except_scroll());
         let Some(at) = self.at else {
             return body.into_any_element();
         };

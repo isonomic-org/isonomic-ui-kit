@@ -24,5 +24,5 @@ fn scale(metres_per_pixel: f32) -> impl IntoElement {
 
 - The line is exactly as long as it is told. A longer name widens the surface
   around it, not the line.
-- A length that is not a number, or shorter than a pixel, draws as one pixel.
+- A length that is not a number, or shorter than two pixels, draws as two.
 - A screen reader hears it as "Scale: 500 m".

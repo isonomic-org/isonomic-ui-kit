@@ -59,10 +59,11 @@ impl Styled for ScaleBar {
 impl RenderOnce for ScaleBar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let length = f32::from(self.length);
+        // The two ends take a pixel each.
         let length = px(if length.is_finite() {
-            length.max(1.)
+            length.max(2.)
         } else {
-            1.
+            2.
         });
         let name = t!("ScaleBar.label", distance = self.label).to_string();
         div()

@@ -61,4 +61,5 @@ Style methods apply to the surface. It wraps its text at 280 pixels unless
 - It stays on its side when there is no room there. Choose the side from where
   the spot is, or move what is under it.
 - Two popovers shown at once need an id each.
-- Presses on it do not reach what is under it.
+- Presses on it do not reach what is under it. Scrolling does, so a map still
+  zooms with the pointer over it.

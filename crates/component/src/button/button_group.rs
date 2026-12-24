@@ -306,6 +306,10 @@ impl RenderOnce for ButtonGroup {
                 self.on_click.filter(|_| !self.disabled),
                 move |this, on_click| {
                     this.on_click(move |_, window, cx| {
+                        // The rim of the surface is no button.
+                        if floating && state.get().is_none() {
+                            return;
+                        }
                         let mut selected_ixs = selected_ixs.clone();
                         if let Some(ix) = state.get() {
                             if self.multiple {
