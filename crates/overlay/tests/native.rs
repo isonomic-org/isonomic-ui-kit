@@ -39,16 +39,18 @@ mod check {
         QuitMode, Render, Styled as _, Window, WindowOptions, div, px, size,
     };
     use isonomic_ui_overlay::{Overlay, OverlayPosition, OverlaySurface, overlay_control};
-    use objc2::{MainThreadMarker, rc::Retained};
+    use objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::AnyObject, sel};
     use objc2_app_kit::{
         NSCursor, NSStatusWindowLevel, NSView, NSWindow, NSWindowNumberListOptions,
         NSWindowSharingType,
     };
-    use objc2_foundation::NSPoint;
+    use objc2_foundation::{NSPoint, NSSize};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     /// Shows over a window, in full screen, and over another application.
     const SHOWS: [usize; 3] = [80, 85, 85];
+    /// How long the move to or from full screen may take.
+    const ANIMATION: Duration = Duration::from_secs(8);
     /// How long a fact about the screen may take to become true.
     const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -104,6 +106,25 @@ mod check {
                     .any(|number| number.integerValue() == window.windowNumber())
             },
         )
+    }
+
+    /// The pixels `window` draws and the pixels it covers on its screen.
+    fn drawn_and_covered(window: &NSWindow) -> Option<(NSSize, NSSize)> {
+        // The framework draws in a view inside the content view.
+        window.contentView()?.subviews().iter().find_map(|view| {
+            // SAFETY: a view has a layer or none, and the size is asked only
+            // of a layer that has one, as a Metal layer does.
+            let drawn = unsafe {
+                let layer: Option<Retained<AnyObject>> = msg_send![&view, layer];
+                let layer = layer?;
+                let has_size: bool = msg_send![&layer, respondsToSelector: sel!(drawableSize)];
+                if !has_size {
+                    return None;
+                }
+                msg_send![&layer, drawableSize]
+            };
+            Some((drawn, view.convertRectToBacking(view.bounds()).size))
+        })
     }
 
     /// Waits until `fact` holds. False when it never does.
@@ -228,10 +249,19 @@ mod check {
                 if (panel.frame().origin.y - edge).abs() > 1. {
                     problems.push("it is at the wrong height");
                 }
+                let drawn = drawn_and_covered(&panel);
+                if !drawn.is_some_and(|(drawn, covered)| {
+                    (drawn.width - covered.width).abs() <= 1.
+                        && (drawn.height - covered.height).abs() <= 1.
+                }) {
+                    problems.push("it is drawn at another size");
+                }
                 if show == 0 {
                     println!(
-                        "{name}: {dock} points of Dock, panel at {:?}",
-                        panel.frame()
+                        "{name}: {dock} points of Dock, panel at {:?}, {} pixels to a point, \
+                         draws and covers {drawn:?}",
+                        panel.frame(),
+                        panel.backingScaleFactor()
                     );
                 }
             });
@@ -325,7 +355,7 @@ mod check {
                     }
                     full_screen(cx);
                     // The move to its own Space is animated.
-                    cx.background_executor().timer(Duration::from_secs(3)).await;
+                    cx.background_executor().timer(ANIMATION).await;
                     let moved = cx.update(|cx| {
                         moves.window() != first
                             && on_screen(&native(moves.window().expect("shown"), cx))
@@ -341,7 +371,7 @@ mod check {
                     assert!(full, "the window below did not go full screen");
                     misses += round("in full screen", SHOWS[1], below, true, cx).await;
                     full_screen(cx);
-                    cx.background_executor().timer(Duration::from_secs(3)).await;
+                    cx.background_executor().timer(ANIMATION).await;
 
                     Command::new("open")
                         .args(["-a", "Finder"])
