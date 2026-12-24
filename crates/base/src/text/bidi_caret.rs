@@ -201,7 +201,24 @@ impl BidiRows {
     /// The caret nearest to `x` (from the row's left edge) on row `row`.
     pub(crate) fn hit(&self, row: usize, x: Pixels) -> Option<(usize, CaretAffinity)> {
         let clusters = self.rows.get(row.min(self.rows.len().saturating_sub(1)))?;
-        let cluster = clusters.iter().find(|c| x < c.right).or(clusters.last())?;
+        let mut cluster = clusters.iter().find(|c| x < c.right).or(clusters.last())?;
+        // The half of a hanging space next to the row's text would give the
+        // offset before the space, whose caret stands beside the text before
+        // it, which may be drawn anywhere on the row. The click goes to the
+        // text nearest it instead.
+        // Only the first of a row's hanging spaces stands next to its text;
+        // the offset before a later one is drawn at the space before it.
+        if cluster.hangs
+            && (x < (cluster.left + cluster.right) / 2.) != cluster.rtl
+            && !clusters
+                .iter()
+                .any(|c| c.hangs && c.range.end == cluster.range.start)
+        {
+            let text = || clusters.iter().filter(|c| !c.hangs);
+            if let Some(nearest) = text().find(|c| x < c.right).or(text().next_back()) {
+                cluster = nearest;
+            }
+        }
         let left_half = x < (cluster.left + cluster.right) / 2.;
         let (offset, affinity) = if left_half != cluster.rtl {
             (cluster.range.start, CaretAffinity::Downstream)
@@ -428,5 +445,30 @@ pub(crate) mod tests {
         assert!(!one_paragraph("abc\u{2029}def"));
         assert!(!one_paragraph("abc\rdef"));
         assert!(!one_paragraph("abc\u{85}def"));
+    }
+
+    #[test]
+    fn a_click_on_a_later_hanging_space_stays_between_spaces() {
+        // "abc גבא" then three spaces hanging at 70..100: the leading half
+        // of the second and third gives the place between spaces.
+        let text = "abc אבג   def";
+        let rows = BidiRows::new(&shaped(text, &[13]), text, None).expect("right-to-left");
+        let at = |x: f32| {
+            let (offset, affinity) = rows.hit(0, px(x)).expect("a caret");
+            rows.position(offset, affinity).expect("a place")
+        };
+        assert_eq!(at(72.), (0, px(70.)));
+        assert_eq!(at(82.), (0, px(80.)));
+        assert_eq!(at(92.), (0, px(90.)));
+        // Read right to left, the spaces hang at 0..30, the first at the right.
+        let text = "אבג abc   דהו";
+        let rows = BidiRows::new(&shaped(text, &[13]), text, None).expect("right-to-left");
+        let at = |x: f32| {
+            let (offset, affinity) = rows.hit(0, px(x)).expect("a caret");
+            rows.position(offset, affinity).expect("a place")
+        };
+        assert_eq!(at(28.), (0, px(30.)));
+        assert_eq!(at(17.), (0, px(20.)));
+        assert_eq!(at(7.), (0, px(10.)));
     }
 }

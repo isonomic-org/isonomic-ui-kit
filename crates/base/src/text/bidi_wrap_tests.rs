@@ -694,3 +694,35 @@ fn listed_from_the_left(line: &WrappedLineLayout) -> bool {
         .collect();
     xs.windows(2).all(|w| w[0] <= w[1])
 }
+
+#[test]
+fn a_click_on_a_hanging_space_puts_the_caret_where_it_was_clicked() {
+    // A left-to-right paragraph whose first row ends in Hebrew: "abc גבא",
+    // then the space before the wrap hanging past its right end. A click on
+    // that space, either half, puts the caret at the row's right end, not
+    // at the left of the Hebrew, where the offset before the space is drawn.
+    let text = "abc אבג דהו def";
+    let line = wrapped(text, 64.);
+    let bidi = BidiRows::new(&line, text, None).expect("right-to-left");
+    for x in [57., 63.] {
+        let (offset, affinity) = bidi.hit(0, px(x)).expect("a caret");
+        let (row, at) = bidi.position(offset, affinity).expect("a place");
+        assert_eq!(row, 0, "x {x}");
+        assert!(
+            at >= px(56.),
+            "x {x}: offset {offset} {affinity:?} at {at:?}"
+        );
+    }
+}
+
+#[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
+#[test]
+fn a_click_on_a_right_to_left_row_s_hanging_space_stays_beside_its_text() {
+    // Read right to left, "abc def " hangs its space at the left: a click on
+    // the half of it next to "abc def" puts the caret at the left of "abc".
+    let text = "abc def ghi";
+    let line = wrapped_in(text, 64., Some(true));
+    let bidi = BidiRows::new(&line, text, Some(true)).expect("right to left");
+    let (offset, affinity) = bidi.hit(0, px(6.)).expect("a caret");
+    assert_eq!(bidi.position(offset, affinity), Some((0, px(8.))));
+}
