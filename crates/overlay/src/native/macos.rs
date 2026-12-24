@@ -5,7 +5,7 @@
 //! every Space and over full-screen windows, and lets clicks through.
 
 use std::{
-    ffi::c_void,
+    ffi::{c_char, c_int, c_void},
     ptr::NonNull,
     sync::{
         Once, OnceLock,
@@ -29,7 +29,8 @@ use objc2_app_kit::{
     NSWindowSharingType, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSMouseInRect, NSNotification, NSNotificationCenter, NSNumber, ns_string,
+    MainThreadMarker, NSMouseInRect, NSNotification, NSNotificationCenter, NSNumber, NSString,
+    ns_string,
 };
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 
@@ -178,6 +179,42 @@ fn refuse_keyboard(panel: &NSPanel) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Lets this application set the cursor while another one is active, which
+/// the system otherwise ignores. False where the system does not offer it.
+///
+/// There is no documented way to ask for this, so the functions are looked up
+/// by name: a system without them only loses the hand over a button.
+fn allow_cursor_in_background() -> bool {
+    type Connection = unsafe extern "C" fn() -> c_int;
+    type SetProperty =
+        unsafe extern "C" fn(c_int, c_int, *const NSString, *const NSNumber) -> c_int;
+    unsafe extern "C" {
+        fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    /// Look in every library that is loaded.
+    const EVERYWHERE: *mut c_void = -2_isize as *mut c_void;
+
+    // SAFETY: the names end in a nul and the types are those of the functions
+    // found. Strings and numbers of the two frameworks are interchangeable,
+    // and both objects outlive the call.
+    unsafe {
+        let connection = dlsym(EVERYWHERE, c"_CGSDefaultConnection".as_ptr());
+        let set_property = dlsym(EVERYWHERE, c"CGSSetConnectionProperty".as_ptr());
+        if connection.is_null() || set_property.is_null() {
+            return false;
+        }
+        let connection = std::mem::transmute::<*mut c_void, Connection>(connection)();
+        let set_property = std::mem::transmute::<*mut c_void, SetProperty>(set_property);
+        let yes = NSNumber::new_bool(true);
+        set_property(
+            connection,
+            connection,
+            ns_string!("SetsCursorInBackground"),
+            &*yes,
+        ) == 0
+    }
+}
+
 /// The native panel of one overlay window.
 pub(crate) struct Panel {
     /// `None` for the windows of a test, which have no native side.
@@ -261,6 +298,12 @@ impl Panel {
     /// Shows a hand, or puts the arrow back.
     pub(crate) fn set_hand_cursor(&self, hand: bool) {
         if self.panel.is_some() {
+            static ALLOW: Once = Once::new();
+            ALLOW.call_once(|| {
+                if !allow_cursor_in_background() {
+                    log::warn!("the pointer stays an arrow while another application is active");
+                }
+            });
             if hand {
                 NSCursor::pointingHandCursor().set();
             } else {

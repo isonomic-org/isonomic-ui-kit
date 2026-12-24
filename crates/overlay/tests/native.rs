@@ -8,7 +8,8 @@
 //! whether whoever had the keyboard kept it, whether the panel accepts the
 //! pointer over its surface and nowhere else, and whether the pointer is a
 //! hand over a button. Where the session may post events, it also clicks the
-//! button.
+//! button, at once or after a short wait: a click at once is only counted,
+//! because the window server may not know yet that the panel takes it.
 //!
 //! Run with `cargo test -p isonomic-ui-overlay --test native`. A macOS
 //! desktop session is required, and the pointer moves.
@@ -53,6 +54,15 @@ mod check {
     const ANIMATION: Duration = Duration::from_secs(8);
     /// How long a fact about the screen may take to become true.
     const PATIENCE: Duration = Duration::from_secs(2);
+    /// Waits between the panel taking the pointer and a click, in turn.
+    const WAITS: [Duration; 4] = [
+        Duration::ZERO,
+        Duration::from_millis(50),
+        Duration::from_millis(100),
+        Duration::from_millis(250),
+    ];
+    /// A click after this wait must reach the button.
+    const MUST_CLICK: Duration = Duration::from_millis(100);
 
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
@@ -159,10 +169,28 @@ mod check {
         )
     }
 
-    /// Puts the pointer there.
+    /// Puts the pointer there, as a hand would where the session may post
+    /// events: the system drops clicks for a while after a jump.
     fn point_at(window: &NSWindow, up: f64) {
-        // SAFETY: a plain call with a point.
-        unsafe { CGWarpMouseCursorPosition(place_in(window, up)) };
+        const MOVED: u32 = 5;
+        let place = place_in(window, up);
+        // SAFETY: plain calls with a point.
+        unsafe {
+            if CGPreflightPostEventAccess() {
+                post(MOVED, place);
+            } else {
+                CGWarpMouseCursorPosition(place);
+            }
+        }
+    }
+
+    fn post(kind: u32, place: NSPoint) {
+        // SAFETY: no source is needed, and the event is released once.
+        unsafe {
+            let event = CGEventCreateMouseEvent(std::ptr::null(), kind, place, 0);
+            CGEventPost(0, event);
+            CFRelease(event);
+        }
     }
 
     /// Presses and releases the left button there.
@@ -170,13 +198,7 @@ mod check {
         const LEFT_DOWN: u32 = 1;
         const LEFT_UP: u32 = 2;
         for kind in [LEFT_DOWN, LEFT_UP] {
-            // SAFETY: no source is needed, and the event is released once.
-            unsafe {
-                let event =
-                    CGEventCreateMouseEvent(std::ptr::null(), kind, place_in(window, up), 0);
-                CGEventPost(0, event);
-                CFRelease(event);
-            }
+            post(kind, place_in(window, up));
         }
     }
 
@@ -217,6 +239,7 @@ mod check {
         let below = cx.update(|cx| native(below, cx));
         let mut misses = 0;
         let mut slowest = Duration::ZERO;
+        let mut clicked = [(0, 0); WAITS.len()];
         for show in 0..shows {
             let start = Instant::now();
             cx.update(|cx| overlay.show(cx)).expect("shows");
@@ -275,9 +298,14 @@ mod check {
                 problems.push("the pointer is not a hand over the button");
             }
             if can_click {
+                let turn = show % WAITS.len();
+                cx.background_executor().timer(WAITS[turn]).await;
                 let before = clicks.get();
                 cx.update(|cx| click_at(&current(cx), 24. + 18.));
-                if !becomes(cx, |_| clicks.get() == before + 1).await {
+                clicked[turn].1 += 1;
+                if becomes(cx, |_| clicks.get() == before + 1).await {
+                    clicked[turn].0 += 1;
+                } else if WAITS[turn] >= MUST_CLICK {
                     problems.push("the button was not clicked");
                 }
             }
@@ -314,6 +342,9 @@ mod check {
                 "clicks not allowed here"
             }
         );
+        for (wait, (reached, sent)) in WAITS.iter().zip(clicked) {
+            println!("{name}: {reached} of {sent} clicks reached the button after {wait:?}");
+        }
         misses
     }
 
