@@ -41,13 +41,16 @@ impl Global for KeptClipboardHtml {}
 /// The item's text and metadata are written as [`App::write_to_clipboard`]
 /// writes them, so a reader that does not take HTML loses nothing. `html` is a
 /// fragment such as `<table>…</table>`; it needs no `<html>` or `<body>`.
+/// An item without text is written alone, since the text is what ties the HTML
+/// to it.
 pub fn write_clipboard_html(item: ClipboardItem, html: impl Into<String>, cx: &mut App) {
     let html = html.into();
     cx.write_to_clipboard(item.clone());
-    let kept = if uses_system(cx) && system::write(&html) {
-        None
-    } else {
-        Some(KeptHtml { item, html })
+    let kept = match item.text().filter(|text| !text.is_empty()) {
+        Some(text) if !(uses_system(cx) && system::write(&text, &html)) => {
+            Some(KeptHtml { item, html })
+        }
+        _ => None,
     };
     cx.set_global(KeptClipboardHtml(kept));
 }
@@ -61,8 +64,10 @@ pub fn read_clipboard_html(cx: &App) -> Option<String> {
     }
     let kept = cx.try_global::<KeptClipboardHtml>()?.0.as_ref()?;
     let current = cx.read_from_clipboard()?;
-    (current.text() == kept.item.text() && current.metadata() == kept.item.metadata())
-        .then(|| kept.html.clone())
+    (current.text().is_some()
+        && current.text() == kept.item.text()
+        && current.metadata() == kept.item.metadata())
+    .then(|| kept.html.clone())
 }
 
 fn uses_system(cx: &App) -> bool {
@@ -71,38 +76,49 @@ fn uses_system(cx: &App) -> bool {
 
 #[cfg(target_os = "macos")]
 mod system {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeHTML};
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeString};
     use objc2_foundation::{NSArray, NSString};
 
-    pub(super) fn write(html: &str) -> bool {
-        add(&NSPasteboard::generalPasteboard(), html)
+    /// Readers may take HTML that names no encoding for a legacy one.
+    const CHARSET: &str = "<meta charset=\"utf-8\">";
+
+    pub(super) fn write(text: &str, html: &str) -> bool {
+        add(&NSPasteboard::generalPasteboard(), text, html)
     }
 
     pub(super) fn read() -> Option<String> {
         html(&NSPasteboard::generalPasteboard())
     }
 
-    /// Adds the HTML to what was just written, without clearing it.
-    fn add(pasteboard: &NSPasteboard, html: &str) -> bool {
-        // SAFETY: the type is a constant string of the framework, and the
+    /// Adds the HTML to what was just written, without clearing it, unless the
+    /// pasteboard holds something else than `text`.
+    fn add(pasteboard: &NSPasteboard, text: &str, html: &str) -> bool {
+        let html = format!("{CHARSET}{html}");
+        // SAFETY: the types are constant strings of the framework, and the
         // pasteboard is given no owner to call back.
         unsafe {
+            let held = pasteboard.stringForType(NSPasteboardTypeString);
+            if held.is_none_or(|held| held.to_string() != text) {
+                return false;
+            }
             pasteboard.addTypes_owner(&NSArray::from_slice(&[NSPasteboardTypeHTML]), None);
-            pasteboard.setString_forType(&NSString::from_str(html), NSPasteboardTypeHTML)
+            pasteboard.setString_forType(&NSString::from_str(&html), NSPasteboardTypeHTML)
         }
     }
 
     fn html(pasteboard: &NSPasteboard) -> Option<String> {
         // SAFETY: the type is a constant string of the framework.
-        unsafe { pasteboard.stringForType(NSPasteboardTypeHTML) }.map(|html| html.to_string())
+        let html = unsafe { pasteboard.stringForType(NSPasteboardTypeHTML) }?.to_string();
+        Some(match html.strip_prefix(CHARSET) {
+            Some(html) => html.to_owned(),
+            None => html,
+        })
     }
 
     /// On a pasteboard of its own, so the user's clipboard is left alone.
     #[cfg(test)]
     #[test]
     fn html_joins_the_text_already_on_the_pasteboard() {
-        use objc2_app_kit::NSPasteboardTypeString;
-
         let pasteboard = NSPasteboard::pasteboardWithUniqueName();
         pasteboard.clearContents();
         // SAFETY: the type is a constant string of the framework.
@@ -110,7 +126,10 @@ mod system {
         assert!(pasteboard.setString_forType(&NSString::from_str("one"), text));
         assert_eq!(html(&pasteboard), None);
 
-        assert!(add(&pasteboard, "<b>one</b>"));
+        assert!(!add(&pasteboard, "another copy", "<b>another copy</b>"));
+        assert_eq!(html(&pasteboard), None);
+
+        assert!(add(&pasteboard, "one", "<b>one</b>"));
         assert_eq!(html(&pasteboard).as_deref(), Some("<b>one</b>"));
         let kept = pasteboard.stringForType(text).map(|text| text.to_string());
         assert_eq!(kept.as_deref(), Some("one"));
@@ -134,13 +153,45 @@ mod system {
         core::w,
     };
 
+    const ATTEMPTS: u32 = 4;
+    const PAUSE: std::time::Duration = std::time::Duration::from_millis(5);
+    /// `CF_UNICODETEXT`.
+    const UNICODE_TEXT: u32 = 13;
+
     /// The clipboard, open until dropped.
     struct Open;
 
     impl Open {
         fn new() -> Option<Self> {
-            // SAFETY: paired with the close in `drop`.
-            unsafe { OpenClipboard(None) }.ok().map(|()| Self)
+            // A clipboard listener may hold it for a moment after a copy.
+            for attempt in 0..ATTEMPTS {
+                if attempt > 0 {
+                    std::thread::sleep(PAUSE);
+                }
+                // SAFETY: paired with the close in `drop`.
+                if unsafe { OpenClipboard(None) }.is_ok() {
+                    return Some(Self);
+                }
+            }
+            tracing::warn!("the clipboard is held by another application");
+            None
+        }
+
+        /// A copy of what the clipboard holds in `format`.
+        fn bytes(&self, format: u32) -> Option<Vec<u8>> {
+            // SAFETY: the clipboard owns the block and stays open while it is
+            // read, no further than its own size.
+            unsafe {
+                let block = HGLOBAL(GetClipboardData(format).ok()?.0);
+                let source = GlobalLock(block);
+                if source.is_null() {
+                    return None;
+                }
+                let bytes =
+                    std::slice::from_raw_parts(source.cast::<u8>(), GlobalSize(block)).to_vec();
+                GlobalUnlock(block).ok();
+                Some(bytes)
+            }
         }
     }
 
@@ -159,16 +210,25 @@ mod system {
         }
     }
 
-    /// Adds the HTML to what was just written, without emptying it.
-    pub(super) fn write(html: &str) -> bool {
+    /// Adds the HTML to what was just written, without emptying it, unless the
+    /// clipboard holds something else than `text`.
+    pub(super) fn write(text: &str, html: &str) -> bool {
         let Some(format) = format() else {
             return false;
         };
         let mut bytes = html_format::encode(html).into_bytes();
         bytes.push(0);
-        let Some(_open) = Open::new() else {
+        let Some(open) = Open::new() else {
             return false;
         };
+        let held = open.bytes(UNICODE_TEXT).unwrap_or_default();
+        let held = held
+            .chunks_exact(2)
+            .map(|unit| u16::from_ne_bytes([unit[0], unit[1]]))
+            .take_while(|unit| *unit != 0);
+        if !held.eq(text.encode_utf16().take_while(|unit| *unit != 0)) {
+            return false;
+        }
         // SAFETY: the block is as long as what is copied into it, and is freed
         // here unless the clipboard took it.
         unsafe {
@@ -192,26 +252,14 @@ mod system {
 
     pub(super) fn read() -> Option<String> {
         let format = format()?;
-        let _open = Open::new()?;
-        // SAFETY: the clipboard owns the block and stays open while it is
-        // read, no further than its own size.
-        let bytes = unsafe {
-            let block = HGLOBAL(GetClipboardData(format).ok()?.0);
-            let source = GlobalLock(block);
-            if source.is_null() {
-                return None;
-            }
-            let bytes = std::slice::from_raw_parts(source.cast::<u8>(), GlobalSize(block)).to_vec();
-            GlobalUnlock(block).ok();
-            bytes
-        };
+        let bytes = Open::new()?.bytes(format)?;
         html_format::decode(&bytes)
     }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod system {
-    pub(super) fn write(_html: &str) -> bool {
+    pub(super) fn write(_text: &str, _html: &str) -> bool {
         false
     }
 
@@ -286,6 +334,20 @@ mod tests {
             assert_eq!(read_clipboard_html(cx), None);
             write_clipboard_html(ClipboardItem::new_string("one".into()), "<b>one</b>", cx);
             cx.write_to_clipboard(ClipboardItem::new_string("two".into()));
+            assert_eq!(read_clipboard_html(cx), None);
+        });
+    }
+
+    #[gpui::test]
+    fn an_item_without_text_takes_no_html(cx: &mut TestAppContext) {
+        use gpui::{Image, ImageFormat};
+
+        cx.update(|cx| {
+            let image = |bytes| Image::from_bytes(ImageFormat::Png, bytes);
+            write_clipboard_html(ClipboardItem::new_image(&image(vec![1])), "<img>", cx);
+            assert_eq!(read_clipboard_html(cx), None);
+            write_clipboard_html(ClipboardItem::new_string("one".into()), "<b>one</b>", cx);
+            cx.write_to_clipboard(ClipboardItem::new_image(&image(vec![2])));
             assert_eq!(read_clipboard_html(cx), None);
         });
     }
