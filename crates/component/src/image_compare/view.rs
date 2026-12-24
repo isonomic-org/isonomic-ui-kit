@@ -11,7 +11,7 @@ use gpui::{
     prelude::FluentBuilder as _, px, relative, size,
 };
 use isonomic_ui_base::{
-    LayoutDirection, Slider, SliderIndicator, SliderTrack,
+    LayoutDirection, Slider as BaseSlider, SliderIndicator, SliderTrack,
     slider::{SliderEvent, SliderState},
 };
 use rust_i18n::t;
@@ -273,7 +273,7 @@ impl RenderOnce for ImageCompare {
                     .bg(cx.theme().muted)
                     .child(div().w_full().aspect_ratio(ratio.unwrap_or(1.)))
                     .child(
-                        Slider::new(&slider)
+                        BaseSlider::new(&slider)
                             .track_focus(&focus_handle.tab_stop(true))
                             .accessibility_label(label)
                             .absolute()
