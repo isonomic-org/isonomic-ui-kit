@@ -494,7 +494,7 @@ fn arrow_anchor(anchor: Anchor, trigger: Bounds<Pixels>) -> (Placement, Point<Pi
 }
 
 /// Clamp the arrow base clear of rounded corners while aiming at the trigger.
-fn arrow_points(
+pub(crate) fn arrow_points(
     surface: Bounds<Pixels>,
     trigger: Bounds<Pixels>,
     side: Placement,
@@ -534,7 +534,7 @@ fn arrow_points(
     }
 }
 
-fn arrow_join_bounds(
+pub(crate) fn arrow_join_bounds(
     points: [Point<Pixels>; 3],
     side: Placement,
     stroke: Pixels,

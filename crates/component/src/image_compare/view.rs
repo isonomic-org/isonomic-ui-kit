@@ -17,7 +17,8 @@ use isonomic_ui_base::{
 use rust_i18n::t;
 
 use crate::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, TextRole as _, look,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, look,
+    overlay_caption::OverlayCaption,
     picture::{Picture, PictureCache, PictureLoad},
     spinner::Spinner,
 };
@@ -242,10 +243,10 @@ impl RenderOnce for ImageCompare {
             })
             .when_some(self.labels.filter(|_| !loading), |this, (before, after)| {
                 this.when(position >= ROOM_FOR_LABEL, |this| {
-                    this.child(at_start(corner_label(before, cx), px(10.), rtl))
+                    this.child(at_start(corner_label(before), px(10.), rtl))
                 })
                 .when(position <= 1. - ROOM_FOR_LABEL, |this| {
-                    this.child(at_start(corner_label(after, cx), px(10.), !rtl))
+                    this.child(at_start(corner_label(after), px(10.), !rtl))
                 })
             });
 
@@ -386,24 +387,18 @@ fn side(
 }
 
 /// Puts `element` this far from the side the first picture is on.
-fn at_start(element: gpui::Div, offset: impl Into<Length> + Clone, rtl: bool) -> gpui::Div {
+fn at_start<T: Styled>(element: T, offset: impl Into<Length> + Clone, rtl: bool) -> T {
     match rtl {
         true => element.right(offset),
         false => element.left(offset),
     }
 }
 
-fn corner_label(text: SharedString, cx: &App) -> gpui::Div {
-    div()
+fn corner_label(text: SharedString) -> OverlayCaption {
+    OverlayCaption::new()
         .absolute()
         .bottom(px(10.))
         .max_w(relative(0.4))
-        .px_2()
-        .py_0p5()
-        .rounded(cx.theme().radius)
-        .bg(cx.theme().background.opacity(0.85))
-        .text_color(cx.theme().foreground)
-        .text_caption()
         .truncate()
         .child(text)
 }

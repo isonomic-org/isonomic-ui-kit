@@ -206,6 +206,26 @@ impl Icon {
         self
     }
 
+    /// A compass needle for a map or a scene turned by `bearing` degrees,
+    /// clockwise: its filled half points north.
+    ///
+    /// The drawing comes with the call, so it needs no asset source.
+    ///
+    /// ```
+    /// # mod isonomic_ui { pub extern crate isonomic_ui_component as component; }
+    /// use isonomic_ui::component::{Icon, button::Button};
+    ///
+    /// let _ = Button::new("north")
+    ///     .icon(Icon::compass(30.))
+    ///     .tooltip("Turn north up");
+    /// ```
+    pub fn compass(bearing: f32) -> Self {
+        let bearing = if bearing.is_finite() { bearing } else { 0. };
+        Self::empty()
+            .data(isonomic_ui_assets::__private::CompassNeedle.1)
+            .rotate(gpui::radians(-bearing.to_radians()))
+    }
+
     fn resolved(mut self, cx: &App) -> Self {
         if let IconSource::Path(path) = self.source {
             self.source = IconSource::Path(resolve_icon_path(path, cx));

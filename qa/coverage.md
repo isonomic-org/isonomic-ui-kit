@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 376 (14 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **376 of 376 (100%)**
+- Components and pieces: 379 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **379 of 379 (100%)**
 - With their own script (C4, C5): 65
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -116,8 +116,10 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | meter | base-meter | C1–C12 |
 | native_menu | base-nativemenu | C1–C12 |
 | notification | base-notification | C1–C12 |
+| overlay_caption | base-overlay-caption | C1–C12 |
 | pagination | base-pagination | C1–C12 |
 | plot | base-chart | C1–C12 |
+| pointing_popover | base-pointing-popover | C1–C12 |
 | popover | base-popover | C1–C12 |
 | progress | base-progress | C1–C12 |
 | progress/progress (bar) | base-progress | C1–C12 |
@@ -129,6 +131,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | resizable | base-resizable | C1–C12 |
 | rolling_number | base-rolling-number | C1–C12 |
 | root | base-notification, base-dialog, base-drawer | C1–C12 |
+| scale_bar | base-scale-bar | C1–C12 |
 | scroll | base-chart, base-scrollbar, base-theme-colors … | C1–C12 |
 | searchable_list | base-combobox, base-toolbar | C1–C12 |
 | select | base-select | C1–C12 |

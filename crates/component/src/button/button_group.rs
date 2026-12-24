@@ -4,16 +4,16 @@
 use gpui::Corners;
 use gpui::InteractiveElement;
 use gpui::ParentElement;
-use gpui::{App, Axis, Edges, ElementId, IntoElement, Window};
+use gpui::{App, Axis, Edges, ElementId, IntoElement, Role, SharedString, Window};
 use gpui::{
     RenderOnce, StatefulInteractiveElement as _, StyleRefinement, Styled, div,
-    prelude::FluentBuilder as _,
+    prelude::FluentBuilder as _, px,
 };
-use isonomic_ui_base::LogicalStyledExt as _;
+use isonomic_ui_base::{LogicalStyledExt as _, TestSupportExt as _};
 use std::{cell::Cell, rc::Rc};
 
 use crate::{
-    Disableable, Sizable, Size, StyledExt,
+    ActiveTheme as _, Disableable, Sizable, Size, StyledExt,
     button::{Button, ButtonVariant, ButtonVariants},
 };
 
@@ -26,6 +26,9 @@ pub struct ButtonGroup {
     pub(super) multiple: bool,
     pub(super) disabled: bool,
     pub(super) layout: Axis,
+    plain: bool,
+    floating: bool,
+    accessibility_label: Option<SharedString>,
 
     // The button props
     pub(super) compact: bool,
@@ -57,13 +60,23 @@ impl ButtonGroup {
             multiple: false,
             disabled: false,
             layout: Axis::Horizontal,
+            plain: false,
+            floating: false,
+            accessibility_label: None,
             on_click: None,
         }
     }
 
     /// Adds a button as a child to the ButtonGroup.
+    ///
+    /// In a group already disabled the button is disabled too; otherwise it
+    /// keeps its own state.
     pub fn child(mut self, child: Button) -> Self {
-        self.children.push(child.disabled(self.disabled));
+        self.children.push(if self.disabled {
+            child.disabled(true)
+        } else {
+            child
+        });
         self
     }
 
@@ -82,6 +95,31 @@ impl ButtonGroup {
     /// Set the layout of the button group. Default is `Axis::Horizontal`.
     pub fn layout(mut self, layout: Axis) -> Self {
         self.layout = layout;
+        self
+    }
+
+    /// Make the group a set of ordinary buttons, such as zoom in and zoom out.
+    ///
+    /// Without this, a screen reader hears every button in the group as an
+    /// on/off switch. Give each button its own [`Button::on_click`].
+    pub fn plain(mut self) -> Self {
+        self.plain = true;
+        self
+    }
+
+    /// Hold the buttons, apart from each other, on a raised surface that
+    /// reads over a picture, a map or a canvas. Ghost buttons suit it.
+    ///
+    /// The surface stops presses meant for its buttons from reaching what is
+    /// under it, and lets scrolling through.
+    pub fn floating(mut self) -> Self {
+        self.floating = true;
+        self
+    }
+
+    /// Names the group for screen readers, such as "Zoom".
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
         self
     }
 
@@ -166,12 +204,32 @@ impl RenderOnce for ButtonGroup {
         }
 
         let vertical = self.layout == Axis::Vertical;
+        let (plain, floating) = (self.plain, self.floating);
 
         div()
             .id(self.id)
+            .test_support()
             .flex()
             .when(vertical, |this| this.flex_col().justify_center())
             .when(!vertical, |this| this.flex_row_dir(cx).items_center())
+            .when_some(self.accessibility_label, |this, label| {
+                this.role(Role::Group).aria_label(label)
+            })
+            .when(floating, |this| {
+                let theme = cx.theme();
+                // The buttons' corners, wider by the space around them.
+                let radius = if theme.radius > px(0.) {
+                    theme.radius + px(2.)
+                } else {
+                    px(0.)
+                };
+                this.block_mouse_except_scroll()
+                    .p(px(2.))
+                    .bg(theme.popover)
+                    .text_color(theme.popover_foreground)
+                    .rounded(radius)
+                    .shadow(crate::look::surface::floating(cx))
+            })
             .refine_style(&self.style)
             .children(
                 self.children
@@ -179,11 +237,11 @@ impl RenderOnce for ButtonGroup {
                     .enumerate()
                     .map(|(child_index, child)| {
                         let state = Rc::clone(&state);
-                        // The group as a whole is a toggle control, so every
-                        // child advertises its pressed state.
+                        // Unless it is plain, the group as a whole is a toggle
+                        // control, so every child advertises its pressed state.
                         let selected = child.selected;
-                        let child = child.toggled(selected);
-                        let child = if children_len == 1 {
+                        let child = child.when(!plain, |this| this.toggled(selected));
+                        let child = if children_len == 1 || floating {
                             child
                         } else if child_index == 0 {
                             // First

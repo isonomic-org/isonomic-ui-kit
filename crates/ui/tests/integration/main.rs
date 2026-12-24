@@ -56,6 +56,8 @@ mod interactions;
 #[cfg(feature = "test-support")]
 mod lifecycle;
 #[cfg(all(feature = "test-support", feature = "component"))]
+mod map_parts;
+#[cfg(all(feature = "test-support", feature = "component"))]
 mod menu;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod overlays;
