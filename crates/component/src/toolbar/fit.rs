@@ -6,9 +6,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, Entity,
-    GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Size, Style, Window, point,
-    px, size,
+    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, Entity, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, Pixels, Size, Style, Window, point, px, size,
 };
 use isonomic_ui_base::LayoutDirection;
 
@@ -16,27 +15,36 @@ use isonomic_ui_base::LayoutDirection;
 pub(super) const MORE: Pixels = px(28.);
 
 /// What is known of the items from the frames before.
+///
+/// While the popover is closed the bar holds every item, so each frame
+/// measures them all. While it is open the rest are in there, and count with
+/// the width they last had in the bar.
 #[derive(Default)]
 pub(super) struct FitState {
-    /// The width of each item when it was last shown.
     widths: Vec<Pixels>,
     separators: Vec<bool>,
     gap: Pixels,
-    /// How many items this frame draws.
+    /// How many items there is room for.
     shown: usize,
+    pub(super) open: bool,
 }
 
 impl FitState {
-    /// Takes the items of this frame, and says how many of them to draw.
+    /// Takes the items of this frame, and says how many of them the bar holds.
     pub(super) fn prepare(&mut self, separators: Vec<bool>, gap: Pixels) -> usize {
+        let total = separators.len();
         self.gap = gap;
-        // Other items than before: draw all of them once, to measure them.
-        if self.separators != separators {
-            self.shown = separators.len();
-            self.widths = vec![px(0.); separators.len()];
-            self.separators = separators;
-        }
-        self.shown
+        self.widths.resize(total, px(0.));
+        self.separators = separators;
+        self.shown = self.shown.min(total);
+        if self.open { self.shown } else { total }
+    }
+
+    /// The widest item that is not in the bar.
+    pub(super) fn widest_rest(&self) -> Pixels {
+        self.widths[self.shown..]
+            .iter()
+            .fold(px(0.), |widest, width| widest.max(*width))
     }
 
     fn row(&self) -> Row {
@@ -86,20 +94,16 @@ impl Row {
 /// Lays out the items there is room for, and the button that opens the rest
 /// at the far end.
 ///
-/// The room is known only once the frame is laid out, so a change of width
-/// takes one more frame to settle.
+/// A change of width while the popover is open takes one more frame to
+/// settle, as an item then moves between the bar and the popover.
 pub(super) struct Fit {
     items: Vec<AnyElement>,
-    more: Option<AnyElement>,
+    more: AnyElement,
     state: Entity<FitState>,
 }
 
 impl Fit {
-    pub(super) fn new(
-        items: Vec<AnyElement>,
-        more: Option<AnyElement>,
-        state: Entity<FitState>,
-    ) -> Self {
+    pub(super) fn new(items: Vec<AnyElement>, more: AnyElement, state: Entity<FitState>) -> Self {
         Self { items, more, state }
     }
 }
@@ -115,7 +119,8 @@ impl IntoElement for Fit {
 impl Element for Fit {
     /// The size of each item and of the button.
     type RequestLayoutState = (Vec<Size<Pixels>>, Size<Pixels>);
-    type PrepaintState = ();
+    /// How many items to paint, and whether to paint the button.
+    type PrepaintState = (usize, bool);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -138,11 +143,7 @@ impl Element for Fit {
             .iter_mut()
             .map(|item| item.layout_as_root(free, window, cx))
             .collect();
-        let more = self
-            .more
-            .as_mut()
-            .map(|more| more.layout_as_root(free, window, cx))
-            .unwrap_or_default();
+        let more = self.more.layout_as_root(free, window, cx);
         let height = sizes
             .iter()
             .fold(more.height, |height, size| height.max(size.height));
@@ -172,19 +173,21 @@ impl Element for Fit {
         (sizes, more): &mut Self::RequestLayoutState,
         window: &mut Window,
         cx: &mut App,
-    ) {
-        let (gap, settled) = self.state.update(cx, |state, cx| {
+    ) -> (usize, bool) {
+        let (gap, shown, overflows) = self.state.update(cx, |state, cx| {
             let shown = state.row().fitting(bounds.size.width);
-            let settled = shown == state.shown;
-            if !settled {
-                state.shown = shown;
+            let overflows = shown < state.widths.len();
+            let moves = state.open && shown != state.shown;
+            state.shown = shown;
+            state.open &= overflows;
+            if moves {
                 // Drawing again has to wait until this draw is over.
                 let state = cx.entity().downgrade();
                 window.defer(cx, move |_, cx| {
                     state.update(cx, |_, cx| cx.notify()).ok();
                 });
             }
-            (state.gap, settled)
+            (state.gap, shown, overflows)
         });
         let rtl = LayoutDirection::global(cx).is_rtl();
         let place = |start: Pixels, size: &Size<Pixels>| {
@@ -195,37 +198,35 @@ impl Element for Fit {
             };
             point(x, bounds.top() + (bounds.size.height - size.height) / 2.)
         };
-        // What does not fit yet must not show past the edge.
-        let mask = (!settled).then_some(ContentMask { bounds });
-        window.with_content_mask(mask, |window| {
-            let mut start = px(0.);
-            for (item, size) in self.items.iter_mut().zip(sizes.iter()) {
-                item.prepaint_at(place(start, size), window, cx);
-                start += size.width + gap;
-            }
-            if let Some(button) = &mut self.more {
-                button.prepaint_at(place(bounds.size.width - more.width, more), window, cx);
-            }
-        });
+        let count = shown.min(self.items.len());
+        let mut start = px(0.);
+        for (item, size) in self.items[..count].iter_mut().zip(sizes.iter()) {
+            item.prepaint_at(place(start, size), window, cx);
+            start += size.width + gap;
+        }
+        if overflows {
+            let start = bounds.size.width - more.width;
+            self.more.prepaint_at(place(start, more), window, cx);
+        }
+        (count, overflows)
     }
 
     fn paint(
         &mut self,
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
+        _: Bounds<Pixels>,
         _: &mut Self::RequestLayoutState,
-        _: &mut (),
+        (count, overflows): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let settled = self.state.read(cx).shown == self.items.len();
-        let mask = (!settled).then_some(ContentMask { bounds });
-        window.with_content_mask(mask, |window| {
-            for item in self.items.iter_mut().chain(&mut self.more) {
-                item.paint(window, cx);
-            }
-        });
+        for item in &mut self.items[..*count] {
+            item.paint(window, cx);
+        }
+        if *overflows {
+            self.more.paint(window, cx);
+        }
     }
 }
 

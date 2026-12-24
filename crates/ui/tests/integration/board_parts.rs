@@ -11,12 +11,13 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::test::{TestSupportExt as _, TestWindowExt};
 use isonomic_ui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
-    Styled as _, TestAppContext, VisualTestContext, Window, div, hsla, px, size,
+    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Role, Styled as _, TestAppContext, VisualTestContext, Window, div, hsla, px, size,
 };
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::Arc,
 };
 
 struct Page(Box<dyn Fn() -> AnyElement>);
@@ -104,6 +105,7 @@ fn disabled_colors_take_no_press(cx: &mut TestAppContext) {
     let shown = chosen.clone();
     let cx = open(cx, move || swatches(&shown, true));
     cx.update(|window, cx| {
+        assert_eq!(window.find(1usize).disabled(), Some(true));
         window.click(2usize, cx);
         window.focus_next(cx);
         assert!(window.focused(cx).is_none());
@@ -200,4 +202,69 @@ fn a_toolbar_on_a_surface_of_its_own_grows_back(cx: &mut TestAppContext) {
     assert_eq!(shown(cx), 6);
     // And is no wider than its items.
     cx.update(|window, _| assert!(window.find("surface").bounds().size.width < px(320.)));
+}
+
+/// Groups of `count` buttons, each `button` wide, in a box `width` wide.
+fn groups(width: f32, button: f32, counts: &[usize]) -> AnyElement {
+    let mut names = 0usize;
+    let mut bar = Toolbar::new("tools").overflow_menu();
+    for (ix, count) in counts.iter().enumerate() {
+        bar = bar.child(
+            ToolbarGroup::new(("group", ix)).children((0..*count).map(|_| {
+                names += 1;
+                Button::new(("tool", names)).label("a").w(px(button))
+            })),
+        );
+    }
+    div().w(px(width)).child(bar).into_any_element()
+}
+
+fn tools(cx: &mut VisualTestContext) -> usize {
+    cx.update(|window, _| {
+        (1..=20usize)
+            .filter(|ix| window.try_find(("tool", *ix)).is_some())
+            .count()
+    })
+}
+
+#[isonomic_ui::test]
+fn tools_that_get_narrower_come_back(cx: &mut TestAppContext) {
+    let button = Rc::new(Cell::new(90.));
+    let shown = button.clone();
+    let cx = open(cx, move || groups(300., shown.get(), &[2, 2, 2]));
+    assert_eq!(tools(cx), 2);
+    button.set(40.);
+    settle(cx);
+    assert_eq!(tools(cx), 6);
+}
+
+#[isonomic_ui::test]
+fn a_long_group_stays_inside_the_popover(cx: &mut TestAppContext) {
+    let cx = open(cx, || groups(200., 40., &[1, 10]));
+    cx.update(|window, cx| window.click("toolbar-more", cx));
+    settle(cx);
+    assert_eq!(tools(cx), 11);
+    cx.update(|window, _| {
+        let rest = ElementId::NamedChild(Arc::new("tools".into()), "rest".into());
+        let content = window.find(rest).bounds();
+        assert!(window.find(("tool", 2usize)).bounds().left() >= content.left());
+        assert!(window.find(("tool", 11usize)).bounds().right() <= content.right());
+    });
+}
+
+#[isonomic_ui::test]
+fn the_popover_stays_open_when_a_group_joins_the_bar(cx: &mut TestAppContext) {
+    let counts = Rc::new(RefCell::new(vec![2usize, 2, 2]));
+    let shown = counts.clone();
+    let cx = open(cx, move || groups(150., 40., &shown.borrow()));
+    assert_eq!(tools(cx), 2);
+    cx.update(|window, cx| window.click("toolbar-more", cx));
+    settle(cx);
+    assert_eq!(tools(cx), 6);
+    counts.borrow_mut().push(2);
+    settle(cx);
+    assert_eq!(tools(cx), 8);
+    cx.update(|window, cx| window.press("escape", cx));
+    settle(cx);
+    assert_eq!(tools(cx), 2);
 }

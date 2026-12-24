@@ -285,9 +285,10 @@ impl Sizable for Toolbar {
 impl RenderOnce for Toolbar {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let size = self.size;
-        let fit = self
-            .overflow
-            .then(|| render_fit(&self.id, std::mem::take(&mut self.items), size, window, cx));
+        let fit = self.overflow.then(|| {
+            let items = std::mem::take(&mut self.items);
+            render_fit(&self.id, items, size, self.disabled, window, cx)
+        });
         let items = self.items.into_iter().map(|item| item.into_element(size));
 
         BaseToolbar::new(self.id)
@@ -312,6 +313,7 @@ fn render_fit(
     id: &ElementId,
     items: SmallVec<[ToolbarItem; 4]>,
     size: Size,
+    disabled: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Fit {
@@ -325,41 +327,52 @@ fn render_fit(
         _ => window.rem_size() * 0.5,
     };
     let state = window.use_keyed_state(part("fit"), cx, |_, _| FitState::default());
-    let shown = state.update(cx, |state, _| state.prepare(separators, gap));
+    let (held, open, widest) = state.update(cx, |state, _| {
+        let held = state.prepare(separators, gap);
+        (held, state.open, state.widest_rest())
+    });
     let mut items = items.into_iter();
     let fitting = items
         .by_ref()
-        .take(shown)
+        .take(held)
         .map(|item| item.into_element(size))
         .collect();
     let rest: Vec<_> = items
         .filter(|item| !matches!(item, ToolbarItem::Separator))
         .map(|item| item.into_element(size))
         .collect();
-    let more = (!rest.is_empty()).then(|| {
-        Popover::new(part("more"))
-            .anchor(Anchor::TopRight)
-            .p_1()
-            .trigger(
-                Button::new("toolbar-more")
-                    .icon(IconName::Ellipsis)
-                    .tooltip(t!("AppBar.more"))
-                    .prepare_for_toolbar()
-                    .with_size(size)
-                    .w(MORE),
-            )
-            // The arrow keys move between these too.
-            .child(
-                BaseToolbar::new(part("rest"))
-                    .flex_wrap()
-                    .flex_row_dir(cx)
-                    .items_center()
-                    .gap_1()
-                    .max_w(px(260.))
-                    .children(rest),
-            )
-            .into_any_element()
-    });
+    let opened = state.clone();
+    let more = Popover::new(part("more"))
+        .anchor(Anchor::TopRight)
+        .p_1()
+        .open(open)
+        .on_open_change(move |open, _, cx| {
+            opened.update(cx, |state, cx| {
+                state.open = *open;
+                cx.notify();
+            });
+        })
+        .trigger(
+            Button::new("toolbar-more")
+                .icon(IconName::Ellipsis)
+                .tooltip(t!("AppBar.more"))
+                .prepare_for_toolbar()
+                .with_size(size)
+                .w(MORE),
+        )
+        // The arrow keys move between these too.
+        .child(
+            BaseToolbar::new(part("rest"))
+                .disabled(disabled)
+                .flex_wrap()
+                .flex_row_dir(cx)
+                .items_center()
+                .gap_1()
+                // Groups wrap, but none is wider than its row.
+                .max_w(widest.max(px(260.)))
+                .children(rest),
+        )
+        .into_any_element();
     Fit::new(fitting, more, state)
 }
 

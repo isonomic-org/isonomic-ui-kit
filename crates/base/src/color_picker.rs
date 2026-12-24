@@ -15,6 +15,7 @@ use smallvec::SmallVec;
 
 use crate::{
     RoleOverride, StyledExt as _, TestSupportExt as _,
+    a11y_disabled::A11yDisabledExt as _,
     actions::{Cancel, Confirm},
     input::InputEvent,
     pressable::PressableExt as _,
@@ -788,6 +789,7 @@ impl RenderOnce for ColorSwatch {
             .pressable(!disabled)
             .children(self.children)
             .refine_style(&self.style)
+            .a11y_disabled(disabled)
     }
 }
 
