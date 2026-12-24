@@ -252,6 +252,8 @@ impl RenderOnce for Toggle {
                         .refine_style(&instance_style)
                 })
             })
+            // Like a button, a disabled toggle keeps its look and fades.
+            .opacity(super::button::body_opacity(disabled, false))
             .refine_style(&self.style)
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .children(self.children)

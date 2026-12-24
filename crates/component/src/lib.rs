@@ -53,6 +53,7 @@ pub mod chart;
 pub mod checkbox;
 pub mod collapsible;
 pub mod color_picker;
+pub mod color_swatches;
 pub mod combobox;
 pub mod command;
 pub mod copy_button;

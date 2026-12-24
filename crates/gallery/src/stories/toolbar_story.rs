@@ -253,6 +253,19 @@ impl Render for ToolbarStory {
                     ),
             )
             .child(
+                section("Overflow")
+                    .description("What does not fit waits behind a button at the end.")
+                    .child(v_flex().items_start().gap_4().children([520., 260., 150.].map(|width| {
+                        div().w(px(width)).child(
+                            div()
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .rounded(cx.theme().radius)
+                                .child(self.drawing_tools(width as usize)),
+                        )
+                    }))),
+            )
+            .child(
                 section("Mixed controls")
                     .description("Select and Combobox inherit the same density while preserving their own popup behavior.")
                     .w(px(640.))
@@ -297,5 +310,49 @@ impl Render for ToolbarStory {
                             )),
                     ),
             )
+    }
+}
+
+impl ToolbarStory {
+    fn drawing_tools(&self, id: usize) -> Toolbar {
+        let group = |id: &'static str, tools: &[(&'static str, AssetIconName)]| {
+            ToolbarGroup::new(id)
+                .label(id)
+                .gap_0p5()
+                .children(tools.iter().map(|(name, icon)| {
+                    Button::new(*name)
+                        .icon(*icon)
+                        .tooltip(*name)
+                        .disabled(self.disabled)
+                }))
+        };
+        Toolbar::new(("drawing-tools", id))
+            .with_size(self.size)
+            .overflow_menu()
+            .child(group(
+                "Shapes",
+                &[
+                    ("Octagon", AssetIconName::OctagonOutline),
+                    ("Trapezoid", AssetIconName::TrapezoidOutline),
+                    ("Cross", AssetIconName::CrossOutline),
+                ],
+            ))
+            .separator()
+            .child(group(
+                "Notes",
+                &[
+                    ("Sticky note", AssetIconName::StickyNote),
+                    ("Mind map", AssetIconName::MindMap),
+                ],
+            ))
+            .separator()
+            .child(group(
+                "Drawing",
+                &[
+                    ("Pen", AssetIconName::Pen),
+                    ("Highlighter", AssetIconName::Highlighter),
+                    ("Laser pointer", AssetIconName::LaserPointer),
+                ],
+            ))
     }
 }

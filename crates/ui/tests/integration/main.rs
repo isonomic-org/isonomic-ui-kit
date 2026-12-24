@@ -21,6 +21,8 @@ mod common;
 mod a11y_names;
 mod assets;
 #[cfg(all(feature = "test-support", feature = "component"))]
+mod board_parts;
+#[cfg(all(feature = "test-support", feature = "component"))]
 mod collection_steps;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod collections;

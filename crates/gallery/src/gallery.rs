@@ -273,6 +273,7 @@ impl Gallery {
             StoryContainer::panel::<CopyButtonStory>(window, cx),
             StoryContainer::panel::<CollapsibleStory>(window, cx),
             StoryContainer::panel::<ColorPickerStory>(window, cx),
+            StoryContainer::panel::<ColorSwatchesStory>(window, cx),
             StoryContainer::panel::<ComboboxStory>(window, cx),
             StoryContainer::panel::<CommandStory>(window, cx),
             StoryContainer::panel::<DataTableStory>(window, cx),

@@ -119,7 +119,8 @@ fn sizes() -> impl IntoElement {
 
 ### Disabled State
 
-A disabled toggle keeps showing its state but ignores presses.
+A disabled toggle keeps showing its state, faded as a disabled button is, and
+ignores presses. Disabling a `ToggleGroup` does the same to every toggle in it.
 
 ```rust
 use isonomic_ui::component::Disableable as _;
