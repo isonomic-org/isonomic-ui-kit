@@ -276,7 +276,7 @@ fn code_opens_a_page_at_one_row(cx: &mut TestAppContext) {
     assert_eq!(index.group_ix, Some(1));
 
     // The page stays where people scroll it afterwards.
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: gpui::point(px(600.), px(400.)),
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(600.))),
         ..Default::default()
