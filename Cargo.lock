@@ -4422,6 +4422,7 @@ dependencies = [
  "gpui-pre",
  "gpui-pre-macros",
  "gpui-pre-sum-tree",
+ "image",
  "indoc",
  "instant",
  "isonomic-ui-assets",
