@@ -38,17 +38,18 @@ pub(crate) struct Picture {
 }
 
 impl Picture {
-    /// A picture as it is, without copies.
-    fn single(image: Arc<RenderImage>) -> Self {
-        Self {
-            pixels: pixels_of(&image),
+    /// A picture as it is, without copies; none if a card would refuse it.
+    fn single(image: Arc<RenderImage>) -> Option<Self> {
+        let pixels = pixels_of(&image);
+        (pixels.width.max(pixels.height) <= MAX_SIDE as f32).then(|| Self {
+            pixels,
             levels: Arc::new([image]),
-        }
+        })
     }
 
     /// A picture and its halved copies. Slow for a large one: call it away
-    /// from the window's thread.
-    fn with_copies(image: Arc<RenderImage>) -> Self {
+    /// from the window's thread. None for an animation a card would refuse.
+    fn with_copies(image: Arc<RenderImage>) -> Option<Self> {
         // An animation keeps to its own frames.
         if image.frame_count() != 1 {
             return Self::single(image);
@@ -70,13 +71,10 @@ impl Picture {
             }
             bytes = std::borrow::Cow::Owned(next);
         }
-        if levels.is_empty() {
-            levels.push(image);
-        }
-        Self {
+        (!levels.is_empty()).then(|| Self {
             pixels,
             levels: levels.into(),
-        }
+        })
     }
 
     /// The smallest copy that still has a pixel for each of the `width`
@@ -151,15 +149,17 @@ pub(crate) enum PictureLoad {
 enum Key {
     Resource(Resource),
     Image(u64),
+    Render(usize),
 }
 
 impl Key {
-    /// What a source is stored under; none for one that holds its own picture.
+    /// What a source is stored under; none for one that loads itself.
     fn of(source: &ImageSource) -> Option<Self> {
         match source {
             ImageSource::Resource(resource) => Some(Self::Resource(resource.clone())),
             ImageSource::Image(image) => Some(Self::Image(image.id())),
-            ImageSource::Render(_) | ImageSource::Custom(_) => None,
+            ImageSource::Render(image) => Some(Self::Render(image.id.0)),
+            ImageSource::Custom(_) => None,
         }
     }
 }
@@ -205,11 +205,15 @@ impl PictureCache {
         }
         let decoding: Decoding = match source {
             ImageSource::Render(image) => {
-                return PictureLoad::Ready(Picture::single(image.clone()));
+                if let Some(picture) = Picture::single(image.clone()) {
+                    return PictureLoad::Ready(picture);
+                }
+                let image = image.clone();
+                Box::pin(async move { Ok(image) })
             }
             ImageSource::Custom(load) => {
                 return match load(window, cx) {
-                    Some(Ok(image)) => PictureLoad::Ready(Picture::single(image)),
+                    Some(Ok(image)) => self.load(&ImageSource::Render(image), window, cx),
                     Some(Err(_)) => PictureLoad::Failed,
                     None => PictureLoad::Loading,
                 };
@@ -230,7 +234,11 @@ impl PictureCache {
             let key = key.clone();
             async move |this, cx| {
                 let load = match decoding.await {
-                    Ok(picture) => PictureLoad::Ready(picture),
+                    Ok(Some(picture)) => PictureLoad::Ready(picture),
+                    Ok(None) => {
+                        log::warn!("a picture is too large to draw");
+                        PictureLoad::Failed
+                    }
                     Err(error) => {
                         log::warn!("a picture could not be loaded: {error}");
                         PictureLoad::Failed
@@ -276,17 +284,15 @@ impl PictureCache {
         }
     }
 
-    /// Forgets a picture that failed, so the next [`Self::load`] tries again.
+    /// Forgets a picture that failed, so that drawing again tries again.
     pub(crate) fn retry(&mut self, source: &ImageSource, cx: &mut Context<Self>) {
         if let Some(key) = Key::of(source)
-            && self
-                .entries
-                .get(&key)
-                .is_some_and(|entry| matches!(entry.load, PictureLoad::Failed))
+            && let Some(entry) = self.entries.get(&key)
+            && matches!(entry.load, PictureLoad::Failed)
         {
             self.entries.remove(&key);
-            cx.notify();
         }
+        cx.notify();
     }
 
     #[cfg(test)]
@@ -334,7 +340,7 @@ mod tests {
 
     #[test]
     fn the_smallest_copy_that_is_sharp_enough_is_drawn() {
-        let picture = Picture::with_copies(plain(4000, 2000));
+        let picture = Picture::with_copies(plain(4000, 2000)).unwrap();
         assert_eq!(picture.pixels, size(4000., 2000.));
         assert_eq!(picture.level_count(), 3);
         let width = |over: f32| pixels_of(&picture.for_width(over)).width;
@@ -346,14 +352,24 @@ mod tests {
 
     #[test]
     fn a_picture_too_large_for_the_card_is_drawn_from_a_copy() {
-        let picture = Picture::with_copies(plain(20_000, 10));
+        let picture = Picture::with_copies(plain(20_000, 10)).unwrap();
         assert_eq!(picture.pixels, size(20_000., 10.));
         assert_eq!(pixels_of(&picture.for_width(20_000.)).width, 5_000.);
     }
 
     #[test]
+    fn an_animation_too_large_for_the_card_is_refused() {
+        let frame = || Frame::new(RgbaImage::new(9_000, 1));
+        let image = Arc::new(RenderImage::new(vec![frame(), frame()]));
+        assert!(Picture::with_copies(image).is_none());
+    }
+
+    #[test]
     fn small_and_empty_pictures_have_no_copies() {
-        assert_eq!(Picture::with_copies(plain(800, 600)).level_count(), 1);
-        assert_eq!(Picture::with_copies(plain(0, 0)).level_count(), 1);
+        assert_eq!(
+            Picture::with_copies(plain(800, 600)).unwrap().level_count(),
+            1
+        );
+        assert_eq!(Picture::with_copies(plain(0, 0)).unwrap().level_count(), 1);
     }
 }

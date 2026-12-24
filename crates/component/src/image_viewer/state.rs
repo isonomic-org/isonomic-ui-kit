@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui::{
-    App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, ImageSource, Pixels, Point,
-    SharedString, Size, Subscription, Window, point, px,
+    App, Bounds, Context, Entity, EntityId, EventEmitter, FocusHandle, Focusable, ImageSource,
+    Pixels, Point, SharedString, Size, Subscription, WeakEntity, Window, point, px,
 };
 
 use super::geometry;
@@ -53,7 +53,9 @@ pub struct ImageViewerState {
     scale: Option<f32>,
     pan: Point<Pixels>,
     /// Where the picture is shown, from the last frame.
-    frame: Bounds<Pixels>,
+    pub(super) frame: Bounds<Pixels>,
+    /// The viewer that measures `frame`.
+    pub(super) mount: Option<WeakEntity<Mount>>,
     /// The picture's size at a scale of 1, once it is loaded.
     picture: Option<Size<Pixels>>,
     /// The pointer's last place while it moves the picture.
@@ -81,6 +83,7 @@ impl ImageViewerState {
             scale: None,
             pan: Point::default(),
             frame: Bounds::default(),
+            mount: None,
             picture: None,
             held: None,
             _cache_changed: cx.observe(&cache, |_, _, cx| cx.notify()),
@@ -306,13 +309,32 @@ impl ImageViewerState {
         }
     }
 
-    /// The frame the picture is shown in, as measured while drawing.
-    pub(super) fn set_frame(&mut self, frame: Bounds<Pixels>, cx: &mut Context<Self>) {
-        if self.frame != frame {
-            self.frame = frame;
-            self.pan = geometry::clamp_pan(self.pan, self.reach());
-            cx.notify();
+    /// The frame the picture is shown in, as measured by `mount` while drawing.
+    pub(super) fn set_frame(
+        &mut self,
+        frame: Bounds<Pixels>,
+        mount: EntityId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let owner = self
+            .mount
+            .as_ref()
+            .filter(|owner| owner.upgrade().is_some());
+        match owner {
+            // Two viewers taking turns would never come to rest.
+            Some(owner) if owner.entity_id() != mount => return,
+            _ if self.frame == frame => return,
+            _ => {}
         }
+        self.frame = frame;
+        self.pan = geometry::clamp_pan(self.pan, self.reach());
+        // The controls show the zoom, which the frame's size decides. Telling
+        // them has to wait until this draw is over.
+        let state = cx.entity().downgrade();
+        window.defer(cx, move |_, cx| {
+            state.update(cx, |_, cx| cx.notify()).ok();
+        });
     }
 
     /// The picture showing, loading its neighbours too and freeing the rest.
@@ -340,20 +362,44 @@ impl ImageViewerState {
         load
     }
 
-    /// Where the picture is drawn, from the frame's corner, once it is loaded
-    /// and the frame is measured.
-    pub(super) fn placement(&self) -> Option<Bounds<Pixels>> {
+    /// Where the picture is drawn in a frame of this size, from its corner,
+    /// once it is loaded.
+    pub(super) fn placement_in(&self, frame: Size<Pixels>) -> Option<Bounds<Pixels>> {
         let picture = self.picture?;
-        if self.frame.size.width <= px(0.) {
-            return None;
-        }
-        let scale = self.scale();
+        let fit = geometry::fit(picture, frame);
+        let scale = self
+            .scale
+            .map_or(fit, |scale| geometry::clamp_scale(scale, fit));
         let size = picture.map(|side| side * scale);
-        let pan = geometry::clamp_pan(self.pan, self.reach());
+        let pan = geometry::clamp_pan(self.pan, geometry::reach(picture, frame, scale));
         let origin = point(
-            (self.frame.size.width - size.width) / 2. + pan.x,
-            (self.frame.size.height - size.height) / 2. + pan.y,
+            (frame.width - size.width) / 2. + pan.x,
+            (frame.height - size.height) / 2. + pan.y,
         );
         Some(Bounds::new(origin, size))
+    }
+
+    #[cfg(test)]
+    pub(super) fn placement(&self) -> Option<Bounds<Pixels>> {
+        self.placement_in(self.frame.size)
+    }
+}
+
+/// One place an [`ImageViewerState`] is shown. The newest measures the frame
+/// that the zoom works in, so a viewer opened over a page takes over until it
+/// closes.
+pub(super) struct Mount;
+
+impl Mount {
+    pub(super) fn new(state: &Entity<ImageViewerState>, cx: &mut Context<Self>) -> Self {
+        let mount = cx.weak_entity();
+        state.update(cx, |state, _| state.mount = Some(mount));
+        let state = state.downgrade();
+        cx.on_release(move |_, cx| {
+            // Whoever is left draws again and takes over.
+            state.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+        Self
     }
 }

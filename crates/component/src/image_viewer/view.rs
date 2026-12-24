@@ -6,14 +6,15 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{
     AnyElement, App, ClickEvent, Entity, InteractiveElement as _, IntoElement, MouseButton,
     MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _, PinchEvent, Pixels, Point,
-    RenderOnce, Role, ScrollEvent, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, StyledImage as _, TouchPhase, Window, canvas, div, img, point,
-    prelude::FluentBuilder as _, px,
+    RenderOnce, Role, ScrollEvent, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    StyledImage as _, TouchPhase, Window, canvas, div, img, point, prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_base::{ElementExt as _, LayoutDirection, PressableExt as _, TestSupportExt as _};
 use rust_i18n::t;
 
-use super::{ActualSize, CONTEXT, ImageViewerState, ZoomIn, ZoomOut, ZoomToFit};
+use super::{
+    ActualSize, CONTEXT, ImageViewerState, ZoomIn, ZoomOut, ZoomToFit, bar::bar, state::Mount,
+};
 use crate::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     TextRole as _, WindowExt as _,
@@ -21,10 +22,10 @@ use crate::{
         SelectDown, SelectFirst, SelectLast, SelectLeft, SelectPageDown, SelectPageUp, SelectRight,
         SelectUp,
     },
-    button::{Button, ButtonVariants as _},
+    button::Button,
     dialog::DialogEntrance,
-    h_flex, look,
-    picture::PictureLoad,
+    look,
+    picture::{Picture, PictureLoad},
     spinner::Spinner,
     v_flex,
 };
@@ -114,9 +115,13 @@ impl Styled for ImageViewer {
 
 impl RenderOnce for ImageViewer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let mount = window.use_keyed_state(("image-viewer", self.state.entity_id()), cx, {
+            let state = self.state.clone();
+            move |_, cx| Mount::new(&state, cx)
+        });
         let load = self.state.update(cx, |state, cx| state.load(window, cx));
         let state = &self.state;
-        let stage = stage(state, load, window, cx);
+        let stage = stage(state, &mount, load, window, cx);
         let bar = bar(state, window, cx);
         let snapshot = state.read(cx);
         let focus_handle = snapshot.focus_handle.clone();
@@ -206,6 +211,7 @@ type Stage = isonomic_ui_base::ObservedElement<gpui::Stateful<gpui::Div>>;
 /// The frame the picture sits in: it zooms, moves and says what it shows.
 fn stage(
     state: &Entity<ImageViewerState>,
+    mount: &Entity<Mount>,
     load: PictureLoad,
     window: &mut Window,
     cx: &mut App,
@@ -220,20 +226,7 @@ fn stage(
         PictureLoad::Loading => centred(Spinner::new()),
         PictureLoad::Failed if snapshot.image().is_none() => div().into_any_element(),
         PictureLoad::Failed => failed(state, window, cx),
-        PictureLoad::Ready(picture) => match snapshot.placement() {
-            Some(place) => {
-                let device_width = f32::from(place.size.width) * window.scale_factor();
-                img(picture.for_width(device_width))
-                    .absolute()
-                    .left(place.origin.x)
-                    .top(place.origin.y)
-                    .w(place.size.width)
-                    .h(place.size.height)
-                    .object_fit(ObjectFit::Fill)
-                    .into_any_element()
-            }
-            None => div().into_any_element(),
-        },
+        PictureLoad::Ready(picture) => placed(state, picture),
     };
     let ringed = snapshot.focus_handle.is_focused(window) && window.last_input_was_keyboard();
 
@@ -286,7 +279,10 @@ fn stage(
         )
         .on_prepaint({
             let state = state.clone();
-            move |bounds, _, cx| state.update(cx, |state, cx| state.set_frame(bounds, cx))
+            let mount = mount.entity_id();
+            move |bounds, window, cx| {
+                state.update(cx, |state, cx| state.set_frame(bounds, mount, window, cx));
+            }
         })
         .child(content)
         // Over the picture rather than a border, which would shrink the frame.
@@ -300,6 +296,37 @@ fn stage(
             )
         })
         .when(held, |this| this.child(follow_pointer(state)))
+}
+
+/// The picture at its zoom and place. The place follows from the frame's size,
+/// so it is worked out once that is known and is right from the first draw.
+fn placed(state: &Entity<ImageViewerState>, picture: Picture) -> AnyElement {
+    let state = state.clone();
+    canvas(
+        move |frame, window, cx| {
+            let place = state.read(cx).placement_in(frame.size)?;
+            let image = picture.for_width(f32::from(place.size.width) * window.scale_factor());
+            let mut element = img(image.clone())
+                // An animation keeps its place under this id.
+                .id(("picture", image.id.0))
+                .w(place.size.width)
+                .h(place.size.height)
+                .object_fit(ObjectFit::Fill)
+                .into_any_element();
+            let origin = frame.origin + place.origin;
+            element.prepaint_as_root(origin, place.size.into(), window, cx);
+            Some(element)
+        },
+        |_, element, window, cx| {
+            if let Some(mut element) = element {
+                element.paint(window, cx);
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
+    .into_any_element()
 }
 
 /// Follows the pointer anywhere in the window while it holds the picture.
@@ -367,108 +394,6 @@ fn failed(state: &Entity<ImageViewerState>, window: &Window, cx: &App) -> AnyEle
                     .on_click(window.listener_for(state, |state, _, _, cx| state.retry(cx))),
             ),
     )
-}
-
-/// The caption and the zoom controls, under the picture.
-fn bar(state: &Entity<ImageViewerState>, window: &Window, cx: &App) -> impl IntoElement {
-    let snapshot = state.read(cx);
-    let total = snapshot.images().len();
-    let caption = snapshot.image().and_then(|image| image.caption.clone());
-    let position: Option<SharedString> = (total > 1).then(|| {
-        t!(
-            "ImageViewer.position",
-            current = snapshot.index() + 1,
-            total = total
-        )
-        .into()
-    });
-    let percent = (snapshot.scale() * 100.).round() as i32;
-
-    h_flex()
-        .flex_none()
-        .h(px(44.))
-        .px_3()
-        .gap_3()
-        .border_t_1()
-        .border_color(look::ink::hairline(cx))
-        .child(
-            h_flex()
-                .flex_1()
-                .min_w_0()
-                .gap_2()
-                .text_body()
-                .when_some(caption, |this, caption| {
-                    this.child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(look::ink::strong(cx))
-                            .child(caption),
-                    )
-                })
-                .when_some(position, |this, position| {
-                    this.child(
-                        div()
-                            .id("position")
-                            .role(Role::Status)
-                            .aria_label(position.clone())
-                            .test_support()
-                            .flex_none()
-                            .text_color(look::ink::subtle(cx))
-                            .child(position),
-                    )
-                }),
-        )
-        .child(
-            h_flex()
-                .flex_none()
-                .gap_0p5()
-                .child(
-                    Button::new("zoom-out")
-                        .ghost()
-                        .icon(IconName::ZoomOut)
-                        .tooltip(t!("ImageViewer.zoom_out"))
-                        .accessibility_label(t!("ImageViewer.zoom_out"))
-                        .disabled(!snapshot.can_zoom_out())
-                        .on_click(window.listener_for(state, |state, _, _, cx| {
-                            state.zoom_out(cx);
-                        })),
-                )
-                .child(
-                    Button::new("actual-size")
-                        .ghost()
-                        // Wide enough for "800%", so the row stays still.
-                        .w(px(56.))
-                        .label(format!("{percent}%"))
-                        .accessibility_label(t!("ImageViewer.actual_size", percent = percent))
-                        .disabled(!snapshot.is_loaded())
-                        .on_click(window.listener_for(state, |state, _, _, cx| {
-                            state.zoom_to(1., cx);
-                        })),
-                )
-                .child(
-                    Button::new("zoom-in")
-                        .ghost()
-                        .icon(IconName::ZoomIn)
-                        .tooltip(t!("ImageViewer.zoom_in"))
-                        .accessibility_label(t!("ImageViewer.zoom_in"))
-                        .disabled(!snapshot.can_zoom_in())
-                        .on_click(window.listener_for(state, |state, _, _, cx| {
-                            state.zoom_in(cx);
-                        })),
-                )
-                .child(
-                    Button::new("fit")
-                        .ghost()
-                        .icon(IconName::ZoomFit)
-                        .tooltip(t!("ImageViewer.fit"))
-                        .accessibility_label(t!("ImageViewer.fit"))
-                        .disabled(snapshot.is_fit())
-                        .on_click(window.listener_for(state, |state, _, _, cx| {
-                            state.zoom_to_fit(cx);
-                        })),
-                ),
-        )
 }
 
 fn keys<E: gpui::InteractiveElement>(

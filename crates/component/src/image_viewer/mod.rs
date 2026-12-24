@@ -4,6 +4,7 @@
 //! A large picture with zoom, for looking closely at one picture or paging
 //! through several.
 
+mod bar;
 mod geometry;
 mod state;
 mod view;

@@ -60,7 +60,8 @@ fn preview(viewer: &Entity<ImageViewerState>) -> impl IntoElement {
 
 A picture opens whole, and never larger than its own size. At 100% one pixel
 of the picture takes one pixel of the screen. Zoom goes from the whole picture
-to 800%.
+to 800%. A picture more than 8,192 pixels on a side is drawn from a smaller
+copy, so it looks softer close up.
 
 | Do this | To |
 |---|---|
@@ -80,7 +81,7 @@ The zoom keys also work with Command on a Mac and Control elsewhere.
 
 Pictures are read and decoded away from the window's thread. Only the picture
 showing and the ones beside it stay in memory, and all are freed when the state
-is dropped. A picture that cannot be opened says so and offers to try again.
+is dropped. A picture you pass in already decoded stays yours to free. A picture that cannot be opened says so and offers to try again.
 
 ## Options
 
@@ -102,5 +103,4 @@ another one shows.
 ## Accessibility
 
 Each picture's description is what a screen reader reads out for it. Every
-control has a name, and the place in the set, such as "2 of 5", is read out
-when it changes.
+control has a name, and the place in the set, such as "2 of 5", is a status.

@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use gpui::{
-    AppContext as _, Bounds, Context, Entity, IntoElement, Modifiers, MouseButton,
-    ParentElement as _, Pixels, Render, RenderImage, ScrollDelta, ScrollEvent, Styled as _,
-    TestAppContext, VisualTestContext, Window, div, point, px, size,
+    AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement, Modifiers,
+    MouseButton, ParentElement as _, Pixels, Render, RenderImage, ScrollDelta, ScrollEvent,
+    Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 use image::{Frame, RgbaImage};
 
@@ -200,4 +200,64 @@ fn it_opens_over_the_window_and_escape_closes_it(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     draw(cx);
     assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui::test]
+fn the_first_draw_measures_the_frame_and_then_rests(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx);
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0));
+    let _seen = cx.update(|_, cx| {
+        let draws = draws.clone();
+        cx.observe(&state, move |_, _| draws.set(draws.get() + 1))
+    });
+    // The same frame again asks for nothing.
+    draw(cx);
+    assert_eq!(draws.get(), 0);
+    // Another size asks, once, for the controls to draw again.
+    let mount = state.read_with(cx, |state, _| state.mount.as_ref().unwrap().entity_id());
+    let frame = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(150.)));
+    cx.update(|window, cx| state.update(cx, |state, cx| state.set_frame(frame, mount, window, cx)));
+    cx.run_until_parked();
+    assert!(draws.get() >= 1);
+}
+
+#[gpui::test]
+fn two_viewers_on_one_state_come_to_rest(cx: &mut TestAppContext) {
+    struct Two(Entity<ImageViewerState>);
+    impl Render for Two {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let side = |id: &'static str, width: f32| {
+                div()
+                    .id(id)
+                    .w(px(width))
+                    .h(px(300.))
+                    .child(ImageViewer::new(&self.0))
+            };
+            div()
+                .flex()
+                .child(side("one", 200.))
+                .child(side("two", 400.))
+        }
+    }
+
+    cx.update(crate::init);
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        Two(cx.new(|cx| ImageViewerState::new([picture(1600, 1200)], cx)))
+    });
+    let state = view.read_with(cx, |view, _| view.0.clone());
+    draw(cx);
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0));
+    let _seen = cx.update(|_, cx| {
+        let draws = draws.clone();
+        cx.observe(&state, move |_, _| draws.set(draws.get() + 1))
+    });
+    for _ in 0..4 {
+        draw(cx);
+    }
+    assert_eq!(draws.get(), 0);
+    // The newest of the two is the one the zoom works in.
+    assert_eq!(
+        state.read_with(cx, |state, _| state.frame.size.width),
+        px(400.)
+    );
 }
