@@ -7,7 +7,7 @@
 #
 #   [card]
 #   approved = "2026-11-14"
-#   by = "Omar Qadmiri"
+#   by = "Your Name"
 #   shots = ["light-360", "light-960", "light-1440", "dark-360", "dark-960", "dark-1440"]
 #
 # Until then, the report shows every difference from the proposed baselines
