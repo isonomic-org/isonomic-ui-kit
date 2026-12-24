@@ -6,7 +6,6 @@ id 1 base/src/combobox.rs::render
 id 1 base/src/number_input.rs::render
 id 4 component/src/color_picker.rs::render_colors
 id 1 component/src/color_picker.rs::render_item
-id 4 component/src/color_picker.rs::render_slider_tab_panel
 id 1 component/src/command/state.rs::render
 id 1 component/src/dock/tab_panel.rs::render_tabs
 id 1 component/src/inline_edit.rs::render

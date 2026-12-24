@@ -15,7 +15,7 @@ default = ["tree-sitter"]
 
 [dependencies]
 anyhow.workspace = true
-isonomic-ui = { workspace = true, features = ["speech"] }
+isonomic-ui = { workspace = true, features = ["audio", "speech"] }
 isonomic-ui-fps.workspace = true
 isonomic-ui-extra.workspace = true
 isonomic-ui-overlay.workspace = true
