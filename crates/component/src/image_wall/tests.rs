@@ -260,6 +260,66 @@ fn tab_brings_the_tile_it_goes_to_into_view(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.focus_next(cx));
     settle(cx);
     assert_eq!(handle.offset().y, px(0.));
+
+    // Coming back to the window is not coming to the wall.
+    let place = point(px(0.), px(-2_000.));
+    handle.set_offset(place);
+    page.update(cx, |_, cx| cx.notify());
+    settle(cx);
+    cx.deactivate_window();
+    settle(cx);
+    cx.update(|window, _| window.activate_window());
+    settle(cx);
+    assert_eq!(handle.offset(), place);
+}
+
+#[gpui::test]
+fn the_last_row_can_be_reached_at_any_width(cx: &mut TestAppContext) {
+    struct Padded(Rc<[ImageWallItem]>, ScrollHandle);
+    impl Render for Padded {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .id("page")
+                .w(px(500.5))
+                .h(px(300.))
+                .overflow_y_scroll()
+                .track_scroll(&self.1)
+                .child(ImageWall::new("wall").items(self.0.clone()).p_4())
+        }
+    }
+
+    cx.update(crate::init);
+    let end = Rc::new(std::cell::Cell::new(px(0.)));
+    let handle = ScrollHandle::new();
+    let (view, cx) = cx.add_window_view(|_, _| {
+        let tile = |ix: usize| {
+            let end = end.clone();
+            ImageWallItem::element(1.37, "A tile", move |_, _| {
+                let end = end.clone();
+                let last = ix == 1_999;
+                gpui::canvas(
+                    move |bounds, _, _| {
+                        if last {
+                            end.set(bounds.bottom());
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .size_full()
+            })
+        };
+        Padded((0..2_000).map(tile).collect(), handle.clone())
+    });
+    settle(cx);
+    handle.set_offset(point(px(0.), -handle.max_offset().y));
+    view.update(cx, |_, cx| cx.notify());
+    settle(cx);
+    // At the very end, only the padding is below the last tile.
+    assert!(
+        (end.get() - px(300. - 16.)).abs() < px(2.),
+        "{:?}",
+        end.get()
+    );
 }
 
 #[test]

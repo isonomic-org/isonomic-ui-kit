@@ -58,7 +58,9 @@ pub(super) struct Mount {
     pub(super) placed: Placed,
     /// The container the wall scrolls in.
     pub(super) scroll_handle: Option<ScrollHandle>,
-    _subscriptions: [Subscription; 2],
+    /// Whether the keyboard left because the window did.
+    window_left: bool,
+    _subscriptions: [Subscription; 3],
 }
 
 impl Mount {
@@ -76,14 +78,19 @@ impl Mount {
                 gap: px(0.),
             },
             scroll_handle: None,
+            window_left: false,
             _subscriptions: [
                 cx.observe(&cache, |_, _, cx| cx.notify()),
                 // Tab may come back to a tile that has been scrolled away.
                 cx.on_focus(&focus_handle, window, |this, window, cx| {
-                    if window.last_input_was_keyboard() {
+                    let window_came_back = std::mem::take(&mut this.window_left);
+                    if window.last_input_was_keyboard() && !window_came_back {
                         this.reveal();
                         cx.notify();
                     }
+                }),
+                cx.on_blur(&focus_handle, window, |this, window, _| {
+                    this.window_left = !window.is_window_active();
                 }),
             ],
             focus_handle,

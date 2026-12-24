@@ -9,7 +9,7 @@ use gpui::{
     StatefulInteractiveElement as _, StyleRefinement, Styled, StyledImage as _, Window, div, img,
     prelude::FluentBuilder as _, px,
 };
-use isonomic_ui_base::{ElementExt as _, LayoutDirection, PressableExt as _, TestSupportExt as _};
+use isonomic_ui_base::{LayoutDirection, PressableExt as _, TestSupportExt as _};
 
 use super::{
     CONTEXT, layout,
@@ -268,27 +268,29 @@ impl RenderOnce for ImageWall {
             };
             mount.scroll_handle = self.scroll_handle;
         });
-        let measured = mount.clone();
         let pressable = self.on_click.is_some() && total > 0;
         div()
             .id(self.id)
             .role(Role::List)
             .when_some(self.label, |this, label| this.aria_label(label))
             .test_support()
-            .relative()
             .w_full()
             .when(pressable, |this| keys(this, &mount, rtl))
             .refine_style(&self.style)
-            .on_prepaint(move |wall, window, cx| {
-                let shown = window.content_mask().bounds;
-                measured.update(cx, |mount, cx| mount.measure(wall, shown, window, cx));
-            })
-            .child(Room {
-                ratios: ratios.clone(),
-                row_height: self.row_height,
-                gap: GAP,
-            })
-            .children(tiles)
+            // Apart from the style, whose padding would shift the tiles.
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .child(Room {
+                        ratios,
+                        row_height: self.row_height,
+                        gap: GAP,
+                        mount: mount.clone(),
+                        widths: Rc::default(),
+                    })
+                    .children(tiles),
+            )
     }
 }
 
