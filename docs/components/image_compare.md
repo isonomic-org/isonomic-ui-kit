@@ -31,14 +31,15 @@ The frame is as wide as its container and has the shape of the first picture.
 Give the shape with `ratio` when you know it: the frame is otherwise square
 until the first picture is loaded. Both pictures fill the frame and are cropped
 if their shape differs, so use two pictures of the same shape for their details
-to line up.
+to line up. A height set on it, such as with `h`, wins over the shape.
 
 Pictures are read and decoded away from the window's thread. A picture that
 cannot be opened leaves its side empty, with an icon.
 
 ## Mouse and keyboard
 
-Press anywhere to bring the line there, or drag.
+Press anywhere to bring the line there, or drag. A finger that starts on the
+pictures moves the line and does not scroll the page.
 
 | Press this | To |
 |---|---|

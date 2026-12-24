@@ -6,9 +6,9 @@ use std::{rc::Rc, sync::Arc};
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, ContentMask, Context, ElementId, Entity, FocusHandle,
     ImageSource, InteractiveElement as _, IntoElement, Length, ObjectFit, ParentElement as _,
-    Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    StyledImage as _, Subscription, Window, canvas, div, img, point, prelude::FluentBuilder as _,
-    px, relative, size,
+    Pixels, Refineable as _, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, StyledImage as _, Subscription, Window, canvas, div, img, point,
+    prelude::FluentBuilder as _, px, relative, size,
 };
 use isonomic_ui_base::{
     LayoutDirection, Slider, SliderIndicator, SliderTrack,
@@ -217,7 +217,12 @@ impl RenderOnce for ImageCompare {
         });
         let position = slider.read(cx).percentage().end;
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let radius = cx.theme().radius_lg;
+        // Every layer is as round as the frame.
+        let corners = {
+            let mut corners = StyleRefinement::default().rounded(cx.theme().radius_lg);
+            corners.corner_radii.refine(&self.style.corner_radii);
+            corners
+        };
         let loading =
             matches!(before, PictureLoad::Loading) || matches!(after, PictureLoad::Loading);
         let ringed = focus_handle.is_focused(window) && window.last_input_was_keyboard();
@@ -232,8 +237,8 @@ impl RenderOnce for ImageCompare {
                     .justify_center()
                     .child(Spinner::new()),
                 false => this
-                    .child(side(before, true, position, rtl, radius, cx))
-                    .child(side(after, false, position, rtl, radius, cx)),
+                    .child(side(before, true, position, rtl, &corners, cx))
+                    .child(side(after, false, position, rtl, &corners, cx)),
             })
             .when_some(self.labels.filter(|_| !loading), |this, (before, after)| {
                 this.when(position >= ROOM_FOR_LABEL, |this| {
@@ -244,43 +249,53 @@ impl RenderOnce for ImageCompare {
                 })
             });
 
+        // The ratio is on a child: on the element itself, a row or a column
+        // that shrinks it would not keep the shape.
+        let has_height = self.style.size.height.is_some();
         div()
             .id(self.id)
             .w_full()
-            .aspect_ratio(ratio.unwrap_or(1.))
-            .rounded(radius)
+            .refine_style(&corners)
             .bg(cx.theme().muted)
             .refine_style(&self.style)
             .child(
-                Slider::new(&slider)
-                    .track_focus(&focus_handle.tab_stop(true))
-                    .accessibility_label(label)
-                    .size_full()
+                div()
+                    .w_full()
+                    .map(|this| match has_height {
+                        true => this.h_full(),
+                        false => this.aspect_ratio(ratio.unwrap_or(1.)),
+                    })
                     .child(
-                        SliderTrack::new(&slider)
-                            .group("compare")
-                            .relative()
+                        Slider::new(&slider)
+                            .track_focus(&focus_handle.tab_stop(true))
+                            .accessibility_label(label)
                             .size_full()
-                            .rounded(radius)
-                            .overflow_hidden()
-                            .cursor_ew_resize()
                             .child(
-                                SliderIndicator::new(&slider)
-                                    .absolute()
-                                    .inset_0()
-                                    .child(pictures)
-                                    .child(line(position, rtl, cx)),
-                            )
-                            .when(ringed, |this| {
-                                this.child(
-                                    div()
-                                        .absolute()
-                                        .inset_0()
-                                        .rounded(radius)
-                                        .border_2()
-                                        .border_color(cx.theme().ring),
-                                )
-                            }),
+                                SliderTrack::new(&slider)
+                                    .group("compare")
+                                    .relative()
+                                    .size_full()
+                                    .refine_style(&corners)
+                                    .overflow_hidden()
+                                    .cursor_ew_resize()
+                                    .child(
+                                        SliderIndicator::new(&slider)
+                                            .absolute()
+                                            .inset_0()
+                                            .child(pictures)
+                                            .child(line(position, rtl, cx)),
+                                    )
+                                    .when(ringed, |this| {
+                                        this.child(
+                                            div()
+                                                .absolute()
+                                                .inset_0()
+                                                .refine_style(&corners)
+                                                .border_2()
+                                                .border_color(cx.theme().ring),
+                                        )
+                                    }),
+                            ),
                     ),
             )
     }
@@ -308,7 +323,7 @@ fn side(
     first: bool,
     position: f32,
     rtl: bool,
-    radius: Pixels,
+    corners: &StyleRefinement,
     cx: &App,
 ) -> AnyElement {
     let picture = match load {
@@ -331,6 +346,7 @@ fn side(
                 .into_any_element();
         }
     };
+    let corners = corners.clone();
     canvas(
         move |frame, window, cx| {
             let pixels = picture.pixels;
@@ -342,7 +358,7 @@ fn side(
                 .id(("picture", image.id.0))
                 .w(frame.size.width)
                 .h(frame.size.height)
-                .rounded(radius)
+                .refine_style(&corners)
                 .object_fit(ObjectFit::Cover)
                 .into_any_element();
             element.prepaint_as_root(frame.origin, frame.size.into(), window, cx);

@@ -54,8 +54,12 @@ fn settle(cx: &mut VisualTestContext) {
 }
 
 fn pair() -> ImageCompare {
+    pair_named("compare")
+}
+
+fn pair_named(id: &'static str) -> ImageCompare {
     ImageCompare::new(
-        "compare",
+        id,
         (picture(200, 100), "Rough"),
         (picture(400, 200), "Finished"),
     )
@@ -121,4 +125,63 @@ fn the_pictures_meet_at_the_line_and_swap_sides_right_to_left() {
     assert_eq!(part_for_test(false, 0.25, true), (10., 160.));
     assert_eq!(part_for_test(true, 0., false), (10., 10.));
     assert_eq!(part_for_test(false, 1., false), (210., 210.));
+}
+
+/// The size of `page` around a comparison.
+fn place_in(cx: &mut TestAppContext, page: fn(ImageCompare) -> Div) -> gpui::Size<gpui::Pixels> {
+    struct Around(
+        fn(ImageCompare) -> Div,
+        Rc<std::cell::Cell<gpui::Size<gpui::Pixels>>>,
+    );
+    impl Render for Around {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            use isonomic_ui_base::ElementExt as _;
+            let seen = self.1.clone();
+            let page = (self.0)(pair());
+            // The window stretches its root, so the page is inside one.
+            div().child(page.on_prepaint(move |bounds, _, _| seen.set(bounds.size)))
+        }
+    }
+    cx.update(crate::init);
+    let seen = Rc::new(std::cell::Cell::default());
+    let (_, cx) = cx.add_window_view(|_, _| Around(page, seen.clone()));
+    settle(cx);
+    seen.get()
+}
+
+#[gpui::test]
+fn it_keeps_its_shape_in_rows_and_columns(cx: &mut TestAppContext) {
+    let in_a_row = place_in(cx, |compare| {
+        div()
+            .w(px(400.))
+            .flex()
+            .child(compare)
+            .child(pair_named("other"))
+    });
+    assert_eq!(in_a_row, gpui::size(px(400.), px(100.)));
+    let tall = place_in(cx, |compare| div().w(px(400.)).child(compare.h(px(120.))));
+    assert_eq!(tall, gpui::size(px(400.), px(120.)));
+}
+
+#[gpui::test]
+fn a_column_without_room_does_not_squash_it(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let moves = Moves::default();
+    struct Column(Moves);
+    impl Render for Column {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let moves = self.0.clone();
+            div()
+                .w(px(400.))
+                .h(px(100.))
+                .flex()
+                .flex_col()
+                .child(pair().on_change(move |position, _, _| moves.borrow_mut().push(*position)))
+                .child(div().h(px(600.)).flex_none())
+        }
+    }
+    let (_, cx) = cx.add_window_view(|_, _| Column(moves.clone()));
+    settle(cx);
+    cx.simulate_click(point(px(100.), px(190.)), Modifiers::default());
+    assert_eq!(moves.take(), [0.25]);
 }

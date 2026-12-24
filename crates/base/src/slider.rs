@@ -391,6 +391,10 @@ impl SliderState {
     ) {
         self.dragging = true;
         let bounds = self.bounds;
+        // A slider with no room has no places to choose from.
+        if bounds.size.along(axis) <= px(0.) {
+            return;
+        }
         let step = self.step;
 
         let inner_pos = self.offset_along(axis, position, cx);
@@ -1143,6 +1147,24 @@ mod tests {
             .default_value(10.);
         let percentage = state.percentage().end;
         assert!((percentage - (1. / 3.)).abs() < 0.0001);
+    }
+
+    #[gpui::test]
+    fn a_track_without_room_keeps_the_value(cx: &mut gpui::TestAppContext) {
+        let cx = cx.add_empty_window();
+        let state = cx.new(|_| SliderState::new().step(0.).default_value(40.));
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                state.update_value_by_position(
+                    Axis::Horizontal,
+                    gpui::point(px(0.), px(0.)),
+                    false,
+                    window,
+                    cx,
+                );
+                assert_eq!(state.value(), SliderValue::Single(40.));
+            });
+        });
     }
 
     #[gpui::test]
