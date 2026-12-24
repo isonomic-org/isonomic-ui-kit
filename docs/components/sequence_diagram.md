@@ -168,6 +168,8 @@ impl Render for RunInspector {
 | `new` | `(impl Into<ElementId>, Vec<(SharedString, SharedString)>, Vec<SequenceMessage>)` | none | The participants as id and name, and the messages in order. |
 | `selected` | `Option<usize>` | none | The selected message by its place in the list; it is lit like the newest. |
 | `on_select` | `Fn(usize, &mut Window, &mut App)` | none | Called with the place of a clicked message. |
+| `title` | `impl Into<SharedString>` | none | A heading for the card. |
+| `running` | `bool` | `false` | Whether the run is still going; the header then says how many are working. |
 | `Styled` methods | GPUI styles | none | Width, margin and other styles of the card. |
 
 ### SequenceMessage
@@ -176,6 +178,7 @@ impl Render for RunInspector {
 | --- | --- | --- | --- |
 | `new` | `(from, to, label)` | a call | Sender and receiver ids and a short label. |
 | `reply` | none | `false` | Marks it as an answer, drawn with a dashed line. |
+| `at` | `Duration` | none | When it was sent, counted from the start; shown at the left. |
 | `from` / `to` / `label` / `reply` | public fields | none | Read the message back, for example in a details panel. |
 
 `lifeline_at(index, count)` gives where a participant's lifeline sits, from
@@ -185,9 +188,8 @@ impl Render for RunInspector {
 
 | Key | What it does |
 | --- | --- |
-| `Tab` | Passes over the diagram: its messages are not keyboard stops. |
-
-Messages are selected with the pointer.
+| `Tab` | Moves through the messages |
+| `Enter` / `Space` | Selects the focused message |
 
 ## Accessibility
 

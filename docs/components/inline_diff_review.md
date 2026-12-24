@@ -3,16 +3,16 @@
 Suggested edits to a piece of prose, shown in place: the words that would
 go are struck through in red, the words that would come are tinted green,
 and each change is accepted or rejected on its own, from the keyboard or
-with the buttons under the text.
+with buttons that float at the change.
 
 ## Overview
 
 `InlineDiffReview` compares two versions of a text word by word and reads
 as one paragraph with every change marked where it sits. One change is
-current; a bar under the paragraph says what it does, such as Replace
-"thirty" with "30", and holds Reject and Accept. Decided changes settle
+current; Accept and Reject float beside it.
+Decided changes settle
 into plain text, so the paragraph turns into the result as the review goes
-on, and Undo reopens the current one. The header counts what is left and
+on, and Undo reopens the current one. The footer counts what is left and
 offers Accept all and Reject all.
 
 ## When to use
@@ -187,18 +187,18 @@ impl Render for ShippingCopy {
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves focus to the review, which is one stop |
+| `Tab` | Moves focus to the review, then to the buttons of the current change |
 | `Right` / `Down` / `J` | Moves to the next open change, wrapping around |
 | `Left` / `Up` / `K` | Moves to the previous open change |
-| `A` / `Enter` | Accepts the current change and moves on |
-| `R` / `Backspace` | Rejects the current change and moves on |
+| `Y` / `A` / `Enter` | Accepts the current change and moves on; on a focused button, `Enter` presses that button |
+| `N` / `R` / `Backspace` | Rejects the current change and moves on |
 | `U` | Reopens the current change |
 
 ## Accessibility
 
 - The paragraph is a group named after the title and how many changes are
   left, such as "Tone: friendlier, 2 of 4 changes left".
-- The bar describes the current change in words, and its buttons say which
+- The Accept and Reject buttons at the current change say which
   change they act on, such as "Accept change 2 of 4".
 - Removed words are struck through as well as red, and added words are
   tinted, so color is never the only cue.
@@ -207,7 +207,7 @@ impl Render for ShippingCopy {
 
 - Pressing a marked change in the paragraph makes it current and focuses
   the review, so pointer and keyboard work on the same change.
-- Once every change is decided, the header reads "All reviewed" and the
+- Once every change is decided, the footer says all are reviewed and the
   all buttons are disabled.
 
 ## Motion
@@ -224,7 +224,6 @@ impl Render for ShippingCopy {
 
 - Fills its container up to 560 pixels; the paragraph wraps freely and the
   tints follow the words across lines.
-- Long changes are shortened in the bar with an ellipsis.
 
 ## More responsive behavior
 

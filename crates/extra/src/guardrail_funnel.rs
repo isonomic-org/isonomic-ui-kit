@@ -13,13 +13,13 @@ use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, canvas, div, point, prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, AnyElement, App, BorderStyle, Bounds, ElementId, HighlightStyle,
+    Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, StyledText, Window, canvas, div, point, prelude::FluentBuilder as _, px, quad,
 };
 
 use crate::common::{inset, panel, shell, shell_header};
@@ -29,8 +29,8 @@ type StageHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type ActionHandler = Rc<dyn Fn(&SharedString, &SharedString, &mut Window, &mut App)>;
 
 /// Height of a stage row and of its band.
-const ROW: f32 = 46.;
-const BAND: f32 = 18.;
+const ROW: f32 = 52.;
+const BAND: f32 = 22.;
 /// Height of a card slot in the panel; there are always three.
 const SLOT: f32 = 62.;
 /// Width of the names column and the numbers column.
@@ -307,6 +307,32 @@ pub fn masked_text(example: &GuardrailExample) -> String {
     }
 }
 
+/// The masked text with what was caught marked in the stage's colour.
+fn caught_text(example: &GuardrailExample, tone: Hsla) -> StyledText {
+    let text = masked_text(example);
+    let needle = example.replace.clone().or_else(|| example.matched.clone());
+    let marks: Vec<_> = needle
+        .filter(|needle| !needle.is_empty())
+        .into_iter()
+        .flat_map(|needle| {
+            text.match_indices(needle.as_ref())
+                .map(|(at, found)| at..at + found.len())
+                .collect::<Vec<_>>()
+        })
+        .map(|range| {
+            (
+                range,
+                HighlightStyle {
+                    background_color: Some(tone.opacity(0.16)),
+                    color: Some(tone),
+                    ..Default::default()
+                },
+            )
+        })
+        .collect();
+    StyledText::new(text).with_highlights(marks)
+}
+
 /// The stage whose catches show first: the first that caught something.
 pub fn first_catch(stages: &[GuardrailStage]) -> usize {
     stages
@@ -534,6 +560,8 @@ impl RenderOnce for GuardrailFunnel {
         let funnel = {
             let tones = tones.clone();
             let lit = shown;
+            let (flow, done, paper) = (theme.info, theme.green, theme.background);
+            let still = cx.reduce_motion();
             div().absolute().inset_0().with_animation(
                 part("sheen".into()),
                 Animation::new(Duration::from_millis(7_000)).repeat(),
@@ -549,74 +577,91 @@ impl RenderOnce for GuardrailFunnel {
                                 let at = |(x, y): (f32, f32)| {
                                     point(bounds.left() + px(x), bounds.top() + px(y))
                                 };
-                                let rect = |x0: f32, x1: f32, y0: f32, y1: f32| {
-                                    let mut p = PathBuilder::fill();
-                                    p.move_to(at((x0, y0)));
-                                    p.line_to(at((x1, y0)));
-                                    p.line_to(at((x1, y1)));
-                                    p.line_to(at((x0, y1)));
-                                    p.close();
-                                    p.build().ok()
-                                };
                                 let n = widths.len();
+                                // The taper from each stage to the next.
+                                for ix in 1..n {
+                                    let a = widths[ix - 1].1 * w / 2.;
+                                    let b = widths[ix].0 * w / 2.;
+                                    let top = (ix - 1) as f32 * ROW + (ROW + BAND) / 2.;
+                                    let next_top = ix as f32 * ROW + (ROW - BAND) / 2.;
+                                    let mut p = PathBuilder::fill();
+                                    p.move_to(at((mid - a + 3., top)));
+                                    p.line_to(at((mid + a - 3., top)));
+                                    p.line_to(at((mid + b - 3., next_top)));
+                                    p.line_to(at((mid - b + 3., next_top)));
+                                    p.close();
+                                    if let Ok(p) = p.build() {
+                                        window.paint_path(p, flow.opacity(0.07));
+                                    }
+                                }
+                                // A band with round ends, as soft as its fill.
+                                let mut band =
+                                    |half: f32, y0: f32, y1: f32, color: Hsla, edge: Hsla| {
+                                        if half < 0.5 {
+                                            return;
+                                        }
+                                        window.paint_quad(quad(
+                                            Bounds::from_corners(
+                                                at((mid - half, y0)),
+                                                at((mid + half, y1)),
+                                            ),
+                                            px(6.),
+                                            color,
+                                            px(1.),
+                                            edge,
+                                            BorderStyle::Solid,
+                                        ));
+                                    };
                                 for (ix, &(all, through, changed)) in widths.iter().enumerate() {
                                     let top = ix as f32 * ROW + (ROW - BAND) / 2.;
                                     let bottom = top + BAND;
                                     let strong = lit.is_none_or(|l| l == ix);
                                     let fade = if strong { 1. } else { 0.55 };
                                     let tone = tones[ix];
-                                    // The taper to the next stage.
-                                    if let Some(&(next_all, _, _)) = widths.get(ix + 1) {
-                                        let a = through * w / 2.;
-                                        let b = next_all * w / 2.;
-                                        let next_top = (ix + 1) as f32 * ROW + (ROW - BAND) / 2.;
-                                        let mut p = PathBuilder::fill();
-                                        p.move_to(at((mid - a, bottom)));
-                                        p.line_to(at((mid + a, bottom)));
-                                        p.line_to(at((mid + b, next_top)));
-                                        p.line_to(at((mid - b, next_top)));
-                                        p.close();
-                                        if let Ok(p) = p.build() {
-                                            window.paint_path(p, ink.opacity(0.05));
-                                        }
-                                    }
                                     let half_all = all * w / 2.;
                                     let half_through = through * w / 2.;
-                                    if let Some(p) =
-                                        rect(mid - half_all, mid + half_all, top, bottom)
-                                    {
-                                        window.paint_path(p, tone.opacity(0.85 * fade));
+                                    let first = ix == 0;
+                                    let last = ix + 1 == n;
+                                    // What reached the stage, in its colour where
+                                    // some was stopped, and what went on over it.
+                                    if half_all - half_through > 0.5 {
+                                        band(
+                                            half_all,
+                                            top,
+                                            bottom,
+                                            tone.opacity(0.24 * fade),
+                                            tone.opacity(0.4 * fade),
+                                        );
                                     }
-                                    if let Some(p) =
-                                        rect(mid - half_through, mid + half_through, top, bottom)
-                                    {
-                                        window.paint_path(p, ink.opacity(0.14 * fade));
-                                    }
+                                    let body = if last && !first { done } else { flow };
+                                    band(
+                                        half_through,
+                                        top,
+                                        bottom,
+                                        paper.blend(body.opacity(0.2 * fade)),
+                                        body.opacity(0.35 * fade),
+                                    );
                                     if changed > 0. {
-                                        let half = changed * w / 2.;
-                                        if let Some(p) =
-                                            rect(mid - half, mid + half, top + 4., bottom - 4.)
-                                        {
-                                            window.paint_path(p, tone.opacity(0.75 * fade));
-                                        }
+                                        band(
+                                            changed * w / 2.,
+                                            top + 4.,
+                                            bottom - 4.,
+                                            tone.opacity(0.4 * fade),
+                                            tone.opacity(0.5 * fade),
+                                        );
                                     }
                                     // A slow sheen, one stage after another.
                                     let slot = t * n as f32;
-                                    if slot.floor() as usize == ix {
+                                    if !still && slot.floor() as usize == ix {
                                         let f = slot.fract();
-                                        let x = mid - half_all + f * 2. * half_all;
                                         let strength = (f * std::f32::consts::PI).sin();
-                                        if let Some(p) = rect(
-                                            (x - 10.).max(mid - half_all),
-                                            (x + 10.).min(mid + half_all),
+                                        band(
+                                            half_through * f,
                                             top,
                                             bottom,
-                                        ) {
-                                            window.paint_path(
-                                                p,
-                                                isonomic_ui::white().opacity(0.25 * strength),
-                                            );
-                                        }
+                                            body.opacity(0.14 * strength),
+                                            isonomic_ui::transparent_black(),
+                                        );
                                     }
                                 }
                             },
@@ -640,15 +685,19 @@ impl RenderOnce for GuardrailFunnel {
                 let handler = self.on_stage_change.clone();
                 let id = s.id.clone();
                 let focus = focus.clone();
-                let stopped = if s.blocked > 0. {
-                    Some((format!("{} {}", format_count(s.blocked), s.verb), tones[ix]))
+                // What the check did, or what it looks for when it did nothing.
+                let under = if s.blocked > 0. {
+                    Some((
+                        SharedString::from(format!("{} {}", format_count(s.blocked), s.verb)),
+                        tones[ix],
+                    ))
                 } else if s.changed > 0. {
                     Some((
-                        format!("{} {}", format_count(s.changed), s.changed_verb),
+                        format!("{} {}", format_count(s.changed), s.changed_verb).into(),
                         tones[ix],
                     ))
                 } else {
-                    None
+                    s.hint.clone().map(|hint| (hint, quiet))
                 };
                 h_flex()
                     .id(part(format!("stage-{ix}")))
@@ -656,7 +705,11 @@ impl RenderOnce for GuardrailFunnel {
                     .gap_3()
                     .px_2()
                     .rounded(px(10.))
-                    .when(is_picked, |this| this.bg(ink.opacity(0.04)))
+                    .when(is_picked, |this| this.bg(ink.opacity(0.06)))
+                    .when(!is_picked, |this| {
+                        this.hover(|this| this.bg(ink.opacity(0.04)))
+                    })
+                    .active(|this| this.bg(ink.opacity(0.1)))
                     .when(here, |this| this.border_1().border_color(theme.blue))
                     .cursor_pointer()
                     .role(Role::ListItem)
@@ -691,7 +744,11 @@ impl RenderOnce for GuardrailFunnel {
                             .child(
                                 div()
                                     .flex_none()
-                                    .text_color(quiet)
+                                    .text_color(if ix == 0 || ix + 1 == count {
+                                        quiet
+                                    } else {
+                                        tones[ix]
+                                    })
                                     .child(Icon::new(icon.icon()).size(px(14.))),
                             )
                             .child(
@@ -704,12 +761,8 @@ impl RenderOnce for GuardrailFunnel {
                                             .text_color(ink)
                                             .child(s.label.clone()),
                                     )
-                                    .children(s.hint.clone().map(|hint| {
-                                        div()
-                                            .truncate()
-                                            .text_caption()
-                                            .text_color(quiet)
-                                            .child(hint)
+                                    .children(under.map(|(hint, tone)| {
+                                        div().truncate().text_caption().text_color(tone).child(hint)
                                     })),
                             ),
                     )
@@ -725,9 +778,12 @@ impl RenderOnce for GuardrailFunnel {
                                     .text_color(ink)
                                     .child(format_count(s.passed)),
                             )
-                            .children(stopped.map(|(words, tone)| {
-                                div().text_caption().text_color(tone).child(words)
-                            })),
+                            .child(
+                                div()
+                                    .text_caption()
+                                    .text_color(quiet)
+                                    .child(format_share(s.passed, total)),
+                            ),
                     )
                     .into_any_element()
             })
@@ -807,8 +863,8 @@ impl RenderOnce for GuardrailFunnel {
                                     let stage = s.id.clone();
                                     let example_id = example.id.clone();
                                     Button::new(part(format!("act-{ix}-{slot}")))
-                                        .ghost()
-                                        .xsmall()
+                                        .outline()
+                                        .small()
                                         .label(label)
                                         .on_click(move |_, window, cx| {
                                             handler(&stage, &example_id, window, cx)
@@ -819,15 +875,17 @@ impl RenderOnce for GuardrailFunnel {
                                 .gap_3()
                                 .px_3()
                                 .rounded(px(10.))
-                                .border_1()
-                                .border_color(line)
+                                .bg(cx.theme().background)
+                                .shadow(look::surface::resting(cx))
                                 .child(
-                                    div()
-                                        .flex_none()
-                                        .w(px(3.))
-                                        .h(px(32.))
-                                        .rounded_full()
-                                        .bg(tone),
+                                    div().flex_none().text_color(tone).child(
+                                        Icon::new(
+                                            s.icon
+                                                .unwrap_or(StageIcon::by_position(ix, count))
+                                                .icon(),
+                                        )
+                                        .size(px(16.)),
+                                    ),
                                 )
                                 .child(
                                     v_flex()
@@ -835,30 +893,27 @@ impl RenderOnce for GuardrailFunnel {
                                         .min_w_0()
                                         .gap_0p5()
                                         .child(
-                                            h_flex()
-                                                .gap_2()
-                                                .children(example.rule.clone().map(|rule| {
-                                                    div()
-                                                        .truncate()
-                                                        .text_caption()
-                                                        .text_color(tone)
-                                                        .child(rule)
-                                                }))
-                                                .children(example.at.clone().map(|at| {
-                                                    div()
-                                                        .flex_none()
-                                                        .text_caption()
-                                                        .text_color(quiet)
-                                                        .child(at)
-                                                })),
-                                        )
-                                        .child(
                                             div()
                                                 .truncate()
                                                 .font_family(theme.mono_font_family.clone())
                                                 .text_caption()
                                                 .text_color(ink)
-                                                .child(masked_text(example)),
+                                                .child(caught_text(example, tone)),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .gap_2()
+                                                .text_caption()
+                                                .text_color(quiet)
+                                                .children(
+                                                    example
+                                                        .rule
+                                                        .clone()
+                                                        .map(|rule| div().truncate().child(rule)),
+                                                )
+                                                .children(example.at.clone().map(|at| {
+                                                    div().flex_none().opacity(0.8).child(at)
+                                                })),
                                         ),
                                 )
                                 .children(button)
@@ -947,10 +1002,18 @@ impl RenderOnce for GuardrailFunnel {
                 .aria_label(format!("What {} caught", s.label))
                 .gap_2()
                 .child(
-                    div()
-                        .text_eyebrow()
-                        .text_color(quiet)
-                        .child(format!("{}", s.label).to_uppercase()),
+                    h_flex()
+                        .gap_2()
+                        .pt_2()
+                        .child(div().text_label().child(s.label.clone()))
+                        .children(s.hint.clone().map(|hint| {
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(hint)
+                        })),
                 )
                 .children(slots)
         });

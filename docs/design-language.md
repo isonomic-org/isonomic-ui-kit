@@ -193,7 +193,7 @@ drawn on raised surfaces.
 | Sunken (`look::surface::sunken`) | A chosen card | A firmer 0.5px ring (black 14%, white 20% in dark) with only the contact shadow, 0 1px 2px at 5% (30%) |
 | Raised (`look::surface::raised`) | A question waiting for an answer, the front card of a stack | The card level plus 0 10px 28px -12px at 16% (60% in dark) |
 | Well (`look::surface::well`) | A recessed area inside a surface | A 0.5px hairline drawn inside the edge |
-| Field (`look::surface::field`) | Text fields | 0.5px ring at 8% (14%), firming to 13% (20%) on hover and a full 1px at 28% (30%) with the caret in it; no blue halo |
+| Field (`look::surface::field`) | Text fields | 0.5px ring at 8% (14%), firming to 22% (32%) on hover and a full 1px at 28% (30%) with the caret in it; no blue halo |
 | Call to action (`look::surface::call_to_action`) | A page's single main call to action | The card level plus 0 8px 24px -6px at 14% (50% in dark), deepening to 20% (60%) under the pointer |
 | Popover (`look::surface::floating`) | Menus, popovers, tooltips | 0.5px ring at 10%, plus 0 12px 32px -8px at 16% |
 | Modal | Dialogs, drawers | Popover shadow over a dimmed page |

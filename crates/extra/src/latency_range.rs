@@ -10,9 +10,8 @@ use std::{rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, button::Button, h_flex,
+    v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
@@ -21,13 +20,15 @@ use isonomic_ui::{
     linear_gradient, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::{figure_beside, shell, shell_header};
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 type MsFormat = Rc<dyn Fn(f64) -> String>;
 
 /// Height of the plot.
-const PLOT: f32 = 132.;
+const PLOT: f32 = 96.;
+/// Widest a bar is drawn; the hours share what is left as air.
+const BAR: f32 = 8.;
 /// Labels under the plot, at most.
 const MAX_LABELS: usize = 6;
 
@@ -65,6 +66,23 @@ pub fn format_ms(ms: f64) -> String {
         format!("{:.1}s", ms / 1000.)
     } else {
         format!("{}s", (ms / 1000.).round() as u64)
+    }
+}
+
+/// The span from the middle answer to the slow end, sharing one unit:
+/// "0.7 \u{2013} 1.2s".
+fn range_words(point: &LatencyPoint, format: &MsFormat) -> String {
+    let (low, high) = (format(point.p50), format(point.p95));
+    let unit = |words: &str| {
+        words
+            .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.')
+            .to_string()
+    };
+    if unit(&low) == unit(&high) {
+        let bare = low.trim_end_matches(unit(&low).as_str());
+        format!("{bare} \u{2013} {high}")
+    } else {
+        format!("{low} \u{2013} {high}")
     }
 }
 
@@ -264,6 +282,7 @@ impl RenderOnce for LatencyRange {
             })
             .collect();
 
+        let pointed = picked_state.clone();
         let plot = div()
             .id(part("plot".into()))
             .relative()
@@ -299,18 +318,19 @@ impl RenderOnce for LatencyRange {
                             .inset_0()
                             .items_end()
                             .gap(px(3.))
-                            .children(bars.iter().map(
-                                |&(low, over, high, clipped, now, strength)| {
+                            .children(bars.iter().enumerate().map(
+                                |(ix, &(low, over, high, clipped, now, strength))| {
                                     // Bars grow out from their middle.
                                     let mid = (low + high) / 2.;
                                     let grow = |at: f32| mid + (at - mid) * grown;
                                     let (low, over, high) = (grow(low), grow(over), grow(high));
-                                    let calm = if now { blue } else { cyan };
-                                    div()
+                                    let calm = if now { blue } else { cyan.opacity(0.42) };
+                                    let pointed = pointed.clone();
+                                    let bar = div()
                                         .relative()
                                         .h_full()
-                                        .flex_1()
-                                        .when(now, |this| this.flex_grow(2.).min_w(px(10.)))
+                                        .w_full()
+                                        .max_w(px(BAR))
                                         .opacity(strength)
                                         .child(
                                             div()
@@ -319,7 +339,7 @@ impl RenderOnce for LatencyRange {
                                                 .right_0()
                                                 .bottom(px(low))
                                                 .h(px((over - low).max(2.)))
-                                                .rounded(px(3.))
+                                                .rounded(px(BAR / 2.))
                                                 .bg(calm),
                                         )
                                         .when(high > over + 0.5, |this| {
@@ -330,7 +350,7 @@ impl RenderOnce for LatencyRange {
                                                     .right_0()
                                                     .bottom(px(over))
                                                     .h(px(high - over))
-                                                    .rounded(px(3.))
+                                                    .rounded(px(BAR / 2.))
                                                     .bg(linear_gradient(
                                                         0.,
                                                         linear_color_stop(orange, 1.),
@@ -349,7 +369,26 @@ impl RenderOnce for LatencyRange {
                                                     .h(px(2.))
                                                     .bg(cut),
                                             )
+                                        });
+                                    // The whole column answers the pointer, not
+                                    // only the slim bar in it.
+                                    div()
+                                        .id(("hour", ix))
+                                        .flex()
+                                        .flex_1()
+                                        .h_full()
+                                        .justify_center()
+                                        .on_hover(move |over, _, cx| {
+                                            pointed.update(cx, |picked, cx| {
+                                                if *over {
+                                                    *picked = Some(ix);
+                                                } else if *picked == Some(ix) {
+                                                    *picked = None;
+                                                }
+                                                cx.notify();
+                                            })
                                         })
+                                        .child(bar)
                                 },
                             )),
                     )
@@ -359,11 +398,9 @@ impl RenderOnce for LatencyRange {
         let labels = h_flex()
             .gap(px(3.))
             .children(points.iter().enumerate().map(|(ix, point)| {
-                let now = ix + 1 == len;
                 div()
                     .flex_1()
                     .min_w_0()
-                    .when(now, |this| this.flex_grow(2.).min_w(px(10.)))
                     .flex()
                     .justify_center()
                     .text_caption()
@@ -372,18 +409,26 @@ impl RenderOnce for LatencyRange {
                     .when(shown[ix], |this| this.child(hour_label(&point.label)))
             }));
 
-        let line = match picked.and_then(|at| points.get(at)) {
-            Some(point) => describe(point, target, &format),
-            None => match points.last() {
-                Some(now) => {
-                    let mut words = format!("Now p95 {}", format(now.p95));
-                    if let Some(target) = target {
-                        words.push_str(&format!(", target {}", format(target)));
-                    }
-                    words
-                }
-                None => "No answers yet".to_string(),
-            },
+        // The figure beside the chart is the hour picked, else the latest.
+        let shown_point = picked.and_then(|at| points.get(at)).or(points.last());
+        let over_target =
+            shown_point.is_some_and(|point| target.is_some_and(|target| point.p95 > target));
+        let tag: SharedString = match picked.and_then(|at| points.get(at)) {
+            Some(point) => hour_label(&point.label).into(),
+            None => "NOW".into(),
+        };
+        let tag_value = shown_point.map(|point| {
+            (
+                SharedString::from(format(point.p95)),
+                if over_target { theme.danger } else { pink },
+            )
+        });
+        let value = shown_point.map_or("\u{2013}".to_string(), |point| range_words(point, &format));
+        let note = match (shown_point, target) {
+            (None, _) => "No answers yet".to_string(),
+            (Some(_), Some(target)) if over_target => format!("Over {} target", format(target)),
+            (Some(_), Some(target)) => format!("Under {} target", format(target)),
+            (Some(_), None) => "Half to 95% of answers".to_string(),
         };
         let summary = format!(
             "{} hours of answer times. {}",
@@ -425,24 +470,25 @@ impl RenderOnce for LatencyRange {
 
         let action = self.on_action.clone().map(|handler| {
             Button::new(part("action".into()))
-                .ghost()
+                .outline()
                 .small()
                 .label(self.action_label.clone())
+                .child(Icon::new(CatalogIcon::ArrowRight).size(px(14.)))
                 .on_click(move |_, window, cx| handler(window, cx))
                 .into_any_element()
         });
 
         shell(cx)
             .id(self.id.clone())
-            .max_w(px(420.))
+            .max_w(px(520.))
             .child(shell_header(
                 Some(Icon::new(CatalogIcon::Activity)),
                 self.title.clone(),
-                Some(div().child(line).into_any_element()),
+                None,
                 action,
                 cx,
             ))
-            .child(panel(cx).p_4().child(chart))
+            .child(figure_beside(tag, tag_value, value, note, chart, cx))
             .refine_style(&self.style)
     }
 }

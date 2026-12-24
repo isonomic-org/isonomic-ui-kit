@@ -4,6 +4,7 @@
 //! Gallery story for the command palette.
 
 use crate::Story;
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{ActiveTheme as _, IconName, Size, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
@@ -24,16 +25,32 @@ pub struct CommandPaletteStory {
 
 fn commands() -> Vec<PaletteCommand> {
     vec![
-        PaletteCommand::new("new-invoice", "Invoices", "New invoice").keys("cmd-i"),
-        PaletteCommand::new("remind", "Invoices", "Send payment reminders"),
-        PaletteCommand::new("void", "Invoices", "Void an invoice"),
-        PaletteCommand::new("reconcile", "Bank", "Reconcile an account").keys("cmd-shift-r"),
-        PaletteCommand::new("import", "Bank", "Import a statement"),
-        PaletteCommand::new("post", "Ledger", "Post matched lines").unavailable("March is locked"),
-        PaletteCommand::new("unlock", "Ledger", "Unlock a period"),
-        PaletteCommand::new("journal", "Ledger", "New journal entry").keys("cmd-j"),
-        PaletteCommand::new("pnl", "Reports", "Open profit and loss"),
-        PaletteCommand::new("close", "Reports", "Draft the close note"),
+        PaletteCommand::new("new-invoice", "Invoices", "New invoice")
+            .icon(CatalogIcon::Receipt)
+            .detail("Blank or from a past one")
+            .keys("cmd-i"),
+        PaletteCommand::new("remind", "Invoices", "Send payment reminders")
+            .icon(CatalogIcon::Email)
+            .detail("5 overdue"),
+        PaletteCommand::new("void", "Invoices", "Void an invoice").icon(CatalogIcon::Error),
+        PaletteCommand::new("reconcile", "Bank", "Reconcile an account")
+            .icon(CatalogIcon::Wallet)
+            .detail("Operating account")
+            .keys("cmd-shift-r"),
+        PaletteCommand::new("import", "Bank", "Import a statement")
+            .icon(CatalogIcon::Download)
+            .detail("CSV or PDF"),
+        PaletteCommand::new("post", "Ledger", "Post matched lines")
+            .icon(CatalogIcon::Checkmark)
+            .unavailable("March is locked"),
+        PaletteCommand::new("unlock", "Ledger", "Unlock a period").icon(CatalogIcon::Unlocked),
+        PaletteCommand::new("journal", "Ledger", "New journal entry")
+            .icon(CatalogIcon::Notebook)
+            .keys("cmd-j"),
+        PaletteCommand::new("pnl", "Reports", "Open profit and loss")
+            .icon(CatalogIcon::ChartLine)
+            .detail("This quarter"),
+        PaletteCommand::new("close", "Reports", "Draft the close note").icon(CatalogIcon::Document),
     ]
 }
 
@@ -68,7 +85,7 @@ impl CommandPaletteStory {
                             .keys("cmd-n"),
                         // Any icon in the catalog, not only the component set.
                         PaletteCommand::new("c1", "Today", "March close checklist")
-                            .icon(isonomic_ui::assets::IconName::Chat)
+                            .icon(CatalogIcon::Chat)
                             .meta("2 h ago"),
                         PaletteCommand::new("c2", "Today", "Chase the overdue invoices")
                             .icon(IconName::Inbox)

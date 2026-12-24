@@ -306,6 +306,7 @@ impl RenderOnce for AgentTimeSplit {
         let quiet = theme.muted_foreground;
         let ink = theme.foreground;
         let track = theme.foreground.opacity(0.08);
+        let wash = isonomic_ui::component::look::ink::wash_strong(cx);
 
         // The tick strip: each tick says which part it belongs to.
         let owners: Rc<Vec<usize>> = Rc::new(
@@ -386,6 +387,7 @@ impl RenderOnce for AgentTimeSplit {
                     .py_1()
                     .rounded(px(8.))
                     .opacity(strength)
+                    .hover(|this| this.bg(wash))
                     .focus_visible(|this| this.bg(track))
                     .on_hover(move |hovered, _, cx| {
                         active.update(cx, |active, cx| {

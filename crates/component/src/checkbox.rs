@@ -351,14 +351,19 @@ impl RenderOnce for Checkbox {
             cx,
             |_, _| false,
         );
-        let edge_alpha = 0.18
-            + 0.12
-                * crate::look::hover_fade(
-                    self.id.clone(),
-                    !self.disabled && *hover_state.read(cx),
-                    window,
-                    cx,
-                );
+        let hover = crate::look::hover_fade(
+            self.id.clone(),
+            !self.disabled && *hover_state.read(cx),
+            window,
+            cx,
+        );
+        let edge_alpha = 0.18 + 0.16 * hover;
+        // A ticked box eases to the primary hover fill, as a primary button does.
+        let checked_fill = crate::look::mix_fills(
+            cx.theme().tokens.primary.into(),
+            cx.theme().tokens.primary_hover.into(),
+            hover,
+        );
         let disabled_text_color = cx.theme().muted_foreground;
         let instance_style = self.style.clone();
         base.role(self.role)
@@ -419,10 +424,8 @@ impl RenderOnce for Checkbox {
                     })
                     .styles(|styles| {
                         styles
-                            .checked(|style| style.bg(cx.theme().tokens.primary).shadow(vec![]))
-                            .indeterminate(|style| {
-                                style.bg(cx.theme().tokens.primary).shadow(vec![])
-                            })
+                            .checked(|style| style.bg(checked_fill).shadow(vec![]))
+                            .indeterminate(|style| style.bg(checked_fill).shadow(vec![]))
                             .disabled(|style| {
                                 style.when(checked, |style| style.bg(disabled_indicator_color))
                             })

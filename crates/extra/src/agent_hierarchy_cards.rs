@@ -13,7 +13,8 @@ use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
+    v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -21,7 +22,7 @@ use isonomic_ui::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, resting_shadow};
 
 /// What an assistant is doing.
 #[derive(Debug, Clone, PartialEq)]
@@ -292,6 +293,8 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
         .bg(paint.fill)
         .cursor_pointer()
         .shadow(resting_shadow(cx))
+        .press_tint_on(paint.fill, cx)
+        .key_stop(cx)
         .when(depth == 0, |this| {
             this.border_t_2().border_color(if is_selected {
                 paint.accent
@@ -381,7 +384,9 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
                             .gap_0p5()
                             .px_1()
                             .rounded(px(4.))
-                            .hover(|style| style.bg(paint.line.opacity(0.5)))
+                            .cursor_pointer()
+                            .press_tint(cx)
+                            .key_stop(cx)
                             .role(Role::Button)
                             .aria_label(format!(
                                 "{} {helpers} helpers of {}",

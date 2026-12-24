@@ -187,12 +187,13 @@ Source: [`agent_hierarchy_cards.rs`](https://github.com/isonomic-org/isonomic-ui
 
 ## Keyboard interactions
 
-Cards and fold controls respond to the pointer. Each card is a tree item
-and each fold control a button, so assistive tools can reach them, but the
-tree has no arrow-key walking of its own yet.
+Each card is a tree item and each fold control a button. The tree has no
+arrow-key walking of its own yet.
 
 | Key | Action |
 | --- | --- |
+| `Tab` | Moves through the cards and their fold controls |
+| `Enter` / `Space` | Selects the focused card, or folds and unfolds |
 | Pointer click on a card | Selects it and calls `on_select`. |
 | Pointer click on the fold control | Folds or unfolds the helpers and calls `on_toggle`. |
 

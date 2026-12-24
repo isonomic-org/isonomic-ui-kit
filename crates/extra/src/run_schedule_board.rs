@@ -12,18 +12,18 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, StyledExt as _, ThemeStyled as _, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{Tone, lifted_shadow, pixel_mark, resting_shadow};
 
 /// One session to run.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +36,16 @@ pub struct ScheduledSession {
     pub hours: u32,
     /// Where it sits: day (0 is the first) and start hour, if placed.
     pub slot: Option<(usize, u32)>,
+    /// Its icon.
+    pub icon: Option<CatalogIcon>,
+    /// Who runs it.
+    pub agent: Option<SharedString>,
+    /// More about it, in a few words.
+    pub detail: Option<SharedString>,
+    /// What it covers, each a count with an icon.
+    pub counts: Vec<(CatalogIcon, SharedString)>,
+    /// How much of the allowance it takes, in percent.
+    pub share: Option<u32>,
 }
 
 impl ScheduledSession {
@@ -46,6 +56,50 @@ impl ScheduledSession {
             label: label.into(),
             hours: hours.max(1),
             slot: None,
+            icon: None,
+            agent: None,
+            detail: None,
+            counts: Vec::new(),
+            share: None,
+        }
+    }
+
+    /// Give it an icon.
+    pub fn icon(mut self, icon: CatalogIcon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Say who runs it.
+    pub fn agent(mut self, agent: impl Into<SharedString>) -> Self {
+        self.agent = Some(agent.into());
+        self
+    }
+
+    /// Say more about it, in a few words.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    /// Add something it covers, such as 38 receipts.
+    pub fn count(mut self, icon: CatalogIcon, count: impl Into<SharedString>) -> Self {
+        self.counts.push((icon, count.into()));
+        self
+    }
+
+    /// Say how much of the allowance it takes, in percent.
+    pub fn share(mut self, percent: u32) -> Self {
+        self.share = Some(percent);
+        self
+    }
+
+    /// The line under its name: who runs it, then what it does.
+    fn words(&self) -> Option<String> {
+        match (&self.agent, &self.detail) {
+            (Some(agent), Some(detail)) => Some(format!("{agent} \u{b7} {detail}")),
+            (Some(one), None) | (None, Some(one)) => Some(one.to_string()),
+            (None, None) => None,
         }
     }
 
@@ -74,25 +128,88 @@ pub fn clashes(sessions: &[ScheduledSession], id: &str, hours: u32, slot: (usize
     })
 }
 
+/// A session as it is drawn: its icon and name, then who runs it, then what
+/// it covers, as far as there is room.
+fn face(s: &ScheduledSession, lines: usize, cx: &App) -> isonomic_ui::Div {
+    let strong = look::ink::strong(cx);
+    let subtle = cx.theme().foreground.opacity(0.5);
+    let small = |this: isonomic_ui::Div| this.text_size(px(11.)).line_height(px(14.));
+    let hours = format!("{}h", s.hours);
+    let last = s.share.map(|n| format!("{n}%"));
+    v_flex()
+        .min_w_0()
+        .gap(px(1.))
+        .child(
+            h_flex()
+                .gap_1p5()
+                .text_size(px(12.))
+                .line_height(px(15.))
+                .children(
+                    s.icon
+                        .map(|icon| Icon::new(icon).xsmall().text_color(subtle)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_medium()
+                        .text_color(strong)
+                        .child(s.label.clone()),
+                )
+                .child(div().flex_none().text_color(subtle).child(hours)),
+        )
+        .children(s.words().filter(|_| lines > 1).map(|words| {
+            small(div())
+                .when(s.icon.is_some(), |this| this.pl(px(18.)))
+                .truncate()
+                .text_color(subtle)
+                .child(words)
+        }))
+        .when(
+            lines > 2 && (!s.counts.is_empty() || last.is_some()),
+            |this| {
+                this.child(
+                    small(h_flex())
+                        .pt(px(3.))
+                        .gap_2()
+                        .when(s.icon.is_some(), |this| this.pl(px(18.)))
+                        .text_color(subtle)
+                        .children(s.counts.iter().map(|(icon, count)| {
+                            h_flex()
+                                .gap_1()
+                                .child(Icon::new(*icon).size(px(11.)))
+                                .child(count.clone())
+                        }))
+                        .child(div().flex_1())
+                        .children(last.map(|last| {
+                            div()
+                                .px_1()
+                                .rounded(px(4.))
+                                .bg(look::ink::wash_strong(cx))
+                                .font_medium()
+                                .child(last)
+                        })),
+                )
+            },
+        )
+}
+
 #[derive(Clone)]
 struct DraggedSession {
     id: SharedString,
-    label: SharedString,
-    fill: Hsla,
-    ink: Hsla,
+    session: ScheduledSession,
 }
 
 impl Render for DraggedSession {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px_2()
-            .py_1()
-            .rounded(px(6.))
-            .bg(self.fill)
-            .text_color(self.ink)
-            .text_caption()
-            .shadow_lg()
-            .child(self.label.clone())
+            .w(px(WAITING_W - 12.))
+            .p_2()
+            .rounded(cx.theme().radius + px(1.))
+            .bg(cx.theme().background)
+            .shadow(lifted_shadow(cx))
+            .child(face(&self.session, 3, cx))
     }
 }
 
@@ -244,9 +361,7 @@ impl RenderOnce for RunScheduleBoard {
         let session_tile = |s: &ScheduledSession, tall: bool| {
             let dragged = DraggedSession {
                 id: s.id.clone(),
-                label: s.label.clone(),
-                fill: card,
-                ink: strong,
+                session: s.clone(),
             };
             let id = s.id.clone();
             div()
@@ -268,39 +383,12 @@ impl RenderOnce for RunScheduleBoard {
                 .overflow_hidden()
                 .when(tall, |this| this.h(px(ROW * s.hours as f32 - 4.)))
                 .role(Role::Group)
-                .aria_label(format!("{}, {} hours", s.label, s.hours))
-                .on_drag(dragged, |d, _, _, cx| cx.new(|_| d.clone()))
-                .child(
-                    h_flex()
-                        .gap_1p5()
-                        .text_size(px(12.))
-                        .line_height(px(15.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(strong)
-                                .child(s.label.clone()),
-                        )
-                        .when(!tall || s.hours == 1, |this| {
-                            this.child(
-                                div()
-                                    .flex_none()
-                                    .text_color(subtle)
-                                    .child(format!("{}h", s.hours)),
-                            )
-                        }),
-                )
-                .when(tall && s.hours > 1, |this| {
-                    this.child(
-                        div()
-                            .text_size(px(11.))
-                            .line_height(px(14.))
-                            .text_color(subtle)
-                            .child(format!("{}h", s.hours)),
-                    )
+                .aria_label(match s.words() {
+                    Some(words) => format!("{}, {} hours, {words}", s.label, s.hours),
+                    None => format!("{}, {} hours", s.label, s.hours),
                 })
+                .on_drag(dragged, |d, _, _, cx| cx.new(|_| d.clone()))
+                .child(face(s, if tall { s.hours as usize } else { 3 }, cx))
         };
 
         let waiting: Vec<_> = self.sessions.iter().filter(|s| s.slot.is_none()).collect();
@@ -579,8 +667,8 @@ impl RenderOnce for RunScheduleBoard {
             .rounded(radius + px(2.))
             .bg(ink.opacity(0.05))
             .cursor_pointer()
-            .hover(|this| this.bg(ink.opacity(0.07)))
-            .active(|this| this.bg(ink.opacity(0.09)))
+            .hover(|this| this.bg(ink.opacity(0.1)))
+            .active(|this| this.bg(ink.opacity(0.15)))
             .track_focus(&focus)
             .focus_visible(|this| this.border_1().border_color(info))
             .on_click(move |_, window, cx| {
@@ -598,6 +686,30 @@ impl RenderOnce for RunScheduleBoard {
             })
             .child(segment("Auto", auto_on))
             .child(segment("Manual", !auto_on));
+
+        // A mark for each assistant with work this week.
+        let mut names: Vec<SharedString> = Vec::new();
+        for agent in self.sessions.iter().filter_map(|s| s.agent.clone()) {
+            if !names.contains(&agent) {
+                names.push(agent);
+            }
+        }
+        let palette = look::data_palette(cx);
+        let agents: Vec<_> = names
+            .iter()
+            .take(4)
+            .enumerate()
+            .map(|(ix, name)| {
+                pixel_mark(
+                    ElementId::NamedChild(self.id.clone().into(), format!("agent-{ix}").into()),
+                    name,
+                    palette[ix % palette.len()],
+                    false,
+                    true,
+                    3.,
+                )
+            })
+            .collect();
 
         let head = h_flex()
             .debug_selector(|| "schedule-head".into())
@@ -626,6 +738,18 @@ impl RenderOnce for RunScheduleBoard {
                             )),
                     ),
             )
+            .when(!agents.is_empty(), |this| {
+                this.child(
+                    h_flex()
+                        .flex_none()
+                        .gap_1p5()
+                        .px_1p5()
+                        .py_1()
+                        .rounded(radius)
+                        .bg(wash)
+                        .children(agents),
+                )
+            })
             .child(
                 div()
                     .flex_none()

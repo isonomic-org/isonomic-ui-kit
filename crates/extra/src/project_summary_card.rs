@@ -15,17 +15,17 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
+    h_flex, look,
     menu::{DropdownMenu as _, PopupMenuItem},
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas,
+    div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, paint_progress_ring, resting_shadow};
 
 /// How a project is going.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,7 +196,7 @@ impl RenderOnce for ProjectSummaryCard {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
+        let line = look::ink::hairline(cx);
         let chip = theme.muted;
         let radius_lg = theme.radius_lg;
         let tone = self.status.tone();
@@ -217,9 +217,11 @@ impl RenderOnce for ProjectSummaryCard {
         };
         let emit = Rc::new(emit);
 
-        let faces = h_flex().children(self.people.iter().take(4).enumerate().map(|(ix, name)| {
+        let palette = look::data_palette(cx);
+        let extra = self.people.len().saturating_sub(4);
+        let face = |words: String, tint: Hsla, ix: usize| {
             div()
-                .size(px(22.))
+                .size(px(26.))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -227,11 +229,56 @@ impl RenderOnce for ProjectSummaryCard {
                 .rounded_full()
                 .border_2()
                 .border_color(fill)
-                .bg(chip)
-                .when(ix > 0, |this| this.ml(px(-6.)))
+                .bg(fill.blend(tint.opacity(0.2)))
+                .text_color(tint)
+                .when(ix > 0, |this| this.ml(px(-7.)))
                 .text_label_small()
-                .child(initials(name))
-        }));
+                .child(words)
+        };
+        // One letter each: two do not fit where faces overlap.
+        let faces = h_flex()
+            .flex_none()
+            .children(self.people.iter().take(4).enumerate().map(|(ix, name)| {
+                let letter: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
+                face(letter, palette[ix % palette.len()], ix)
+            }))
+            .when(extra > 0, |this| {
+                this.child(face(format!("+{extra}"), quiet, 4))
+            });
+        // How far along it is, with what is left in the middle.
+        let left = total - done;
+        let ring = div()
+            .relative()
+            .flex_none()
+            .size(px(34.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_label_small()
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        paint_progress_ring(
+                            bounds,
+                            share,
+                            3.,
+                            ink.opacity(0.1),
+                            tone_color,
+                            window,
+                        );
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+            .map(|this| {
+                if total > 0 && left == 0 {
+                    this.child(Icon::new(IconName::Check).xsmall().text_color(tone_color))
+                } else {
+                    this.child(left.to_string())
+                }
+            });
 
         let status_chip = h_flex()
             .gap_1()
@@ -252,6 +299,7 @@ impl RenderOnce for ProjectSummaryCard {
                 .py_3()
                 .cursor_pointer()
                 .press_tint(cx)
+                .key_stop_inside(cx)
                 .role(Role::Button)
                 .aria_label(format!(
                     "{}, {}, {done} of {total} subtasks done",
@@ -260,14 +308,7 @@ impl RenderOnce for ProjectSummaryCard {
                 ))
                 .aria_expanded(self.open)
                 .on_click(move |_, window, cx| emit(ProjectEdit::Toggle, window, cx))
-                .child(
-                    div()
-                        .w(px(3.))
-                        .h(px(34.))
-                        .flex_none()
-                        .rounded_full()
-                        .bg(tone_color),
-                )
+                .child(ring)
                 .child(
                     v_flex()
                         .flex_1()
@@ -381,7 +422,9 @@ impl RenderOnce for ProjectSummaryCard {
                         .py_1()
                         .cursor_pointer()
                         .rounded(px(4.))
+                        .px_1()
                         .press_tint(cx)
+                        .key_stop(cx)
                         .role(Role::CheckBox)
                         .aria_label(format!(
                             "{}, {}",
@@ -399,9 +442,9 @@ impl RenderOnce for ProjectSummaryCard {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(4.))
+                                .rounded_full()
                                 .border_1()
-                                .border_color(if done { tone_color } else { line })
+                                .border_color(if done { tone_color } else { ink.opacity(0.3) })
                                 .when(done, |this| this.bg(tone_color))
                                 .when(done, |this| {
                                     this.child(Icon::new(IconName::Check).xsmall().text_color(fill))
@@ -411,7 +454,7 @@ impl RenderOnce for ProjectSummaryCard {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .when(done, |this| this.line_through().text_color(quiet))
+                                .when(done, |this| this.text_color(quiet))
                                 .child(task.label.clone()),
                         )
                 })

@@ -119,7 +119,7 @@ fn fresh_project() -> impl IntoElement {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `ProjectSummaryCard::new` | `(impl Into<ElementId>, impl Into<SharedString>, ProjectStatus)` | none | The project's name and how it is going. |
-| `people` | `Vec<SharedString>` | empty | Who is on it, shown as initials; each can be taken off when the card is open. |
+| `people` | `Vec<SharedString>` | empty | Who is on it, shown by the first letter of their name; each can be taken off when the card is open. |
 | `due` | `impl Into<SharedString>` | none | A ready to show date, such as `"Mar 14"`, written as "Due Mar 14". |
 | `subtasks` | `Vec<Subtask>` | empty | Each becomes a row with a checkbox; the head counts how many are done. |
 | `open` | `bool` | `false` | Whether the card shows its edits. |
@@ -152,6 +152,8 @@ Source: [`project_summary_card.rs`](https://github.com/isonomic-org/isonomic-ui-
 
 ## Accessibility
 
+- A ring on the left fills as subtasks are done, with how many are left in
+  the middle
 - The head is a single button that reports whether the card is open, and its
   label carries the summary: name, status and how many subtasks are done
 - Subtasks are checkboxes named after their label

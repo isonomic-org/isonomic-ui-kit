@@ -182,7 +182,8 @@ fn archived() -> impl IntoElement {
 
 ## Motion
 
-- The match being judged shimmers with a spinner beside it
+- The match being judged has a spinner in it, and lines join each match to
+  the one it feeds
 - Opening another match swaps the answers shown below the bracket
 - Slots keep a fixed height, so nothing jumps while verdicts arrive
 

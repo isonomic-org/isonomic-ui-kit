@@ -279,6 +279,21 @@ impl RenderOnce for Switch {
             _ if on >= 0.5 => checked_bg,
             _ => unchecked_bg,
         };
+        // Under the pointer the track moves a little toward the ink (off) or
+        // away from it (on), so the hand has an answer before the press.
+        let (hover, on_hover) =
+            crate::look::tracked_hover((self.id.clone(), "hover"), !self.disabled, window, cx);
+        let track_fill: Background = match track_fill.as_solid() {
+            Some(fill) => {
+                let toward = if checked {
+                    cx.theme().background
+                } else {
+                    cx.theme().foreground
+                };
+                crate::look::mix(fill, toward.alpha(fill.a.max(0.2)), 0.14 * hover).into()
+            }
+            None => track_fill,
+        };
         let rtl = LayoutDirection::global(cx).is_rtl();
         div().refine_style(&self.style).child(
             BaseSwitch::new(self.id.clone())
@@ -356,7 +371,10 @@ impl RenderOnce for Switch {
                         .when(is_focused && self.focus_ring_enabled, |this| {
                             this.focus_ring_style(window, cx)
                         })
-                        .map(|this| self.tooltip.apply(this))
+                        .map(|this| {
+                            self.tooltip
+                                .apply_with_hover(this, Some(std::rc::Rc::new(on_hover)))
+                        })
                         .child(
                             // Switch Toggle
                             SwitchThumb::new(checked)

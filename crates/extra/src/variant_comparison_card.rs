@@ -14,7 +14,8 @@ use std::rc::Rc;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -467,6 +468,7 @@ impl RenderOnce for VariantComparisonCard {
             }));
         let is_focused = focus.is_focused(window);
         let head = Pressable::new((self.id.clone(), "head"))
+            .press_tint(cx)
             .accessibility_label(self.title.clone())
             .aria_expanded(open)
             .track_focus(&focus)
@@ -591,7 +593,7 @@ impl RenderOnce for VariantComparisonCard {
                             if ix == metric_ix {
                                 this.bg(chip).font_medium()
                             } else {
-                                this.text_color(quiet)
+                                this.text_color(quiet).press_tint(cx)
                             }
                         })
                         .on_click(move |_, window, cx| {
@@ -686,6 +688,7 @@ impl RenderOnce for VariantComparisonCard {
                     isonomic_ui::transparent_black()
                 })
                 .cursor_pointer()
+                .press_tint_on(accent.opacity(if is_picked { 0.08 } else { 0. }), cx)
                 .when(is_picked, |this| this.bg(accent.opacity(0.08)))
                 .when(faded, |this| this.opacity(0.55))
                 .when(row_focused, |this| this.focus_ring_style(window, cx))

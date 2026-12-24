@@ -97,6 +97,7 @@ fn tokens_by_model(cx: &App) -> impl IntoElement {
 | `ToolActivity::new` | `impl Into<ElementId>`, `impl IntoIterator<Item = ActivityTool>`, `impl IntoIterator<Item = ActivityDay>` | none | An id, the tools top to bottom and the days oldest first; the last day is today. |
 | `title` | `impl Into<SharedString>` | `"Tool activity"` | The heading of the card. |
 | `unit` | `impl Into<SharedString>` | `"calls"` | What a count is. |
+| `names` | `bool` | `false` | Names every tool with its total beside its dots; without it, the dot under the pointer names its tool. |
 | `on_action` | `impl Into<SharedString>`, `Fn(&mut Window, &mut App)` | none | A button at the top right with this label; it shows only when set. |
 | `Styled` methods | | | Refine the card; it is at most 520 pixels wide. |
 

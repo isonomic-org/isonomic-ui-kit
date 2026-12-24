@@ -9,7 +9,7 @@ use crate::Story;
 use isonomic_ui::component::{ActiveTheme as _, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Subscription, Task, Window, div,
+    Subscription, Task, Window, div, prelude::FluentBuilder as _,
 };
 use isonomic_ui_extra::verification_code_field::{CodeEvent, VerificationCodeField};
 
@@ -17,6 +17,7 @@ use isonomic_ui_extra::verification_code_field::{CodeEvent, VerificationCodeFiel
 /// anything else is refused. The resend link opens after 30 seconds.
 pub struct VerificationCodeFieldStory {
     field: Entity<VerificationCodeField>,
+    plain: Entity<VerificationCodeField>,
     signed_in: bool,
     countdown: u32,
     _ticker: Task<()>,
@@ -30,8 +31,18 @@ impl VerificationCodeFieldStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             let field = cx.new(|cx| {
-                let mut field = VerificationCodeField::new(6, cx).groups(vec![3, 3]);
+                let mut field = VerificationCodeField::new(6, cx)
+                    .groups(vec![3, 3])
+                    .heading("Check your email")
+                    .sent_to("maya@northwind.example")
+                    .footer(format!("Demo code: {GOOD}"));
                 field.set_resend_in(Some(30), cx);
+                field
+            });
+            // On its own: only the boxes and the resend line, part filled.
+            let plain = cx.new(|cx| {
+                let mut field = VerificationCodeField::new(4, cx);
+                field.set_code("48", cx);
                 field
             });
             let events = cx.subscribe(&field, |this: &mut Self, field, event: &CodeEvent, cx| match event {
@@ -77,7 +88,7 @@ impl VerificationCodeFieldStory {
                     }
                 }
             });
-            Self { field, signed_in: false, countdown: 30, _ticker: ticker, _events: events }
+            Self { field, plain, signed_in: false, countdown: 30, _ticker: ticker, _events: events }
         })
     }
 }
@@ -98,22 +109,13 @@ impl Story for VerificationCodeFieldStory {
 
 impl Render for VerificationCodeFieldStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quiet = cx.theme().muted_foreground;
         let success = cx.theme().success;
         v_flex()
             .gap_3()
-            .child(
-                div()
-                    .text_sm()
-                    .child("Enter the 6-digit code sent to your work email."),
-            )
             .child(self.field.clone())
-            .child(if self.signed_in {
-                div().text_sm().text_color(success).child("Signed in.")
-            } else {
-                div().text_xs().text_color(quiet).child(format!(
-                    "Click the boxes and type or paste. The working code is {GOOD}."
-                ))
+            .when(self.signed_in, |this| {
+                this.child(div().text_sm().text_color(success).child("Signed in."))
             })
+            .child(self.plain.clone())
     }
 }

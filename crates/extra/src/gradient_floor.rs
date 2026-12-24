@@ -5,9 +5,9 @@
 //! whose crest rises and falls in slow waves, with a lighter wave moving
 //! against it.
 //!
-//! The colour runs from the crest down, so it is painted as thin bands that
-//! each follow the crest's shape; a few faint bands above the crest stand in
-//! for a blur.
+//! The colour gathers from well above the crest down, so it is painted as
+//! faint bands that each follow the crest's shape and cover all below them;
+//! together they read as one blurred, pastel glow with no edge.
 
 use std::f32::consts::TAU;
 
@@ -20,9 +20,7 @@ use isonomic_ui::{
 /// Points along each wave.
 const STEPS: usize = 72;
 /// Bands the colour is painted in, from the crest down.
-const BANDS: usize = 48;
-/// Faint bands above the crest that soften its edge.
-const FEATHER: usize = 14;
+const BANDS: usize = 72;
 
 /// A glowing floor of colour behind its children.
 #[derive(IntoElement)]
@@ -103,6 +101,13 @@ pub fn shade(colors: &[Hsla; 3], share: f32) -> Hsla {
     } else {
         colors[1].mix_oklab(colors[2], 1. - (s - 0.4) / 0.6)
     }
+}
+
+/// How strongly the band `share` of the way down is laid over the ones above
+/// it: nothing at the top, easing in, never more than a tint.
+fn gather(share: f32) -> f32 {
+    let s = share.clamp(0., 1.);
+    0.055 * s * s * (3. - 2. * s) + 0.002
 }
 
 /// The lowest a point may sit at `x` and stay inside the bottom corners.
@@ -212,19 +217,18 @@ impl RenderOnce for GradientFloor {
                     t,
                     drift,
                 };
-                let rest = h * 0.58;
-                let amp = h * 0.08;
+                let rest = h * 0.62;
+                let amp = h * 0.07;
                 let main = (rest, amp, 0.);
-                let feather = h * 0.16;
-                for n in 0..FEATHER {
-                    let share = 1. - n as f32 / FEATHER as f32;
-                    let glow = colors[0].opacity(0.1 * (1. - share).powi(2) + 0.01);
-                    floor.paint(bounds, main, -share * feather, glow, window);
-                }
-                let depth = h - rest + amp;
+                // The colour starts well above the crest as nothing and
+                // gathers all the way to the bottom: every band is faint and
+                // covers all below it, so no edge shows anywhere.
+                let feather = h * 0.42;
+                let depth = feather + h - rest + amp;
                 for n in 0..BANDS {
                     let share = n as f32 / BANDS as f32;
-                    floor.paint(bounds, main, share * depth, shade(&colors, share), window);
+                    let color = shade(&colors, share).opacity(gather(share));
+                    floor.paint(bounds, main, share * depth - feather, color, window);
                 }
                 // The light wave moves against the colour, brightest at its crest.
                 let sheen = (rest + h * 0.1, amp * 1.2, 0.45);

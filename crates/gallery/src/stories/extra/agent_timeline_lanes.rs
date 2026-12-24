@@ -4,6 +4,7 @@
 //! Gallery story for the agent timeline lanes.
 
 use crate::Story;
+use isonomic_ui::assets::IconName;
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, Render, SharedString, Window,
 };
@@ -52,16 +53,25 @@ impl Render for AgentTimelineLanesStory {
             ],
             840,
         )
+        .title("March close")
+        .model("lead", "Large model")
+        .model("recon", "Medium model")
+        .model("cards", "Small model")
+        .model("pay", "Medium model")
         .tasks(vec![
             LaneTask::new("t1", "lead", 0, 70, "Plan the close"),
-            LaneTask::new("t2", "recon", 80, 300, "Match the bank lines"),
-            LaneTask::new("t3", "cards", 120, 610, "Match 214 card payouts").tone(Tone::Danger),
-            LaneTask::new("t4", "pay", 90, 400, "Build Friday's run"),
+            LaneTask::new("t2", "recon", 80, 300, "Match the bank lines").icon(IconName::Wallet),
+            LaneTask::new("t3", "cards", 120, 610, "Match 214 card payouts")
+                .icon(IconName::Purchase)
+                .tone(Tone::Danger),
+            LaneTask::new("t4", "pay", 90, 400, "Build Friday's run").icon(IconName::Calendar),
             LaneTask::new("t5", "pay", 400, 0, "Wait for approval")
                 .running()
                 .tone(Tone::Warning),
             LaneTask::new("t6", "recon", 620, 0, "Decide where to post").running(),
-            LaneTask::new("t7", "lead", 700, 0, "Draft the close note").running(),
+            LaneTask::new("t7", "lead", 700, 0, "Draft the close note")
+                .icon(IconName::Document)
+                .running(),
         ])
         .handoffs(vec![
             LaneHandoff {

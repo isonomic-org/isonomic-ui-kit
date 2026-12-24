@@ -17,8 +17,8 @@ use std::time::{Duration, SystemTime};
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
-    ThemeStyled as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
+    StyledExt as _, ThemeStyled as _,
     avatar::Avatar,
     button::{Button, ButtonVariants as _},
     h_flex,
@@ -362,6 +362,7 @@ impl Render for CommentThread {
                             .rounded(radius)
                             .line_height(relative(1.4))
                             .pressable(has_details)
+                            .when(has_details, |this| this.press_tint(cx))
                             .when(is_focused, |this| this.focus_ring_style(window, cx))
                             .child(
                                 Icon::new(IconName::CircleCheck)

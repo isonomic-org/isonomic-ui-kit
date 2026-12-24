@@ -124,6 +124,60 @@ fn tab_reaches_the_diff_paragraph_and_it_is_named(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+struct TwoChanges;
+
+impl Render for TwoChanges {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().p_4().child(
+            InlineDiffReview::new(
+                "two",
+                "pay in thirty days by bank transfer please",
+                "pay in 30 days by bank card please",
+            )
+            .title("Two edits"),
+        )
+    }
+}
+
+#[isonomic_ui::test]
+fn enter_on_reject_rejects_that_change_and_no_other(cx: &mut TestAppContext) {
+    let window = open_view(cx, |cx| cx.new(|_| TwoChanges));
+    cx.update_window(window.into(), |_, window, cx| window.focus_next(cx))
+        .unwrap();
+    let mut reached = false;
+    for _ in 0..12 {
+        reached = cx
+            .update_window(window.into(), |_, window, cx| {
+                window.render_frame(cx);
+                window
+                    .try_find_by_label("Reject change 1 of 2")
+                    .and_then(|e| e.focused())
+                    == Some(true)
+            })
+            .unwrap();
+        if reached {
+            break;
+        }
+        cx.update_window(window.into(), |_, window, cx| window.press("tab", cx))
+            .unwrap();
+        cx.run_until_parked();
+    }
+    assert!(reached, "Tab never focused Reject");
+    cx.update_window(window.into(), |_, window, cx| window.press("enter", cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window
+                .try_find_by_label("Two edits, 1 of 2 changes left")
+                .is_some(),
+            "one press decides one change"
+        );
+    })
+    .unwrap();
+}
+
 /// Owns the sort, as a page would, and flips it when a header asks.
 struct TableHarness {
     sort: Option<(usize, bool)>,

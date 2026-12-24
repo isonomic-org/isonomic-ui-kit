@@ -16,10 +16,10 @@
 //! While editing, Enter saves, Shift with Enter starts a new line and
 //! Escape cancels.
 //!
-//! The panel is a shell: a header with the count, search and the scope
-//! tabs in its padding, the rows on one panel, and a footer line that holds
-//! Undo for a few seconds after something is forgotten. Rows can be marked
-//! pinned or new; each row's scope is a tinted pill.
+//! The header holds the count and a switch that turns the whole memory off.
+//! Rows sit under a heading for their scope and can be marked pinned, new or
+//! paused. A last row adds something new, and the footer holds Undo for a
+//! few seconds after something is forgotten.
 
 use std::{
     cell::RefCell,
@@ -32,12 +32,13 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, PressableExt as _, Transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _,
     button::{Button, ButtonCustomVariant, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     look,
     rolling_number::RollingNumber,
+    switch::Switch,
     tab::{Tab, TabBar},
     v_flex,
 };
@@ -49,7 +50,7 @@ use isonomic_ui::{
 };
 
 use crate::common::{
-    Tone, ease_out, hover_state, icon_tile, over, panel, shell, shell_header, track_hover,
+    KeyStopExt as _, Tone, ease_out, hover_state, icon_tile, over, resting_shadow, track_hover,
 };
 
 /// How long Undo stays in the footer after something is forgotten.
@@ -162,6 +163,15 @@ pub enum MemoryEvent {
         /// The items it held.
         ids: Vec<SharedString>,
     },
+    /// Something new was written down to remember.
+    Added {
+        /// What to remember.
+        text: SharedString,
+        /// The scope being shown, if one was picked.
+        scope: Option<SharedString>,
+    },
+    /// The assistant was told to use its memory (`true`) or leave it alone.
+    Used(bool),
 }
 
 /// The scopes the items use, in first-seen order, with how many items each
@@ -292,6 +302,12 @@ pub struct MemoryManagerPanel {
     scope: Option<SharedString>,
     edit_scope: Option<SharedString>,
     confirm_forget: bool,
+    /// Whether the assistant reads any of this.
+    in_use: bool,
+    /// The field a new memory is typed into, while it is open.
+    adding: Option<(Entity<InputState>, Subscription)>,
+    /// The New memory row, which takes the focus back from that field.
+    add_focus: FocusHandle,
     _search_events: Subscription,
     _edit_events: Option<Subscription>,
     _undo_timer: Option<Task<()>>,
@@ -314,8 +330,7 @@ impl EventEmitter<MemoryEvent> for MemoryManagerPanel {}
 impl MemoryManagerPanel {
     /// Create a panel for these items.
     pub fn new(items: Vec<MemoryItem>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search what's remembered"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let search_events = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -329,6 +344,9 @@ impl MemoryManagerPanel {
             scope: None,
             edit_scope: None,
             confirm_forget: false,
+            in_use: true,
+            adding: None,
+            add_focus: cx.focus_handle().tab_stop(true),
             _search_events: search_events,
             _edit_events: None,
             _undo_timer: None,
@@ -344,6 +362,37 @@ impl MemoryManagerPanel {
     /// Show these items.
     pub fn set_items(&mut self, items: Vec<MemoryItem>, cx: &mut Context<Self>) {
         self.items = items;
+        cx.notify();
+    }
+
+    /// Say whether the assistant reads any of this. It does until told not
+    /// to.
+    pub fn set_in_use(&mut self, in_use: bool, cx: &mut Context<Self>) {
+        self.in_use = in_use;
+        cx.notify();
+    }
+
+    /// Open a field for a new memory. Enter adds it and leaves the field
+    /// open for the next one; Escape closes it.
+    fn start_adding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let field =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Something worth remembering"));
+        let events = cx.subscribe_in(&field, window, |this, field, event, window, cx| {
+            if !matches!(event, InputEvent::PressEnter { .. }) {
+                return;
+            }
+            let text = field.read(cx).value().trim().to_string();
+            if text.is_empty() {
+                return;
+            }
+            field.update(cx, |field, cx| field.set_value("", window, cx));
+            cx.emit(MemoryEvent::Added {
+                text: text.into(),
+                scope: this.scope.clone(),
+            });
+        });
+        field.focus_handle(cx).focus(window, cx);
+        self.adding = Some((field, events));
         cx.notify();
     }
 
@@ -462,13 +511,13 @@ impl MemoryManagerPanel {
     }
 }
 
-/// A small rounded pill in a tone: 20px tall, 12px medium text.
+/// A small tag in a tone.
 fn pill(fill: Hsla, ink: Hsla, label: impl Into<SharedString>) -> isonomic_ui::Div {
     h_flex()
         .flex_none()
-        .h(px(20.))
-        .px_2()
-        .rounded_full()
+        .h(px(18.))
+        .px_1p5()
+        .rounded(px(5.))
         .bg(fill)
         .text_color(ink)
         .text_label_small()
@@ -483,13 +532,21 @@ impl Render for MemoryManagerPanel {
             .scope
             .clone()
             .filter(|scope| scopes.iter().any(|(s, _)| s == scope));
-        let shown: Vec<MemoryItem> = self
+        let mut shown: Vec<MemoryItem> = self
             .items
             .iter()
             .filter(|i| matches_search(i, &query))
             .filter(|i| scope.as_ref().is_none_or(|scope| &i.scope == scope))
             .cloned()
             .collect();
+        // Kept together under a heading for each scope, in the tabs' order.
+        let place = |item: &MemoryItem| {
+            scopes
+                .iter()
+                .position(|(s, _)| *s == item.scope)
+                .unwrap_or(scopes.len())
+        };
+        shown.sort_by_key(place);
         // Rows that just went stay a moment to slide out where they were.
         let leaving: HashSet<SharedString> = self
             .drawn
@@ -551,13 +608,6 @@ impl Render for MemoryManagerPanel {
         let warning = Tone::Warning.color(cx);
         let danger = theme.danger;
         let success = theme.success;
-        // Scope pills: the first scope in the accent, the second violet, the
-        // rest neutral.
-        let scope_tones = [
-            (theme.info.opacity(0.15), theme.info),
-            (theme.magenta.opacity(0.15), theme.magenta),
-        ];
-        let neutral = (ink.opacity(0.07), quiet);
         let wash = look::ink::wash(cx);
         let paused = self.items.iter().filter(|i| i.paused).count();
         let total = self.items.len();
@@ -617,13 +667,23 @@ impl Render for MemoryManagerPanel {
                 )
         });
 
-        let tone_of = |name: &SharedString| {
-            scopes
-                .iter()
-                .position(|(s, _)| s == name)
-                .and_then(|ix| scope_tones.get(ix).copied())
-                .unwrap_or(neutral)
-        };
+        // A heading goes above the first row of each scope.
+        let mut heading_over: HashMap<SharedString, SharedString> = HashMap::new();
+        if !scopes.is_empty() {
+            let mut last: Option<&SharedString> = None;
+            for (item, _) in entries.iter().filter(|(i, _)| !gone.contains(&i.id)) {
+                if last != Some(&item.scope) {
+                    let words = if item.scope.is_empty() {
+                        "Everything else".into()
+                    } else {
+                        item.scope.clone()
+                    };
+                    heading_over.insert(item.id.clone(), words);
+                }
+                last = Some(&item.scope);
+            }
+        }
+
         let rows: Vec<_> =
             entries
                 .iter()
@@ -642,17 +702,13 @@ impl Render for MemoryManagerPanel {
                         motion[ix].take().expect("one motion per row");
                     let first_paint = cascade.contains_key(&item.id) && !leaving;
                     let meta = h_flex()
-                        .mt_1p5()
+                        .mt_0p5()
                         .flex_wrap()
                         .gap_1p5()
                         .text_caption()
                         .text_color(quiet)
                         .when(item.paused, |this| {
                             this.child(pill(warning.opacity(0.15), warning, "Paused"))
-                        })
-                        .when(!item.scope.is_empty() && !is_editing, |this| {
-                            let (fill, tone) = tone_of(&item.scope);
-                            this.child(pill(fill, tone, item.scope.clone()))
                         })
                         .when(item.fresh, |this| {
                             this.child(pill(success.opacity(0.15), success, "New"))
@@ -679,8 +735,8 @@ impl Render for MemoryManagerPanel {
                         .items_start()
                         .gap_3()
                         .px_2p5()
-                        .py_2p5()
-                        .rounded(px(16.))
+                        .py_2()
+                        .rounded(px(8.))
                         .bg(look::mix(wash.opacity(0.), wash, fade))
                         .when(!leaving, |this| this.on_hover(on_hover))
                         .role(Role::ListItem)
@@ -755,8 +811,8 @@ impl Render for MemoryManagerPanel {
                                         .min_w_0()
                                         .child(
                                             div()
-                                                .text_size(px(14.))
-                                                .line_height(px(20.))
+                                                .text_body()
+                                                .line_height(px(19.))
                                                 .when(item.paused, |this| this.text_color(quiet))
                                                 .child(item.text.clone()),
                                         )
@@ -862,12 +918,22 @@ impl Render for MemoryManagerPanel {
                         .child(row);
                     // Clipping drops the row's minimum height, so keep the
                     // scrolling list from squeezing it further.
-                    div()
+                    let heading = heading_over.remove(&item.id).map(|words| {
+                        div()
+                            .px_2p5()
+                            .pt_3()
+                            .pb_1()
+                            .text_eyebrow()
+                            .text_color(quiet)
+                            .child(words.to_uppercase())
+                    });
+                    let row = div()
                         .flex_shrink_0()
                         .when(reveal < 1., |this| {
                             this.h(px(known.unwrap_or(0.) * reveal)).overflow_hidden()
                         })
-                        .child(moved)
+                        .child(moved);
+                    v_flex().flex_shrink_0().children(heading).child(row)
                 })
                 .collect();
 
@@ -904,70 +970,139 @@ impl Render for MemoryManagerPanel {
                     "Memories appear as the assistant learns."
                 }))
         });
+        let in_use = self.in_use;
         let count = h_flex()
-            .text_body()
+            .flex_none()
+            .h(px(18.))
+            .px_1p5()
+            .rounded(px(5.))
+            .bg(look::ink::wash_strong(cx))
+            .text_label_small()
             .text_color(quiet)
-            .child(RollingNumber::new("memory-count", total.to_string()))
-            .child(format!(
-                "\u{a0}{}{}",
-                count_words(total),
-                if paused > 0 {
-                    format!(", {paused} paused")
-                } else {
-                    String::new()
-                }
-            ));
+            .child(RollingNumber::new("memory-count", total.to_string()));
+        let footer = match (in_use, paused) {
+            (false, _) => "Memory is off. Nothing here is being used.".to_string(),
+            (true, 0) => format!(
+                "{total} {}, read at the start of every run",
+                count_words(total)
+            ),
+            (true, paused) => {
+                format!("{total} {}, {paused} paused", count_words(total))
+            }
+        };
+        let add = match self.adding.as_ref().map(|(field, _)| field.clone()) {
+            Some(field) => div()
+                .px_1()
+                .py_1()
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        this.adding = None;
+                        this.add_focus.focus(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }))
+                .child(
+                    Input::new(&field)
+                        .id("memory-new")
+                        .small()
+                        .aria_label("New memory"),
+                )
+                .into_any_element(),
+            None => h_flex()
+                .id("memory-add")
+                .role(Role::Button)
+                .aria_label("New memory")
+                .gap_2()
+                .px_2p5()
+                .py_2()
+                .rounded(px(8.))
+                .cursor_pointer()
+                .press_tint(cx)
+                .key_stop(cx)
+                .track_focus(&self.add_focus)
+                .text_color(quiet)
+                .child(Icon::new(IconName::Plus).xsmall())
+                .child("New memory")
+                .on_click(cx.listener(|this, _, window, cx| this.start_adding(window, cx)))
+                .into_any_element(),
+        };
 
-        shell(cx)
+        v_flex()
+            .w_full()
             .max_w(px(512.))
+            .rounded(cx.theme().radius_lg)
+            .bg(cx.theme().background)
+            .shadow(resting_shadow(cx))
             .text_color(ink)
             .text_body()
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::MachineLearning)),
-                "Memory",
-                None,
-                Some(count.into_any_element()),
-                cx,
-            ))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .pl_4()
+                    .pr_3()
+                    .pt_3()
+                    .pb_2()
+                    .child(div().text_title().child("Memory"))
+                    .child(count)
+                    .child(div().flex_1())
+                    .child(div().text_caption().text_color(quiet).child("Use memory"))
+                    .child(
+                        Switch::new("memory-in-use")
+                            .small()
+                            .checked(in_use)
+                            .accessibility_label("Use memory")
+                            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                                this.in_use = *on;
+                                cx.emit(MemoryEvent::Used(*on));
+                                cx.notify();
+                            })),
+                    ),
+            )
             .child(
                 h_flex()
                     .flex_wrap()
                     .gap_2()
-                    .px_1p5()
-                    .pb_2p5()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(200.))
-                            .child(Input::new(&self.search).cleanable(true)),
-                    )
+                    .px_3()
+                    .pb_3()
+                    .border_b_1()
+                    .border_color(look::ink::hairline(cx))
                     .children(scope_tabs)
+                    .child(
+                        div().flex_1().min_w(px(140.)).child(
+                            Input::new(&self.search)
+                                .small()
+                                .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
+                                .cleanable(true),
+                        ),
+                    )
                     .children(forget),
             )
             .child(
-                panel(cx).p_1p5().child(
-                    v_flex()
-                        .id("memory-list")
-                        .max_h(px(380.))
-                        .overflow_y_scroll()
-                        .children(rows)
-                        .children(empty),
-                ),
+                v_flex()
+                    .id("memory-list")
+                    .px_1p5()
+                    .pb_1()
+                    .max_h(px(400.))
+                    .overflow_y_scroll()
+                    .when(!in_use, |this| this.opacity(0.5))
+                    .children(rows)
+                    .children(empty),
             )
+            .child(div().px_1p5().pb_1().child(add))
             .child(
                 h_flex()
                     .justify_between()
                     .gap_3()
-                    .min_h(px(44.))
-                    .py_1p5()
-                    .pl(px(14.))
+                    .min_h(px(40.))
+                    .py_1()
+                    .pl_4()
                     .pr_1p5()
+                    .border_t_1()
+                    .border_color(look::ink::hairline(cx))
+                    .text_caption()
                     .text_color(quiet)
-                    .child(
-                        div()
-                            .min_w_0()
-                            .child("The assistant reads these at the start of every run."),
-                    )
+                    .child(div().min_w_0().child(footer))
                     .children(undo.map(|gone| {
                         let id = gone.id.clone();
                         Button::new("memory-undo")

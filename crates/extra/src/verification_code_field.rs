@@ -8,10 +8,15 @@
 //! dashes. Boxes can be split into groups, such as 3 and 3. While the owner
 //! checks the code the boxes lock; a wrong code shows its message and the
 //! boxes clear for another go. A resend link counts down before it opens.
+//!
+//! With a [`heading`](VerificationCodeField::heading) the field is a whole
+//! card: an icon, the heading, who the code went to, the boxes, the resend
+//! line and an optional footer.
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
@@ -56,6 +61,10 @@ pub struct VerificationCodeField {
     checking: bool,
     error: Option<SharedString>,
     resend_in: Option<u32>,
+    heading: Option<SharedString>,
+    sent_to: Option<SharedString>,
+    icon: Icon,
+    footer: Option<SharedString>,
 }
 
 impl EventEmitter<CodeEvent> for VerificationCodeField {}
@@ -71,13 +80,17 @@ impl VerificationCodeField {
     pub fn new(len: usize, cx: &mut Context<Self>) -> Self {
         let len = len.max(1);
         Self {
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             code: String::new(),
             len,
             groups: vec![len],
             checking: false,
             error: None,
             resend_in: None,
+            heading: None,
+            sent_to: None,
+            icon: Icon::new(CatalogIcon::Email),
+            footer: None,
         }
     }
 
@@ -89,9 +102,42 @@ impl VerificationCodeField {
         self
     }
 
+    /// Show the field as a card under this heading, such as "Check your
+    /// email".
+    pub fn heading(mut self, heading: impl Into<SharedString>) -> Self {
+        self.heading = Some(heading.into());
+        self
+    }
+
+    /// Say where the code went, under the card's heading.
+    pub fn sent_to(mut self, address: impl Into<SharedString>) -> Self {
+        self.sent_to = Some(address.into());
+        self
+    }
+
+    /// The card's icon: an envelope unless set.
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+
+    /// A quiet line along the bottom of the card.
+    pub fn footer(mut self, footer: impl Into<SharedString>) -> Self {
+        self.footer = Some(footer.into());
+        self
+    }
+
     /// The digits typed so far.
     pub fn code(&self) -> &str {
         &self.code
+    }
+
+    /// Fill the boxes, as from a link in the message. Anything but digits is
+    /// dropped, and nothing is reported.
+    pub fn set_code(&mut self, code: &str, cx: &mut Context<Self>) {
+        self.code = accept_digits("", code, self.len);
+        self.error = None;
+        cx.notify();
     }
 
     /// Lock the boxes while the code is checked.
@@ -163,9 +209,16 @@ impl VerificationCodeField {
 
 impl Render for VerificationCodeField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (hover, on_hover) = look::tracked_hover(
+            ("code-boxes-hover", cx.entity_id()),
+            !self.checking,
+            window,
+            cx,
+        );
         let theme = cx.theme();
         let line = theme.border;
-        let ring = theme.ring;
+        let ink = theme.foreground;
+        let radius_lg = theme.radius_lg;
         let danger = theme.danger;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
@@ -174,6 +227,8 @@ impl Render for VerificationCodeField {
         let digits: Vec<char> = self.code.chars().collect();
         let active = digits.len().min(self.len - 1);
         let error = self.error.clone();
+
+        let carded = self.heading.is_some();
 
         let mut start = 0;
         let groups = self
@@ -191,18 +246,15 @@ impl Render for VerificationCodeField {
                         .items_center()
                         .justify_center()
                         .rounded(px(8.))
-                        .border_1()
-                        .border_color(if error.is_some() {
-                            danger
-                        } else if here {
-                            ring
-                        } else {
-                            line
-                        })
-                        .when(here, |this| this.border_2())
+                        .shadow(look::surface::field_for(
+                            hover,
+                            here,
+                            error.is_some(),
+                            false,
+                            cx,
+                        ))
                         .bg(fill)
-                        .text_lg()
-                        .font_medium()
+                        .text_heading_small()
                         .when(self.checking, |this| this.opacity(0.6))
                         .children(digit.map(|d| d.to_string()))
                 });
@@ -211,7 +263,7 @@ impl Render for VerificationCodeField {
                     .gap_1p5()
                     .children(boxes)
                     .when(g + 1 < self.groups.len(), |this| {
-                        this.child(div().w(px(10.)).h(px(2.)).mx_1().bg(line))
+                        this.child(div().w(px(8.)).h(px(1.5)).mx_1().rounded_full().bg(line))
                     })
             });
 
@@ -235,20 +287,22 @@ impl Render for VerificationCodeField {
             } else {
                 div()
                     .text_body()
-                    .text_color(quiet)
+                    .text_color(if carded { ink } else { quiet })
                     .child(label)
                     .into_any_element()
             }
         });
 
-        v_flex()
+        let field = v_flex()
             .gap_2()
+            .when(carded, |this| this.items_center().gap_4())
             .child(
                 h_flex()
                     .id("code-boxes")
                     .track_focus(&self.focus)
                     .gap_1()
                     .cursor_text()
+                    .on_hover(on_hover)
                     .role(Role::TextInput)
                     .aria_label(format!(
                         "Verification code, {} of {} digits",
@@ -279,7 +333,85 @@ impl Render for VerificationCodeField {
                         .child(error),
                 )
             })
-            .children(resend)
+            .children(resend.map(|resend| {
+                if carded {
+                    h_flex()
+                        .gap_1p5()
+                        .text_body()
+                        .text_color(quiet)
+                        .child("Didn\u{2019}t get a code?")
+                        .child(resend)
+                        .into_any_element()
+                } else {
+                    resend
+                }
+            }));
+
+        let Some(heading) = self.heading.clone() else {
+            return field.into_any_element();
+        };
+        v_flex()
+            .id("code-card")
+            .w_full()
+            .max_w(px(430.))
+            .rounded(radius_lg)
+            .bg(fill)
+            .text_color(ink)
+            .shadow(look::surface::resting(cx))
+            .child(
+                v_flex()
+                    .items_center()
+                    .gap_5()
+                    .px_6()
+                    .py_7()
+                    .child(
+                        v_flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(40.))
+                                    .mb_2()
+                                    .rounded(radius_lg)
+                                    .bg(fill)
+                                    .shadow(look::surface::resting(cx))
+                                    .child(
+                                        self.icon
+                                            .clone()
+                                            .size(px(18.))
+                                            .text_color(look::ink::icon(cx)),
+                                    ),
+                            )
+                            .child(div().text_heading_small().child(heading))
+                            .children(self.sent_to.clone().map(|address| {
+                                h_flex()
+                                    .flex_wrap()
+                                    .justify_center()
+                                    .gap_1()
+                                    .text_body()
+                                    .text_color(quiet)
+                                    .child("We sent a code to")
+                                    .child(div().text_label().text_color(ink).child(address))
+                            })),
+                    )
+                    .child(field),
+            )
+            .children(self.footer.clone().map(|footer| {
+                div()
+                    .flex()
+                    .justify_center()
+                    .px_4()
+                    .py_2p5()
+                    .border_t_1()
+                    .border_color(look::ink::hairline(cx))
+                    .text_caption()
+                    .text_color(quiet)
+                    .child(footer)
+            }))
+            .into_any_element()
     }
 }
 

@@ -169,6 +169,8 @@ fn follow_agent(stream: &Entity<AgentMessageStream>, agent: Option<SharedString>
 | `set_messages` | `(Vec<StreamMessage>, cx)` | empty | Replaces the log, oldest message first. |
 | `push` | `(StreamMessage, cx)` | none | Adds one message at the end. |
 | `set_filter` | `(Option<SharedString>, cx)` | `None` | Shows only messages from or to this participant id. |
+| `set_me` | `(Option<SharedString>, cx)` | `None` | Which participant is the reader; their messages sit on the right. |
+| `set_live` | `(bool, cx)` | `false` | Shows a Live mark at the end of the chips. |
 | `MessageStreamEvent::Send` | `{ text, mentions }` | none | Emitted when the composer sends; `mentions` holds participant ids. |
 | `MessageStreamEvent::Filter` | `Option<SharedString>` | none | Emitted when a chip changes the filter. |
 
@@ -187,6 +189,9 @@ The values the stream is built from.
 | `StreamMessage::status` | `(id, text)` | none | A system line with no sender. |
 | `StreamMessage::to` | `impl Into<SharedString>` | none | The participant id it was meant for, shown after an arrow. |
 | `StreamMessage::when` | `impl Into<SharedString>` | empty | The time as you want it written. |
+| `StreamMessage::reply_to` | `impl Into<SharedString>` | none | The id of the message this answers, quoted above the text. |
+| `StreamMessage::tool` | `impl Into<SharedString>` | none | A tool used for it, shown under the text. |
+| `StreamMessage::file` | `impl Into<SharedString>` | none | A file passed along, shown under the text. |
 
 Helpers for your own composer logic are public too: `typing_mention`,
 `mention_matches`, `mentions_in` and `mention_ranges`.
@@ -199,7 +204,7 @@ The source is in [`agent_message_stream.rs`].
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves to the composer and its Send button |
+| `Tab` | Moves through the filter chips, then to the composer and its Send button |
 | `@` | In the composer, opens the participant picker; letters typed after it filter the list |
 | `Up` / `Down` | Moves through the picker while it is open |
 | `Enter` | Completes the highlighted mention while the picker is open, otherwise sends |

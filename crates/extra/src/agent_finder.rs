@@ -18,15 +18,21 @@ use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Presence, PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, h_flex, look, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex,
+    input::{Input, InputEvent, InputState},
+    look, v_flex,
+};
 use isonomic_ui::{
-    AnyElement, App, ClickEvent, Context, ElementId, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels,
-    Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
-    Toggled, Window, canvas, div, percentage, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, AppContext as _, ClickEvent, Context, Div, ElementId, Entity, EventEmitter,
+    FocusHandle, Focusable, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
+    ParentElement as _, Pixels, Render, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, TestSupportExt as _, Toggled, Window, canvas, div,
+    linear_color_stop, linear_gradient, percentage, prelude::FluentBuilder as _, px, relative,
+    white,
 };
 
-use crate::common::{ease, ease_out, over};
+use crate::common::{KeyStopExt as _, ease, ease_out, focus_ring_shadow, over, pixel_mark};
 
 /// Width of one icon in the icon view, gap included.
 const CELL: f32 = 104.;
@@ -411,6 +417,41 @@ struct ListRow {
     parent: Option<SharedString>,
 }
 
+fn search_run<'a>(
+    agents: &'a [FinderAgent],
+    query: &str,
+) -> (Vec<&'a FinderAgent>, Vec<&'a FinderFile>) {
+    let mut found = (Vec::new(), Vec::new());
+    for agent in agents {
+        if agent.name.to_lowercase().contains(query) {
+            found.0.push(agent);
+        }
+        found.1.extend(
+            agent
+                .files
+                .iter()
+                .filter(|file| file.name.to_lowercase().contains(query)),
+        );
+        let (inner, files) = search_run(&agent.children, query);
+        found.0.extend(inner);
+        found.1.extend(files);
+    }
+    found
+}
+
+/// What a run adds up to: agents, tool calls, failed calls and tokens.
+fn run_totals(agents: &[FinderAgent]) -> (usize, usize, usize, u64) {
+    agents.iter().fold((0, 0, 0, 0), |sum, agent| {
+        let inner = run_totals(&agent.children);
+        (
+            sum.0 + 1 + inner.0,
+            sum.1 + agent.files.len() + inner.1,
+            sum.2 + agent.files.iter().filter(|file| file.failed).count() + inner.2,
+            sum.3 + agent.tokens.unwrap_or(0) + inner.3,
+        )
+    })
+}
+
 fn list_rows(
     agents: &[FinderAgent],
     files: &[FinderFile],
@@ -460,6 +501,11 @@ pub struct AgentFinder {
     open_rows: HashSet<SharedString>,
     quick_look: Option<SharedString>,
     focus: FocusHandle,
+    /// The search field, made on the first paint.
+    search: Option<(Entity<InputState>, Subscription)>,
+    /// Text to put in the search field on the next paint.
+    refill: Option<SharedString>,
+    query: SharedString,
     /// The icon view's width at the last paint, for the arrow keys.
     width: Rc<Cell<Pixels>>,
 }
@@ -490,7 +536,10 @@ impl AgentFinder {
             selected: None,
             open_rows: HashSet::new(),
             quick_look: None,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
+            search: None,
+            refill: None,
+            query: SharedString::default(),
             width: Rc::new(Cell::new(px(CELL * 5.))),
         }
     }
@@ -532,7 +581,19 @@ impl AgentFinder {
         }
     }
 
+    /// What the search found, anywhere in the run.
+    fn found(&self) -> Option<(Vec<&FinderAgent>, Vec<&FinderFile>)> {
+        (!self.query.is_empty()).then(|| search_run(&self.agents, &self.query))
+    }
+
     fn items(&self) -> Vec<FinderItem> {
+        if let Some((agents, files)) = self.found() {
+            return agents
+                .iter()
+                .map(|agent| FinderItem::Agent(agent.id.clone()))
+                .chain(files.iter().map(|file| FinderItem::File(file.id.clone())))
+                .collect();
+        }
         match self.view {
             FinderView::Icons => {
                 let (agents, files) = self.here();
@@ -551,6 +612,36 @@ impl AgentFinder {
         let mut rows = Vec::new();
         list_rows(agents, files, &self.open_rows, 0, None, &mut rows);
         rows
+    }
+
+    /// Set what to search the run for; empty shows the folder again.
+    pub fn set_query(&mut self, query: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let query = query.into();
+        self.refill = Some(query.clone());
+        self.search_for(query, cx);
+    }
+
+    /// Give the focus back to the items after a press on the toolbar, so
+    /// their keys keep working. The keyboard keeps its place on the button.
+    fn refocus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.last_input_was_keyboard() {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    fn search_for(&mut self, query: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.query = query.into().trim().to_lowercase().into();
+        self.quick_look = None;
+        self.selected = None;
+        cx.emit(FinderEvent::Select(None));
+        cx.notify();
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.query = SharedString::default();
+        if let Some((field, _)) = &self.search {
+            field.update(cx, |field, cx| field.set_value("", window, cx));
+        }
     }
 
     fn select(&mut self, item: Option<FinderItem>, cx: &mut Context<Self>) {
@@ -665,7 +756,11 @@ impl AgentFinder {
         cx.notify();
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // Keys typed into the search field, or on a button, are not ours.
+        if !self.focus.is_focused(window) {
+            return;
+        }
         let key = event.keystroke.key.as_str();
         let command = event.keystroke.modifiers.platform || event.keystroke.modifiers.control;
         if self.quick_look.is_some() && key == "escape" {
@@ -682,10 +777,11 @@ impl AgentFinder {
             "space" => self.toggle_quick_look(cx),
             "enter" => {
                 if let Some(item) = self.selected.clone() {
+                    self.clear_search(window, cx);
                     self.open(&item, cx);
                 }
             }
-            "left" | "right" if self.view == FinderView::List => {
+            "left" | "right" if self.view == FinderView::List && self.query.is_empty() => {
                 let rows = self.rows();
                 let at = rows
                     .iter()
@@ -713,11 +809,16 @@ impl AgentFinder {
             }
             "left" | "right" | "up" | "down" | "home" | "end" => {
                 let items = self.items();
-                let columns = match self.view {
+                let view = if self.query.is_empty() {
+                    self.view
+                } else {
+                    FinderView::Icons
+                };
+                let columns = match view {
                     FinderView::Icons => (f32::from(self.width.get()) / CELL).floor() as usize,
                     FinderView::List => 1,
                 };
-                let key = match (self.view, key) {
+                let key = match (view, key) {
                     (FinderView::List, "left" | "right") => return,
                     (_, key) => key,
                 };
@@ -734,9 +835,10 @@ impl AgentFinder {
     }
 }
 
-/// A folder drawn in the status colour: a tab behind, a body and a flap.
-fn folder_art(size: f32, cx: &App) -> impl IntoElement {
-    let blue = cx.theme().info;
+/// A folder: a tab behind, a body and a flap, with its agent's mark on it.
+fn folder_art(size: f32, name: Option<&str>, cx: &App) -> impl IntoElement {
+    let blue = look::mix(cx.theme().info, white(), 0.42);
+    let deep = look::mix(cx.theme().info, white(), 0.18);
     let unit = size / 64.;
     div()
         .relative()
@@ -747,11 +849,11 @@ fn folder_art(size: f32, cx: &App) -> impl IntoElement {
             div()
                 .absolute()
                 .top_0()
-                .left(px(2. * unit))
-                .w(px(26. * unit))
-                .h(px(12. * unit))
-                .rounded_t(px(3. * unit))
-                .bg(shade(blue, 0.2)),
+                .left_0()
+                .w(px(28. * unit))
+                .h(px(16. * unit))
+                .rounded(px(4. * unit))
+                .bg(deep),
         )
         .child(
             div()
@@ -759,14 +861,14 @@ fn folder_art(size: f32, cx: &App) -> impl IntoElement {
                 .top(px(5. * unit))
                 .left_0()
                 .right_0()
-                .bottom_0()
+                .bottom(px(6. * unit))
                 .rounded(px(5. * unit))
-                .bg(shade(blue, 0.1)),
+                .bg(deep),
         )
         .child(
             div()
                 .absolute()
-                .top(px(11. * unit))
+                .top(px(10. * unit))
                 .left_0()
                 .right_0()
                 .bottom_0()
@@ -774,10 +876,20 @@ fn folder_art(size: f32, cx: &App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .rounded(px(5. * unit))
-                .bg(blue)
-                .text_color(shade(blue, 0.38))
-                .when(size >= 32., |this| {
-                    this.child(Icon::new(AssetIcon::Bot).size(px(16. * unit)))
+                .bg(linear_gradient(
+                    180.,
+                    linear_color_stop(look::mix(blue, white(), 0.18), 0.),
+                    linear_color_stop(blue, 1.),
+                ))
+                .when_some(name.filter(|_| size >= 32.), |this, name| {
+                    this.child(pixel_mark(
+                        ElementId::Name(format!("finder-mark-{size}-{name}").into()),
+                        name,
+                        shade(cx.theme().info, 0.3),
+                        false,
+                        true,
+                        4. * unit,
+                    ))
                 }),
         )
 }
@@ -907,6 +1019,7 @@ impl AgentFinder {
             _ = this.update(cx, |this, cx| {
                 this.select(Some(item.clone()), cx);
                 if twice {
+                    this.clear_search(window, cx);
                     this.open(&item, cx);
                 }
             });
@@ -920,7 +1033,11 @@ impl AgentFinder {
         let on_ink = theme.info_foreground;
         let wash = look::ink::wash(cx);
         let is_focused = self.focus.is_focused(window);
-        let (agents, files) = self.here();
+        let (agents, files) = self.found().unwrap_or_else(|| {
+            let (agents, files) = self.here();
+            (agents.iter().collect(), files.iter().collect())
+        });
+        let empty = agents.is_empty() && files.is_empty();
         let folder_key: SharedString = self.path.last().cloned().unwrap_or_else(|| "top".into());
 
         let mut cells: Vec<AnyElement> = Vec::new();
@@ -964,7 +1081,7 @@ impl AgentFinder {
                             .items_center()
                             .justify_center()
                             .size_full()
-                            .child(folder_art(64., cx))
+                            .child(folder_art(64., Some(&agent.name), cx))
                             .when(running, |this| {
                                 this.child(div().absolute().bottom(px(3.)).left(px(12.)).child(
                                     progress_bar(
@@ -1017,9 +1134,9 @@ impl AgentFinder {
                         div()
                             .size(px(76.))
                             .rounded(px(8.))
-                            .when(selected, |this| this.bg(wash))
+                            .when(selected, |this| this.bg(look::ink::wash_strong(cx)))
                             .when(!selected, |this| {
-                                this.group_hover("finder-icon", |this| this.bg(wash.opacity(0.5)))
+                                this.group_hover("finder-icon", |this| this.bg(wash))
                             })
                             .when(selected && is_focused, |this| {
                                 this.border_2().border_color(theme.ring)
@@ -1075,7 +1192,21 @@ impl AgentFinder {
                     .pt(px(14.))
                     .px(px(12.))
                     .gap_y_2p5()
-                    .children(cells),
+                    .children(cells)
+                    .when(empty, |this| {
+                        this.child(
+                            div()
+                                .w_full()
+                                .pt(px(40.))
+                                .text_center()
+                                .text_color(theme.muted_foreground)
+                                .child(if self.query.is_empty() {
+                                    "Nothing in this folder"
+                                } else {
+                                    "Nothing found in this run"
+                                }),
+                        )
+                    }),
             )
             .into_any_element()
     }
@@ -1233,7 +1364,7 @@ impl AgentFinder {
                             )
                             .child(div().flex_none().w(px(16.)).flex().justify_center().map(
                                 |this| match &row.item {
-                                    FinderItem::Agent(_) => this.child(folder_art(16., cx)),
+                                    FinderItem::Agent(_) => this.child(folder_art(16., None, cx)),
                                     FinderItem::File(id) => {
                                         let (file, _) = find_file(&self.agents, id)
                                             .expect("listed file exists");
@@ -1486,8 +1617,162 @@ impl AgentFinder {
     }
 }
 
+impl AgentFinder {
+    /// The side panel: what is selected, or the folder showing, and what it
+    /// adds up to.
+    fn render_details(&self, cx: &App) -> impl IntoElement {
+        let theme = cx.theme();
+        let quiet = theme.muted_foreground;
+        let line = look::ink::hairline(cx);
+        let row = |label: &'static str, value: SharedString, color: Option<Hsla>| {
+            h_flex()
+                .h(px(28.))
+                .gap_2()
+                .border_b(px(0.5))
+                .border_color(line)
+                .text_caption()
+                .child(div().flex_none().text_color(quiet).child(label))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_right()
+                        .when_some(color, |this, color| this.text_color(color))
+                        .child(value),
+                )
+        };
+        let agent = match &self.selected {
+            Some(FinderItem::Agent(id)) => find(&self.agents, id),
+            Some(FinderItem::File(_)) => None,
+            None => self.path.last().and_then(|id| find(&self.agents, id)),
+        };
+        let file = match &self.selected {
+            Some(FinderItem::File(id)) => find_file(&self.agents, id),
+            _ => None,
+        };
+        let totals = |agents: &[FinderAgent], own: (usize, usize, u64)| {
+            let (count, calls, failed, tokens) = run_totals(agents);
+            let failed = failed + own.1;
+            vec![
+                row("Agents", count.to_string().into(), None),
+                row("Tool calls", (calls + own.0).to_string().into(), None),
+                row(
+                    "Failed calls",
+                    failed.to_string().into(),
+                    (failed > 0).then_some(theme.danger),
+                ),
+                row("Tokens", format_tokens(tokens + own.2).into(), None),
+            ]
+        };
+        let (art, name, note, words, heading, rows): (
+            AnyElement,
+            SharedString,
+            SharedString,
+            Option<SharedString>,
+            &'static str,
+            Vec<Div>,
+        ) = if let Some((file, owner)) = file {
+            let mut rows = vec![row("Agent", owner.name.clone(), None)];
+            rows.extend(file.tool.clone().map(|tool| row("Tool", tool, None)));
+            rows.extend(file.size.clone().map(|size| row("Size", size, None)));
+            rows.extend(file.duration.clone().map(|time| row("Took", time, None)));
+            if file.failed {
+                rows.push(row("Result", "Failed".into(), Some(theme.danger)));
+            }
+            (
+                document_art(file, 76., cx).into_any_element(),
+                file.name.clone(),
+                file.kind_word(),
+                None,
+                "This call",
+                rows,
+            )
+        } else if let Some(agent) = agent {
+            let failed = agent.files.iter().filter(|file| file.failed).count();
+            let mut rows: Vec<Div> = agent
+                .model
+                .clone()
+                .map(|model| row("Model", model, None))
+                .into_iter()
+                .collect();
+            rows.extend(totals(
+                &agent.children,
+                (agent.files.len(), failed, agent.tokens.unwrap_or(0)),
+            ));
+            (
+                folder_art(84., Some(&agent.name), cx).into_any_element(),
+                agent.name.clone(),
+                match agent.status {
+                    FinderStatus::Idle => holds(agent).into(),
+                    status => format!("{}, {}", status.word(), holds(agent)).into(),
+                },
+                agent.task.clone(),
+                "This agent",
+                rows,
+            )
+        } else {
+            (
+                folder_art(84., Some(&self.title), cx).into_any_element(),
+                self.title.clone(),
+                count_line(&self.agents, 0).into(),
+                self.subtitle.clone(),
+                "This run",
+                totals(&self.agents, (0, 0, 0)),
+            )
+        };
+        div()
+            .id("finder-details")
+            .role(Role::Group)
+            .aria_label(format!("Details of {name}"))
+            .flex_none()
+            .w(px(196.))
+            .overflow_y_scroll()
+            .border_l(px(0.5))
+            .border_color(line)
+            .px(px(14.))
+            .pt(px(22.))
+            .pb_3()
+            .child(
+                v_flex()
+                    .items_center()
+                    .text_center()
+                    .child(art)
+                    .child(div().mt_3().w_full().text_label().child(name))
+                    .child(div().w_full().text_caption().text_color(quiet).child(note))
+                    .children(words.map(|words| {
+                        div()
+                            .mt_2()
+                            .w_full()
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(words)
+                    })),
+            )
+            .child(div().mt_4().mb_1().text_label_small().child(heading))
+            .children(rows)
+    }
+}
+
 impl Render for AgentFinder {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let search = match &self.search {
+            Some((field, _)) => field.clone(),
+            None => {
+                let field = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+                let events = cx.subscribe(&field, |this, field, event, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        let query = field.read(cx).value();
+                        this.search_for(query, cx);
+                    }
+                });
+                self.search = Some((field.clone(), events));
+                field
+            }
+        };
+        if let Some(text) = self.refill.take() {
+            search.update(cx, |field, cx| field.set_value(text, window, cx));
+        }
         let theme = cx.theme().clone();
         let ink = theme.foreground;
         let text = look::ink::muted(cx);
@@ -1496,7 +1781,13 @@ impl Render for AgentFinder {
         let wash = look::ink::wash(cx);
 
         let (agents, files) = self.here();
-        let count = count_line(agents, files.len());
+        let count = match self.found() {
+            Some((agents, files)) => match agents.len() + files.len() {
+                1 => "1 found".to_string(),
+                many => format!("{many} found"),
+            },
+            None => count_line(agents, files.len()),
+        };
         let here = self.path.last().and_then(|id| find(&self.agents, id));
         let subtitle: Option<SharedString> = match here {
             Some(agent) => Some(holds(agent).into()),
@@ -1524,7 +1815,8 @@ impl Render for AgentFinder {
                     theme.foreground.opacity(0.22)
                 })
                 .when(enabled, |this| {
-                    this.hover(|this| this.bg(wash).text_color(ink))
+                    this.hover(|this| this.bg(look::ink::wash_strong(cx)).text_color(ink))
+                        .key_stop(cx)
                         .on_click(on_click)
                 })
                 .pressable(enabled)
@@ -1533,8 +1825,11 @@ impl Render for AgentFinder {
         let entity = cx.entity().downgrade();
         let act = move |f: fn(&mut AgentFinder, &mut Context<AgentFinder>)| {
             let entity = entity.clone();
-            Box::new(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                _ = entity.update(cx, |this, cx| f(this, cx));
+            Box::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                _ = entity.update(cx, |this, cx| {
+                    f(this, cx);
+                    this.refocus(window, cx);
+                });
             }) as Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>
         };
 
@@ -1557,9 +1852,16 @@ impl Render for AgentFinder {
                     .when(on, |this| {
                         this.bg(theme.background).shadow(look::surface::knob(cx))
                     })
+                    .when(!on, |this| {
+                        this.hover(|this| this.bg(look::ink::wash_strong(cx)).text_color(ink))
+                    })
+                    .key_stop(cx)
                     .pressable(true)
-                    .on_click(move |_, _, cx| {
-                        _ = entity.update(cx, |this, cx| this.set_view(view, cx));
+                    .on_click(move |_, window, cx| {
+                        _ = entity.update(cx, |this, cx| {
+                            this.set_view(view, cx);
+                            this.refocus(window, cx);
+                        });
                     })
                     .child(Icon::new(icon).size(px(16.)))
             };
@@ -1635,6 +1937,16 @@ impl Render for AgentFinder {
                         AssetIcon::ListBulleted,
                         "List",
                     )),
+            )
+            .child(
+                div().flex_none().w(px(150.)).child(
+                    Input::new(&search)
+                        .id("finder-search")
+                        .small()
+                        .cleanable(true)
+                        .prefix(Icon::new(AssetIcon::Search).size(px(14.)).text_color(quiet))
+                        .aria_label("Search the run"),
+                ),
             );
 
         // The path bar: every folder from the top to here.
@@ -1671,13 +1983,18 @@ impl Render for AgentFinder {
                     .px(px(4.))
                     .rounded(px(4.))
                     .text_color(if ix == last { ink } else { text })
-                    .hover(|this| this.bg(wash))
+                    .hover(|this| this.bg(look::ink::wash_strong(cx)))
+                    .key_stop_inside(cx)
                     .pressable(true)
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         let path = path.clone();
-                        _ = entity.update(cx, |this, cx| this.go(path, cx));
+                        _ = entity.update(cx, |this, cx| {
+                            this.clear_search(window, cx);
+                            this.go(path, cx);
+                            this.refocus(window, cx);
+                        });
                     })
-                    .child(folder_art(14., cx))
+                    .child(folder_art(14., None, cx))
                     .child(div().min_w_0().truncate().child(name))
                     .into_any_element(),
             );
@@ -1701,6 +2018,7 @@ impl Render for AgentFinder {
             .child(div().flex_none().text_color(quiet).child(count));
 
         let content = match self.view {
+            _ if !self.query.is_empty() => self.render_icons(window, cx),
             FinderView::Icons => self.render_icons(window, cx),
             FinderView::List => self.render_list(window, cx),
         };
@@ -1713,6 +2031,10 @@ impl Render for AgentFinder {
         .sample(window, cx)
         .progress;
         let quick_look = self.render_quick_look(window, cx);
+        let ring = self.focus.is_focused(window)
+            && window.last_input_was_keyboard()
+            && self.selected.is_none();
+        let details = self.render_details(cx);
 
         v_flex()
             .id("agent-finder")
@@ -1733,21 +2055,29 @@ impl Render for AgentFinder {
             .text_body()
             .child(bar)
             .child(
-                div()
-                    .id("finder-content")
+                h_flex()
+                    .items_stretch()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .opacity(content_in)
-                    .on_click({
-                        let entity = cx.entity().downgrade();
-                        let focus = self.focus.clone();
-                        move |_, window, cx| {
-                            focus.focus(window, cx);
-                            _ = entity.update(cx, |this, cx| this.select(None, cx));
-                        }
-                    })
-                    .child(content),
+                    .child(
+                        div()
+                            .id("finder-content")
+                            .flex_1()
+                            .min_w_0()
+                            .when(ring, |this| this.shadow(vec![focus_ring_shadow(true, cx)]))
+                            .overflow_y_scroll()
+                            .opacity(content_in)
+                            .on_click({
+                                let entity = cx.entity().downgrade();
+                                let focus = self.focus.clone();
+                                move |_, window, cx| {
+                                    focus.focus(window, cx);
+                                    _ = entity.update(cx, |this, cx| this.select(None, cx));
+                                }
+                            })
+                            .child(content),
+                    )
+                    .child(details),
             )
             .child(pathbar)
             .children(quick_look)
@@ -1848,5 +2178,16 @@ mod tests {
         assert_eq!(rows[1].depth, 1);
         assert_eq!(rows[1].parent.as_deref(), Some("planner"));
         assert_eq!(rows[3].item, FinderItem::File("plan".into()));
+    }
+
+    #[test]
+    fn search_looks_through_the_whole_run() {
+        let run = run();
+        let name = run[0].name.to_lowercase();
+        let (agents, _) = search_run(&run, &name);
+        assert_eq!(agents[0].id, run[0].id);
+        let (agents, files) = search_run(&run, "no such name");
+        assert!(agents.is_empty() && files.is_empty());
+        assert!(run_totals(&run).0 >= run.len());
     }
 }

@@ -4,6 +4,8 @@
 //! Gallery story for the cost breakdown waterfall.
 
 use crate::Story;
+use std::time::Duration;
+
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, Render, SharedString, Window,
 };
@@ -19,14 +21,37 @@ pub struct CostBreakdownWaterfallStory {
 
 fn run() -> Vec<CostStep> {
     vec![
-        CostStep::new("plan", "Plan the close", 1_850, 6_400),
+        CostStep::new("plan", "Plan the close", 1_850, 6_400)
+            .split(5_100, 1_300)
+            .time(Duration::from_millis(2900)),
         CostStep::new("recon", "Reconciler", 900, 3_100)
-            .child(CostStep::new("cards", "Card matcher", 11_200, 41_800))
-            .child(CostStep::new("bank", "Bank matcher", 6_300, 22_900))
-            .child(CostStep::new("post", "Post matches", 420, 1_500)),
-        CostStep::new("payables", "Payables assistant", 4_100, 14_700),
-        CostStep::new("reminders", "Draft reminders", 3_600, 12_900),
-        CostStep::new("note", "Write the close note", 1_200, 4_300),
+            .split(2_600, 500)
+            .time(Duration::from_millis(1400))
+            .child(
+                CostStep::new("cards", "Card matcher", 11_200, 41_800)
+                    .split(38_200, 3_600)
+                    .time(Duration::from_millis(21400)),
+            )
+            .child(
+                CostStep::new("bank", "Bank matcher", 6_300, 22_900)
+                    .split(20_900, 2_000)
+                    .time(Duration::from_millis(12800)),
+            )
+            .child(
+                CostStep::new("post", "Post matches", 420, 1_500)
+                    .split(1_300, 200)
+                    .time(Duration::from_millis(900)),
+            ),
+        CostStep::new("payables", "Payables assistant", 4_100, 14_700)
+            .split(12_800, 1_900)
+            .time(Duration::from_millis(8600)),
+        CostStep::new("reminders", "Draft reminders", 3_600, 12_900)
+            .split(9_400, 3_500)
+            .time(Duration::from_millis(11200)),
+        CostStep::new("note", "Write the close note", 1_200, 4_300)
+            .split(2_900, 1_400)
+            .time(Duration::from_millis(4100))
+            .running(true),
     ]
 }
 
@@ -61,6 +86,8 @@ impl Render for CostBreakdownWaterfallStory {
         let toggle = cx.entity();
         let measure = cx.entity();
         CostBreakdownWaterfall::new("march-cost", run())
+            .title("March close")
+            .subtitle("Bookkeeping agent, started 09:12")
             .tokens(self.tokens)
             .open(self.open.clone())
             .selected(self.selected.clone())
