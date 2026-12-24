@@ -251,6 +251,7 @@ impl Gallery {
             StoryContainer::panel::<InlineEditStory>(window, cx),
             StoryContainer::panel::<ImageGridStory>(window, cx),
             StoryContainer::panel::<ImageViewerStory>(window, cx),
+            StoryContainer::panel::<ImageWallStory>(window, cx),
             StoryContainer::panel::<FormattedValueStory>(window, cx),
             StoryContainer::panel::<AspectRatioStory>(window, cx),
             StoryContainer::panel::<AttachmentStory>(window, cx),

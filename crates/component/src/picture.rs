@@ -88,6 +88,19 @@ impl Picture {
             .clone()
     }
 
+    /// Without the copies larger than it takes to cover `cover`, in device
+    /// pixels.
+    fn reduced_to_cover(self, cover: Size<f32>) -> Self {
+        let smallest = self.levels.iter().rposition(|level| {
+            let pixels = pixels_of(level);
+            pixels.width >= cover.width && pixels.height >= cover.height
+        });
+        Self {
+            pixels: self.pixels,
+            levels: self.levels[smallest.unwrap_or(0)..].into(),
+        }
+    }
+
     #[cfg(test)]
     fn level_count(&self) -> usize {
         self.levels.len()
@@ -177,6 +190,10 @@ pub(crate) struct PictureCache {
     /// Entries for pictures that a source of its own handed over since the
     /// last [`PictureCache::keep_only`], which cannot tell from the source.
     handed_over: HashSet<Key>,
+    /// The size of every picture loaded so far, freed ones included.
+    sizes: HashMap<Key, Size<f32>>,
+    /// The size that pictures are shown covering, when not their own.
+    cover: Option<Size<f32>>,
 }
 
 type Decoding = Pin<Box<dyn Future<Output = Result<Arc<RenderImage>, ImageCacheError>> + Send>>;
@@ -186,6 +203,8 @@ impl PictureCache {
         let cache = cx.new(|_| Self {
             entries: HashMap::new(),
             handed_over: HashSet::new(),
+            sizes: HashMap::new(),
+            cover: None,
         });
         cx.observe_release(&cache, |cache, cx| {
             for (_, entry) in cache.entries.drain() {
@@ -237,7 +256,14 @@ impl PictureCache {
         let Some(key) = Key::of(source) else {
             return PictureLoad::Failed;
         };
-        let decoding = cx.background_spawn(async move { decoding.await.map(Picture::with_copies) });
+        let cover = self.cover;
+        let decoding = cx.background_spawn(async move {
+            let picture = decoding.await.map(Picture::with_copies)?;
+            Ok::<_, ImageCacheError>(match cover {
+                Some(cover) => picture.map(|picture| picture.reduced_to_cover(cover)),
+                None => picture,
+            })
+        });
         let task = cx.spawn({
             let key = key.clone();
             async move |this, cx| {
@@ -254,6 +280,9 @@ impl PictureCache {
                 };
                 this.update(cx, |this, cx| {
                     if let Some(entry) = this.entries.get_mut(&key) {
+                        if let PictureLoad::Ready(picture) = &load {
+                            this.sizes.insert(key, picture.pixels);
+                        }
                         entry.load = load;
                         cx.notify();
                     }
@@ -269,6 +298,31 @@ impl PictureCache {
             },
         );
         PictureLoad::Loading
+    }
+
+    /// Keeps only what it takes to draw pictures covering `cover`, in device
+    /// pixels. For many small pictures, whose full sizes would not fit in
+    /// memory.
+    pub(crate) fn reduce_to_cover(&mut self, cover: Size<f32>, window: &mut Window, cx: &mut App) {
+        let enough = self
+            .cover
+            .is_some_and(|now| now.width >= cover.width && now.height >= cover.height);
+        if !enough {
+            // In steps, so that growing little by little does not load every
+            // picture again each time.
+            self.cover = Some(cover.map(|side| side.max(1.).log2().ceil().exp2()));
+            for (_, entry) in self.entries.drain() {
+                free(entry, Some(window), cx);
+            }
+        }
+    }
+
+    /// The size of the picture from `source`, if it has been loaded.
+    pub(crate) fn pixels(&self, source: &ImageSource) -> Option<Size<f32>> {
+        if let ImageSource::Render(image) = source {
+            return Some(pixels_of(image));
+        }
+        self.sizes.get(&Key::of(source)?).copied()
     }
 
     /// Frees every picture that is not one of `sources`. Call it before
@@ -358,6 +412,17 @@ mod tests {
         assert_eq!(width(2001.), 4000.);
         assert_eq!(width(2000.), 2000.);
         assert_eq!(width(300.), 1000.);
+    }
+
+    #[test]
+    fn only_the_copies_that_small_tiles_need_are_kept() {
+        let picture = Picture::with_copies(plain(4000, 2000)).unwrap();
+        let reduced = picture.clone().reduced_to_cover(size(200., 700.));
+        assert_eq!(reduced.pixels, size(4000., 2000.));
+        assert_eq!(reduced.level_count(), 2);
+        assert_eq!(pixels_of(&reduced.for_width(9000.)).width, 2000.);
+        let enough = picture.reduced_to_cover(size(9000., 9000.));
+        assert_eq!(enough.level_count(), 3);
     }
 
     #[test]

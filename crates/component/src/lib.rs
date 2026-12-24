@@ -64,6 +64,7 @@ pub mod history;
 pub mod hover_card;
 pub mod image_grid;
 pub mod image_viewer;
+pub mod image_wall;
 pub mod inline_edit;
 pub mod input;
 pub mod key_hint;
@@ -165,6 +166,7 @@ pub fn init(cx: &mut App) {
     command::init(cx);
     carousel::init(cx);
     image_viewer::init(cx);
+    image_wall::init(cx);
     notification::init(cx);
     popover::init(cx);
     questionnaire::init(cx);
