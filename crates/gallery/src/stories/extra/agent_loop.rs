@@ -66,7 +66,10 @@ impl Render for AgentLoopStory {
         let loops = [
             LoopBack::new("qa", "build", 2)
                 .label("tests failed")
-                .reasons(["Save sits under the tab bar at 390px", "Count is off by one item"]),
+                .reasons([
+                    "Save sits under the tab bar at 390px",
+                    "Count is off by one item",
+                ]),
             LoopBack::new("review", "plan", 0).label("needs a new plan"),
             LoopBack::new("security", "build", 1)
                 .label("secret in diff")
