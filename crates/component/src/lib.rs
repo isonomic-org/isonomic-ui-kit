@@ -15,6 +15,7 @@ mod icon;
 mod index_path;
 #[cfg(any(feature = "inspector", debug_assertions))]
 mod inspector;
+mod picture;
 mod press_tint;
 mod root;
 mod sizing;
@@ -62,6 +63,7 @@ pub mod highlighter;
 pub mod history;
 pub mod hover_card;
 pub mod image_grid;
+pub mod image_viewer;
 pub mod inline_edit;
 pub mod input;
 pub mod key_hint;
@@ -162,6 +164,7 @@ pub fn init(cx: &mut App) {
     list::init(cx);
     command::init(cx);
     carousel::init(cx);
+    image_viewer::init(cx);
     notification::init(cx);
     popover::init(cx);
     questionnaire::init(cx);

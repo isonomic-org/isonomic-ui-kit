@@ -17,6 +17,7 @@ exempt:
   index_path: row and section index type; nothing to draw
   inspector: developer inspector hooks, off in release builds
   look: surface, elevation and hover-fade tokens; checked through every component that uses them
+  picture: loads pictures for the parts that show large ones; draws nothing itself
   press_tint: the hover and press wash; C12 checks it on every part that uses it
   sizing: size tokens; nothing to draw
   styled: style helper traits; nothing to draw

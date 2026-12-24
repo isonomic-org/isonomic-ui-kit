@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 371 (11 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **371 of 371 (100%)**
+- Components and pieces: 372 (12 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **372 of 372 (100%)**
 - With their own script (C4, C5): 65
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -79,6 +79,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | hover_card | base-hovercard | C1–C12 |
 | icon | base-icon | C1–C12 |
 | image_grid | base-image-grid | C1–C12 |
+| image_viewer | base-image-viewer | C1–C12 |
 | inline_edit | base-inline-edit | C1–C12 |
 | input | base-input | C1–C12 |
 | input/input (text field, caret, selection, disabled) | base-input | C1–C12 |
@@ -414,6 +415,7 @@ Each component's story has its name, with `-` for `_`.
 | index_path | row and section index type; nothing to draw |
 | inspector | developer inspector hooks, off in release builds |
 | look | surface, elevation and hover-fade tokens; checked through every component that uses them |
+| picture | loads pictures for the parts that show large ones; draws nothing itself |
 | press_tint | the hover and press wash; C12 checks it on every part that uses it |
 | sizing | size tokens; nothing to draw |
 | styled | style helper traits; nothing to draw |

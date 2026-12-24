@@ -341,6 +341,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "formatted_value",
             "rolling_number",
             "image_grid",
+            "image_viewer",
             "image",
             "empty",
             "markdown",
