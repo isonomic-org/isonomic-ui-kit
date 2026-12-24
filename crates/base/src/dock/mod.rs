@@ -113,29 +113,18 @@
 //! untouched; and `normalize(normalize(t)) == normalize(t)` holds for every
 //! tree, which is what makes the persisted format canonical.
 //!
-//! # Where this sits among docking libraries
+//! # Engine and appearance
 //!
-//! Editors tend to build the layout engine into the application — Zed's
-//! `PaneGroup` and VS Code's workbench are not reusable outside their hosts.
-//! Standalone libraries split the engine from the view to varying degrees:
-//! `golden-layout` owns its DOM outright, `FlexLayout` keeps a JSON model
-//! beside a React renderer, and `dockview` goes furthest, running a
-//! framework-agnostic engine behind thin adapters. All of them still paint
-//! their own chrome and expose CSS as the way to change it.
-//!
-//! This module takes the same separation one step further: the engine paints
-//! nothing at all. A renderer returns elements and base attaches the drag
+//! The engine paints nothing at all. A renderer returns elements and base attaches the drag
 //! sources, drop hit-testing, focus and keyboard handling to the elements it
 //! got back, so appearance is not a set of overrides on top of a default look —
 //! there is no default look. `crates/component/src/dock` and
 //! `crates/base/examples/showcase/components/dock.rs` are two unrelated
 //! appearances over one behavior.
 //!
-//! The naming follows the same neighborhood where it can. A tab group here is
-//! what Zed calls a `Pane` and `dockview` calls a group; a [`Dock`] is Zed's
-//! dock; a [`Panel`] is the dockable content, as in `dockview` — note that
-//! VS Code uses "panel" for the bottom *region* instead, and `rc-dock` uses it
-//! for the tab container.
+//! A tab group holds the panels that share one set of tabs; a [`Dock`] is a
+//! region at an edge of the area; a [`Panel`] is the dockable content itself,
+//! not the region or the tab container that holds it.
 //!
 //! # A minimal area
 //!

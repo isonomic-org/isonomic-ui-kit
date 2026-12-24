@@ -1657,8 +1657,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Empty rows reserved below the last line of content ("scroll
-    /// beyond last line"), code-editor mode only. Mirrors VSCode's
-    /// `editor.scrollBeyondLastLine` / Zed's `scroll_beyond_last_line`.
+    /// beyond last line"), code-editor mode only.
     ///
     /// - `None` (default): half the viewport, floored at
     ///   [`BOTTOM_MARGIN_ROWS`] line-heights.
@@ -1685,8 +1684,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Minimum number of lines the cursor is kept clear of the viewport's
-    /// top/bottom edge before auto-scroll engages. Mirrors VSCode's
-    /// `editor.cursorSurroundingLines` / Zed's `vertical_scroll_margin`.
+    /// top/bottom edge before auto-scroll engages.
     /// Orthogonal to [`Self::scroll_beyond_last_line`], which sizes the
     /// empty region; this controls the cursor's resting distance from the
     /// edge.
