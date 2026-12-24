@@ -18,7 +18,7 @@ use crate::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _, TextRole as _,
     audio_player::time::{clock, spoken},
     button::{Button, ButtonVariants as _},
-    h_flex, look,
+    h_flex, look, now_playing,
     slider::Slider,
 };
 
@@ -86,6 +86,7 @@ impl Styled for VideoPlayer {
 impl RenderOnce for VideoPlayer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let still = self.poster.is_some();
+        now_playing::redraw_with(&self.state, window, cx);
         self.state
             .update(cx, |state, cx| state.move_slider(window, cx));
         let state = self.state.read(cx);
@@ -135,7 +136,7 @@ impl RenderOnce for VideoPlayer {
             .bg(cx.theme().muted)
             .refine_style(&self.style)
             .on_mouse_move(window.listener_for(&self.state, |state, _, _, cx| {
-                state.point(true, cx);
+                state.point_at_controls(false, cx);
             }))
             .on_hover(
                 window.listener_for(&self.state, |state, inside: &bool, _, cx| {

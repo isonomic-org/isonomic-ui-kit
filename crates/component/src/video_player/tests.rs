@@ -16,6 +16,8 @@ use super::{
     VideoPlayerState, VideoSource, VideoStatus,
 };
 
+mod showing;
+
 /// What the engine was told, and what it answers.
 struct Fake {
     log: RefCell<Vec<String>>,
@@ -450,48 +452,6 @@ fn one_player_plays_at_a_time(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn it_pauses_when_it_is_not_shown_any_more(cx: &mut TestAppContext) {
-    let mut test = open(cx, 1, false, FakeEngine::new());
-    test.click(PICTURE);
-    test.page.clone().update(test.cx, |page, cx| {
-        page.shown = false;
-        cx.notify();
-    });
-    for _ in 0..12 {
-        test.settle();
-    }
-    assert!(!test.is_playing());
-    assert_eq!(test.events().last(), Some(&VideoPlayerEvent::Pause));
-}
-
-#[gpui::test]
-fn it_pauses_when_it_is_scrolled_away(cx: &mut TestAppContext) {
-    let mut test = open(cx, 1, false, FakeEngine::new());
-    test.click(PICTURE);
-    test.page.clone().update(test.cx, |page, cx| {
-        page.scrolled = 400.;
-        cx.notify();
-    });
-    for _ in 0..12 {
-        test.settle();
-    }
-    assert!(!test.is_playing());
-}
-
-#[gpui::test]
-fn it_pauses_when_no_window_comes_to_show_it(cx: &mut TestAppContext) {
-    cx.update(crate::init);
-    let engine = Rc::new(FakeEngine::new());
-    let player = cx.new(|cx| VideoPlayerState::with_engine(Path::new("a.mp4"), engine.clone(), cx));
-    player.update(cx, |player, cx| player.play(cx));
-    for _ in 0..30 {
-        cx.executor().advance_clock(Duration::from_millis(60));
-        cx.run_until_parked();
-    }
-    assert!(!player.read_with(cx, |player, _| player.is_playing()));
-}
-
-#[gpui::test]
 fn a_slow_video_still_shows_its_first_picture(cx: &mut TestAppContext) {
     let engine = FakeEngine::new();
     engine.0.info.take();
@@ -524,18 +484,6 @@ fn it_starts_over_from_an_end_that_is_no_round_number(cx: &mut TestAppContext) {
     test.engine.told();
     test.key("space");
     assert_eq!(test.engine.told(), ["seek 0", "play"]);
-}
-
-#[gpui::test]
-fn it_pauses_when_its_window_closes(cx: &mut TestAppContext) {
-    let mut test = open(cx, 1, false, FakeEngine::new());
-    test.click(PICTURE);
-    let player = test.players[0].clone();
-    test.cx.update(|window, _| window.remove_window());
-    test.cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(60));
-    cx.run_until_parked();
-    assert!(!cx.update(|cx| player.read(cx).is_playing()));
 }
 
 #[gpui::test]

@@ -141,6 +141,10 @@ impl Playback {
                 let upright =
                     AVVideoComposition::videoCompositionWithPropertiesOfAsset(&self.item.asset());
                 self.item.setVideoComposition(Some(&upright));
+                // Asks for the first picture again, turned.
+                if self.seeking.is_none() && self.next.get().is_none() {
+                    self.next.set(Some(place(self.player.currentTime())));
+                }
             }
             self.info = Some(VideoInfo {
                 duration: Duration::try_from_secs_f64(duration).unwrap_or_default(),
@@ -246,10 +250,7 @@ impl VideoPlayback for Playback {
                 .next
                 .get()
                 .or(self.seeking.as_ref().map(|seek| seek.to));
-            let position = on_the_way.unwrap_or_else(|| {
-                Duration::try_from_secs_f64(self.player.currentTime().seconds().max(0.))
-                    .unwrap_or_default()
-            });
+            let position = on_the_way.unwrap_or_else(|| place(self.player.currentTime()));
             if !self.playing {
                 return VideoStatus::Paused(position);
             }
@@ -288,6 +289,12 @@ impl Drop for Playback {
     fn drop(&mut self) {
         self.pause();
     }
+}
+
+fn place(time: CMTime) -> Duration {
+    // SAFETY: This only does arithmetic.
+    let seconds = unsafe { time.seconds() };
+    Duration::try_from_secs_f64(seconds.max(0.)).unwrap_or_default()
 }
 
 /// The parts of the item that are video.

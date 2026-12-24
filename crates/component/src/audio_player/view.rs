@@ -19,7 +19,7 @@ use super::{
 use crate::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
-    h_flex, look,
+    h_flex, look, now_playing,
     slider::Slider,
 };
 
@@ -78,6 +78,7 @@ impl Styled for AudioPlayer {
 
 impl RenderOnce for AudioPlayer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        now_playing::redraw_with(&self.state, window, cx);
         self.state.update(cx, |state, cx| state.load(window, cx));
         let label = self
             .label

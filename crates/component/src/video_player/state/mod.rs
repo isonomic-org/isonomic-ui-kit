@@ -181,11 +181,13 @@ impl VideoPlayerState {
         self.seek_slider = Some(slider);
         self.info = Some(info);
         // The line that was dragged is gone.
-        if self.scrub.take().is_some()
-            && self.playing
-            && let Some(playback) = &mut self.playback
-        {
-            playback.play();
+        if let Some(place) = self.scrub.take() {
+            self.position = place;
+            if self.playing
+                && let Some(playback) = &mut self.playback
+            {
+                playback.play();
+            }
         }
         cx.notify();
     }

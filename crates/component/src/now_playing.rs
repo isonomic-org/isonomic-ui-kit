@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use gpui::{App, EntityId, Global};
+use gpui::{App, Entity, EntityId, Global, Subscription, Window};
 
 struct NowPlaying {
     player: EntityId,
@@ -26,5 +26,15 @@ pub(crate) fn start(player: EntityId, pause: impl Fn(&mut App) + 'static, cx: &m
     cx.set_global(NowPlaying {
         player,
         pause: Rc::new(pause),
+    });
+}
+
+/// Draws the view around a player again whenever the player's `state` changes.
+///
+/// The state is no view itself, and a view that keeps what it drew, such as a
+/// dock panel, only draws again when something in it says so.
+pub(crate) fn redraw_with<T: 'static>(state: &Entity<T>, window: &mut Window, cx: &mut App) {
+    window.use_keyed_state(("player-redraw", state.entity_id()), cx, |_, cx| {
+        cx.observe(state, |_: &mut Subscription, _, cx| cx.notify())
     });
 }

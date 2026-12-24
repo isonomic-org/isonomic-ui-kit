@@ -87,8 +87,11 @@ impl VideoPlayerState {
 
     fn pause_unless_shown(&mut self, cx: &mut Context<Self>) {
         if self.windows.is_empty() {
-            // The line that is dragged is gone too.
-            self.scrub = None;
+            // The line that is dragged is gone too, and so are the controls.
+            if let Some(place) = self.scrub.take() {
+                self.position = place;
+            }
+            self.at_controls = false;
             self.pause(cx);
         }
     }
