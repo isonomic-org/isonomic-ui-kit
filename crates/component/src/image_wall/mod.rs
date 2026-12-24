@@ -5,6 +5,7 @@
 
 mod layout;
 mod mount;
+mod room;
 mod view;
 
 #[cfg(test)]

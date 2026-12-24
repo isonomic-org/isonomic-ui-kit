@@ -1,12 +1,46 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 
 use gpui::{Bounds, Context, Entity, FocusHandle, Pixels, ScrollHandle, Subscription, Window, px};
 
-use super::layout::Row;
+use super::layout::{self, Row};
 use crate::picture::PictureCache;
+
+/// Where a key moves the keyboard to.
+#[derive(Clone, Copy)]
+pub(super) enum Step {
+    Previous,
+    Next,
+    Above,
+    Below,
+    First,
+    Last,
+}
+
+/// The rows of the last frame, for the keys to move through.
+pub(super) struct Placed {
+    pub(super) rows: Vec<Row>,
+    pub(super) ratios: Rc<[f32]>,
+    pub(super) gap: Pixels,
+}
+
+impl Placed {
+    fn step(&self, from: usize, to: Step) -> Option<usize> {
+        let last = self.ratios.len().checked_sub(1)?;
+        let from = from.min(last);
+        let beside = |below| layout::beside(&self.rows, &self.ratios, self.gap, from, below);
+        match to {
+            Step::Previous => from.checked_sub(1),
+            Step::Next => (from < last).then_some(from + 1),
+            Step::Above => beside(false),
+            Step::Below => beside(true),
+            Step::First => Some(0),
+            Step::Last => Some(last),
+        }
+    }
+}
 
 /// What a wall keeps between frames.
 pub(super) struct Mount {
@@ -21,19 +55,38 @@ pub(super) struct Mount {
     pub(super) cache: Entity<PictureCache>,
     /// Where the wall is in the window, from the last frame.
     top: Pixels,
-    _cache_changed: Subscription,
+    pub(super) placed: Placed,
+    /// The container the wall scrolls in.
+    pub(super) scroll_handle: Option<ScrollHandle>,
+    _subscriptions: [Subscription; 2],
 }
 
 impl Mount {
-    pub(super) fn new(cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let cache = PictureCache::new(cx);
+        let focus_handle = cx.focus_handle();
         Self {
             width: px(0.),
             near: px(0.)..px(0.),
             active: 0,
             top: px(0.),
-            focus_handle: cx.focus_handle(),
-            _cache_changed: cx.observe(&cache, |_, _, cx| cx.notify()),
+            placed: Placed {
+                rows: Vec::new(),
+                ratios: Rc::new([]),
+                gap: px(0.),
+            },
+            scroll_handle: None,
+            _subscriptions: [
+                cx.observe(&cache, |_, _, cx| cx.notify()),
+                // Tab may come back to a tile that has been scrolled away.
+                cx.on_focus(&focus_handle, window, |this, window, cx| {
+                    if window.last_input_was_keyboard() {
+                        this.reveal();
+                        cx.notify();
+                    }
+                }),
+            ],
+            focus_handle,
             cache,
         }
     }
@@ -65,8 +118,16 @@ impl Mount {
         });
     }
 
-    /// Scrolls `row` into view.
-    pub(super) fn reveal(&self, row: &Row, handle: &ScrollHandle) {
+    /// Scrolls the tile that has the keyboard into view.
+    fn reveal(&self) {
+        let row = self
+            .placed
+            .rows
+            .iter()
+            .find(|row| row.tiles.contains(&self.active));
+        let (Some(row), Some(handle)) = (row, &self.scroll_handle) else {
+            return;
+        };
         let (view, mut offset) = (handle.bounds(), handle.offset());
         let (top, bottom) = (self.top + row.top, self.top + row.bottom());
         if top < view.top() || row.height > view.size.height {
@@ -75,6 +136,16 @@ impl Mount {
             offset.y += view.bottom() - bottom;
         }
         handle.set_offset(offset);
+    }
+
+    /// Moves the keyboard to another tile; false if there is none that way.
+    pub(super) fn step(&mut self, to: Step, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(tile) = self.placed.step(self.active, to) else {
+            return false;
+        };
+        self.activate(tile, window, cx);
+        self.reveal();
+        true
     }
 
     pub(super) fn activate(&mut self, tile: usize, window: &mut Window, cx: &mut Context<Self>) {

@@ -12,9 +12,9 @@ use gpui::{
 use isonomic_ui_base::{ElementExt as _, LayoutDirection, PressableExt as _, TestSupportExt as _};
 
 use super::{
-    CONTEXT,
-    layout::{self, Row},
-    mount::Mount,
+    CONTEXT, layout,
+    mount::{Mount, Placed, Step},
+    room::Room,
 };
 use crate::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -48,6 +48,9 @@ pub struct ImageWallItem {
 
 impl ImageWallItem {
     /// A tile showing a picture. `alt` describes it for screen readers.
+    ///
+    /// A picture that is already decoded is drawn from its full size and stays
+    /// yours to free.
     pub fn image(source: impl Into<ImageSource>, alt: impl Into<SharedString>) -> Self {
         Self {
             content: Content::Image(source.into()),
@@ -75,7 +78,8 @@ impl ImageWallItem {
 
     /// The picture's width and height, in any unit. Give them when they are
     /// known: the tile then has its shape from the start, where it would
-    /// otherwise be square until the picture is loaded.
+    /// otherwise be square until the picture is loaded. A source that loads
+    /// itself, [`ImageSource::Custom`], stays square without them.
     pub fn dimensions(mut self, width: f32, height: f32) -> Self {
         self.ratio = Some(width / height);
         self
@@ -99,7 +103,7 @@ impl ImageWallItem {
 pub struct ImageWall {
     id: ElementId,
     items: Rc<[ImageWallItem]>,
-    row_height: Pixels,
+    pub(super) row_height: Pixels,
     label: Option<SharedString>,
     scroll_handle: Option<ScrollHandle>,
     on_click: Option<ClickHandler>,
@@ -129,7 +133,10 @@ impl ImageWall {
 
     /// The height rows are kept close to.
     pub fn row_height(mut self, height: impl Into<Pixels>) -> Self {
-        self.row_height = height.into().max(px(1.));
+        let height = height.into();
+        if f32::from(height).is_finite() {
+            self.row_height = height.max(px(1.));
+        }
         self
     }
 
@@ -159,18 +166,12 @@ impl Styled for ImageWall {
     }
 }
 
-/// The rows of one frame, for the keys to move through.
-struct Placed {
-    rows: Vec<Row>,
-    ratios: Vec<f32>,
-}
-
 impl RenderOnce for ImageWall {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mount = window.use_keyed_state(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "wall".into()),
             cx,
-            |_, cx| Mount::new(cx),
+            Mount::new,
         );
         let rtl = LayoutDirection::global(cx).is_rtl();
         let total = self.items.len();
@@ -185,7 +186,7 @@ impl RenderOnce for ImageWall {
             )
         };
 
-        let ratios: Vec<f32> = {
+        let ratios: Rc<[f32]> = {
             let cache = cache.read(cx);
             let ratio = |item: &ImageWallItem| {
                 item.ratio.or_else(|| match &item.content {
@@ -202,7 +203,6 @@ impl RenderOnce for ImageWall {
                 .collect()
         };
         let rows = layout::rows(&ratios, width, self.row_height, GAP);
-        let height = rows.last().map_or(px(0.), Row::bottom);
         let mut shown: Vec<(usize, Bounds<Pixels>)> = Vec::new();
         let visible = layout::visible(&rows, near.start, near.end);
         for (ix, row) in rows.iter().enumerate() {
@@ -260,6 +260,14 @@ impl RenderOnce for ImageWall {
             })
             .collect();
 
+        mount.update(cx, |mount, _| {
+            mount.placed = Placed {
+                rows,
+                ratios: ratios.clone(),
+                gap: GAP,
+            };
+            mount.scroll_handle = self.scroll_handle;
+        });
         let measured = mount.clone();
         let pressable = self.on_click.is_some() && total > 0;
         div()
@@ -269,15 +277,16 @@ impl RenderOnce for ImageWall {
             .test_support()
             .relative()
             .w_full()
-            .h(height)
-            .when(pressable, |this| {
-                let placed = Rc::new(Placed { rows, ratios });
-                keys(this, &mount, placed, self.scroll_handle, rtl)
-            })
+            .when(pressable, |this| keys(this, &mount, rtl))
             .refine_style(&self.style)
             .on_prepaint(move |wall, window, cx| {
                 let shown = window.content_mask().bounds;
                 measured.update(cx, |mount, cx| mount.measure(wall, shown, window, cx));
+            })
+            .child(Room {
+                ratios: ratios.clone(),
+                row_height: self.row_height,
+                gap: GAP,
             })
             .children(tiles)
     }
@@ -359,44 +368,26 @@ fn content(
 }
 
 /// Moves between tiles, bringing the one moved to into view.
-fn keys<E: gpui::InteractiveElement>(
-    wall: E,
-    mount: &Entity<Mount>,
-    placed: Rc<Placed>,
-    scroll_handle: Option<ScrollHandle>,
-    rtl: bool,
-) -> E {
-    let count = placed.ratios.len();
-    let go = {
-        let (mount, placed) = (mount.clone(), placed.clone());
-        Rc::new(
-            move |to: &dyn Fn(usize) -> Option<usize>, window: &mut Window, cx: &mut App| {
-                let from = mount.read(cx).active.min(count - 1);
-                let Some(tile) = to(from) else {
-                    return cx.propagate();
-                };
-                mount.update(cx, |mount, cx| mount.activate(tile, window, cx));
-                let row = placed.rows.iter().find(|row| row.tiles.contains(&tile));
-                if let (Some(row), Some(handle)) = (row, &scroll_handle) {
-                    mount.read(cx).reveal(row, handle);
-                }
-            },
-        )
+fn keys<E: gpui::InteractiveElement>(wall: E, mount: &Entity<Mount>, rtl: bool) -> E {
+    let go = |to: Step| {
+        let mount = mount.clone();
+        move |window: &mut Window, cx: &mut App| {
+            if !mount.update(cx, |mount, cx| mount.step(to, window, cx)) {
+                cx.propagate();
+            }
+        }
     };
-    let step = move |forward: bool, from: usize| match forward {
-        true => (from + 1 < count).then_some(from + 1),
-        false => from.checked_sub(1),
+    let (left, right) = match rtl {
+        true => (go(Step::Next), go(Step::Previous)),
+        false => (go(Step::Previous), go(Step::Next)),
     };
-    let beside = move |from: usize, below: bool| {
-        layout::beside(&placed.rows, &placed.ratios, GAP, from, below)
-    };
-    let above = beside.clone();
-    let [left, right, up, down, first, last] = std::array::from_fn(|_| go.clone());
+    let (up, down) = (go(Step::Above), go(Step::Below));
+    let (first, last) = (go(Step::First), go(Step::Last));
     wall.key_context(CONTEXT)
-        .on_action(move |_: &SelectLeft, window, cx| left(&|from| step(rtl, from), window, cx))
-        .on_action(move |_: &SelectRight, window, cx| right(&|from| step(!rtl, from), window, cx))
-        .on_action(move |_: &SelectUp, window, cx| up(&|from| above(from, false), window, cx))
-        .on_action(move |_: &SelectDown, window, cx| down(&|from| beside(from, true), window, cx))
-        .on_action(move |_: &SelectFirst, window, cx| first(&|_| Some(0), window, cx))
-        .on_action(move |_: &SelectLast, window, cx| last(&|_| Some(count - 1), window, cx))
+        .on_action(move |_: &SelectLeft, window, cx| left(window, cx))
+        .on_action(move |_: &SelectRight, window, cx| right(window, cx))
+        .on_action(move |_: &SelectUp, window, cx| up(window, cx))
+        .on_action(move |_: &SelectDown, window, cx| down(window, cx))
+        .on_action(move |_: &SelectFirst, window, cx| first(window, cx))
+        .on_action(move |_: &SelectLast, window, cx| last(window, cx))
 }

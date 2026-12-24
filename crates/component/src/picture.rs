@@ -308,7 +308,9 @@ impl PictureCache {
             .cover
             .is_some_and(|now| now.width >= cover.width && now.height >= cover.height);
         if !enough {
-            self.cover = Some(cover);
+            // In steps, so that growing little by little does not load every
+            // picture again each time.
+            self.cover = Some(cover.map(|side| side.max(1.).log2().ceil().exp2()));
             for (_, entry) in self.entries.drain() {
                 free(entry, Some(window), cx);
             }

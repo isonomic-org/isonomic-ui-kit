@@ -6,7 +6,8 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use gpui::{
     Context, Entity, InteractiveElement as _, IntoElement, KeyUpEvent, Keystroke,
     ParentElement as _, Render, RenderImage, ScrollHandle, StatefulInteractiveElement as _,
-    Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
+    Styled as _, TestAppContext, VisualTestContext, Window, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use image::{Frame, RgbaImage};
 
@@ -19,6 +20,7 @@ struct Page {
     built: Rc<RefCell<Vec<usize>>>,
     clicked: Rc<RefCell<Vec<usize>>>,
     draws: usize,
+    away: bool,
 }
 
 impl Render for Page {
@@ -32,13 +34,15 @@ impl Render for Page {
             .h(px(300.))
             .overflow_y_scroll()
             .track_scroll(&self.scroll_handle)
-            .child(
-                ImageWall::new("wall")
-                    .items(self.items.clone())
-                    .row_height(px(100.))
-                    .track_scroll(&self.scroll_handle)
-                    .on_click(move |ix, _, _| clicked.borrow_mut().push(*ix)),
-            )
+            .when(!self.away, |this| {
+                this.child(
+                    ImageWall::new("wall")
+                        .items(self.items.clone())
+                        .row_height(px(100.))
+                        .track_scroll(&self.scroll_handle)
+                        .on_click(move |ix, _, _| clicked.borrow_mut().push(*ix)),
+                )
+            })
     }
 }
 
@@ -55,6 +59,7 @@ fn open(
             built,
             clicked: Rc::default(),
             draws: 0,
+            away: false,
         }
     });
     settle(cx);
@@ -216,4 +221,51 @@ fn a_wall_that_cannot_be_pressed_still_shows_its_tiles(cx: &mut TestAppContext) 
     });
     settle(cx);
     assert!(shown.get());
+}
+
+#[gpui::test]
+fn a_wall_that_comes_back_is_where_it_was(cx: &mut TestAppContext) {
+    let (page, cx) = open(cx, tiles(300));
+    let handle = page.read_with(cx, |page, _| page.scroll_handle.clone());
+    let place = point(px(0.), px(-2_000.));
+    handle.set_offset(place);
+    page.update(cx, |_, cx| cx.notify());
+    settle(cx);
+
+    // The page that takes its place does not scroll, so has its own handle.
+    page.update(cx, |page, cx| {
+        page.away = true;
+        page.scroll_handle = ScrollHandle::new();
+        cx.notify();
+    });
+    settle(cx);
+    page.update(cx, |page, cx| {
+        page.away = false;
+        page.scroll_handle = handle.clone();
+        cx.notify();
+    });
+    settle(cx);
+    assert_eq!(handle.offset(), place);
+}
+
+#[gpui::test]
+fn tab_brings_the_tile_it_goes_to_into_view(cx: &mut TestAppContext) {
+    let (page, cx) = open(cx, tiles(300));
+    let handle = page.read_with(cx, |page, _| page.scroll_handle.clone());
+    handle.set_offset(point(px(0.), px(-2_000.)));
+    page.update(cx, |_, cx| cx.notify());
+    settle(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_keystrokes("a");
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    assert_eq!(handle.offset().y, px(0.));
+}
+
+#[test]
+fn an_odd_row_height_is_put_right() {
+    let wall = |height: f32| ImageWall::new("wall").row_height(px(height)).row_height;
+    assert_eq!(wall(f32::NAN), wall(200.));
+    assert_eq!(wall(f32::INFINITY), wall(200.));
+    assert_eq!(wall(-4.), px(1.));
 }

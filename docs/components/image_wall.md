@@ -56,7 +56,8 @@ there are too few pictures to fill it. A picture more than four times as wide as
 it is high, or less than two fifths, is cropped.
 
 Give a picture's width and height with `dimensions` when you know them. Without
-them its tile is square until the picture is loaded, and the rows then move.
+them its tile is square until the picture is loaded, and the rows then move. An
+`ImageSource::Custom`, which loads itself, stays square without them.
 
 `ImageWallItem::element` makes a tile of anything else, such as a clip or a
 file.
@@ -66,10 +67,11 @@ file.
 The wall is as high as its rows, so put a long one in a container that scrolls.
 Only the tiles near the part that shows are drawn, and only their pictures are
 in memory, scaled down to about the size they show at. Pictures are read and
-decoded away from the window's thread.
+decoded away from the window's thread. A picture you pass in already decoded is
+drawn from its full size and stays yours to free.
 
-Pass the container's handle to `track_scroll` so that the arrow keys bring
-tiles into view, and keep the items in an `Rc<[ImageWallItem]>` so that drawing
+Pass the container's handle to `track_scroll` so that the keyboard brings tiles
+into view, and keep the items in an `Rc<[ImageWallItem]>` so that drawing
 again does not copy them.
 
 ## Keyboard
