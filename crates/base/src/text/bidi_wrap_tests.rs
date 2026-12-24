@@ -714,3 +714,15 @@ fn a_click_on_a_hanging_space_puts_the_caret_where_it_was_clicked() {
         );
     }
 }
+
+#[cfg(all(feature = "bidi-direction", not(feature = "gpui-fast")))]
+#[test]
+fn a_click_on_a_right_to_left_row_s_hanging_space_stays_beside_its_text() {
+    // Read right to left, "abc def " hangs its space at the left: a click on
+    // the half of it next to "abc def" puts the caret at the left of "abc".
+    let text = "abc def ghi";
+    let line = wrapped_in(text, 64., Some(true));
+    let bidi = BidiRows::new(&line, text, Some(true)).expect("right to left");
+    let (offset, affinity) = bidi.hit(0, px(6.)).expect("a caret");
+    assert_eq!(bidi.position(offset, affinity), Some((0, px(8.))));
+}
