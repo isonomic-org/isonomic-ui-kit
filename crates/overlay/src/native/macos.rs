@@ -5,7 +5,7 @@
 //! every Space and over full-screen windows, and lets clicks through.
 
 use std::{
-    ffi::{c_char, c_int, c_void},
+    ffi::c_void,
     ptr::NonNull,
     sync::{
         Once, OnceLock,
@@ -29,8 +29,7 @@ use objc2_app_kit::{
     NSWindowSharingType, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSMouseInRect, NSNotification, NSNotificationCenter, NSNumber, NSString,
-    ns_string,
+    MainThreadMarker, NSMouseInRect, NSNotification, NSNotificationCenter, NSNumber, ns_string,
 };
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 
@@ -184,7 +183,12 @@ fn refuse_keyboard(panel: &NSPanel) -> anyhow::Result<()> {
 ///
 /// There is no documented way to ask for this, so the functions are looked up
 /// by name: a system without them only loses the hand over a button.
+#[cfg(feature = "background-cursor")]
 fn allow_cursor_in_background() -> bool {
+    use std::ffi::{c_char, c_int};
+
+    use objc2_foundation::NSString;
+
     type Connection = unsafe extern "C" fn() -> c_int;
     type SetProperty =
         unsafe extern "C" fn(c_int, c_int, *const NSString, *const NSNumber) -> c_int;
@@ -213,6 +217,11 @@ fn allow_cursor_in_background() -> bool {
             &*yes,
         ) == 0
     }
+}
+
+#[cfg(not(feature = "background-cursor"))]
+fn allow_cursor_in_background() -> bool {
+    false
 }
 
 /// The native panel of one overlay window.
