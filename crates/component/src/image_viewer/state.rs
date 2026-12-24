@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui::{
-    App, Bounds, Context, Entity, EntityId, EventEmitter, FocusHandle, Focusable, ImageSource,
-    Pixels, Point, SharedString, Size, Subscription, WeakEntity, Window, point, px,
+    App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, ImageSource, Pixels, Point,
+    SharedString, Size, Subscription, WeakEntity, Window, point, px,
 };
 
 use super::geometry;
@@ -313,7 +313,7 @@ impl ImageViewerState {
     pub(super) fn set_frame(
         &mut self,
         frame: Bounds<Pixels>,
-        mount: EntityId,
+        mount: &Entity<Mount>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -323,9 +323,12 @@ impl ImageViewerState {
             .filter(|owner| owner.upgrade().is_some());
         match owner {
             // Two viewers taking turns would never come to rest.
-            Some(owner) if owner.entity_id() != mount => return,
-            _ if self.frame == frame => return,
-            _ => {}
+            Some(owner) if owner.entity_id() != mount.entity_id() => return,
+            Some(_) => {}
+            None => self.mount = Some(mount.downgrade()),
+        }
+        if self.frame == frame {
+            return;
         }
         self.frame = frame;
         self.pan = geometry::clamp_pan(self.pan, self.reach());
@@ -393,6 +396,9 @@ pub(super) struct Mount;
 impl Mount {
     pub(super) fn new(state: &Entity<ImageViewerState>, cx: &mut Context<Self>) -> Self {
         let mount = cx.weak_entity();
+        // The view around the viewer draws when its mount changes, even one
+        // that is otherwise drawn from the last frame.
+        cx.observe(state, |_, _, cx| cx.notify()).detach();
         state.update(cx, |state, _| state.mount = Some(mount));
         let state = state.downgrade();
         cx.on_release(move |_, cx| {

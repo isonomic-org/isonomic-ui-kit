@@ -279,9 +279,9 @@ fn stage(
         )
         .on_prepaint({
             let state = state.clone();
-            let mount = mount.entity_id();
+            let mount = mount.clone();
             move |bounds, window, cx| {
-                state.update(cx, |state, cx| state.set_frame(bounds, mount, window, cx));
+                state.update(cx, |state, cx| state.set_frame(bounds, &mount, window, cx));
             }
         })
         .child(content)

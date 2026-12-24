@@ -214,9 +214,13 @@ fn the_first_draw_measures_the_frame_and_then_rests(cx: &mut TestAppContext) {
     draw(cx);
     assert_eq!(draws.get(), 0);
     // Another size asks, once, for the controls to draw again.
-    let mount = state.read_with(cx, |state, _| state.mount.as_ref().unwrap().entity_id());
+    let mount = state.read_with(cx, |state, _| {
+        state.mount.as_ref().unwrap().upgrade().unwrap()
+    });
     let frame = Bounds::new(point(px(0.), px(0.)), size(px(200.), px(150.)));
-    cx.update(|window, cx| state.update(cx, |state, cx| state.set_frame(frame, mount, window, cx)));
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| state.set_frame(frame, &mount, window, cx))
+    });
     cx.run_until_parked();
     assert!(draws.get() >= 1);
 }
@@ -259,5 +263,105 @@ fn two_viewers_on_one_state_come_to_rest(cx: &mut TestAppContext) {
     assert_eq!(
         state.read_with(cx, |state, _| state.frame.size.width),
         px(400.)
+    );
+}
+
+#[gpui::test]
+fn when_the_measuring_viewer_closes_one_of_the_others_takes_over(cx: &mut TestAppContext) {
+    struct Several(Entity<ImageViewerState>, usize);
+    impl Render for Several {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().flex().children((0..self.1).map(|ix| {
+                div()
+                    .id(ix)
+                    .w(px(100. + 50. * ix as f32))
+                    .h(px(300.))
+                    .child(ImageViewer::new(&self.0))
+            }))
+        }
+    }
+
+    cx.update(crate::init);
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        Several(
+            cx.new(|cx| ImageViewerState::new([picture(1600, 1200)], cx)),
+            3,
+        )
+    });
+    draw(cx);
+    view.update(cx, |view, cx| {
+        view.1 = 2;
+        cx.notify();
+    });
+    for _ in 0..3 {
+        draw(cx);
+    }
+    let state = view.read_with(cx, |view, _| view.0.clone());
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0));
+    let _seen = cx.update(|_, cx| {
+        let draws = draws.clone();
+        cx.observe(&state, move |_, _| draws.set(draws.get() + 1))
+    });
+    for _ in 0..4 {
+        draw(cx);
+    }
+    assert_eq!(draws.get(), 0);
+}
+
+#[gpui::test]
+fn it_draws_again_inside_a_view_that_is_otherwise_not_redrawn(cx: &mut TestAppContext) {
+    struct Panel(
+        Entity<ImageViewerState>,
+        std::rc::Rc<std::cell::Cell<usize>>,
+    );
+    impl Render for Panel {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.1.set(self.1.get() + 1);
+            div().size_full().child(ImageViewer::new(&self.0))
+        }
+    }
+    struct Dock(Entity<Panel>);
+    impl Render for Dock {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let style = gpui::StyleRefinement::default().w(px(400.)).h(px(344.));
+            self.0.clone().cached(style)
+        }
+    }
+
+    cx.update(crate::init);
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (dock, cx) = cx.add_window_view(|_, cx| {
+        let state = cx.new(|cx| ImageViewerState::new([picture(1600, 1200)], cx));
+        Dock(cx.new(|_| Panel(state, draws.clone())))
+    });
+    draw(cx);
+    let state = dock.read_with(cx, |dock, cx| dock.0.read(cx).0.clone());
+    let before = draws.get();
+    state.update(cx, |state, cx| state.zoom_in(cx));
+    draw(cx);
+    assert!(draws.get() > before);
+}
+
+#[gpui::test]
+fn an_oversized_picture_from_a_source_of_its_own_is_prepared_once(cx: &mut TestAppContext) {
+    use crate::picture::PictureLoad;
+
+    let (state, cx) = open(cx);
+    let frame = Frame::new(RgbaImage::new(9_000, 2));
+    let image = Arc::new(RenderImage::new([frame]));
+    let source = gpui::ImageSource::Custom(Arc::new(move |_, _| Some(Ok(image.clone()))));
+    state.update(cx, |state, cx| {
+        state.set_images([ViewerImage::new(source, "A strip")], 0, cx)
+    });
+    for _ in 0..3 {
+        draw(cx);
+        // Something else in the window asks for a frame.
+        state.update(cx, |_, cx| cx.notify());
+    }
+    let load = cx.update(|window, cx| state.update(cx, |state, cx| state.load(window, cx)));
+    assert!(matches!(load, PictureLoad::Ready(_)));
+    assert_eq!(
+        state.read_with(cx, |state, cx| state.cache.read(cx).len()),
+        1
     );
 }

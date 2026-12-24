@@ -81,7 +81,11 @@ The zoom keys also work with Command on a Mac and Control elsewhere.
 
 Pictures are read and decoded away from the window's thread. Only the picture
 showing and the ones beside it stay in memory, and all are freed when the state
-is dropped. A picture you pass in already decoded stays yours to free. A picture that cannot be opened says so and offers to try again.
+is dropped. A picture you pass in already decoded stays yours to free. A
+picture that cannot be opened says so and offers to try again.
+
+One state can show in several viewers at once. The zoom works in the newest of
+them. Give the parent of each viewer an id of its own.
 
 ## Options
 

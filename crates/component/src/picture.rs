@@ -174,6 +174,9 @@ struct Entry {
 /// earlier with [`PictureCache::keep_only`].
 pub(crate) struct PictureCache {
     entries: HashMap<Key, Entry>,
+    /// Entries for pictures that a source of its own handed over since the
+    /// last [`PictureCache::keep_only`], which cannot tell from the source.
+    handed_over: HashSet<Key>,
 }
 
 type Decoding = Pin<Box<dyn Future<Output = Result<Arc<RenderImage>, ImageCacheError>> + Send>>;
@@ -182,6 +185,7 @@ impl PictureCache {
     pub(crate) fn new(cx: &mut App) -> Entity<Self> {
         let cache = cx.new(|_| Self {
             entries: HashMap::new(),
+            handed_over: HashSet::new(),
         });
         cx.observe_release(&cache, |cache, cx| {
             for (_, entry) in cache.entries.drain() {
@@ -213,7 +217,11 @@ impl PictureCache {
             }
             ImageSource::Custom(load) => {
                 return match load(window, cx) {
-                    Some(Ok(image)) => self.load(&ImageSource::Render(image), window, cx),
+                    Some(Ok(image)) => {
+                        let source = ImageSource::Render(image);
+                        self.handed_over.extend(Key::of(&source));
+                        self.load(&source, window, cx)
+                    }
                     Some(Err(_)) => PictureLoad::Failed,
                     None => PictureLoad::Loading,
                 };
@@ -263,14 +271,16 @@ impl PictureCache {
         PictureLoad::Loading
     }
 
-    /// Frees every picture that is not one of `sources`.
+    /// Frees every picture that is not one of `sources`. Call it before
+    /// loading them, once a draw.
     pub(crate) fn keep_only<'a>(
         &mut self,
         sources: impl IntoIterator<Item = &'a ImageSource>,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let keep: HashSet<Key> = sources.into_iter().filter_map(Key::of).collect();
+        let mut keep = std::mem::take(&mut self.handed_over);
+        keep.extend(sources.into_iter().filter_map(Key::of));
         let gone: Vec<Key> = self
             .entries
             .keys()
