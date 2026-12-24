@@ -25,6 +25,7 @@ mod avatar;
 mod button;
 mod calendar;
 mod checkbox;
+mod clipboard_html;
 pub mod clock;
 mod collapsible;
 mod color_picker;
@@ -116,6 +117,7 @@ pub use calendar::{
 pub use checkbox::{
     Checkbox, CheckboxIndicator, CheckboxIndicatorStyles, CheckboxState, CheckboxStyles,
 };
+pub use clipboard_html::{read_clipboard_html, write_clipboard_html};
 pub use collapsible::Collapsible;
 pub use color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState, ColorSwatch, HslaSliders};
 pub use combobox::Combobox;
