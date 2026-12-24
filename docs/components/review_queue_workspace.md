@@ -213,7 +213,7 @@ fn record(proposals: &mut [Proposal], id: &str, decision: Option<ReviewDecision>
 | `A` | Approves the current proposal |
 | `R` | Rejects it |
 | `S` | Skips it for now |
-| `E` | Edits it first, when `on_edit` is set |
+| `E` | Edits it first, when `on_edit` is set and it is still undecided |
 | `U` | Reopens a decided proposal |
 | `J` / `K` | Next and previous proposal in the queue; `Down` and `Up` work too |
 

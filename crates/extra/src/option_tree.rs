@@ -670,9 +670,10 @@ impl RenderOnce for OptionTree {
                         this.child("\u{2013}")
                             .child(key_cap(count.min(9).to_string(), cx))
                     })
-                    .when(self.on_step.is_some() && self.place.is_some(), |this| {
-                        this.child("\u{b7} next").child(key_cap("\u{2192}", cx))
-                    }),
+                    .when(
+                        self.on_step.is_some() && self.place.is_some_and(|(at, of)| at < of),
+                        |this| this.child("\u{b7} next").child(key_cap("\u{2192}", cx)),
+                    ),
             )
             .refine_style(&self.style)
     }

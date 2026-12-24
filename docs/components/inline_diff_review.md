@@ -187,10 +187,10 @@ impl Render for ShippingCopy {
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves focus to the review, which is one stop |
+| `Tab` | Moves focus to the review, then to the buttons of the current change |
 | `Right` / `Down` / `J` | Moves to the next open change, wrapping around |
 | `Left` / `Up` / `K` | Moves to the previous open change |
-| `Y` / `A` / `Enter` | Accepts the current change and moves on |
+| `Y` / `A` / `Enter` | Accepts the current change and moves on; on a focused button, `Enter` presses that button |
 | `N` / `R` / `Backspace` | Rejects the current change and moves on |
 | `U` | Reopens the current change |
 
