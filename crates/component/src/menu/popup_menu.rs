@@ -3,7 +3,7 @@
 
 use crate::ThemeStyled as _;
 use crate::actions::{Cancel, Confirm, SelectDown, SelectUp};
-use crate::actions::{SelectLeft, SelectRight};
+use crate::actions::{SelectFirst, SelectLast, SelectLeft, SelectRight};
 use crate::menu::menu_item::MenuItemElement;
 use crate::scroll::ScrollableElement;
 use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
@@ -34,6 +34,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("down", SelectDown, Some(CONTEXT)),
         KeyBinding::new("left", SelectLeft, Some(CONTEXT)),
         KeyBinding::new("right", SelectRight, Some(CONTEXT)),
+        KeyBinding::new("home", SelectFirst, Some(CONTEXT)),
+        KeyBinding::new("end", SelectLast, Some(CONTEXT)),
     ]);
 }
 
@@ -366,6 +368,7 @@ pub struct PopupMenu {
     /// Frames left to scroll the checked item into view on open. Zero once
     /// done, so the user's scrolling is not overridden afterwards.
     scroll_to_checked_frames: u8,
+    opens_at_first_item: bool,
     external_link_icon: bool,
     scroll_handle: ScrollHandle,
     // This will update on render
@@ -414,6 +417,7 @@ impl PopupMenu {
             bounds: Bounds::default(),
             scrollable: false,
             scroll_to_checked_frames: SCROLL_TO_CHECKED_FRAMES,
+            opens_at_first_item: false,
             scroll_handle: ScrollHandle::default(),
             external_link_icon: true,
             size: Size::default(),
@@ -514,6 +518,16 @@ impl PopupMenu {
     /// at most 28.125rem (450px at the default 16px rem)
     pub fn max_h(mut self, height: impl Into<Pixels>) -> Self {
         self.max_height = Some(height.into());
+        self
+    }
+
+    /// Open a scrolling menu at its first item, whichever item is checked.
+    ///
+    /// A scrolling menu opens with its first checked item at the top, as a
+    /// picker opens on its current value. Set this for a list of commands
+    /// where a check only reports a state.
+    pub fn open_at_first_item(mut self, first: bool) -> Self {
+        self.opens_at_first_item = first;
         self
     }
 
@@ -1047,7 +1061,7 @@ impl PopupMenu {
     /// are measured on the first prepaint, so until then this asks for another
     /// frame, up to `SCROLL_TO_CHECKED_FRAMES` times.
     fn scroll_to_checked_item(&mut self, cx: &mut Context<Self>) {
-        if !self.scrollable || self.scroll_to_checked_frames == 0 {
+        if !self.scrollable || self.opens_at_first_item || self.scroll_to_checked_frames == 0 {
             return;
         }
 
@@ -1080,10 +1094,23 @@ impl PopupMenu {
     fn on_typeahead_key(
         &mut self,
         event: &gpui::KeyDownEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let now = instant::Instant::now();
+        // A space typed in a field inside the menu belongs to the field.
+        if event.keystroke.key == "space"
+            && !event.keystroke.modifiers.modified()
+            && !self.typeahead.in_progress(now)
+            && self.focus_handle.is_focused(window)
+        {
+            cx.stop_propagation();
+            // A held key repeats: only the first press chooses.
+            if !event.is_held {
+                self.activate(&ClickEvent::default(), window, cx);
+            }
+            return;
+        }
         let Some(ch) =
             crate::typeahead::typeahead_char(&event.keystroke, self.typeahead.in_progress(now))
         else {
@@ -1145,6 +1172,22 @@ impl PopupMenu {
 
         let first_clickable_ix = self.clickable_menu_items().next().map(|(ix, _)| ix);
         if let Some(ix) = first_clickable_ix {
+            self.set_selected_index(ix, cx);
+        }
+    }
+
+    fn select_first(&mut self, _: &SelectFirst, _: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let first = self.clickable_menu_items().next().map(|(ix, _)| ix);
+        if let Some(ix) = first {
+            self.set_selected_index(ix, cx);
+        }
+    }
+
+    fn select_last(&mut self, _: &SelectLast, _: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let last = self.clickable_menu_items().last().map(|(ix, _)| ix);
+        if let Some(ix) = last {
             self.set_selected_index(ix, cx);
         }
     }
@@ -1535,6 +1578,7 @@ impl PopupMenu {
                 .mx_1p5()
                 .rounded(px(0.))
                 .bg(crate::look::ink::hairline(cx))
+                .separator()
                 .disabled(true),
             PopupMenuItem::Label(label) => this.disabled(true).cursor_default().child(
                 h_flex()
@@ -1787,6 +1831,8 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::select_right))
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::dismiss))
+            .on_action(cx.listener(Self::select_first))
+            .on_action(cx.listener(Self::select_last))
             .on_key_down(cx.listener(Self::on_typeahead_key))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .popover_style(cx)

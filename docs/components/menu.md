@@ -396,6 +396,10 @@ fn font_sizes() -> impl IntoElement {
 }
 ```
 
+A scrolling menu opens with its first checked row at the top, the way a picker
+opens on its current value. For a list of commands where a tick only reports a
+state, add `.open_at_first_item(true)`: the menu then opens at its first row.
+
 ### Menu Sizing
 
 `min_w`, `max_w` and `max_h` take `Pixels`, as in
@@ -619,8 +623,9 @@ fn job_actions(id: SharedString, pinned: bool) -> impl IntoElement {
 | Key | Action |
 | --- | --- |
 | `Down` or `Up` | Next or previous row, wrapping round and skipping disabled rows. |
+| `Home` or `End` | First or last row that can be picked. |
 | a letter | Jump to the next row that starts with what you typed. |
-| `Enter` | Pick the row, or open its submenu. |
+| `Enter` or `Space` | Pick the row, or open its submenu. While you are typing a row's name, `Space` is part of the name. |
 | `Right` or `Left` | Step into a submenu and back out. |
 | `Escape` | Close the menu; focus returns to where it was. |
 | `Shift+F10` | Open a context menu, when the app binds it to `ContextMenuHandle::open_at`. |
@@ -629,7 +634,8 @@ fn job_actions(id: SharedString, pinned: bool) -> impl IntoElement {
 
 - The list has the menu role and each row the menu-item role; the trigger
   looks selected while the menu is open.
-- Disabled rows are skipped by the keyboard and cannot be activated.
+- Disabled rows are skipped by the keyboard, cannot be activated and are
+  announced as disabled. A separator is announced as a separator, not a row.
 - When the menu closes, focus returns to where it was.
 - A context menu closes when focus moves outside it and its trigger.
 

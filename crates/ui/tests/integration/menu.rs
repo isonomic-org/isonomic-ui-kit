@@ -12,10 +12,14 @@ use isonomic_ui::test::{ClickOptions, TestAppContextExt, TestSupportExt, TestWin
 use isonomic_ui::{
     AnyWindowHandle, App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable as _,
     InputEvent, KeyDownEvent, KeyUpEvent, Keystroke, LongPressEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, TestAppContext, TouchPhase, Window,
-    WindowHandle, actions, base::Root, div, point, prelude::*, px, size,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollDelta, TestAppContext, TouchPhase,
+    Window, WindowHandle, actions, base::Root, div, point, prelude::*, px, size,
 };
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 actions!(menu_test, [Save, Unavailable]);
 struct Commands {
@@ -437,6 +441,148 @@ fn a_scrollable_menu_opens_on_its_checked_item(cx: &mut TestAppContext) {
         );
         window.render_frame(cx);
         assert_eq!(menu_item_top(window, 30), first_item_top + px(60.));
+    })
+    .unwrap();
+}
+
+/// A list of commands with a state ticked opens at its top when asked to.
+#[isonomic_ui::test]
+fn a_scrollable_menu_can_open_at_its_first_item(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (handle, _) = common::open_window(cx, Some(size(px(640.), px(480.))), |_, cx| {
+        cx.new(|_| CommandsWithState {
+            chosen: Default::default(),
+        })
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("sort", cx);
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let menu = window.within("popup-menu");
+        assert!(menu.find(0usize).visible(), "{:?}", menu.find(0usize));
+        assert!(!menu.find(LAST_COMMAND).visible());
+    })
+    .unwrap();
+}
+
+const LAST_COMMAND: usize = 32;
+
+/// Commands 0 to 32: 0 and 32 are disabled, 1 is a separator, 30 is ticked.
+struct CommandsWithState {
+    chosen: Rc<RefCell<Vec<usize>>>,
+}
+
+impl Render for CommandsWithState {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let chosen = self.chosen.clone();
+        div()
+            .size_full()
+            .p_4()
+            .child(
+                Button::new("sort")
+                    .label("Sort")
+                    .dropdown_menu(move |menu, _, _| {
+                        (0..=LAST_COMMAND).fold(
+                            menu.scrollable(true)
+                                .max_h(px(160.))
+                                .open_at_first_item(true),
+                            |menu, ix| {
+                                if ix == 1 {
+                                    return menu.separator();
+                                }
+                                let chosen = chosen.clone();
+                                menu.item(
+                                    PopupMenuItem::new(format!("Item {ix}"))
+                                        .checked(ix == 30)
+                                        .disabled(ix == 0 || ix == LAST_COMMAND)
+                                        .on_click(move |_, _, _| chosen.borrow_mut().push(ix)),
+                                )
+                            },
+                        )
+                    }),
+            )
+    }
+}
+
+/// Space chooses the item the keys are on and closes the menu.
+#[isonomic_ui::test]
+async fn space_chooses_a_menu_item(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let chosen = Rc::<RefCell<Vec<usize>>>::default();
+    let (handle, _) = common::open_window(cx, Some(size(px(640.), px(480.))), {
+        let chosen = chosen.clone();
+        |_, cx| cx.new(|_| CommandsWithState { chosen })
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("sort", cx);
+        window.render_frame(cx);
+        window.within("popup-menu").press("home", cx);
+        window.within("popup-menu").press("space", cx);
+        assert_eq!(*chosen.borrow(), [2]);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(1), |window, _| {
+        window.try_find("popup-menu").is_none()
+    })
+    .await;
+    assert_eq!(*chosen.borrow(), [2]);
+}
+
+/// Home and End go to the first and last items that can be chosen, and a
+/// space in a name being typed does not choose.
+#[isonomic_ui::test]
+fn home_and_end_move_in_a_menu(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let chosen = Rc::<RefCell<Vec<usize>>>::default();
+    let (handle, _) = common::open_window(cx, Some(size(px(640.), px(480.))), {
+        let chosen = chosen.clone();
+        |_, cx| cx.new(|_| CommandsWithState { chosen })
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("sort", cx);
+        window.render_frame(cx);
+        let mut menu = window.within("popup-menu");
+
+        menu.press("end", cx);
+        assert_eq!(menu.find(LAST_COMMAND - 1).selected(), Some(true));
+        assert!(menu.find(LAST_COMMAND - 1).visible());
+        menu.press("home", cx);
+        assert_eq!(menu.find(2usize).selected(), Some(true));
+        assert!(menu.find(2usize).visible());
+
+        // "item 1" is typed whole: the space does not choose "Item 2".
+        for key in ["i", "t", "e", "m", "space", "1"] {
+            menu.press(key, cx);
+        }
+        assert!(chosen.borrow().is_empty());
+        assert_eq!(menu.find(10usize).selected(), Some(true));
+    })
+    .unwrap();
+}
+
+/// Assistive technology hears which items are disabled, and that a separator
+/// is not an item.
+#[isonomic_ui::test]
+fn disabled_items_and_separators_say_what_they_are(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (handle, _) = common::open_window(cx, Some(size(px(640.), px(480.))), |_, cx| {
+        cx.new(|_| CommandsWithState {
+            chosen: Default::default(),
+        })
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("sort", cx);
+        window.render_frame(cx);
+        let menu = window.within("popup-menu");
+        assert_eq!(menu.find(0usize).role(), Some(Role::MenuItem));
+        assert_eq!(menu.find(0usize).disabled(), Some(true));
+        assert_eq!(menu.find(1usize).role(), Some(Role::Splitter));
+        assert_ne!(menu.find(1usize).disabled(), Some(true));
+        assert_ne!(menu.find(2usize).disabled(), Some(true));
     })
     .unwrap();
 }
