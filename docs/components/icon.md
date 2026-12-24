@@ -478,6 +478,24 @@ fn open_menu_mark(cx: &App) -> Icon {
 }
 ```
 
+### Compass
+
+`Icon::compass` is a needle for a map or a scene turned by an angle in degrees,
+clockwise. Its filled half points north. It needs no asset source.
+
+```rust
+use isonomic_ui::component::Icon;
+use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::*;
+
+fn north(bearing: f32) -> impl IntoElement {
+    Button::new("north")
+        .ghost()
+        .icon(Icon::compass(bearing))
+        .tooltip("Turn north up")
+}
+```
+
 ### Icons from the whole set
 
 Names from the shared catalog go through `Icon::new` like any other.

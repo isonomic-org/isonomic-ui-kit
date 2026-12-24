@@ -1164,6 +1164,22 @@ ImageViewer:
     zh-CN: "重试"
     zh-HK: "重試"
     zh-TW: "重試"
+PointingPopover:
+  close:
+    en: "Close"
+    pt-BR: "Fechar"
+    ru: "Закрыть"
+    zh-CN: "关闭"
+    zh-HK: "關閉"
+    zh-TW: "關閉"
+ScaleBar:
+  label:
+    en: "Scale: %{distance}"
+    pt-BR: "Escala: %{distance}"
+    ru: "Масштаб: %{distance}"
+    zh-CN: "比例尺：%{distance}"
+    zh-HK: "比例尺：%{distance}"
+    zh-TW: "比例尺：%{distance}"
 VideoPlayer:
   label:
     en: "Video player"
