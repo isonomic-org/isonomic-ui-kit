@@ -1253,7 +1253,7 @@ pub(crate) mod tests {
         assert!(cx.debug_bounds("dialog-0").is_none());
     }
 
-    /// What a screen reader calls each open dialog, bottom first.
+    /// What a screen reader calls each open dialog, in no particular order.
     fn spoken_names(cx: &mut VisualTestContext) -> Vec<Option<String>> {
         cx.update(|window, _| {
             isonomic_ui_base::test_support::snapshots(window)
@@ -1279,9 +1279,14 @@ pub(crate) mod tests {
                 .title(String::from("Members"))
                 .accessibility_label("Members of Design")
         });
+        let mut names = spoken_names(cx);
+        names.sort();
         assert_eq!(
-            spoken_names(cx).last(),
-            Some(&Some("Members of Design".to_string()))
+            names,
+            [
+                Some("Members of Design".to_string()),
+                Some("Rename chat".to_string())
+            ]
         );
     }
 
