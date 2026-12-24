@@ -90,7 +90,6 @@ pub fn landscape(index: usize, width: u32, height: u32) -> ImageSource {
 }
 
 /// The same landscape without its colours.
-#[allow(dead_code)]
 pub fn sketch(index: usize, width: u32, height: u32) -> ImageSource {
     source(drawing(index, width, height, true))
 }

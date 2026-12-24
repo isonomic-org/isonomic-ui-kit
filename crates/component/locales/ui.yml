@@ -1007,6 +1007,14 @@ Rating:
     zh-CN: "%{value} / %{max}"
     zh-HK: "%{value} / %{max}"
     zh-TW: "%{value} / %{max}"
+ImageCompare:
+  label:
+    en: "%{before} compared with %{after}"
+    pt-BR: "%{before} em comparação com %{after}"
+    ru: "Сравнение: %{before} и %{after}"
+    zh-CN: "%{before}与%{after}对比"
+    zh-HK: "%{before}與%{after}對比"
+    zh-TW: "%{before}與%{after}對比"
 ImageViewer:
   label:
     en: "Picture viewer"
