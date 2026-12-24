@@ -249,27 +249,33 @@ impl RenderOnce for ImageCompare {
                 })
             });
 
-        // The ratio is on a child: on the element itself, a row or a column
-        // that shrinks it would not keep the shape.
+        // An empty child holds the shape and the rest lies over it. With the
+        // ratio on the element itself, a row or a column that shrinks it would
+        // not keep the shape, and a height limit would change the width.
         let has_height = self.style.size.height.is_some();
+        let (min_height, max_height) = (self.style.min_size.height, self.style.max_size.height);
         div()
             .id(self.id)
             .w_full()
             .refine_style(&corners)
-            .bg(cx.theme().muted)
             .refine_style(&self.style)
             .child(
                 div()
+                    .relative()
                     .w_full()
-                    .map(|this| match has_height {
-                        true => this.h_full(),
-                        false => this.aspect_ratio(ratio.unwrap_or(1.)),
-                    })
+                    .when(has_height, |this| this.h_full())
+                    .when_some(min_height, |this, height| this.min_h(height))
+                    .when_some(max_height, |this, height| this.max_h(height))
+                    .overflow_hidden()
+                    .refine_style(&corners)
+                    .bg(cx.theme().muted)
+                    .child(div().w_full().aspect_ratio(ratio.unwrap_or(1.)))
                     .child(
                         Slider::new(&slider)
                             .track_focus(&focus_handle.tab_stop(true))
                             .accessibility_label(label)
-                            .size_full()
+                            .absolute()
+                            .inset_0()
                             .child(
                                 SliderTrack::new(&slider)
                                     .group("compare")

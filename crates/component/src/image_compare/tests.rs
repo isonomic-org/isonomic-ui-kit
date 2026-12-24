@@ -161,6 +161,9 @@ fn it_keeps_its_shape_in_rows_and_columns(cx: &mut TestAppContext) {
     assert_eq!(in_a_row, gpui::size(px(400.), px(100.)));
     let tall = place_in(cx, |compare| div().w(px(400.)).child(compare.h(px(120.))));
     assert_eq!(tall, gpui::size(px(400.), px(120.)));
+    // A height that depends on a page without one gives way to the shape.
+    let full = place_in(cx, |compare| div().w(px(400.)).child(compare.size_full()));
+    assert_eq!(full, gpui::size(px(400.), px(200.)));
 }
 
 #[gpui::test]
@@ -184,4 +187,13 @@ fn a_column_without_room_does_not_squash_it(cx: &mut TestAppContext) {
     settle(cx);
     cx.simulate_click(point(px(100.), px(190.)), Modifiers::default());
     assert_eq!(moves.take(), [0.25]);
+}
+
+#[gpui::test]
+fn a_height_limit_holds_for_everything_in_it(cx: &mut TestAppContext) {
+    let (moves, cx) = open(cx, || pair().max_h(px(120.)));
+    cx.simulate_click(point(px(100.), px(110.)), Modifiers::default());
+    assert_eq!(moves.take(), [0.25]);
+    cx.simulate_click(point(px(100.), px(130.)), Modifiers::default());
+    assert_eq!(moves.take(), Vec::<f32>::new());
 }
