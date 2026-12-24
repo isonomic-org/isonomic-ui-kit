@@ -97,6 +97,8 @@ const FIELD_TYPES: &[&str] = &[
     "DatePicker",
     "ColorPicker",
 ];
+/// Library fields that make their id from their state.
+const ID_FROM_STATE_TYPES: &[&str] = &["Slider"];
 const NAME_METHODS: &[&str] = &[
     "label",
     "aria_label",
@@ -232,7 +234,9 @@ impl Scan<'_> {
             return;
         }
         let mut gaps = Vec::new();
-        if !has(&["id"]) && !(pressable_type && chain.root_takes_id) {
+        let has_own_id =
+            (pressable_type && chain.root_takes_id) || ID_FROM_STATE_TYPES.contains(&root_type);
+        if !has(&["id"]) && !has_own_id {
             gaps.push(Gap::Id);
         }
         if !has(&["role", "aria_role"]) && !pressable_type && !field_type {

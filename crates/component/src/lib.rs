@@ -15,6 +15,7 @@ mod icon;
 mod index_path;
 #[cfg(any(feature = "inspector", debug_assertions))]
 mod inspector;
+mod now_playing;
 mod picture;
 mod press_tint;
 mod root;
@@ -36,6 +37,7 @@ pub mod alert;
 pub mod app_bar;
 pub mod aspect_ratio;
 pub mod attachment;
+pub mod audio_player;
 pub mod avatar;
 pub mod badge;
 pub mod breadcrumb;
@@ -156,6 +158,7 @@ pub fn init(cx: &mut App) {
     #[cfg(any(feature = "inspector", debug_assertions))]
     inspector::init(cx);
     root::init(cx);
+    audio_player::init(cx);
     isonomic_ui_base::init(cx);
     input::init(cx);
     diff::init(cx);

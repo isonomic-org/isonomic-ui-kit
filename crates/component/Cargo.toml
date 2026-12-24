@@ -20,6 +20,8 @@ tree-sitter = ["dep:tree-sitter", "dep:tree-sitter-json"]
 # tree: no structural folding and no syntax-aware editing. When both are
 # enabled, `tree-sitter` is used.
 syntect = ["dep:syntect", "dep:two-face"]
+# Sound playback: decoding the common formats and the system's sound output.
+audio = ["dep:cpal", "dep:symphonia"]
 # Speech input: microphone capture and the system speech recognizer.
 speech = [
     "dep:cpal",
@@ -164,6 +166,9 @@ instant.workspace = true
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 smol.workspace = true
 cpal = { version = "0.15.3", optional = true }
+symphonia = { version = "0.6.1", optional = true, default-features = false, features = [
+    "aac", "adpcm", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav",
+] }
 tree-sitter = { version = "0.26.13", optional = true }
 tree-sitter-astro-next = { version="0.1.1", optional = true }
 tree-sitter-bash = { version = "0.23.3", optional = true }

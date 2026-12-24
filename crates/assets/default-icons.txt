@@ -103,6 +103,9 @@ icons/triangle-alert.svg
 icons/undo-2.svg
 icons/undo.svg
 icons/user.svg
+icons/volume-mute.svg
+icons/volume-up.svg
+icons/warning-alt.svg
 icons/window-close.svg
 icons/window-maximize.svg
 icons/window-minimize.svg
