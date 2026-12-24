@@ -298,7 +298,13 @@ mod check {
                 problems.push("the pointer is not a hand over the button");
             }
             if can_click {
-                let turn = show % WAITS.len();
+                // A click at once may land on what is behind, which would
+                // bring this program back to the front.
+                let turn = if in_front {
+                    show % WAITS.len()
+                } else {
+                    1 + show % (WAITS.len() - 1)
+                };
                 cx.background_executor().timer(WAITS[turn]).await;
                 let before = clicks.get();
                 cx.update(|cx| click_at(&current(cx), 24. + 18.));
@@ -312,6 +318,9 @@ mod check {
             cx.update(|cx| point_at(&current(cx), 24. + 90.));
             if !becomes(cx, |cx| current(cx).ignoresMouseEvents()).await {
                 problems.push("the room above the bar takes the pointer");
+            }
+            if !becomes(cx, |_| !shows_hand()).await {
+                problems.push("the pointer stays a hand beside the button");
             }
 
             cx.update(|cx| {

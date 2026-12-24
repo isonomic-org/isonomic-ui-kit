@@ -17,7 +17,10 @@ use anyhow::{Context as _, anyhow};
 use block2::RcBlock;
 use isonomic_ui::{DisplayId, Window, point, px};
 use objc2::{
-    ffi::{OBJC_ASSOCIATION_RETAIN_NONATOMIC, objc_getAssociatedObject, objc_setAssociatedObject},
+    ffi::{
+        OBJC_ASSOCIATION_RETAIN_NONATOMIC, class_replaceMethod, method_getTypeEncoding,
+        objc_getAssociatedObject, objc_setAssociatedObject,
+    },
     msg_send,
     rc::Retained,
     runtime::{AnyObject, Bool, Imp, Sel},
@@ -29,7 +32,8 @@ use objc2_app_kit::{
     NSWindowSharingType, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSMouseInRect, NSNotification, NSNotificationCenter, NSNumber, ns_string,
+    MainThreadMarker, NSMouseInRect, NSNotification, NSNotificationCenter, NSNumber, NSRect,
+    ns_string,
 };
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 
@@ -178,6 +182,62 @@ fn refuse_keyboard(panel: &NSPanel) -> anyhow::Result<()> {
     Ok(())
 }
 
+type Constrain = unsafe extern "C-unwind" fn(
+    NonNull<AnyObject>,
+    Sel,
+    NSRect,
+    Option<NonNull<AnyObject>>,
+) -> NSRect;
+
+static CONSTRAIN: OnceLock<Constrain> = OnceLock::new();
+
+unsafe extern "C-unwind" fn constrain(
+    window: NonNull<AnyObject>,
+    selector: Sel,
+    frame: NSRect,
+    screen: Option<NonNull<AnyObject>>,
+) -> NSRect {
+    match CONSTRAIN.get() {
+        // SAFETY: the implementation this one stands in for, with its arguments.
+        Some(original) if !is_overlay(window) => unsafe {
+            original(window, selector, frame, screen)
+        },
+        _ => frame,
+    }
+}
+
+/// Keeps `panel`, which is marked as an overlay, where it is put.
+///
+/// The system moves a window down when its top edge is behind the menu bar.
+/// The invisible room around a surface may be there, and moving it would widen
+/// the margin. Only the class of the framework's panels gets the new method.
+fn stay_in_place(panel: &NSPanel) -> anyhow::Result<()> {
+    if CONSTRAIN.get().is_some() {
+        return Ok(());
+    }
+    let object: &AnyObject = panel;
+    let selector = sel!(constrainFrameRect:toScreen:);
+    let method = object
+        .class()
+        .instance_method(selector)
+        .context("the window has no constrainFrameRect:toScreen:")?;
+    // SAFETY: the method takes a rectangle and a screen or nil and returns a
+    // rectangle, as both the original and the replacement do, and only the
+    // main thread asks windows this. The original is stored before the new one
+    // is added, with the original's own type encoding.
+    unsafe {
+        let original: Constrain = std::mem::transmute::<Imp, _>(method.implementation());
+        CONSTRAIN.get_or_init(|| original);
+        class_replaceMethod(
+            (&raw const *object.class()).cast_mut(),
+            selector,
+            std::mem::transmute::<Constrain, Imp>(constrain),
+            method_getTypeEncoding(method),
+        );
+    }
+    Ok(())
+}
+
 /// Lets this application set the cursor while another one is active, which
 /// the system otherwise ignores. False where the system does not offer it.
 ///
@@ -250,6 +310,7 @@ impl Panel {
             .map_err(|_| anyhow!("the window is not a panel"))?;
 
         refuse_keyboard(&panel)?;
+        stay_in_place(&panel)?;
         panel.setBecomesKeyOnlyIfNeeded(true);
         // Making it a floating panel sets the level, so the level comes after.
         panel.setFloatingPanel(true);
