@@ -252,20 +252,22 @@ impl RenderOnce for ImageCompare {
         // An empty child holds the shape and the rest lies over it. With the
         // ratio on the element itself, a row or a column that shrinks it would
         // not keep the shape, and a height limit would change the width.
-        let has_height = self.style.size.height.is_some();
-        let (min_height, max_height) = (self.style.min_size.height, self.style.max_size.height);
+        let has_height = self.style.size.height.is_some() || self.style.min_size.height.is_some();
         div()
             .id(self.id)
             .w_full()
+            .flex()
+            .flex_col()
             .refine_style(&corners)
             .refine_style(&self.style)
             .child(
                 div()
                     .relative()
                     .w_full()
-                    .when(has_height, |this| this.h_full())
-                    .when_some(min_height, |this, height| this.min_h(height))
-                    .when_some(max_height, |this, height| this.max_h(height))
+                    // Takes up a height that is set, and gives way to a limit.
+                    .when(has_height, |this| this.flex_grow(1.))
+                    .flex_shrink(1.)
+                    .min_h_0()
                     .overflow_hidden()
                     .refine_style(&corners)
                     .bg(cx.theme().muted)

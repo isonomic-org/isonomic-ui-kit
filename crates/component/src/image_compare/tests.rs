@@ -189,11 +189,53 @@ fn a_column_without_room_does_not_squash_it(cx: &mut TestAppContext) {
     assert_eq!(moves.take(), [0.25]);
 }
 
+/// Where a press 100 in from the side and `y` down moves the line, if at all.
+fn press_at(y: f32, cx: &mut TestAppContext, page: fn(ImageCompare) -> Div) -> Option<f32> {
+    struct Around(fn(ImageCompare) -> Div, Moves);
+    impl Render for Around {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let moves = self.1.clone();
+            let compare =
+                pair().on_change(move |position, _, _| moves.borrow_mut().push(*position));
+            div().child((self.0)(compare))
+        }
+    }
+    cx.update(crate::init);
+    let moves = Moves::default();
+    let (_, cx) = cx.add_window_view(|_, _| Around(page, moves.clone()));
+    settle(cx);
+    cx.simulate_click(point(px(100.), px(y)), Modifiers::default());
+    moves.take().last().copied()
+}
+
 #[gpui::test]
-fn a_height_limit_holds_for_everything_in_it(cx: &mut TestAppContext) {
-    let (moves, cx) = open(cx, || pair().max_h(px(120.)));
-    cx.simulate_click(point(px(100.), px(110.)), Modifiers::default());
-    assert_eq!(moves.take(), [0.25]);
-    cx.simulate_click(point(px(100.), px(130.)), Modifiers::default());
-    assert_eq!(moves.take(), Vec::<f32>::new());
+fn heights_and_limits_hold_for_everything_in_it(cx: &mut TestAppContext) {
+    // Each page is 400 wide, where the shape alone makes it 200 high.
+    let pages: [(fn(ImageCompare) -> Div, f32); 7] = [
+        (|it| div().w(px(400.)).child(it), 200.),
+        (|it| div().w(px(400.)).child(it.max_h(px(120.))), 120.),
+        (
+            |it| div().w(px(400.)).h(px(100.)).child(it.max_h_full()),
+            100.,
+        ),
+        (
+            |it| {
+                div()
+                    .w(px(400.))
+                    .h(px(400.))
+                    .child(it.h_full().max_h(gpui::relative(0.5)))
+            },
+            200.,
+        ),
+        (|it| div().w(px(400.)).child(it.min_h(px(260.))), 260.),
+        (
+            |it| div().w(px(400.)).h(px(300.)).child(it.size_full()),
+            300.,
+        ),
+        (|it| div().w(px(400.)).child(it.size_full()), 200.),
+    ];
+    for (ix, (page, height)) in pages.into_iter().enumerate() {
+        assert_eq!(press_at(height - 5., cx, page), Some(0.25), "page {ix}");
+        assert_eq!(press_at(height + 5., cx, page), None, "page {ix}");
+    }
 }
