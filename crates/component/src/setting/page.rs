@@ -5,9 +5,9 @@ use isonomic_ui_base::LogicalStyledExt as _;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement, ListAlignment,
-    ListOffset, ListState, ParentElement as _, SharedString, StyleRefinement, Styled, Window, div,
-    list, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, ElementId, Entity, InteractiveElement as _, IntoElement,
+    ListAlignment, ListOffset, ListState, ParentElement as _, Pixels, SharedString,
+    StyleRefinement, Styled, Window, div, list, prelude::FluentBuilder as _, px,
 };
 use rust_i18n::t;
 
@@ -17,10 +17,15 @@ use crate::{
     h_flex,
     label::Label,
     scroll::ScrollableElement,
-    setting::{RenderOptions, SettingGroup, SettingsSelection, settings::SettingsState},
+    setting::{
+        RenderOptions, SettingGroup, SettingsSelection, group::OnRowLayout, settings::SettingsState,
+    },
     tab::{Tab, TabBar},
     v_flex,
 };
+
+/// The space kept under a row that is scrolled into view.
+const REVEAL_MARGIN: Pixels = px(16.);
 
 /// A setting page that can contain multiple setting groups.
 #[derive(Clone)]
@@ -313,6 +318,7 @@ impl SettingPage {
             groups: group_indices.to_vec(),
             scroll_top: ListOffset::default(),
             scrolled_programmatically: false,
+            reveal: None,
         });
         let changed =
             page_state.read(cx).query != query || page_state.read(cx).groups != group_indices;
@@ -335,7 +341,13 @@ impl SettingPage {
                 .flatten()
         });
         if deferred_scroll_group_ix.is_some() {
-            selection.update(cx, |selection, _| selection.scroll_to_group = None);
+            let item_ix = selection.update(cx, |selection, _| {
+                selection.scroll_to_group = None;
+                selection.scroll_to_item.take()
+            });
+            page_state.update(cx, |state, _| {
+                state.reveal = item_ix.zip(deferred_scroll_group_ix);
+            });
         }
         if let Some(group_ix) = scroll_group_ix
             && let Some(visible_ix) = group_indices.iter().position(|&ix| ix == group_ix)
@@ -351,6 +363,7 @@ impl SettingPage {
         // Follow the scroll position in the sidebar, like a table of contents.
         let scroll_top = list_state.logical_scroll_top();
         let programmatic = changed || scroll_group_ix.is_some();
+        let reveal = page_state.read(cx).reveal;
         let scrolled = track_scroll
             && !programmatic
             && !page_state.read(cx).scrolled_programmatically
@@ -441,6 +454,20 @@ impl SettingPage {
                             let options = *options;
                             move |visible_ix, window, cx| {
                                 let (group_ix, group) = groups[visible_ix].clone();
+                                let reveal = reveal
+                                    .filter(|(_, revealed)| *revealed == group_ix)
+                                    .map(|(item_ix, _)| {
+                                        let page_state = page_state.clone();
+                                        let on_layout: OnRowLayout =
+                                            Box::new(move |row, window, cx| {
+                                                // The list knows its own height once
+                                                // this frame is done.
+                                                window.defer(cx, move |window, cx| {
+                                                    reveal_row(&page_state, row, window, cx)
+                                                });
+                                            });
+                                        (item_ix, on_layout)
+                                    });
                                 // Keep horizontal padding inside the list's clip bounds
                                 // so focus rings can extend beyond the group's edges.
                                 div()
@@ -449,6 +476,7 @@ impl SettingPage {
                                     .child(group.py_4().render(
                                         &query,
                                         &options.with_page_ix(ix).with_group_ix(group_ix),
+                                        reveal,
                                         window,
                                         cx,
                                     ))
@@ -519,4 +547,32 @@ struct PageState {
     /// Set when the page scrolls itself, so the clamping applied by the next
     /// layout is not mistaken for the user moving through the page.
     scrolled_programmatically: bool,
+    /// The row, by its position and its group's, to bring into view once it
+    /// has been laid out.
+    reveal: Option<(usize, usize)>,
+}
+
+/// Bring a row that was just laid out at `row` into view, if it is the one
+/// waited for. The page has already been scrolled to its group, so only a row
+/// further down than the page is tall needs more.
+fn reveal_row(
+    page_state: &Entity<PageState>,
+    row: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    page_state.update(cx, |state, _| {
+        if state.reveal.take().is_none() {
+            return;
+        }
+        let viewport = state.list.viewport_bounds();
+        let below = row.bottom() + REVEAL_MARGIN - viewport.bottom();
+        let above = row.top() - viewport.top();
+        let distance = below.min(above);
+        if distance > px(0.) {
+            state.list.scroll_by(distance);
+            state.scrolled_programmatically = true;
+            window.refresh();
+        }
+    });
 }

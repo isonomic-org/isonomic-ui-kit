@@ -4,17 +4,20 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement as _, SharedString, StyleRefinement, Styled,
-    Window, prelude::FluentBuilder as _,
+    AnyElement, App, Bounds, IntoElement, ParentElement as _, Pixels, SharedString,
+    StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
 };
 
 use crate::{
-    ActiveTheme, StyledExt,
+    ActiveTheme, ElementExt as _, StyledExt,
     group_box::{GroupBox, GroupBoxVariant, GroupBoxVariants},
     label::Label,
     setting::{RenderOptions, SettingItem},
     v_flex,
 };
+
+/// Called with a row's bounds when it is laid out.
+pub(super) type OnRowLayout = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &mut App)>;
 
 /// A setting group that can contain multiple setting items.
 #[derive(Clone)]
@@ -123,10 +126,11 @@ impl SettingGroup {
             .any(|item| item.is_match(query, cx) && item.is_resettable(cx))
     }
 
-    pub(crate) fn render(
+    pub(super) fn render(
         self,
         query: &str,
         options: &RenderOptions,
+        mut on_layout: Option<(usize, OnRowLayout)>,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
@@ -148,10 +152,11 @@ impl SettingGroup {
             .gap_4()
             .children(self.items.iter().enumerate().filter_map(|(item_ix, item)| {
                 if item.is_match(&query, cx) {
-                    Some(
-                        item.clone()
-                            .render_item(&options.with_item_ix(item_ix), window, cx),
-                    )
+                    let row = item
+                        .clone()
+                        .render_item(&options.with_item_ix(item_ix), window, cx);
+                    let on_layout = on_layout.take_if(|(ix, _)| *ix == item_ix);
+                    Some(row.when_some(on_layout, |row, (_, on_layout)| row.on_prepaint(on_layout)))
                 } else {
                     None
                 }

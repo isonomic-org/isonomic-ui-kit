@@ -292,7 +292,9 @@ shows and the empty message stays hidden until the results arrive.
 ## Custom rows and virtualization
 
 `CommandItem::child` replaces the icon and label of a row with a builder.
-The builder may run several times, so it must have no side effects.
+The builder may run several times, so it must have no side effects. A screen
+reader does not see what it draws: keep a `label` on the item, and put any
+note drawn beside it in `description`.
 
 Every row is measured when the entries change, so custom rows may differ
 in height while only the visible ones are drawn. Build them for the list's
@@ -371,6 +373,7 @@ Its frame takes any GPUI style method, as `Command` is `Styled`.
 | `action` | `Box<dyn Action>` | none | What a press or Enter dispatches; the default row shows its binding. |
 | `checked` | `bool` | `false` | A trailing check; a key hint takes that place when there is one. |
 | `keywords` | `impl IntoIterator<Item = impl Into<SharedString>>` | none | Extra words the default search matches. |
+| `description` | `impl Into<SharedString>` | none | What a screen reader says after the label. Neither drawn nor searched. |
 | `disabled` | `bool` | `false` | Not interactive, and skipped by the arrow keys. |
 | `child` | `Fn(&mut Window, &mut App) -> impl IntoElement` | none | Replaces the content of the default row. |
 
@@ -493,8 +496,15 @@ Source: [`Command`], [`CommandItem`] and [`CommandState`].
 
 ## Accessibility
 
-- The list is announced as a list box and each row as an option with its
-  label, reporting whether it is the highlighted one
+- The search field is a combo box that opens the list below it. Focus stays
+  in the field: the arrow keys name the highlighted row as the field's active
+  one, so a screen reader reads each row as it is reached
+- Opening the palette names the field, and typing returns to it. How many
+  rows the query found is then read out as it changes
+- Each row is an option in a list box, inside a group named by its heading,
+  with its label, its `description` and its place among the rows shown
+- Without a search field the palette itself holds focus, and the highlighted
+  row is read out in the same way
 - Disabled commands stay visible but are skipped by the keyboard
 
 ## Motion

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{App, Context, SharedString};
+use gpui::{App, Context, ElementId, SharedString};
 
 use crate::setting::SettingPage;
 
@@ -12,6 +12,17 @@ use crate::setting::SettingPage;
 pub struct SelectIndex {
     pub page_ix: usize,
     pub group_ix: Option<usize>,
+}
+
+/// A row asked for from code, found when the screen next renders.
+#[derive(Clone)]
+enum PendingItem {
+    At {
+        page_ix: usize,
+        group_ix: usize,
+        item_ix: usize,
+    },
+    Id(ElementId),
 }
 
 /// Where a [`super::Settings`] screen is: the page on display, the tab shown
@@ -33,6 +44,9 @@ pub struct SettingsSelection {
     pub(super) pending_key: Option<SharedString>,
     /// Scroll to this group of the page on display once it renders.
     pub(super) scroll_to_group: Option<usize>,
+    pending_item: Option<PendingItem>,
+    /// Bring this row of the group at `scroll_to_group` into view.
+    pub(super) scroll_to_item: Option<usize>,
     tabs: HashMap<usize, usize>,
     pub(super) sub_pages: Vec<SharedString>,
 }
@@ -73,8 +87,18 @@ impl SettingsSelection {
     /// Show the page whose key is `key` (see [`SettingPage::key`]). A key no
     /// page has leaves the selection as it is.
     pub fn select_page_key(&mut self, key: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.pending_item = None;
         self.pending_key = Some(key.into());
         cx.notify();
+    }
+
+    /// The row still to be scrolled to, as its page, group and position.
+    pub(super) fn target_item(&self) -> Option<(usize, usize, usize)> {
+        Some((
+            self.index.page_ix,
+            self.scroll_to_group?,
+            self.scroll_to_item?,
+        ))
     }
 
     /// Show the page at `page_ix` scrolled to its group at `group_ix`.
@@ -84,6 +108,35 @@ impl SettingsSelection {
             group_ix: Some(group_ix),
         });
         self.scroll_to_group = Some(group_ix);
+        cx.notify();
+    }
+
+    /// Show the row whose element id is `id` (see [`super::SettingItem::id`]):
+    /// its page, on its tab, scrolled to the row. A query in the search box
+    /// that hides the row is cleared. An id no row has leaves the selection
+    /// as it is; rows of sub-pages are not looked through.
+    pub fn select_item_id(&mut self, id: impl Into<ElementId>, cx: &mut Context<Self>) {
+        self.pending_key = None;
+        self.pending_item = Some(PendingItem::Id(id.into()));
+        cx.notify();
+    }
+
+    /// Show the row at `item_ix` in the group at `group_ix` of the page at
+    /// `page_ix`, the positions [`SettingPage::rows`] gives, as
+    /// [`Self::select_item_id`] does.
+    pub fn select_item(
+        &mut self,
+        page_ix: usize,
+        group_ix: usize,
+        item_ix: usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_key = None;
+        self.pending_item = Some(PendingItem::At {
+            page_ix,
+            group_ix,
+            item_ix,
+        });
         cx.notify();
     }
 
@@ -124,8 +177,46 @@ impl SettingsSelection {
     fn select(&mut self, index: SelectIndex) {
         self.index = index;
         self.pending_key = None;
+        self.pending_item = None;
         self.scroll_to_group = None;
+        self.scroll_to_item = None;
         self.sub_pages.clear();
+    }
+
+    /// Go to the row asked for, if it is on one of `pages`.
+    fn resolve_item(&mut self, pages: &[SettingPage]) -> bool {
+        let Some(pending) = self.pending_item.take() else {
+            return false;
+        };
+        let found = pages.iter().enumerate().find_map(|(page_ix, page)| {
+            page.rows()
+                .find(|row| match &pending {
+                    PendingItem::Id(id) => row.item.element_id() == Some(id),
+                    PendingItem::At {
+                        page_ix: page,
+                        group_ix,
+                        item_ix,
+                    } => (*page, *group_ix, *item_ix) == (page_ix, row.group_ix, row.item_ix),
+                })
+                .map(|row| (page_ix, row.group_ix, row.item_ix))
+        });
+        let Some((page_ix, group_ix, item_ix)) = found else {
+            return false;
+        };
+
+        let page = &pages[page_ix];
+        let group = &page.groups[group_ix];
+        self.select(SelectIndex {
+            page_ix,
+            // The sidebar marks the page itself for a group it doesn't list.
+            group_ix: group.title.is_some().then_some(group_ix),
+        });
+        if !page.tabs.is_empty() {
+            self.tabs.insert(page_ix, group.tab);
+        }
+        self.scroll_to_group = Some(group_ix);
+        self.scroll_to_item = Some(item_ix);
+        true
     }
 
     /// Settle what the last updates asked for against the pages on display.
@@ -141,6 +232,7 @@ impl SettingsSelection {
             });
             changed = true;
         }
+        changed |= self.resolve_item(pages);
         // Keep only the sub-pages that still lead from one to the next.
         if let Some(page) = pages.get(self.index.page_ix) {
             let depth = page.sub_page_depth(&self.sub_pages);
