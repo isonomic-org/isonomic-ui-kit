@@ -62,6 +62,7 @@ pub mod group_box;
 pub mod highlighter;
 pub mod history;
 pub mod hover_card;
+pub mod image_compare;
 pub mod image_grid;
 pub mod image_viewer;
 pub mod image_wall;
