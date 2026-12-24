@@ -14,7 +14,7 @@ use crate::section;
 pub struct AudioPlayerStory {
     chimes: Entity<AudioPlayerState>,
     pulse: Entity<AudioPlayerState>,
-    missing: Entity<AudioPlayerState>,
+    broken: Entity<AudioPlayerState>,
 }
 
 impl super::Story for AudioPlayerStory {
@@ -32,7 +32,7 @@ impl super::Story for AudioPlayerStory {
             Self {
                 chimes: player(chimes()),
                 pulse: player(pulse()),
-                missing: player(std::path::Path::new("missing.wav").into()),
+                broken: player(b"not a sound".to_vec().into()),
             }
         })
     }
@@ -61,7 +61,7 @@ impl Render for AudioPlayerStory {
             )
             .child(
                 section("A sound that cannot be read")
-                    .child(AudioPlayer::new(&self.missing).max_w(px(560.))),
+                    .child(AudioPlayer::new(&self.broken).max_w(px(560.))),
             )
     }
 }
