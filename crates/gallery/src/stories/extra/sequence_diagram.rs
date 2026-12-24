@@ -91,7 +91,12 @@ impl Render for SequenceDiagramStory {
             ("recon".into(), "Reconciler".into()),
             ("ledger".into(), "Ledger".into()),
         ];
-        let messages: Vec<_> = script().into_iter().take(self.shown).collect();
+        let messages: Vec<_> = script()
+            .into_iter()
+            .zip([0, 4, 9, 21, 24, 38, 41, 47, 52])
+            .map(|(message, at)| message.at(Duration::from_secs(at)))
+            .take(self.shown)
+            .collect();
         let note = self
             .selected
             .and_then(|ix| messages.get(ix))
@@ -107,6 +112,8 @@ impl Render for SequenceDiagramStory {
             .gap_3()
             .child(
                 SequenceDiagram::new("close-sequence", people, messages)
+                    .title("Close March")
+                    .running(self.shown < script().len())
                     .selected(self.selected)
                     .on_select(move |ix, _, cx| {
                         select.update(cx, |this, cx| {

@@ -14,7 +14,8 @@ use std::rc::Rc;
 use isonomic_ui::base::{Button as Pressable, Toggle};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     progress::Progress,
@@ -302,6 +303,7 @@ impl RenderOnce for GroupedSetupChecklist {
                 .rounded(radius)
                 .line_height(relative(1.4))
                 .cursor_pointer()
+                .press_tint(cx)
                 .when(head_focused, |this| this.focus_ring_style(window, cx))
                 .child(
                     div()
@@ -359,6 +361,7 @@ impl RenderOnce for GroupedSetupChecklist {
                     .px_3()
                     .rounded(radius)
                     .pressable(unlocked)
+                    .when(unlocked, |this| this.press_tint(cx))
                     .when(is_focused, |this| this.focus_ring_style(window, cx))
                     .child(
                         div()

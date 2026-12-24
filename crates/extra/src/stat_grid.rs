@@ -14,7 +14,7 @@ use std::{rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, Transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, press_fills,
     progress::Progress, rolling_number::RollingNumber, tag::Tag, v_flex,
 };
 use isonomic_ui::{
@@ -24,7 +24,7 @@ use isonomic_ui::{
     div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, pending_line, shell, shell_header};
+use crate::common::{lifted_shadow, panel, pending_line, shell, shell_header};
 
 const SPARK_W: f32 = 72.;
 const SPARK_H: f32 = 28.;
@@ -342,6 +342,7 @@ impl RenderOnce for StatGrid {
         let bad = theme.danger;
         let data = theme.chart_1;
         let ring = theme.ring;
+        let (over_card, held_card) = press_fills(theme.background, cx);
         let count = self.stats.len();
         let writing = self.writing;
         let on_select = self.on_select.clone().filter(|_| !writing);
@@ -411,8 +412,10 @@ impl RenderOnce for StatGrid {
                     )
             });
 
+            let lifted = lifted_shadow(cx);
             let card = panel(cx)
                 .id(part(format!("card-{}", stat.id)))
+                .hover(move |style| style.shadow(lifted).bg(over_card))
                 .h_full()
                 .v_flex()
                 .gap_2()
@@ -477,6 +480,7 @@ impl RenderOnce for StatGrid {
                 .when_some(on_select.clone(), |this, pick| {
                     let id = stat.id.clone();
                     this.cursor_pointer()
+                        .active(move |style| style.bg(held_card))
                         .tab_index(0)
                         .focus_visible(move |style| style.border_2().border_color(ring))
                         .on_click(move |_, window, cx| pick(&id, window, cx))

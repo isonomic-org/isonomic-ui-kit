@@ -21,7 +21,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{focus_ring_shadow, resting_shadow};
 
 /// The width of the step names.
 const NAME_COLUMN: f32 = 180.;
@@ -276,10 +276,34 @@ impl RenderOnce for PlannedVsActualTimeline {
         let success = theme.success;
         let warning = theme.warning;
         let radius_lg = theme.radius_lg;
+        let wash = isonomic_ui::component::look::ink::wash_strong(cx);
+        let ring = focus_ring_shadow(true, cx);
 
         let state =
             window.use_keyed_state(self.id.clone(), cx, |_, _| TimelineState { hovered: None });
-        let hovered = state.read(cx).hovered.filter(|ix| *ix < self.steps.len());
+        // Each step is a Tab stop; focus lights a step and its links as the
+        // pointer does.
+        let step_focus: Vec<_> = (0..self.steps.len())
+            .map(|ix| {
+                window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("step-focus-{ix}").into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let focused = step_focus.iter().position(|focus| focus.is_focused(window));
+        let hovered = state
+            .read(cx)
+            .hovered
+            .filter(|ix| *ix < self.steps.len())
+            .or(focused);
         let plan = schedule(&self.steps, self.now);
         let planned_finish = plan.iter().map(|s| s.planned_end).max().unwrap_or_default();
         let expected_finish = plan.iter().map(|s| s.end).max().unwrap_or_default();
@@ -330,6 +354,7 @@ impl RenderOnce for PlannedVsActualTimeline {
             .zip(&plan)
             .enumerate()
             .map(|(ix, (step, s))| {
+                let ring = ring.clone();
                 let is_lit = hovered == Some(ix) || linked(ix);
                 let faded = hovered.is_some() && !is_lit;
                 let icon = match s.state {
@@ -374,6 +399,10 @@ impl RenderOnce for PlannedVsActualTimeline {
                         format.as_ref(),
                     ))
                     .h(px(ROW))
+                    .rounded(px(6.))
+                    .track_focus(&step_focus[ix])
+                    .hover(move |style| style.bg(wash))
+                    .focus_visible(move |style| style.shadow(vec![ring]))
                     .when(faded, |this| this.opacity(0.45))
                     .on_hover({
                         let state = state.clone();

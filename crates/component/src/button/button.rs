@@ -2271,8 +2271,8 @@ mod tests {
             let theme = cx.theme();
             let clear = gpui::transparent_black();
             assert_eq!(theme.button_danger, theme.red.mix_oklab(clear, 0.08));
-            assert_eq!(theme.button_danger_hover, theme.red.mix_oklab(clear, 0.12));
-            assert_eq!(theme.button_danger_active, theme.red.mix_oklab(clear, 0.12));
+            assert_eq!(theme.button_danger_hover, theme.red.mix_oklab(clear, 0.16));
+            assert_eq!(theme.button_danger_active, theme.red.mix_oklab(clear, 0.22));
             assert_eq!(theme.button_danger_foreground, theme.danger);
         });
     }

@@ -14,17 +14,19 @@ use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
-    px, relative,
+    AnyElement, App, BoxShadow, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathBuilder, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, deferred, div, point,
+    prelude::FluentBuilder as _, px,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
 
 /// Someone in the document.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +37,10 @@ pub struct Collaborator {
     pub name: SharedString,
     /// Whether they're an assistant.
     pub agent: bool,
+    /// What they are doing, beside their pointer.
+    pub doing: Option<SharedString>,
+    /// What they have cost so far, as written.
+    pub cost: Option<SharedString>,
 }
 
 impl Collaborator {
@@ -44,6 +50,8 @@ impl Collaborator {
             id: id.into(),
             name: name.into(),
             agent: false,
+            doing: None,
+            cost: None,
         }
     }
 
@@ -53,7 +61,21 @@ impl Collaborator {
             id: id.into(),
             name: name.into(),
             agent: true,
+            doing: None,
+            cost: None,
         }
+    }
+
+    /// Say what they are doing.
+    pub fn doing(mut self, doing: impl Into<SharedString>) -> Self {
+        self.doing = Some(doing.into());
+        self
+    }
+
+    /// Say what they have cost so far.
+    pub fn cost(mut self, cost: impl Into<SharedString>) -> Self {
+        self.cost = Some(cost.into());
+        self
     }
 }
 
@@ -146,6 +168,9 @@ pub struct LiveCursorsOverlay {
     id: ElementId,
     style: StyleRefinement,
     title: SharedString,
+    place: Option<SharedString>,
+    cost: Option<SharedString>,
+    table: Vec<Vec<SharedString>>,
     paragraphs: Vec<SharedString>,
     people: Vec<Collaborator>,
     presence: Vec<Presence>,
@@ -164,12 +189,34 @@ impl LiveCursorsOverlay {
             id: id.into(),
             style: StyleRefinement::default(),
             title: title.into(),
+            place: None,
+            cost: None,
+            table: Vec::new(),
             paragraphs,
             people: Vec::new(),
             presence: Vec::new(),
             suggestions: Vec::new(),
             on_resolve: None,
         }
+    }
+
+    /// Say where the document is kept, in the bar at the top.
+    pub fn place(mut self, place: impl Into<SharedString>) -> Self {
+        self.place = Some(place.into());
+        self
+    }
+
+    /// Say what everyone's work has cost so far, in the bar at the top.
+    pub fn cost(mut self, cost: impl Into<SharedString>) -> Self {
+        self.cost = Some(cost.into());
+        self
+    }
+
+    /// Give the document a table, headings first. Tabs then switch between
+    /// the text and the table.
+    pub fn table(mut self, rows: Vec<Vec<SharedString>>) -> Self {
+        self.table = rows;
+        self
     }
 
     /// Set who's here and where they are.
@@ -202,21 +249,18 @@ impl Styled for LiveCursorsOverlay {
 }
 
 impl RenderOnce for LiveCursorsOverlay {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let table_shown = window.use_keyed_state((self.id.clone(), "table"), cx, |_, _| false);
+        let on_table = *table_shown.read(cx) && !self.table.is_empty();
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
+        let line = look::ink::hairline(cx);
+        let chip = fill.blend(look::ink::wash_strong(cx));
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
-        let palette: [Hsla; 5] = [
-            theme.primary,
-            theme.success,
-            theme.warning,
-            theme.info,
-            theme.danger,
-        ];
+        let palette = look::data_palette(cx);
         let color = |who: usize| palette[who % palette.len()];
 
         let paragraphs: Vec<AnyElement> = self
@@ -261,7 +305,7 @@ impl RenderOnce for LiveCursorsOverlay {
                                 .into_any_element(),
                         );
                         for after in marks[ix..=end].iter().flat_map(|m| m.cursors_after.iter()) {
-                            pieces.push(cursor(*after, &self.people, color(*after), fill));
+                            pieces.push(pointer(*after, &self.people, color(*after), cx));
                         }
                         ix = end + 1;
                         continue;
@@ -278,7 +322,7 @@ impl RenderOnce for LiveCursorsOverlay {
                             .into_any_element(),
                     );
                     for after in &mark.cursors_after {
-                        pieces.push(cursor(*after, &self.people, color(*after), fill));
+                        pieces.push(pointer(*after, &self.people, color(*after), cx));
                     }
                     ix += 1;
                 }
@@ -287,17 +331,17 @@ impl RenderOnce for LiveCursorsOverlay {
                     .items_end()
                     .gap_x(px(4.))
                     .gap_y(px(6.))
-                    .line_height(relative(1.6))
+                    .line_height(px(22.))
                     .children(pieces)
                     .into_any_element()
             })
             .collect();
 
-        let people_rows: Vec<_> = self
-            .people
-            .iter()
-            .enumerate()
-            .map(|(ix, person)| {
+        let marks = h_flex()
+            .id((self.id.clone(), "people"))
+            .role(Role::Group)
+            .aria_label(format!("{} here", self.people.len()))
+            .children(self.people.iter().enumerate().map(|(ix, person)| {
                 let place = self
                     .presence
                     .iter()
@@ -311,36 +355,145 @@ impl RenderOnce for LiveCursorsOverlay {
                         None => format!("in paragraph {}", p.paragraph + 1),
                     })
                     .unwrap_or_else(|| "away".into());
-                h_flex()
-                    .gap_2()
-                    .text_caption()
-                    .child(
+                div()
+                    .id((self.id.clone(), format!("person-{ix}")))
+                    .role(Role::Label)
+                    .aria_label(format!("{}, {place}", person.name))
+                    .size(px(26.))
+                    .when(ix > 0, |this| this.ml(px(-6.)))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .border_2()
+                    .border_color(fill)
+                    .bg(fill.blend(color(ix).opacity(0.18)))
+                    .child(if person.agent {
+                        pixel_mark(
+                            ElementId::Name(format!("mark-{ix}").into()),
+                            &person.name,
+                            color(ix),
+                            false,
+                            true,
+                            2.5,
+                        )
+                    } else {
                         div()
-                            .size(px(20.))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .bg(color(ix))
+                            .text_label_small()
+                            .text_color(color(ix))
                             .child(
-                                Icon::new(if person.agent {
-                                    IconName::Bot
-                                } else {
-                                    IconName::User
-                                })
-                                .xsmall()
-                                .text_color(fill),
-                            ),
-                    )
-                    .child(
-                        v_flex()
-                            .min_w_0()
-                            .child(div().font_medium().truncate().child(person.name.clone()))
-                            .child(div().text_color(quiet).truncate().child(place)),
-                    )
-            })
-            .collect();
+                                person
+                                    .name
+                                    .chars()
+                                    .next()
+                                    .map(String::from)
+                                    .unwrap_or_default(),
+                            )
+                            .into_any_element()
+                    })
+            }));
+        let accept_all = {
+            let handler = self.on_resolve.clone();
+            let ids: Vec<SharedString> = self.suggestions.iter().map(|s| s.id.clone()).collect();
+            Button::new((self.id.clone(), "accept-all"))
+                .primary()
+                .small()
+                .label("Accept all")
+                .disabled(ids.is_empty())
+                .on_click(move |_, window, cx| {
+                    if let Some(handler) = &handler {
+                        for id in &ids {
+                            handler(id, true, window, cx);
+                        }
+                    }
+                })
+        };
+        let bar = h_flex()
+            .gap_2()
+            .pl_4()
+            .pr_2()
+            .h(px(46.))
+            .border_b_1()
+            .border_color(line)
+            .child(Icon::new(IconName::File).small().text_color(quiet))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(quiet)
+                    .children(self.place.clone()),
+            )
+            .child(marks)
+            .child(
+                div()
+                    .flex_none()
+                    .text_caption()
+                    .text_color(quiet)
+                    .child(format!("{} here", self.people.len())),
+            )
+            .children(
+                self.cost
+                    .clone()
+                    .map(|cost| div().flex_none().text_label_small().child(cost)),
+            )
+            .child(accept_all);
+        let tabs = (!self.table.is_empty()).then(|| {
+            h_flex()
+                .id((self.id.clone(), "tabs"))
+                .role(Role::TabList)
+                .aria_label("View")
+                .gap_1()
+                .pb_2()
+                .children([("Doc", false), ("Table", true)].map(|(words, table)| {
+                    let on = on_table == table;
+                    let shown = table_shown.clone();
+                    div()
+                        .id((self.id.clone(), words))
+                        .role(Role::Tab)
+                        .aria_label(words)
+                        .aria_selected(on)
+                        .px_2p5()
+                        .py_1()
+                        .rounded(px(7.))
+                        .text_label_small()
+                        .cursor_pointer()
+                        .when(on, |this| this.bg(fill).shadow(look::surface::resting(cx)))
+                        .when(!on, |this| this.text_color(quiet))
+                        .press_tint_on(fill, cx)
+                        .key_stop(cx)
+                        .on_click(move |_, _, cx| {
+                            shown.update(cx, |shown, cx| {
+                                *shown = table;
+                                cx.notify();
+                            })
+                        })
+                        .child(words)
+                }))
+        });
+        let table = on_table.then(|| {
+            v_flex()
+                .rounded(radius)
+                .border_1()
+                .border_color(line)
+                .children(self.table.iter().enumerate().map(|(row, cells)| {
+                    h_flex()
+                        .when(row > 0, |this| this.border_t_1().border_color(line))
+                        .when(row == 0, |this| {
+                            this.bg(chip).text_label_small().text_color(quiet)
+                        })
+                        .children(cells.iter().map(|cell| {
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .px_3()
+                                .py_1p5()
+                                .child(cell.clone())
+                        }))
+                }))
+        });
 
         let suggestion_rows: Vec<_> = self
             .suggestions
@@ -367,12 +520,15 @@ impl RenderOnce for LiveCursorsOverlay {
                     .gap_1()
                     .p_2()
                     .rounded(radius)
-                    .border_1()
-                    .border_color(line)
-                    .border_l_2()
-                    .border_color(color(who))
+                    .bg(fill)
+                    .shadow(look::surface::resting(cx))
                     .text_caption()
-                    .child(div().font_medium().child(name))
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .child(div().size(px(6.)).rounded_full().bg(color(who)))
+                            .child(div().font_medium().child(name)),
+                    )
                     .child(
                         h_flex()
                             .flex_wrap()
@@ -417,77 +573,168 @@ impl RenderOnce for LiveCursorsOverlay {
             })
             .collect();
 
-        h_flex()
+        v_flex()
             .id(self.id.clone())
             .w_full()
             .max_w(px(900.))
-            .items_start()
-            .flex_wrap()
-            .rounded(radius_lg)
-            .bg(fill)
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
+            .children(tabs)
             .child(
                 v_flex()
-                    .flex_grow(3.)
-                    .w(px(420.))
-                    .max_w_full()
-                    .gap_4()
-                    .p_5()
-                    .child(div().text_lg().font_medium().child(self.title.clone()))
-                    .children(paragraphs),
-            )
-            .child(
-                v_flex()
-                    .flex_grow(1.)
-                    .w(px(220.))
-                    .max_w_full()
-                    .gap_3()
-                    .p_4()
-                    .border_l_1()
-                    .border_color(line)
+                    .rounded(radius_lg)
+                    .bg(fill)
+                    .shadow(resting_shadow(cx))
+                    .child(bar)
                     .child(
-                        div()
-                            .text_label_small()
-                            .text_color(quiet)
-                            .child(format!("{} here", self.people.len())),
-                    )
-                    .children(people_rows)
-                    .when(!self.suggestions.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .pt_2()
-                                .text_label_small()
-                                .text_color(quiet)
-                                .child(format!("{} suggestions", self.suggestions.len())),
-                        )
-                        .children(suggestion_rows)
-                    }),
+                        h_flex()
+                            .items_stretch()
+                            .flex_wrap()
+                            .child(
+                                v_flex()
+                                    .flex_grow(3.)
+                                    .w(px(420.))
+                                    .max_w_full()
+                                    // Room under each paragraph for a pointer's words.
+                                    .gap(px(34.))
+                                    .px_6()
+                                    .pt_6()
+                                    .pb(px(56.))
+                                    .child(
+                                        div()
+                                            .mb(px(-18.))
+                                            .text_heading_small()
+                                            .child(self.title.clone()),
+                                    )
+                                    .map(|this| match table {
+                                        Some(table) => this.child(table),
+                                        None => this.children(paragraphs),
+                                    }),
+                            )
+                            .when(!self.suggestions.is_empty(), |this| {
+                                this.child(
+                                    v_flex()
+                                        .flex_grow(1.)
+                                        .w(px(220.))
+                                        .max_w_full()
+                                        .gap_3()
+                                        .p_4()
+                                        .border_l_1()
+                                        .border_color(line)
+                                        .child(div().text_label_small().text_color(quiet).child(
+                                            match self.suggestions.len() {
+                                                1 => "1 suggestion".to_string(),
+                                                n => format!("{n} suggestions"),
+                                            },
+                                        ))
+                                        .children(suggestion_rows),
+                                )
+                            }),
+                    ),
             )
             .refine_style(&self.style)
     }
 }
 
-fn cursor(who: usize, people: &[Collaborator], color: Hsla, fill: Hsla) -> AnyElement {
-    let name = people.get(who).map(|p| p.name.clone()).unwrap_or_default();
-    div()
-        .relative()
-        .w(px(2.))
-        .h(px(20.))
-        .bg(color)
+/// Someone in the text: a caret, and beside it either their name or, for an
+/// assistant, a pointer with what it is doing.
+fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyElement {
+    let Some(person) = people.get(who) else {
+        return div().into_any_element();
+    };
+    let theme = cx.theme();
+    let (dark, light) = (theme.foreground, theme.background);
+    let caret = div().relative().w(px(2.)).h(px(20.)).bg(color);
+    if !person.agent {
+        return caret
+            .child(
+                div()
+                    .absolute()
+                    .bottom(px(18.))
+                    .left_0()
+                    .px_1()
+                    .rounded(px(3.))
+                    .bg(color)
+                    .text_color(light)
+                    .text_label_small()
+                    .whitespace_nowrap()
+                    .child(person.name.clone()),
+            )
+            .into_any_element();
+    }
+    let arrow = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let at = |x: f32, y: f32| point(bounds.left() + px(x), bounds.top() + px(y));
+            let shape = |grow: f32| {
+                let mut path = PathBuilder::fill();
+                path.move_to(at(1. - grow, 1. - grow));
+                path.line_to(at(4.5 - grow * 0.3, 13. + grow * 1.6));
+                path.line_to(at(7. + grow * 0.4, 7.5 + grow * 0.6));
+                path.line_to(at(12.5 + grow * 1.6, 5. - grow * 0.3));
+                path.close();
+                path.build().ok()
+            };
+            if let Some(edge) = shape(1.2) {
+                window.paint_path(edge, light);
+            }
+            if let Some(body) = shape(0.) {
+                window.paint_path(body, dark);
+            }
+        },
+    )
+    .absolute()
+    .size(px(14.));
+    caret
         .child(
             div()
                 .absolute()
-                .bottom(px(18.))
-                .left_0()
-                .px_1()
-                .rounded(px(3.))
-                .bg(color)
-                .text_color(fill)
-                .text_label_small()
-                .whitespace_nowrap()
-                .child(name),
+                .top(px(16.))
+                .left(px(1.))
+                .child(arrow)
+                .child(deferred(
+                    v_flex()
+                        .absolute()
+                        .top(px(11.))
+                        .left(px(10.))
+                        .px_2()
+                        .py_1()
+                        .rounded(px(7.))
+                        .bg(dark)
+                        .text_color(light)
+                        .shadow(vec![BoxShadow {
+                            color: color.opacity(0.35),
+                            offset: point(px(0.), px(4.)),
+                            blur_radius: px(12.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }])
+                        .whitespace_nowrap()
+                        .line_height(px(15.))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .text_label_small()
+                                .line_height(px(15.))
+                                .child(person.name.clone())
+                                .children(person.cost.clone().map(|cost| {
+                                    div()
+                                        .px_1()
+                                        .rounded(px(3.))
+                                        .bg(light.opacity(0.18))
+                                        .text_caption()
+                                        .line_height(px(14.))
+                                        .child(cost)
+                                })),
+                        )
+                        .children(person.doing.clone().map(|doing| {
+                            div()
+                                .text_caption()
+                                .line_height(px(15.))
+                                .text_color(light.opacity(0.75))
+                                .child(doing)
+                        })),
+                )),
         )
         .into_any_element()
 }

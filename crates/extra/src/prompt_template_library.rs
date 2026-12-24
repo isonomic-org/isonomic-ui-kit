@@ -22,7 +22,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FontWeight, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
     StyledText, Subscription, TextRun, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
@@ -579,6 +579,7 @@ impl Render for PromptTemplateLibrary {
         };
 
         let visible = self.visible(cx);
+        let (_, held) = isonomic_ui::component::press_fills(isonomic_ui::transparent_black(), cx);
         let rows = visible.iter().map(|ix| {
             let template = &self.templates[*ix];
             let picked = self.chosen.as_ref() == Some(&template.id);
@@ -591,6 +592,9 @@ impl Render for PromptTemplateLibrary {
             );
             h_flex()
                 .id(("prompt-template", *ix))
+                .role(Role::ListItem)
+                .aria_label(template.title.clone())
+                .aria_selected(picked)
                 .gap_2()
                 .px_2()
                 .py_1p5()
@@ -598,7 +602,8 @@ impl Render for PromptTemplateLibrary {
                 .cursor_pointer()
                 .when(picked, |this| this.bg(chip))
                 .when(!picked, |this| {
-                    this.bg(crate::common::faded(chip.opacity(0.6), hover_fade))
+                    this.bg(crate::common::hover_wash_strong(hover_fade, cx))
+                        .active(move |style| style.bg(held))
                 })
                 .on_hover(hover_on_hover)
                 .on_click(cx.listener(move |this, _, window, cx| {

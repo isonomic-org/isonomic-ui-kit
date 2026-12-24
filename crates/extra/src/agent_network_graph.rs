@@ -13,20 +13,21 @@
 //! nodes, and Escape clears the selection.
 
 use std::rc::Rc;
+use std::time::Duration;
 
-use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex, look,
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    PathBuilder, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, App, BoxShadow, ElementId, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{Tone, pixel_mark, resting_shadow, round_corners, wire_light, wire_stroke};
 
 /// What a node stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,6 +248,85 @@ impl Styled for AgentNetworkGraph {
 }
 
 const NODE: f32 = 40.;
+/// How close to a node's middle a passing line may not come, in shares.
+const CLEAR: (f32, f32) = (0.05, 0.09);
+
+type Spot = (f32, f32);
+
+/// How long two level or upright stretches run on top of each other.
+fn overlap(a: (Spot, Spot), b: (Spot, Spot)) -> f32 {
+    let shared = |a0: f32, a1: f32, b0: f32, b1: f32| {
+        (a0.max(a1).min(b0.max(b1)) - a0.min(a1).max(b0.min(b1))).max(0.)
+    };
+    let level = |s: (Spot, Spot)| (s.0.1 - s.1.1).abs() < 0.001;
+    let upright = |s: (Spot, Spot)| (s.0.0 - s.1.0).abs() < 0.001;
+    if level(a) && level(b) && (a.0.1 - b.0.1).abs() < 0.02 {
+        shared(a.0.0, a.1.0, b.0.0, b.1.0)
+    } else if upright(a) && upright(b) && (a.0.0 - b.0.0).abs() < 0.015 {
+        shared(a.0.1, a.1.1, b.0.1, b.1.1)
+    } else {
+        0.
+    }
+}
+
+/// Lead each link along level and upright lines, keeping off the other
+/// nodes and, where it can, off the links already led.
+fn route_links(spots: &[Spot], ends: &[(usize, usize)]) -> Vec<Vec<Spot>> {
+    let mut taken: Vec<(Spot, Spot)> = Vec::new();
+    ends.iter()
+        .map(|&(from, to)| {
+            let (a, b) = (spots[from], spots[to]);
+            let mut ways: Vec<Vec<Spot>> = Vec::new();
+            if (a.0 - b.0).abs() < 0.015 || (a.1 - b.1).abs() < 0.02 {
+                ways.push(vec![a, b]);
+            }
+            ways.push(vec![a, (b.0, a.1), b]);
+            ways.push(vec![a, (a.0, b.1), b]);
+            for share in [0.5, 0.35, 0.65] {
+                let (x, y) = (a.0 + (b.0 - a.0) * share, a.1 + (b.1 - a.1) * share);
+                ways.push(vec![a, (x, a.1), (x, b.1), b]);
+                ways.push(vec![a, (a.0, y), (b.0, y), b]);
+            }
+            let cost = |way: &Vec<Spot>| {
+                let bends = way.len() as f32 * 0.02;
+                way.windows(2).fold(bends, |cost, pair| {
+                    let leg = (pair[0], pair[1]);
+                    let shared: f32 = taken.iter().map(|other| overlap(leg, *other)).sum();
+                    let hits = spots
+                        .iter()
+                        .enumerate()
+                        .filter(|(ix, _)| *ix != from && *ix != to)
+                        .filter(|(_, spot)| {
+                            spot.0 > leg.0.0.min(leg.1.0) - CLEAR.0
+                                && spot.0 < leg.0.0.max(leg.1.0) + CLEAR.0
+                                && spot.1 > leg.0.1.min(leg.1.1) - CLEAR.1
+                                && spot.1 < leg.0.1.max(leg.1.1) + CLEAR.1
+                        })
+                        .count();
+                    cost + shared + hits as f32
+                })
+            };
+            let way = ways
+                .iter()
+                .min_by(|a, b| cost(a).total_cmp(&cost(b)))
+                .cloned()
+                .unwrap_or_else(|| vec![a, b]);
+            taken.extend(way.windows(2).map(|pair| (pair[0], pair[1])));
+            way
+        })
+        .collect()
+}
+
+/// The middle of a route's longest leg, where its count sits.
+fn longest_middle(way: &[Spot]) -> Spot {
+    way.windows(2)
+        .max_by(|a, b| {
+            let far = |p: &[Spot]| (p[0].0 - p[1].0).abs() * 2. + (p[0].1 - p[1].1).abs();
+            far(a).total_cmp(&far(b))
+        })
+        .map(|p| ((p[0].0 + p[1].0) / 2., (p[0].1 + p[1].1) / 2.))
+        .unwrap_or((0.5, 0.5))
+}
 
 impl RenderOnce for AgentNetworkGraph {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -254,8 +334,10 @@ impl RenderOnce for AgentNetworkGraph {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
-        let chip = theme.muted;
+        let line = look::ink::hairline(cx);
+        let chip = fill.blend(look::ink::wash_strong(cx));
+        let palette = look::data_palette(cx);
+        let still = cx.reduce_motion();
         let accent = theme.primary;
         let radius_lg = theme.radius_lg;
 
@@ -278,59 +360,71 @@ impl RenderOnce for AgentNetworkGraph {
             .max(1);
         let selected = self.selected.clone().filter(|id| index(id).is_some());
 
-        // Lines to draw: (from spot, to spot, width, colour).
-        let strokes: Vec<((f32, f32), (f32, f32), f32, Hsla)> = self
+        let ends: Vec<(usize, usize, &NetworkLink)> = self
             .links
             .iter()
-            .filter_map(|link| {
-                let (a, b) = (index(&link.from)?, index(&link.to)?);
+            .filter_map(|link| Some((index(&link.from)?, index(&link.to)?, link)))
+            .collect();
+        let routes = route_links(
+            &spots,
+            &ends.iter().map(|(a, b, _)| (*a, *b)).collect::<Vec<_>>(),
+        );
+        // A line in use takes the colour of what is happening at its ends.
+        let link_color = |a: usize, b: usize| {
+            let tones = [self.nodes[a].tone, self.nodes[b].tone];
+            [Tone::Danger, Tone::Warning]
+                .into_iter()
+                .find(|tone| tones.contains(tone))
+                .unwrap_or(Tone::Info)
+                .color(cx)
+        };
+        // Lines to draw: route, width, colour, and whether light runs on it.
+        let strokes: Vec<(Vec<Spot>, f32, Hsla, bool)> = ends
+            .iter()
+            .zip(&routes)
+            .map(|((a, b, link), route)| {
                 let touches = selected
                     .as_ref()
                     .is_none_or(|id| &link.from == id || &link.to == id);
-                let base = if link.live { accent } else { quiet };
-                let color = if touches {
-                    base.opacity(if link.live { 0.85 } else { 0.45 })
+                let color = if link.live {
+                    link_color(*a, *b)
                 } else {
-                    base.opacity(0.1)
+                    ink.opacity(0.22)
                 };
-                let width = 1. + 4. * link.messages as f32 / busiest as f32;
-                Some((spots[a], spots[b], width, color))
+                let color = if touches { color } else { color.opacity(0.2) };
+                let width = 1. + 1.5 * link.messages as f32 / busiest as f32;
+                (route.clone(), width, color, link.live && touches)
             })
             .collect();
 
-        let labels: Vec<_> = self
-            .links
+        let labels: Vec<_> = ends
             .iter()
-            .filter_map(|link| {
-                let (a, b) = (index(&link.from)?, index(&link.to)?);
+            .zip(&routes)
+            .map(|((a, b, link), route)| {
+                let color = link_color(*a, *b);
                 let touches = selected
                     .as_ref()
                     .is_none_or(|id| &link.from == id || &link.to == id);
-                let mid = (
-                    (spots[a].0 + spots[b].0) / 2.,
-                    (spots[a].1 + spots[b].1) / 2.,
-                );
-                Some(
-                    div()
-                        .absolute()
-                        .left(relative(mid.0))
-                        .top(relative(mid.1))
-                        .ml(px(-14.))
-                        .mt(px(-8.))
-                        .w(px(28.))
-                        .h(px(16.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(fill)
-                        .border_1()
-                        .border_color(if link.live { accent } else { line })
-                        .text_caption()
-                        .text_color(if link.live { accent } else { quiet })
-                        .when(!touches, |this| this.opacity(0.25))
-                        .child(link.messages.to_string()),
-                )
+                let mid = longest_middle(route);
+                div()
+                    .absolute()
+                    .left(relative(mid.0))
+                    .top(relative(mid.1))
+                    .ml(px(-14.))
+                    .mt(px(-8.))
+                    .w(px(28.))
+                    .h(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(fill)
+                    .border_1()
+                    .border_color(if link.live { color.opacity(0.5) } else { line })
+                    .text_caption()
+                    .text_color(if link.live { color } else { quiet })
+                    .when(!touches, |this| this.opacity(0.25))
+                    .child(link.messages.to_string())
             })
             .collect();
 
@@ -338,7 +432,8 @@ impl RenderOnce for AgentNetworkGraph {
             .nodes
             .iter()
             .zip(&spots)
-            .map(|(node, spot)| {
+            .enumerate()
+            .map(|(ix, (node, spot))| {
                 let is_selected = selected.as_ref() == Some(&node.id);
                 let near = selected.as_ref().is_none_or(|id| {
                     id == &node.id
@@ -346,14 +441,6 @@ impl RenderOnce for AgentNetworkGraph {
                             (&l.from == id && l.to == node.id) || (&l.to == id && l.from == node.id)
                         })
                 });
-                let tone_color = match node.tone {
-                    Tone::Neutral => ink,
-                    tone => tone.color(cx),
-                };
-                let ring = match node.tone {
-                    Tone::Neutral => line,
-                    tone => tone.color(cx),
-                };
                 let select = self.on_select.clone();
                 let id = node.id.clone();
                 v_flex()
@@ -370,8 +457,7 @@ impl RenderOnce for AgentNetworkGraph {
                     .items_center()
                     .gap_1()
                     .cursor_pointer()
-                    .rounded(px(8.))
-                    .press_tint(cx)
+                    .group("node")
                     .when(!near, |this| this.opacity(0.35))
                     .role(Role::Button)
                     .aria_label(format!(
@@ -393,16 +479,45 @@ impl RenderOnce for AgentNetworkGraph {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(if node.kind == NetworkNodeKind::Tool {
-                                px(10.)
-                            } else {
+                            .relative()
+                            .rounded(if node.kind == NetworkNodeKind::Person {
                                 px(NODE / 2.)
+                            } else {
+                                px(11.)
                             })
                             .bg(fill)
-                            .border_2()
-                            .border_color(if is_selected { accent } else { ring })
-                            .when(is_selected, |this| this.bg(accent.opacity(0.1)))
-                            .child(Icon::new(node.kind.icon()).small().text_color(tone_color)),
+                            .shadow(look::surface::resting(cx))
+                            .when(is_selected, |this| this.border_2().border_color(accent))
+                            .group_hover("node", |this| this.bg(chip))
+                            .map(|this| match node.kind {
+                                NetworkNodeKind::Agent => this.child(pixel_mark(
+                                    ElementId::NamedChild(
+                                        self.id.clone().into(),
+                                        format!("mark-{}", node.id).into(),
+                                    ),
+                                    &node.label,
+                                    palette[ix % palette.len()],
+                                    node.tone == Tone::Info,
+                                    still,
+                                    4.,
+                                )),
+                                kind => this.child(
+                                    Icon::new(kind.icon()).small().text_color(ink.opacity(0.8)),
+                                ),
+                            })
+                            .when(node.tone != Tone::Neutral, |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(-3.))
+                                        .right(px(-3.))
+                                        .size(px(10.))
+                                        .rounded_full()
+                                        .border_2()
+                                        .border_color(fill)
+                                        .bg(node.tone.color(cx)),
+                                )
+                            }),
                     )
                     .child(
                         div()
@@ -411,9 +526,11 @@ impl RenderOnce for AgentNetworkGraph {
                             .rounded(px(4.))
                             .bg(fill.opacity(0.85))
                             .truncate()
-                            .text_caption()
+                            .text_label_small()
                             .text_center()
-                            .when(is_selected, |this| this.font_medium())
+                            .when(node.kind == NetworkNodeKind::Tool, |this| {
+                                this.text_color(quiet)
+                            })
                             .child(node.label.clone()),
                     )
             })
@@ -502,8 +619,8 @@ impl RenderOnce for AgentNetworkGraph {
                         this.child(
                             h_flex()
                                 .gap_1()
-                                .text_color(accent)
-                                .child(div().size(px(6.)).rounded_full().bg(accent))
+                                .text_color(Tone::Info.color(cx))
+                                .child(div().size(px(6.)).rounded_full().bg(Tone::Info.color(cx)))
                                 .child(format!("{live} in use now")),
                         )
                     }),
@@ -522,7 +639,6 @@ impl RenderOnce for AgentNetworkGraph {
                     .m_1()
                     .h(px(self.height))
                     .rounded(radius_lg)
-                    .bg(chip.opacity(0.25))
                     .when(is_focused, |this| this.focus_ring_style(window, cx))
                     // A click on empty space clears the selection. It sits on
                     // its own layer, which has no role, so the group is not
@@ -545,30 +661,39 @@ impl RenderOnce for AgentNetworkGraph {
                                 }
                             }),
                     )
-                    .child(
-                        canvas(
-                            |_, _, _| {},
-                            move |bounds, _, window, _| {
-                                let at = |(x, y): (f32, f32)| {
-                                    point(
-                                        bounds.origin.x + bounds.size.width * x,
-                                        bounds.origin.y + bounds.size.height * y,
-                                    )
-                                };
-                                for (from, to, width, color) in &strokes {
-                                    let mut path = PathBuilder::stroke(px(*width));
-                                    path.move_to(at(*from));
-                                    path.line_to(at(*to));
-                                    if let Ok(path) = path.build() {
-                                        window.paint_path(path, *color);
-                                    }
-                                }
-                            },
+                    .when(live > 0 && !spots.is_empty(), |this| {
+                        // A soft light behind whoever leads, while work runs.
+                        let (x, y) = spots[0];
+                        this.child(
+                            div()
+                                .absolute()
+                                .left(relative(x))
+                                .top(relative(y))
+                                .size(px(8.))
+                                .m(px(-4.))
+                                .rounded_full()
+                                .shadow(vec![BoxShadow {
+                                    color: Tone::Info.color(cx).opacity(0.22),
+                                    offset: point(px(0.), px(0.)),
+                                    blur_radius: px(70.),
+                                    spread_radius: px(52.),
+                                    inset: false,
+                                }]),
                         )
-                        .absolute()
-                        .inset_0()
-                        .size_full(),
-                    )
+                    })
+                    .child(if still || live == 0 {
+                        wires(strokes, None).into_any_element()
+                    } else {
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .with_animation(
+                                ElementId::NamedChild(self.id.clone().into(), "light".into()),
+                                Animation::new(Duration::from_millis(2400)).repeat(),
+                                move |this, t| this.child(wires(strokes.clone(), Some(t))),
+                            )
+                            .into_any_element()
+                    })
                     .children(labels)
                     .children(node_views),
             )
@@ -580,12 +705,67 @@ impl RenderOnce for AgentNetworkGraph {
                     .border_color(line)
                     .text_caption()
                     .text_color(quiet)
-                    .child(
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .child(div().flex_1().min_w_0().truncate().child(
                         detail.unwrap_or_else(|| "Select a node to see who it talks to.".into()),
+                    ))
+                    .children(
+                        [
+                            ("In use", Tone::Info),
+                            ("Needs you", Tone::Warning),
+                            ("Failed", Tone::Danger),
+                        ]
+                        .map(|(words, tone)| {
+                            h_flex()
+                                .flex_none()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .w(px(12.))
+                                        .h(px(2.))
+                                        .rounded(px(1.))
+                                        .bg(tone.color(cx)),
+                                )
+                                .child(words)
+                        }),
                     ),
             )
             .refine_style(&self.style)
     }
+}
+
+/// The links, drawn, with a light running along the ones in use at `t`.
+fn wires(strokes: Vec<(Vec<Spot>, f32, Hsla, bool)>, t: Option<f32>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (left, top) = (
+                bounds.origin.x.to_f64() as f32,
+                bounds.origin.y.to_f64() as f32,
+            );
+            let (wide, high) = (
+                bounds.size.width.to_f64() as f32,
+                bounds.size.height.to_f64() as f32,
+            );
+            for (route, width, color, lit) in &strokes {
+                let points: Vec<_> = route
+                    .iter()
+                    .map(|(x, y)| (left + wide * x, top + high * y))
+                    .collect();
+                let line = round_corners(&points, 10.);
+                let rest = if *lit && t.is_some() { 0.45 } else { 1. };
+                wire_stroke(&line, *width, color.opacity(rest), window);
+                if let Some(t) = t.filter(|_| *lit) {
+                    wire_light(&line, t, *color, window);
+                }
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
 }
 
 #[cfg(test)]
@@ -642,5 +822,22 @@ mod tests {
             "Linked to b, 9 messages, in use now; Writer, 1 message"
         );
         assert_eq!(link_words(&nodes, &[], "hub"), "No links yet");
+    }
+
+    #[test]
+    fn links_run_level_and_upright_and_miss_other_nodes() {
+        let spots = [(0.2, 0.5), (0.5, 0.5), (0.8, 0.5), (0.8, 0.9)];
+        let routes = route_links(&spots, &[(0, 1), (0, 2), (1, 3)]);
+        assert_eq!(routes[0], [spots[0], spots[1]]);
+        for way in &routes {
+            for pair in way.windows(2) {
+                assert!(pair[0].0 == pair[1].0 || pair[0].1 == pair[1].1);
+            }
+        }
+        assert_eq!(
+            (routes[2][0], *routes[2].last().unwrap()),
+            (spots[1], spots[3])
+        );
+        assert!(routes[2].iter().all(|spot| *spot != spots[2]));
     }
 }

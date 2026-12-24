@@ -10,10 +10,12 @@
 //! share of the whole.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
+    v_flex,
 };
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
@@ -21,7 +23,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, Tone, panel, resting_shadow, shell, shell_header};
 
 /// One step's cost, and the steps inside it.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +36,14 @@ pub struct CostStep {
     pub cost: u32,
     /// Tokens it used on its own.
     pub tokens: u32,
+    /// The tokens it read and the tokens it wrote, when known.
+    pub split: Option<(u32, u32)>,
+    /// How long it took, when known.
+    pub time: Option<Duration>,
+    /// The model it ran on, shown quietly after its name.
+    pub model: Option<SharedString>,
+    /// Whether it is still running.
+    pub running: bool,
     /// Steps inside it.
     pub children: Vec<CostStep>,
 }
@@ -51,8 +61,52 @@ impl CostStep {
             label: label.into(),
             cost,
             tokens,
+            split: None,
+            time: None,
+            model: None,
+            running: false,
             children: Vec::new(),
         }
+    }
+
+    /// Say how its tokens divide into read and written.
+    pub fn split(mut self, read: u32, written: u32) -> Self {
+        self.split = Some((read, written));
+        self
+    }
+
+    /// Say how long it took on its own.
+    pub fn time(mut self, time: Duration) -> Self {
+        self.time = Some(time);
+        self
+    }
+
+    /// Name the model it ran on.
+    pub fn model(mut self, model: impl Into<SharedString>) -> Self {
+        self.model = Some(model.into());
+        self
+    }
+
+    /// Show it as still running.
+    pub fn running(mut self, running: bool) -> Self {
+        self.running = running;
+        self
+    }
+
+    /// Its own figures, or with `all` everything inside it too.
+    fn figures(&self, all: bool) -> Figures {
+        let mut sum = Figures {
+            cost: self.cost as u64,
+            tokens: self.tokens as u64,
+            split: self.split.map(|(a, b)| (a as u64, b as u64)),
+            time: self.time,
+        };
+        if all {
+            for child in &self.children {
+                sum.add(&child.figures(true));
+            }
+        }
+        sum
     }
 
     /// Add a step inside it.
@@ -66,6 +120,68 @@ impl CostStep {
         (if tokens { self.tokens } else { self.cost }) as u64
             + self.children.iter().map(|c| c.total(tokens)).sum::<u64>()
     }
+}
+
+/// What a step or a run adds up to.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Figures {
+    cost: u64,
+    tokens: u64,
+    split: Option<(u64, u64)>,
+    time: Option<Duration>,
+}
+
+impl Figures {
+    fn add(&mut self, other: &Figures) {
+        self.cost += other.cost;
+        self.tokens += other.tokens;
+        self.split = match (self.split, other.split) {
+            (Some((a, b)), Some((c, d))) => Some((a + c, b + d)),
+            (one, other) => one.or(other),
+        };
+        self.time = match (self.time, other.time) {
+            (Some(a), Some(b)) => Some(a + b),
+            (one, other) => one.or(other),
+        };
+    }
+}
+
+/// A step's time: "2.9s", "1m 04s".
+fn time_words(time: Duration) -> String {
+    let seconds = time.as_secs_f64();
+    if seconds < 60. {
+        format!("{seconds:.1}s")
+    } else {
+        format!("{}m {:02}s", time.as_secs() / 60, time.as_secs() % 60)
+    }
+}
+
+/// The step that cost the most on its own, wherever it sits.
+fn dearest(steps: &[CostStep]) -> Option<&CostStep> {
+    steps
+        .iter()
+        .flat_map(|step| [Some(step), dearest(&step.children)])
+        .flatten()
+        .max_by_key(|step| step.cost)
+}
+
+/// Even marks along the axis, about three of them, at tidy values.
+fn axis_marks(total: u64) -> Vec<u64> {
+    if total == 0 {
+        return vec![0];
+    }
+    let rough = total as f64 / 3.;
+    let unit = 10f64.powf(rough.log10().floor());
+    let step = [1., 2., 5., 10.]
+        .into_iter()
+        .map(|n| n * unit)
+        .find(|step| *step >= rough)
+        .unwrap_or(10. * unit)
+        .max(1.) as u64;
+    (0..)
+        .map(|n| n * step)
+        .take_while(|at| *at < total)
+        .collect()
 }
 
 /// A row of the waterfall: where its bar starts and how long it is.
@@ -130,7 +246,9 @@ pub fn measure_words(value: u64, tokens: bool) -> String {
         }
     } else {
         let cents = value as f64 / 100.;
-        if cents < 100. {
+        if value == 0 {
+            "$0".into()
+        } else if cents < 100. {
             format!("{cents:.1}\u{a2}")
         } else {
             format!("${:.2}", cents / 100.)
@@ -157,6 +275,8 @@ pub struct CostBreakdownWaterfall {
     id: ElementId,
     style: StyleRefinement,
     steps: Vec<CostStep>,
+    title: SharedString,
+    subtitle: Option<SharedString>,
     tokens: bool,
     open: Vec<SharedString>,
     selected: Option<SharedString>,
@@ -172,6 +292,8 @@ impl CostBreakdownWaterfall {
             id: id.into(),
             style: StyleRefinement::default(),
             steps,
+            title: "Run cost".into(),
+            subtitle: None,
             tokens: false,
             open: Vec::new(),
             selected: None,
@@ -179,6 +301,18 @@ impl CostBreakdownWaterfall {
             on_toggle: None,
             on_measure: None,
         }
+    }
+
+    /// Name the run in the header.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Add a quiet line under the title.
+    pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
     }
 
     /// Show tokens instead of cost.
@@ -230,23 +364,72 @@ impl Styled for CostBreakdownWaterfall {
     }
 }
 
+/// How wide the names column is.
+const NAMES: f32 = 210.;
+
 impl RenderOnce for CostBreakdownWaterfall {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
+        let line = isonomic_ui::component::look::ink::hairline(cx);
         let chip = theme.muted;
-        let accent = theme.primary;
+        let picked = isonomic_ui::component::look::ink::wash_strong(cx);
+        let accent = isonomic_ui::component::look::data_palette(cx)[4];
         let radius = theme.radius;
-        let radius_lg = theme.radius_lg;
         let tokens = self.tokens;
 
         let rows = waterfall(&self.steps, &self.open, tokens);
         let total: u64 = self.steps.iter().map(|s| s.total(tokens)).sum();
         let scale = total.max(1) as f32;
         let biggest = rows.iter().map(|r| r.value).max().unwrap_or(0);
+        let mut sum = Figures::default();
+        for step in &self.steps {
+            sum.add(&step.figures(true));
+        }
+        let (with_split, with_time) = (sum.split.is_some(), sum.time.is_some());
+        let marks = axis_marks(total);
+        let running = rows
+            .iter()
+            .filter_map(|row| find(&self.steps, &row.id))
+            .any(|step| step.running);
+        // The figure columns, in the order they stand.
+        let figures = |all: &Figures, strong: bool| {
+            let cell = |width: f32, words: String, loud: bool| {
+                div()
+                    .w(px(width))
+                    .flex_none()
+                    .text_right()
+                    .text_caption()
+                    .text_color(if loud { ink } else { quiet })
+                    .when(strong && loud, |this| this.font_medium())
+                    .child(words)
+            };
+            let none = || "\u{2013}".to_string();
+            h_flex()
+                .flex_none()
+                .gap_2()
+                .when(with_split, |this| {
+                    let (read, written) = all
+                        .split
+                        .map(|(a, b)| (measure_words(a, true), measure_words(b, true)))
+                        .unwrap_or_else(|| (none(), none()));
+                    this.child(cell(44., read, false))
+                        .child(cell(44., written, false))
+                })
+                .when(!with_split || tokens, |this| {
+                    this.child(cell(48., measure_words(all.tokens, true), tokens))
+                })
+                .child(cell(48., measure_words(all.cost, false), !tokens))
+                .when(with_time, |this| {
+                    this.child(cell(
+                        48.,
+                        all.time.map(time_words).unwrap_or_else(none),
+                        false,
+                    ))
+                })
+        };
 
         let row_views: Vec<_> = rows
             .iter()
@@ -277,16 +460,19 @@ impl RenderOnce for CostBreakdownWaterfall {
                         self.id.clone().into(),
                         format!("row-{}", row.id).into(),
                     ))
-                    .h(px(28.))
-                    .gap_2()
+                    .group("step")
+                    .h(px(32.))
+                    .gap_3()
                     .px_2()
                     .rounded(radius)
                     .cursor_pointer()
                     .bg(if is_selected {
-                        chip
+                        picked
                     } else {
-                        crate::common::faded(chip.opacity(0.6), row_fade)
+                        crate::common::hover_wash_strong(row_fade, cx)
                     })
+                    .press_tint_on(if is_selected { picked } else { fill }, cx)
+                    .key_stop_inside(cx)
                     .on_hover(row_on_hover)
                     .role(Role::Button)
                     .aria_label(format!(
@@ -303,7 +489,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                     })
                     .child(
                         h_flex()
-                            .w(px(190.))
+                            .w(px(NAMES))
                             .flex_none()
                             .gap_1()
                             .pl(px(row.depth as f32 * 14.))
@@ -350,35 +536,63 @@ impl RenderOnce for CostBreakdownWaterfall {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .when(heavy, |this| this.font_medium())
+                                    .when(heavy || row.has_children, |this| this.font_medium())
                                     .child(step.label.clone()),
-                            ),
-                    )
-                    .child(
-                        div().relative().flex_1().h(px(12.)).child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .bottom_0()
-                                .left(relative(row.start as f32 / scale))
-                                .w(relative((row.value as f32 / scale).max(0.004)))
-                                .rounded(px(2.))
-                                .bg(if is_selected || heavy {
-                                    accent
-                                } else {
-                                    accent.opacity(0.55)
-                                }),
-                        ),
+                            )
+                            .children(step.model.clone().map(|model| {
+                                div()
+                                    .flex_none()
+                                    .ml_1()
+                                    .text_caption()
+                                    .text_color(quiet)
+                                    .child(model)
+                            }))
+                            .when(step.running, |this| {
+                                this.child(
+                                    div()
+                                        .flex_none()
+                                        .ml_1()
+                                        .size(px(6.))
+                                        .rounded_full()
+                                        .bg(Tone::Success.color(cx)),
+                                )
+                            }),
                     )
                     .child(
                         div()
-                            .w(px(64.))
-                            .flex_none()
-                            .text_right()
-                            .text_caption()
-                            .text_color(if heavy { ink } else { quiet })
-                            .child(measure_words(row.value, tokens)),
+                            .relative()
+                            .flex_1()
+                            .h_full()
+                            .children(marks.iter().map(|at| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left(relative(*at as f32 / scale))
+                                    .w(px(1.))
+                                    .bg(line)
+                            }))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(9.))
+                                    .h(px(14.))
+                                    .left(relative(row.start as f32 / scale))
+                                    .w(relative((row.value as f32 / scale).max(0.004)))
+                                    .min_w(px(3.))
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(accent.opacity(if heavy { 0.9 } else { 0.35 }))
+                                    .bg(accent.opacity(if heavy {
+                                        0.75
+                                    } else if is_selected {
+                                        0.4
+                                    } else {
+                                        0.18 + 0.1 * row_fade
+                                    })),
+                            ),
                     )
+                    .child(figures(&step.figures(!is_open), heavy))
             })
             .collect();
 
@@ -399,6 +613,8 @@ impl RenderOnce for CostBreakdownWaterfall {
                     this.bg(fill).shadow(resting_shadow(cx)).font_medium()
                 })
                 .when(!active, |this| this.text_color(quiet))
+                .key_stop(cx)
+                .press_tint(cx)
                 .role(Role::RadioButton)
                 .aria_label(format!("Measure in {}", label.to_lowercase()))
                 .aria_selected(active)
@@ -425,72 +641,183 @@ impl RenderOnce for CostBreakdownWaterfall {
             })
             .unwrap_or_else(|| "Select a row to see its share of the run.".into());
 
-        v_flex()
+        let stat = |label: &'static str, value: String, note: Option<String>| {
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_0p5()
+                .px_4()
+                .py_3()
+                .child(div().text_caption().text_color(quiet).child(label))
+                .child(
+                    h_flex()
+                        .items_baseline()
+                        .gap_2()
+                        .child(div().text_subheading().truncate().child(value))
+                        .children(note.map(|note| {
+                            div()
+                                .flex_none()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(note)
+                        })),
+                )
+        };
+        let head = |width: f32, words: &'static str| {
+            div().w(px(width)).flex_none().text_right().child(words)
+        };
+
+        shell(cx)
             .id(self.id.clone())
             .w_full()
-            .max_w(px(760.))
-            .rounded(radius_lg)
-            .bg(fill)
+            .max_w(px(820.))
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
+            .child(shell_header(
+                Some(Icon::new(IconName::ChartPie)),
+                self.title.clone(),
+                self.subtitle.clone().map(|words| words.into_any_element()),
+                Some(
+                    h_flex()
+                        .gap_2()
+                        .when(running, |this| {
+                            this.child(
+                                h_flex()
+                                    .gap_1p5()
+                                    .text_caption()
+                                    .text_color(Tone::Success.color(cx))
+                                    .child(
+                                        div()
+                                            .size(px(6.))
+                                            .rounded_full()
+                                            .bg(Tone::Success.color(cx)),
+                                    )
+                                    .child("Live"),
+                            )
+                        })
+                        .child(
+                            h_flex()
+                                .p_0p5()
+                                .rounded(px(7.))
+                                .bg(chip)
+                                .id(ElementId::NamedChild(
+                                    self.id.clone().into(),
+                                    "measure".into(),
+                                ))
+                                .role(Role::RadioGroup)
+                                .aria_label("Measure")
+                                .child(switch("Cost", false))
+                                .child(switch("Tokens", true)),
+                        )
+                        .into_any_element(),
+                ),
+                cx,
+            ))
             .child(
-                h_flex()
-                    .gap_2()
-                    .px_4()
-                    .py_2p5()
-                    .border_b_1()
-                    .border_color(line)
+                panel(cx)
                     .child(
-                        div()
-                            .flex_1()
-                            .font_medium()
-                            .child(format!("Run total {}", measure_words(total, tokens))),
+                        h_flex()
+                            .items_stretch()
+                            .border_b_1()
+                            .border_color(line)
+                            .child(stat("Total cost", measure_words(sum.cost, false), None))
+                            .child(div().w(px(1.)).bg(line))
+                            .child(stat(
+                                "Total tokens",
+                                measure_words(sum.tokens, true),
+                                sum.split.map(|(read, written)| {
+                                    format!(
+                                        "{} in, {} out",
+                                        measure_words(read, true),
+                                        measure_words(written, true)
+                                    )
+                                }),
+                            ))
+                            .child(div().w(px(1.)).bg(line))
+                            .children(dearest(&self.steps).map(|step| {
+                                stat(
+                                    "Most expensive",
+                                    step.label.to_string(),
+                                    Some(measure_words(step.cost as u64, false)),
+                                )
+                            })),
                     )
                     .child(
                         h_flex()
-                            .p_0p5()
-                            .rounded(px(7.))
-                            .bg(chip)
-                            .child(switch("Cost", false))
-                            .child(switch("Tokens", true)),
-                    ),
-            )
-            .child(v_flex().p_1p5().gap_px().children(row_views))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .mx_1p5()
-                    .px_2()
-                    .h(px(30.))
-                    .border_t_1()
-                    .border_color(line)
-                    .child(div().w(px(190.)).flex_none().font_medium().child("Total"))
+                            .gap_3()
+                            .px(px(14.))
+                            .h(px(30.))
+                            .border_b_1()
+                            .border_color(line)
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(div().w(px(NAMES)).flex_none().pl(px(20.)).child("Step"))
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .h(px(16.))
+                                    .children(marks.iter().map(|at| {
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .left(relative(*at as f32 / scale))
+                                            .whitespace_nowrap()
+                                            .child(measure_words(*at, tokens))
+                                    })),
+                            )
+                            .child(
+                                h_flex()
+                                    .flex_none()
+                                    .gap_2()
+                                    .when(with_split, |this| {
+                                        this.child(head(44., "In")).child(head(44., "Out"))
+                                    })
+                                    .when(!with_split || tokens, |this| {
+                                        this.child(head(48., "Tokens"))
+                                    })
+                                    .child(head(48., "Cost"))
+                                    .when(with_time, |this| this.child(head(48., "Time"))),
+                            ),
+                    )
+                    .child(v_flex().p_1p5().children(row_views))
                     .child(
-                        div()
-                            .flex_1()
-                            .h(px(12.))
-                            .rounded(px(2.))
-                            .bg(ink.opacity(0.7)),
+                        h_flex()
+                            .gap_3()
+                            .px(px(14.))
+                            .h(px(36.))
+                            .border_t_1()
+                            .border_color(line)
+                            .child(
+                                div()
+                                    .w(px(NAMES))
+                                    .flex_none()
+                                    .pl(px(20.))
+                                    .font_medium()
+                                    .child("Total"),
+                            )
+                            .child(
+                                div().relative().flex_1().h(px(14.)).child(
+                                    div()
+                                        .size_full()
+                                        .rounded(px(4.))
+                                        .border_1()
+                                        .border_color(line)
+                                        .bg(chip),
+                                ),
+                            )
+                            .child(figures(&sum, true)),
                     )
                     .child(
                         div()
-                            .w(px(64.))
-                            .flex_none()
-                            .text_right()
-                            .text_label_small()
-                            .child(measure_words(total, tokens)),
+                            .px(px(14.))
+                            .py_2()
+                            .border_t_1()
+                            .border_color(line)
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(detail),
                     ),
-            )
-            .child(
-                div()
-                    .px_4()
-                    .py_2()
-                    .border_t_1()
-                    .border_color(line)
-                    .text_caption()
-                    .text_color(quiet)
-                    .child(detail),
             )
             .refine_style(&self.style)
     }

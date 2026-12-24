@@ -21,14 +21,22 @@ pub struct AgentNetworkGraphStory {
 fn nodes() -> Vec<NetworkNode> {
     use NetworkNodeKind::*;
     vec![
-        NetworkNode::new("lead", "Close coordinator", Agent).tone(Tone::Info),
-        NetworkNode::new("recon", "Reconciler", Agent).tone(Tone::Info),
-        NetworkNode::new("ledger", "Ledger", Tool),
-        NetworkNode::new("bank", "Bank feed", Tool),
-        NetworkNode::new("cards", "Card matcher", Agent).tone(Tone::Danger),
-        NetworkNode::new("payables", "Payables assistant", Agent).tone(Tone::Warning),
-        NetworkNode::new("maya", "Maya Okafor", Person),
-        NetworkNode::new("mail", "Mail", Tool),
+        NetworkNode::new("lead", "Close coordinator", Agent)
+            .at(0.5, 0.5)
+            .tone(Tone::Info),
+        NetworkNode::new("recon", "Reconciler", Agent)
+            .at(0.5, 0.15)
+            .tone(Tone::Info),
+        NetworkNode::new("ledger", "Ledger", Tool).at(0.86, 0.15),
+        NetworkNode::new("bank", "Bank feed", Tool).at(0.14, 0.15),
+        NetworkNode::new("cards", "Card matcher", Agent)
+            .at(0.86, 0.5)
+            .tone(Tone::Danger),
+        NetworkNode::new("payables", "Payables assistant", Agent)
+            .at(0.5, 0.84)
+            .tone(Tone::Warning),
+        NetworkNode::new("maya", "Maya Okafor", Person).at(0.14, 0.5),
+        NetworkNode::new("mail", "Mail", Tool).at(0.86, 0.84),
     ]
 }
 

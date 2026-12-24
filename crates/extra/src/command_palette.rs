@@ -12,10 +12,10 @@
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, h_flex,
+    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, StyledExt as _, h_flex,
     input::{Input, InputEvent, InputState},
     key_hint::KeyHint,
-    v_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
@@ -46,6 +46,8 @@ pub struct PaletteCommand {
     pub icon: Option<SharedString>,
     /// A quiet note at the end of its row, such as a date or a count.
     pub meta: Option<SharedString>,
+    /// Where it happens or what it covers, quiet beside its name.
+    pub detail: Option<SharedString>,
 }
 
 impl PaletteCommand {
@@ -63,7 +65,14 @@ impl PaletteCommand {
             unavailable: None,
             icon: None,
             meta: None,
+            detail: None,
         }
+    }
+
+    /// Say where it happens or what it covers, quietly beside its name.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
     }
 
     /// Put an icon in front of its name: any icon in the catalog
@@ -148,7 +157,7 @@ impl Default for PaletteOptions {
             width: px(520.),
             input_size: Size::Medium,
             escape_hint: false,
-            row_height: px(32.),
+            row_height: px(40.),
             keep_groups: false,
             footer_hints: None,
             select_first: true,
@@ -237,7 +246,7 @@ impl CommandPalette {
         cx.notify();
     }
 
-    /// Set the height of each row. The default is 32 px.
+    /// Set the height of each row. The default is 40 px.
     pub fn set_row_height(&mut self, height: Pixels, cx: &mut Context<Self>) {
         self.options.row_height = height;
         cx.notify();
@@ -396,8 +405,8 @@ impl Render for CommandPalette {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
-        let chip = theme.muted;
+        let line = look::ink::hairline(cx);
+        let chip = fill.blend(look::ink::wash_strong(cx));
         let rows = self.rows(cx);
         let count = rows.len();
         let selected = self.selected(count);
@@ -435,20 +444,20 @@ impl Render for CommandPalette {
                     .children(heading.clone().map(|h| {
                         div()
                             .px_2()
-                            .pt_2()
-                            .pb_1()
-                            .text_label_small()
+                            .pt_3()
+                            .pb_1p5()
+                            .text_eyebrow()
                             .text_color(quiet)
-                            .child(h)
+                            .child(h.to_uppercase())
                     }))
                     .child(
                         h_flex()
                             .id(ElementId::Name(row_id))
                             .test_support()
-                            .gap_2()
+                            .gap_2p5()
                             .px_2()
                             .h(row_height)
-                            .rounded(px(6.))
+                            .rounded(px(8.))
                             .when(selected == Some(ix), |this| this.bg(chip))
                             .when(!off, |this| this.cursor_pointer())
                             .when(!off && selected != Some(ix), |this| this.press_tint(cx))
@@ -466,21 +475,45 @@ impl Render for CommandPalette {
                                 }
                             }))
                             .children(command.icon.clone().map(|path| {
-                                Icon::default()
-                                    .path(path)
-                                    .small()
+                                div()
                                     .flex_none()
-                                    .text_color(quiet)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(24.))
+                                    .rounded(px(6.))
+                                    .bg(fill)
+                                    .shadow(look::surface::resting(cx))
+                                    .child(
+                                        Icon::default()
+                                            .path(path)
+                                            .size(px(14.))
+                                            .text_color(if off { quiet } else { ink }),
+                                    )
                             }))
                             .child(
                                 v_flex()
                                     .flex_1()
                                     .min_w_0()
                                     .child(
-                                        div()
-                                            .truncate()
-                                            .when(off, |this| this.text_color(quiet))
-                                            .child(command.name.clone()),
+                                        h_flex()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .font_medium()
+                                                    .when(off, |this| this.text_color(quiet))
+                                                    .child(command.name.clone()),
+                                            )
+                                            .children(command.detail.clone().map(|detail| {
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .text_color(quiet)
+                                                    .child(detail)
+                                            })),
                                     )
                                     .children(command.unavailable.clone().map(|why| {
                                         div().text_caption().text_color(quiet).truncate().child(why)
@@ -579,7 +612,7 @@ impl Render for CommandPalette {
                 v_flex()
                     .id("palette-list")
                     .test_support()
-                    .max_h(px(340.))
+                    .max_h(px(380.))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .p_1()

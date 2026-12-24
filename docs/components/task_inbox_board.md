@@ -194,8 +194,8 @@ fn side_panel() -> impl IntoElement {
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the layout switch and the buttons on the cards |
-| `Enter` / `Space` | Presses the focused button: Board, List, Approve, Reject, Retry or Open |
+| `Tab` | Moves through the layout switch, the cards and their buttons |
+| `Enter` / `Space` | Opens or closes the focused card, or presses the focused button: Board, List, Approve, Reject, Retry or Open |
 
 ## Accessibility
 
@@ -211,6 +211,7 @@ fn side_panel() -> impl IntoElement {
 - Running tasks show a small spinner, and their clocks tick once a second
 - Cards open in place to their last steps and the buttons for what can be
   done now
+- The first task waiting for an answer is open until another card is pressed
 - A status change moves the card to its new column on the next render,
   without a glide
 

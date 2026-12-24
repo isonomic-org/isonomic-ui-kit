@@ -779,6 +779,8 @@ impl ModelRouter {
                     .role(Role::Row)
                     .aria_label(spoken_route(m, share))
                     .h(px(32.))
+                    .rounded(px(6.))
+                    .hover(|this| this.bg(look::ink::wash_strong(cx)))
                     .opacity(self.fade(ix))
                     .on_hover(
                         cx.listener(move |this, on: &bool, _, cx| this.set_hovered(ix, *on, cx)),

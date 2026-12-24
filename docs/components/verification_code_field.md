@@ -140,7 +140,12 @@ fn focus_code(field: &Entity<VerificationCodeField>, window: &mut Window, cx: &m
 | --- | --- | --- | --- |
 | `new` | `(usize, &mut Context<Self>)` | none | Boxes for a code of that many digits, at least one. |
 | `groups` | `Vec<usize>` | one group | Splits the boxes, such as `vec![3, 3]`, with a short dash between groups; ignored unless the sizes add up to the length. |
+| `heading` | `impl Into<SharedString>` | none | A heading over the boxes, which then sit on a card. |
+| `sent_to` | `impl Into<SharedString>` | none | The address the code went to, named under the heading. |
+| `icon` | `impl Into<Icon>` | none | An icon above the heading. |
+| `footer` | `impl Into<SharedString>` | none | A quiet line under everything. |
 | `code` | returns `&str` | empty | The digits typed so far. |
+| `set_code` | `(&str, cx)` | empty | Fills the boxes, such as from a message the app read. |
 | `set_checking` | `bool` | `false` | Locks and dims the boxes and shows "Checking…" under them. |
 | `set_error` | `Option<SharedString>` | `None` | Shows the message in red under red boxes and clears the digits; `None` removes it. Typing again also removes it. |
 | `set_resend_in` | `Option<u32>` | `None` | Shows the resend line with the seconds left, such as "Resend in 0:45"; `Some(0)` makes it a link, `None` hides it. |

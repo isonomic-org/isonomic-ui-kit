@@ -179,11 +179,16 @@ impl Render for Picked {
 | `tokens` | `bool` | `false` | Measures the bars in tokens instead of cost. |
 | `open` | `Vec<SharedString>` | empty | The ids of the steps that are unfolded. |
 | `selected` | `Option<SharedString>` | `None` | The step whose share is named in the footer. |
+| `title` / `subtitle` | `impl Into<SharedString>` | none | A heading, and a line under it such as when the run began. |
 | `on_select` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the id of a clicked row. |
 | `on_toggle` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the id of a step folded or unfolded. |
 | `on_measure` | `Fn(bool, &mut Window, &mut App)` | none | Runs when the switch is used, with `true` for tokens. |
 | `CostStep::new` | `(id, label, u32, u32)` | none | A step with its own cost in hundredths of a cent and its own tokens. |
 | `CostStep::child` | `CostStep` | none | Adds a step inside this one. |
+| `CostStep::split` | `(u32, u32)` | none | The tokens read and the tokens written, each in a column. |
+| `CostStep::time` | `Duration` | none | How long it took. |
+| `CostStep::model` | `impl Into<SharedString>` | none | The model it ran on. |
+| `CostStep::running` | `bool` | `false` | Marks the step, and the run, as still going. |
 | `CostStep::total` | `fn(&self, bool) -> u64` | none | The step's total with everything inside it, in cost or tokens. |
 
 The waterfall implements `Styled`. The module also exports `waterfall`,
@@ -194,7 +199,8 @@ as cents or dollars and tokens in short form, such as "12.4k".
 
 | Key | Action |
 | --- | --- |
-| none | The rows, folds and measure switch respond to the pointer only; the waterfall is not a keyboard stop yet. Offer the same choices elsewhere in your view when keyboard use matters. |
+| `Tab` | Moves through the measure switch and the rows |
+| `Enter` / `Space` | Selects the focused row |
 
 ## Accessibility
 

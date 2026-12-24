@@ -19,13 +19,15 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window,
+    div, prelude::FluentBuilder as _, px, relative,
 };
+
+use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
 
 /// How often the running clocks redraw.
 const TICK: Duration = Duration::from_secs(1);
@@ -350,6 +352,16 @@ impl RenderOnce for TaskInboxBoard {
             let ui = ui.read(cx);
             (ui.layout, ui.open.clone(), ui.changed.clone())
         };
+        // Until one is opened or closed, the first task waiting for an answer
+        // shows its steps.
+        let open = match open {
+            Some(open) => Some(open).filter(|id| !id.is_empty()),
+            None => self
+                .tasks
+                .iter()
+                .find(|t| t.status == InboxStatus::Waiting && !changed.contains_key(&t.id))
+                .map(|t| t.id.clone()),
+        };
         let layout = self.layout.unwrap_or(own_layout);
 
         // The tasks as shown, with any change the board made itself.
@@ -440,14 +452,19 @@ impl RenderOnce for TaskInboxBoard {
                     .into_any_element(),
                 InboxStatus::Waiting => h_flex()
                     .gap_1p5()
-                    .text_color(warning)
-                    .child(div().size(px(7.)).rounded_full().bg(warning))
-                    .child("Waiting for you")
+                    .child(
+                        Icon::new(IconName::TriangleAlert)
+                            .xsmall()
+                            .text_color(warning),
+                    )
+                    .child(match task.started {
+                        Some(at) => format!("Waiting for you \u{b7} {}", clock(at.elapsed())),
+                        None => "Waiting for you".into(),
+                    })
                     .into_any_element(),
                 InboxStatus::Failed => h_flex()
                     .gap_1p5()
-                    .text_color(danger)
-                    .child(Icon::new(IconName::CircleAlert).xsmall())
+                    .child(Icon::new(IconName::CircleAlert).xsmall().text_color(danger))
                     .child("Failed")
                     .into_any_element(),
             };
@@ -466,94 +483,115 @@ impl RenderOnce for TaskInboxBoard {
                         .child(Icon::new(IconName::Settings2).xsmall())
                         .child(tools.to_string())
                 }));
-            let details = is_open.then(|| {
-                let actions = match task.status {
-                    InboxStatus::Waiting => h_flex()
-                        .gap_1p5()
-                        .child(
-                            Button::new(("inbox-approve", ix))
-                                .primary()
-                                .xsmall()
-                                .label("Approve")
-                                .on_click(act(
-                                    self.on_approve.clone(),
-                                    Some((InboxStatus::Running, false)),
-                                    task.clone(),
-                                )),
-                        )
-                        .child(
-                            Button::new(("inbox-reject", ix))
-                                .outline()
-                                .xsmall()
-                                .label("Reject")
-                                .on_click(act(
-                                    self.on_reject.clone(),
-                                    Some((InboxStatus::Failed, false)),
-                                    task.clone(),
-                                )),
-                        )
-                        .into_any_element(),
-                    InboxStatus::Failed => Button::new(("inbox-retry", ix))
-                        .outline()
-                        .xsmall()
-                        .icon(IconName::RotateCw)
-                        .label("Retry")
-                        .on_click(act(
-                            self.on_retry.clone(),
-                            Some((InboxStatus::Running, true)),
-                            task.clone(),
-                        ))
-                        .into_any_element(),
-                    InboxStatus::Running | InboxStatus::Done if self.on_open.is_some() => {
-                        Button::new(("inbox-open", ix))
+            let details =
+                is_open.then(|| {
+                    let actions = match task.status {
+                        InboxStatus::Waiting => h_flex()
+                            .gap_1p5()
+                            .child(
+                                Button::new(("inbox-reject", ix))
+                                    .outline()
+                                    .small()
+                                    .label("Reject")
+                                    .on_click(act(
+                                        self.on_reject.clone(),
+                                        Some((InboxStatus::Failed, false)),
+                                        task.clone(),
+                                    )),
+                            )
+                            .child(
+                                Button::new(("inbox-approve", ix))
+                                    .primary()
+                                    .small()
+                                    .label("Approve")
+                                    .on_click(act(
+                                        self.on_approve.clone(),
+                                        Some((InboxStatus::Running, false)),
+                                        task.clone(),
+                                    )),
+                            )
+                            .into_any_element(),
+                        InboxStatus::Failed => Button::new(("inbox-retry", ix))
                             .outline()
                             .xsmall()
-                            .icon(IconName::ExternalLink)
-                            .label("Open")
-                            .on_click(act(self.on_open.clone(), None, task.clone()))
-                            .into_any_element()
-                    }
-                    _ => div().into_any_element(),
-                };
-                v_flex()
-                    .gap_1p5()
-                    .pt_2()
-                    .mt_1()
-                    .border_t_1()
-                    .border_color(line)
-                    .children(task.agent.clone().map(|agent| {
-                        h_flex()
-                            .gap_1()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(Icon::new(IconName::Bot).xsmall())
-                            .child(agent)
-                    }))
-                    .children(task.steps.iter().enumerate().map(|(at, step)| {
-                        let last = at + 1 == task.steps.len();
-                        h_flex()
-                            .gap_2()
-                            .text_caption()
-                            .child(div().flex_none().size(px(6.)).rounded_full().bg(if last {
-                                color
-                            } else {
-                                quiet.opacity(0.4)
-                            }))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .when(!last, |this| this.text_color(quiet))
-                                    .child(step.label.clone()),
-                            )
-                            .children(
-                                step.when
-                                    .clone()
-                                    .map(|when| div().flex_none().text_color(quiet).child(when)),
-                            )
-                    }))
-                    .child(h_flex().pt_1().child(actions))
-            });
+                            .icon(IconName::RotateCw)
+                            .label("Retry")
+                            .on_click(act(
+                                self.on_retry.clone(),
+                                Some((InboxStatus::Running, true)),
+                                task.clone(),
+                            ))
+                            .into_any_element(),
+                        InboxStatus::Running | InboxStatus::Done if self.on_open.is_some() => {
+                            Button::new(("inbox-open", ix))
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::ExternalLink)
+                                .label("Open")
+                                .on_click(act(self.on_open.clone(), None, task.clone()))
+                                .into_any_element()
+                        }
+                        _ => div().into_any_element(),
+                    };
+                    v_flex()
+                        .gap_1p5()
+                        .pt_2()
+                        .mt_1()
+                        .border_t_1()
+                        .border_color(line)
+                        .children(task.agent.clone().map(|agent| {
+                            div().pb_0p5().text_caption().text_color(quiet).child(agent)
+                        }))
+                        .children(task.steps.iter().enumerate().map(|(at, step)| {
+                            let last = at + 1 == task.steps.len();
+                            h_flex()
+                                .items_start()
+                                .gap_2()
+                                .text_caption()
+                                .line_height(px(17.))
+                                .child(
+                                    // A dot, joined to the next one by a line.
+                                    div()
+                                        .relative()
+                                        .flex_none()
+                                        .self_stretch()
+                                        .w(px(6.))
+                                        .when(!last, |this| {
+                                            this.child(
+                                                div()
+                                                    .absolute()
+                                                    .top(px(12.))
+                                                    .bottom(px(-9.))
+                                                    .left(px(2.5))
+                                                    .w(px(1.))
+                                                    .bg(line),
+                                            )
+                                        })
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .top(px(6.))
+                                                .left(px(0.5))
+                                                .size(px(5.))
+                                                .rounded_full()
+                                                .bg(if last { color } else { quiet.opacity(0.4) }),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .when(!last, |this| this.text_color(quiet))
+                                        .child(step.label.clone()),
+                                )
+                                .children(
+                                    step.when.clone().map(|when| {
+                                        div().flex_none().text_color(quiet).child(when)
+                                    }),
+                                )
+                        }))
+                        .child(h_flex().justify_end().pt_1().child(actions))
+                });
             let ui_toggle = ui.clone();
             let id = task.id.clone();
             let (hover_fade, hover_listener) = hovers[ix].clone();
@@ -563,33 +601,40 @@ impl RenderOnce for TaskInboxBoard {
                 .id(("inbox-task", ix))
                 .gap_1()
                 .p_3()
-                .rounded(radius)
-                .border_1()
-                .border_color(if is_open { accent.opacity(0.5) } else { line })
-                .bg(fill)
+                .rounded(radius + px(2.))
+                .bg(look::mix(fill, fill.blend(ink.opacity(0.03)), hover_fade))
+                .shadow(resting_shadow(cx))
                 .cursor_pointer()
-                .when(!is_open, |this| {
-                    this.border_color(isonomic_ui::component::look::mix(
-                        line,
-                        accent.opacity(0.35),
-                        hover_fade,
-                    ))
-                })
+                .key_stop(cx)
+                .role(Role::Button)
+                .aria_label(format!("{}, {}", task.title, state_words(task)))
+                .aria_expanded(is_open)
+                .active(|this| this.bg(fill.blend(ink.opacity(0.06))))
                 .on_hover(hover_on_hover)
                 .on_click(move |_, _, cx| {
                     ui_toggle.update(cx, |ui, cx| {
-                        ui.open = if ui.open.as_ref() == Some(&id) {
-                            None
+                        ui.open = Some(if is_open {
+                            SharedString::default()
                         } else {
-                            Some(id.clone())
-                        };
+                            id.clone()
+                        });
                         cx.notify();
                     })
                 })
                 .child(
                     h_flex()
                         .gap_2()
-                        .child(div().flex_none().size(px(8.)).rounded(px(2.)).bg(color))
+                        .child(pixel_mark(
+                            ElementId::NamedChild(
+                                self.id.clone().into(),
+                                format!("mark-{}", task.id).into(),
+                            ),
+                            task.agent.as_ref().unwrap_or(&task.title),
+                            color,
+                            task.status == InboxStatus::Running,
+                            cx.reduce_motion(),
+                            4.,
+                        ))
                         .child(
                             div()
                                 .flex_1()
@@ -642,18 +687,27 @@ impl RenderOnce for TaskInboxBoard {
         let heading = |section: Section, count: usize| {
             h_flex()
                 .gap_2()
-                .px_1()
-                .text_label_small()
+                .px_1p5()
+                .pt_0p5()
                 .text_color(quiet)
-                .child(div().flex_1().child(section.heading()))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_eyebrow()
+                        .child(section.heading().to_uppercase()),
+                )
                 .child(
                     div()
                         .px_1p5()
-                        .rounded(px(4.))
+                        .rounded(px(5.))
+                        .text_label_small()
                         .bg(if section == Section::NeedsYou && count > 0 {
-                            warning.opacity(0.18)
+                            warning.opacity(0.16)
                         } else {
-                            chip
+                            look::ink::wash_strong(cx)
+                        })
+                        .when(section == Section::NeedsYou && count > 0, |this| {
+                            this.text_color(warning)
                         })
                         .child(count.to_string()),
                 )
@@ -667,10 +721,10 @@ impl RenderOnce for TaskInboxBoard {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .gap_2()
-                        .p_2()
+                        .gap_1p5()
+                        .p_1()
                         .rounded(radius_lg)
-                        .bg(chip.opacity(0.5))
+                        .bg(look::ink::wash(cx))
                         .child(heading(*section, here.len()))
                         .children(here.iter().map(|(ix, task)| card(*ix, task, false)))
                         .when(here.is_empty(), |this| {

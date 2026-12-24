@@ -94,8 +94,12 @@ impl Render for LiveCursorsOverlayStory {
             .people(
                 vec![
                     Collaborator::person("maya", "Maya"),
-                    Collaborator::agent("recon", "Reconciler"),
-                    Collaborator::agent("lead", "Coordinator"),
+                    Collaborator::agent("recon", "Reconciler")
+                        .doing("Checking the refunds")
+                        .cost("$0.07"),
+                    Collaborator::agent("lead", "Coordinator")
+                        .doing("Reading the sign-off")
+                        .cost("$0.12"),
                 ],
                 vec![
                     Presence {
@@ -118,6 +122,13 @@ impl Render for LiveCursorsOverlayStory {
                     },
                 ],
             )
+            .place("Finance / Close notes")
+            .cost("$0.19")
+            .table(vec![
+                vec!["Month".into(), "Revenue".into(), "Costs".into()],
+                vec!["February".into(), "$173,800".into(), "$118,400".into()],
+                vec!["March".into(), "$184,200".into(), "$121,900".into()],
+            ])
             .suggestions(self.suggestions.clone())
             .on_resolve(move |id, _, _, cx| {
                 resolve.update(cx, |this, cx| {
