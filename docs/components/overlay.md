@@ -82,6 +82,13 @@ Buttons keep their own hover, pressed and cursor styles. Wrap each one in
 key window, which an overlay never is, so the overlay asks for the hand
 itself.
 
+While another application is active, macOS ignores that unless the application
+sets an undocumented property of its connection to the window server. The
+overlay sets it when a pointer first reaches a surface. A store that refuses
+undocumented calls may refuse an application that has it: turn off the
+crate's default feature `background-cursor` to leave it out. The pointer is
+then an arrow over a button while another application is active.
+
 ```rust
 use isonomic_ui::component::Sizable as _;
 use isonomic_ui::component::button::Button;

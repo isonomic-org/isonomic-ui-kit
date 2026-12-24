@@ -9,6 +9,12 @@ description = "Panels for Isonomic UI that float over other applications."
 [lib]
 path = "src/lib.rs"
 
+[features]
+default = ["background-cursor"]
+# Shows a hand over a button while another application is active, through an
+# undocumented macOS call.
+background-cursor = []
+
 [dependencies]
 anyhow.workspace = true
 isonomic-ui = { workspace = true }
