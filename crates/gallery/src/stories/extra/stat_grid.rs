@@ -33,7 +33,7 @@ impl StatGridStory {
     fn stats(week: usize) -> Vec<Stat> {
         if week == 0 {
             vec![
-                Stat::new("sales", "Plants sold", "1,204")
+                Stat::new("sales", "Plants sold", "1,318")
                     .delta(8.4)
                     .hint("vs last week")
                     .trend([820., 910., 870., 1010., 990., 1110., 1204.])
@@ -54,7 +54,7 @@ impl StatGridStory {
             ]
         } else {
             vec![
-                Stat::new("sales", "Plants sold", "1,531")
+                Stat::new("sales", "Plants sold", "1,642")
                     .delta(27.2)
                     .hint("vs last week")
                     .trend([910., 870., 1010., 990., 1110., 1204., 1531.])

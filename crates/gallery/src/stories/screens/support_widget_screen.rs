@@ -40,7 +40,7 @@ const PANEL_HEIGHT: f32 = 640.;
 fn team() -> Vec<Identity> {
     vec![
         Identity::agent("Leafline assistant").presence(Presence::Online),
-        Identity::person("Priya Nair").presence(Presence::Online),
+        Identity::person("Asha Menon").presence(Presence::Online),
         Identity::person("Sam Okoro").presence(Presence::Away),
     ]
 }
@@ -88,7 +88,7 @@ impl SupportWidgetScreenStory {
             .child(if handed {
                 IdentityAvatar::new(
                     (id, 0usize),
-                    Identity::person("Priya Nair").presence(Presence::Online),
+                    Identity::person("Asha Menon").presence(Presence::Online),
                 )
                 .size(32.)
                 .into_any_element()
@@ -218,7 +218,7 @@ impl SupportWidgetScreenStory {
                     .child(
                         IdentityAvatar::new(
                             "handoff-person",
-                            Identity::person("Priya Nair").presence(Presence::Online),
+                            Identity::person("Asha Menon").presence(Presence::Online),
                         )
                         .size(24.),
                     )

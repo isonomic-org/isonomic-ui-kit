@@ -46,9 +46,9 @@ fn lanes() -> Vec<SwimLane> {
             .kind(LaneKind::Person)
             .role("Owner"),
         SwimLane::new("lead", "Lead")
-            .role("Splits the work")
+            .role("Plans the steps")
             .description("Plans the change and checks it lands."),
-        SwimLane::new("coder", "Coder").role("Writes code"),
+        SwimLane::new("coder", "Coder").role("Makes edits"),
         SwimLane::new("review", "Reviewer").role("Reads the diff"),
         SwimLane::new("deploy", "Deploy")
             .kind(LaneKind::Tool)
@@ -72,29 +72,29 @@ fn tasks(approved: bool, finished: bool) -> Vec<SwimTask> {
         }
     };
     vec![
-        SwimTask::new("start", "you", "Fix billing").kind(TaskKind::Start),
-        SwimTask::new("plan", "lead", "Split into tasks")
+        SwimTask::new("start", "you", "Fix export").kind(TaskKind::Start),
+        SwimTask::new("plan", "lead", "Break down work")
             .status(Done)
-            .duration("14s"),
-        SwimTask::new("fix", "coder", "Fix invoice rounding")
+            .duration("19s"),
+        SwimTask::new("fix", "coder", "Fix the date columns")
             .status(Done)
-            .duration("3m 20s")
-            .detail("Rounds each line before the total, not after."),
+            .duration("4m 05s")
+            .detail("Writes dates in the shop's zone, not UTC."),
         SwimTask::new("tests", "coder", "Add tests")
             .status(Failed)
             .after(["fix"])
-            .detail("One case still rounded the old way."),
+            .detail("One report still used the old zone."),
         SwimTask::new("retry", "coder", "Fix the edge case")
             .status(Done)
             .after(["tests"]),
         SwimTask::new("read", "review", "Review diff")
             .status(Done)
             .after(["retry"])
-            .duration("48s"),
+            .duration("52s"),
         SwimTask::new("notes", "lead", "Write notes")
             .status(if finished { Done } else { Active })
             .after(["plan"]),
-        SwimTask::new("approve", "you", "Approve deploy")
+        SwimTask::new("approve", "you", "Sign off build")
             .kind(TaskKind::Gate)
             .status(gate)
             .after(["read"]),
@@ -115,7 +115,7 @@ impl Render for HandoffSwimlanesStory {
             .gap_6()
             .child(
                 HandoffSwimlanes::new("swim-live", lanes(), tasks(self.approved, false))
-                    .title("Ship the billing fix")
+                    .title("Fix the order export")
                     .on_approve(move |_, _, cx| {
                         view.update(cx, |this, cx| {
                             this.approved = true;

@@ -26,21 +26,21 @@ impl PetriNetStory {
             let release = cx.new(|cx| {
                 PetriNet::new(
                     "petri-release",
-                    "Ship 2.4",
+                    "Launch 3.1",
                     vec![
-                        PetriPlace::new("api-todo", "API to build", 0., 0.).tokens(1),
-                        PetriPlace::new("ui-todo", "UI to build", 0., 1.).tokens(1),
-                        PetriPlace::new("api-ready", "API ready", 2., 0.),
-                        PetriPlace::new("ui-ready", "UI ready", 2., 1.),
-                        PetriPlace::new("tested", "Tests pass", 4., 0.5),
+                        PetriPlace::new("api-todo", "Sync to write", 0., 0.).tokens(1),
+                        PetriPlace::new("ui-todo", "Page to draw", 0., 1.).tokens(1),
+                        PetriPlace::new("api-ready", "Sync done", 2., 0.),
+                        PetriPlace::new("ui-ready", "Page done", 2., 1.),
+                        PetriPlace::new("tested", "Checks pass", 4., 0.5),
                         PetriPlace::new("live", "Live", 6., 0.5).kind(PlaceKind::End),
                     ],
                     vec![
-                        PetriTransition::new("api", "Build API", 1., 0.)
+                        PetriTransition::new("api", "Write sync", 1., 0.)
                             .inputs(["api-todo"])
                             .outputs(["api-ready"])
                             .agent("Backend", None),
-                        PetriTransition::new("ui", "Build UI", 1., 1.)
+                        PetriTransition::new("ui", "Draw page", 1., 1.)
                             .inputs(["ui-todo"])
                             .outputs(["ui-ready"])
                             .agent("Frontend", None),

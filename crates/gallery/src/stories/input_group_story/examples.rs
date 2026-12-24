@@ -40,7 +40,7 @@ pub(super) fn create_inputs(
         ("loading-end", "Searching…", ""),
         ("loading-start", "Processing…", ""),
         ("loading-text", "Saving changes…", ""),
-        ("profile-name", "Your name", "Ada Lovelace"),
+        ("profile-name", "Your name", "Edie Marlow"),
         ("profile-email", "you@example.com", "ada@example.com"),
     ]
     .into_iter()

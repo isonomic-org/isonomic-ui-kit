@@ -17,7 +17,7 @@ use crate::section;
 
 /// Figures from a made-up print shop, stepped through a few days of orders.
 const DAYS: [(u64, &str, &str); 4] = [
-    (1_284, "87.2k", "64%"),
+    (1_357, "74.6k", "58%"),
     (1_309, "88.9k", "71%"),
     (998, "90.4k", "98%"),
     (12_045, "104k", "100%"),

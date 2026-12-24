@@ -44,27 +44,27 @@ fn models() -> Vec<ReasonModel> {
             .effort(Effort::Medium)
             .role("Researching")
             .provider("In-house")
-            .tokens(48_200., 2_100.)
+            .tokens(36_700., 1_800.)
             .cost(0.21)
             .note("Best at reading long documents."),
         ReasonModel::new("fast", "Fast model")
             .effort(Effort::High)
             .role("Analyzing")
-            .tokens(12_400., 900.)
+            .tokens(15_100., 700.)
             .cost(0.03),
         ReasonModel::new("code", "Code model")
             .effort(Effort::Max)
             .role("Solving")
-            .tokens(9_800., 3_400.)
+            .tokens(8_300., 2_900.)
             .cost(0.12),
     ]
 }
 
 fn sources() -> Vec<ReasonSource> {
     vec![
-        ReasonSource::new("API guide").detail("Rate limits and quotas"),
-        ReasonSource::new("Changelog").detail("Limits raised in March"),
-        ReasonSource::new("Forum").detail("Retry with backoff thread"),
+        ReasonSource::new("API guide").detail("Upload caps and quotas"),
+        ReasonSource::new("Changelog").detail("Caps raised in May"),
+        ReasonSource::new("Forum").detail("Chunked upload thread"),
         ReasonSource::new("Status page").detail("No incidents this week"),
     ]
 }
@@ -79,19 +79,19 @@ impl Render for ReasoningSummaryStory {
                     "reasoning-done",
                     [
                         ReasonStep::new("s1", "search")
-                            .label("Searched the docs for rate limits")
+                            .label("Searched the guide for upload caps")
                             .model("large")
                             .ms(1800.),
                         ReasonStep::new("s2", "analyze")
-                            .label("Compared limits across three plans")
+                            .label("Compared caps across three plans")
                             .model("fast")
                             .ms(2200.),
                         ReasonStep::new("s3", "code")
-                            .label("Wrote a retry with backoff")
+                            .label("Split the upload in chunks")
                             .model("code")
                             .ms(1600.),
                         ReasonStep::new("s4", "test")
-                            .label("Ran it against the sandbox")
+                            .label("Tried it on a test account")
                             .model("code")
                             .ms(2600.),
                         ReasonStep::new("s5", "search")

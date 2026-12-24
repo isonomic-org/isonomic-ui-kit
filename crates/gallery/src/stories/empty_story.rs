@@ -255,7 +255,7 @@ impl Render for EmptyStory {
                                     .media(
                                         EmptyMedia::new().child(
                                             Avatar::new()
-                                                .name("Alex Morgan")
+                                                .name("Robin Ellis")
                                                 .src("https://github.com/identicons/aster.png"),
                                         ),
                                     )
@@ -292,9 +292,9 @@ impl Render for EmptyStory {
                                     .media(
                                         EmptyMedia::new().child(
                                             AvatarGroup::new()
-                                                .child(Avatar::new().name("Alex Morgan").src("https://github.com/identicons/aster.png"))
-                                                .child(Avatar::new().name("Taylor Lee").src("https://github.com/identicons/birch.png"))
-                                                .child(Avatar::new().name("Sam Chen").src("https://github.com/identicons/cedar.png")),
+                                                .child(Avatar::new().name("Robin Ellis").src("https://github.com/identicons/aster.png"))
+                                                .child(Avatar::new().name("Casey Ward").src("https://github.com/identicons/birch.png"))
+                                                .child(Avatar::new().name("Jo Park").src("https://github.com/identicons/cedar.png")),
                                         ),
                                     )
                                     .title(EmptyTitle::new().child("No team members"))

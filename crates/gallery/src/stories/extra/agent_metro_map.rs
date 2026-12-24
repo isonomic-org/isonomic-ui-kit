@@ -41,23 +41,23 @@ impl Story for AgentMetroMapStory {
 }
 
 fn release(approved: bool) -> (Vec<MetroStation>, Vec<MetroLine>) {
-    let mut ship = MetroStation::new("ship", "Ship", 5, 1).detail("Publish 2.4 to everyone.");
+    let mut ship = MetroStation::new("ship", "Ship", 5, 1).detail("Release 3.1 to all users.");
     if !approved {
         ship = ship.status(StationStatus::Waiting);
     }
     let stations = vec![
-        MetroStation::new("brief", "Brief", 0, 1).detail("Read the issue and the crash reports."),
-        MetroStation::new("split", "Split work", 1, 1).duration("40s"),
-        MetroStation::new("fix", "Write fix", 2, 0)
+        MetroStation::new("brief", "Brief", 0, 1).detail("Read the request and the error logs."),
+        MetroStation::new("split", "Share out", 1, 1).duration("55s"),
+        MetroStation::new("fix", "Make patch", 2, 0)
             .label_side(LabelSide::Above)
             .tools(["Repository", "Terminal"])
-            .duration("6m 12s"),
+            .duration("5m 48s"),
         MetroStation::new("tests", "Tests", 3, 0)
             .label_side(LabelSide::Above)
             .tools(["Terminal"])
-            .duration("2m 40s"),
-        MetroStation::new("notes", "Draft notes", 2, 2).duration("1m 05s"),
-        MetroStation::new("review", "Review", 4, 1).duration("1m 30s"),
+            .duration("3m 05s"),
+        MetroStation::new("notes", "Sum it up", 2, 2).duration("1m 20s"),
+        MetroStation::new("review", "Review", 4, 1).duration("1m 45s"),
         ship,
     ];
     let lead =
@@ -105,7 +105,7 @@ impl Render for AgentMetroMapStory {
             .gap_6()
             .child(
                 AgentMetroMap::new("metro-release", stations, lines)
-                    .title("Ship 2.4")
+                    .title("Launch 3.1")
                     .on_approve(move |_, _, cx| {
                         view.update(cx, |this, cx| {
                             this.approved = true;

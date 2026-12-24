@@ -34,7 +34,7 @@ use isonomic_ui_extra::agent_fleet::{AgentFleet, FleetAgent, FleetStatus};
 
 fn agents() -> Vec<FleetAgent> {
     vec![
-        FleetAgent::new("launch", "Launch lead", "Prepare the spring launch page")
+        FleetAgent::new("launch", "Rollout lead", "Prepare the spring launch page")
             .model("Large model")
             .status(FleetStatus::Running)
             .cost(0.41)
@@ -111,7 +111,7 @@ use isonomic_ui_extra::agent_fleet::{AgentFleet, FleetAgent};
 fn folded_fleet(agents: Vec<FleetAgent>, cx: &mut App) -> Entity<AgentFleet> {
     cx.new(|cx| {
         AgentFleet::new(agents, cx)
-            .title("Night shift")
+            .title("Late shift")
             .open(None::<SharedString>)
     })
 }

@@ -178,7 +178,7 @@ struct Review {
 impl Render for Review {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
-        LiveCursorsOverlay::new("review", "Quarterly letter", self.paragraphs.clone())
+        LiveCursorsOverlay::new("review", "Annual newsletter", self.paragraphs.clone())
             .people(vec![Collaborator::agent("copy", "Copy editor")], Vec::new())
             .suggestions(self.open.clone())
             .on_resolve(move |id, accepted, _window, cx| {

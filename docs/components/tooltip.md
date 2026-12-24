@@ -192,7 +192,7 @@ fn teammate() -> impl IntoElement {
                         .text_sm()
                         .font_semibold()
                         .child(IconName::User)
-                        .child("Priya Raman"),
+                        .child("Asha Rowan"),
                 )
                 .child(
                     div()

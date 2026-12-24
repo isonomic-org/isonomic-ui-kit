@@ -28,9 +28,9 @@ pub struct ModelRouterStory {
 
 fn models() -> Vec<RouterModel> {
     vec![
-        RouterModel::new("granite", "Granite Large", 2.08, 0.0118).provider("Northwind Labs"),
+        RouterModel::new("granite", "Granite Large", 2.08, 0.0118).provider("Fernway Labs"),
         RouterModel::new("swift", "Swift 3", 1.21, 0.0042).provider("Harbor Compute"),
-        RouterModel::new("pebble", "Pebble Mini", 0.58, 0.0006).provider("Northwind Labs"),
+        RouterModel::new("pebble", "Pebble Mini", 0.58, 0.0006).provider("Fernway Labs"),
         RouterModel::new("ember", "Ember Fast", 0.97, 0.0017).provider("Kiln Systems"),
     ]
 }
