@@ -7,6 +7,7 @@ use std::{
         atomic::Ordering::Relaxed,
         mpsc::{Receiver, RecvTimeoutError, Sender, TrySendError, channel},
     },
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
@@ -23,6 +24,9 @@ const LOOK_AGAIN: Duration = Duration::from_millis(20);
 /// How often to ask whether the device is still there while a sound plays.
 const LOOK_AT_DEVICE: Duration = Duration::from_millis(500);
 
+/// An output that fails sooner than this after it opened is not opened again.
+const STUMBLE: Duration = Duration::from_secs(1);
+
 /// How long a pause lasts before it lets go of the device. The sound fades out
 /// before that.
 const REST_AFTER: Duration = Duration::from_secs(1);
@@ -38,6 +42,8 @@ pub(super) struct Playback {
     failure: Arc<Mutex<Option<AudioError>>>,
     /// The thread ends when this is dropped.
     commands: Sender<Command>,
+    /// None in tests, which do the thread's work themselves.
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Playback {
@@ -47,7 +53,7 @@ impl Playback {
         let failure = Arc::new(Mutex::new(None));
         let (commands, received) = channel();
         let (failed, heard) = (failure.clone(), shared.clone());
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("audio-player".into())
             .spawn(move || Worker::new(source, heard).run(&received, &failed))
             .map_err(|error| AudioError::NoOutput(error.to_string().into()))?;
@@ -55,6 +61,7 @@ impl Playback {
             shared,
             failure,
             commands,
+            thread: Some(thread),
         })
     }
 }
@@ -94,6 +101,10 @@ impl AudioPlayback for Playback {
         if let Some(error) = failure.as_ref() {
             return PlaybackStatus::Failed(error.clone());
         }
+        // It only ends by itself when something went very wrong.
+        if self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
+            return PlaybackStatus::Failed(AudioError::NoOutput("it stopped".into()));
+        }
         let position = Duration::from_micros(self.shared.position.load(Relaxed));
         if self.shared.is_ended() {
             PlaybackStatus::Ended
@@ -118,6 +129,7 @@ struct Worker {
     decoder: Option<Decoder>,
     /// Open while it plays and shortly after.
     output: Option<Output>,
+    opened: Instant,
     /// When the output's device was last looked at.
     looked: Instant,
     /// Decoded, but the output had no room for it.
@@ -137,6 +149,7 @@ impl Worker {
             shared,
             decoder: None,
             output: None,
+            opened: Instant::now(),
             looked: Instant::now(),
             waiting: None,
             finished: false,
@@ -207,7 +220,8 @@ impl Worker {
     /// Opens the output and goes on from the current place.
     fn start(&mut self) -> Result<(), AudioError> {
         self.output = Some((self.open)(&self.shared)?);
-        self.looked = Instant::now();
+        self.opened = Instant::now();
+        self.looked = self.opened;
         self.go_to(self.shared.position.load(Relaxed) as f64 / 1e6)
     }
 
@@ -220,23 +234,20 @@ impl Worker {
 
     fn go_to(&mut self, seconds: f64) -> Result<(), AudioError> {
         self.waiting = None;
-        self.finished = false;
         self.resampler = None;
-        let decoder = match &mut self.decoder {
+        // Not every format can go back once it is read to its end.
+        if std::mem::take(&mut self.finished) {
+            self.decoder = None;
+        }
+        let decoder = match self.decoder.take() {
             Some(decoder) => decoder,
-            None => {
-                let decoder = Decoder::open(&self.source)?;
-                if seconds <= 0. {
-                    self.decoder = Some(decoder);
-                    return Ok(());
-                }
-                self.decoder.insert(decoder)
-            }
+            None => Decoder::open(&self.source)?,
         };
+        let decoder = self.decoder.insert(decoder);
         if decoder.seek(seconds).is_err() {
-            // Past the end, or in a file that cannot be searched: the end.
-            self.finished = true;
-            self.waiting = Some(Chunk::end(self.epoch));
+            // Past the end, or in a file whose index does not have the place.
+            *decoder = Decoder::open(&self.source)?;
+            decoder.read_on_to(seconds);
         }
         Ok(())
     }
@@ -244,8 +255,17 @@ impl Worker {
     /// Hands over what waits, or decodes one more piece.
     fn work(&mut self) -> Result<(), AudioError> {
         if self.shared.lost.load(Relaxed) {
+            let playing = self.shared.is_playing();
             self.rest();
-            return Ok(());
+            if !playing {
+                return Ok(());
+            }
+            // It only stumbled, unless it does so again and again.
+            if self.opened.elapsed() < STUMBLE {
+                self.shared.playing.store(false, Relaxed);
+                return Ok(());
+            }
+            self.start()?;
         }
         if self.looked.elapsed() >= LOOK_AT_DEVICE {
             self.look_at_device()?;

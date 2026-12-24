@@ -49,8 +49,9 @@ starts as quickly as a short one.
 
 It plays on the system's default output. When the person chooses another output,
 the sound moves there. When the output goes away, such as when wireless
-headphones are switched off, the sound pauses. This works for outputs that the
-system lists as devices of their own.
+headphones are switched off, the sound pauses. On Linux the sound server decides
+both: the player sees one output there, and cannot tell that the server moved the
+sound from headphones to loudspeakers.
 
 Only one player in the app sounds at a time: starting one pauses the one
 before. A sound goes on while its state is alive, also when the player is

@@ -103,6 +103,14 @@ impl Decoder {
                 .time_base
                 .and_then(|base| base.calc_time(packet.pts))
                 .map_or(self.next, |time| time.as_secs_f64().max(0.));
+            let end = self
+                .time_base
+                .zip(packet.pts.checked_add(packet.dur))
+                .and_then(|(base, end)| base.calc_time(end));
+            // Decoding needs what comes shortly before a place, not all of it.
+            if end.is_some_and(|end| end.as_secs_f64() < self.from - 0.5) {
+                continue;
+            }
             let decoded = match self.decoder.decode(&packet) {
                 Ok(decoded) => decoded,
                 Err(Error::DecodeError(_) | Error::IoError(_)) => continue,
@@ -129,6 +137,12 @@ impl Decoder {
                 samples,
             }));
         }
+    }
+
+    /// Reads on up to a place that [`seek`](Self::seek) cannot find, so that the
+    /// next piece starts there. It has to be new.
+    pub(super) fn read_on_to(&mut self, seconds: f64) {
+        self.from = seconds;
     }
 
     /// Goes to a place, so that the next piece starts there.

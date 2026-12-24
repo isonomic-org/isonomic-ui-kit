@@ -278,7 +278,9 @@ where
             },
             move |error| {
                 log::warn!("the sound output stopped: {error}");
-                lost.playing.store(false, Relaxed);
+                if matches!(error, cpal::StreamError::DeviceNotAvailable) {
+                    lost.playing.store(false, Relaxed);
+                }
                 lost.lost.store(true, Relaxed);
             },
             None,

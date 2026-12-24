@@ -43,6 +43,7 @@ fn test(source: AudioSource) -> Test {
             shared,
             failure: Default::default(),
             commands: sender,
+            thread: None,
         },
         commands,
         mixer,
@@ -190,6 +191,21 @@ fn it_pauses_when_the_device_goes_away_and_plays_on_at_the_next() {
         assert!((test.at() - 3.).abs() < 0.05, "{}", test.at());
         assert_eq!(test.opened.get(), 2);
     }
+}
+
+#[test]
+fn it_goes_on_when_the_device_stumbles_but_not_for_ever() {
+    let mut test = test(wav(4., 1));
+    test.playback.play();
+    test.hear(2.5);
+    test.worker.opened -= STUMBLE;
+    test.playback.shared.lost.store(true, Relaxed);
+    assert!(test.hear(0.5)[3..].iter().all(|loud| *loud));
+    assert_eq!(test.opened.get(), 2);
+    test.playback.shared.lost.store(true, Relaxed);
+    test.work();
+    assert!(matches!(test.playback.status(), PlaybackStatus::Paused(_)));
+    assert_eq!(test.opened.get(), 2);
 }
 
 #[test]
