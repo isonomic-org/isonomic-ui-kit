@@ -12,6 +12,7 @@ use crate::{Disableable, Icon};
 pub struct CommandItem {
     label: Option<SharedString>,
     keywords: Vec<SharedString>,
+    description: Option<SharedString>,
     /// Boxed: an [`Icon`] carries a whole `StyleRefinement`, which would make
     /// every item — and so the palette's item vector — kilobytes wide.
     pub(crate) icon: Option<Box<Icon>>,
@@ -26,6 +27,7 @@ impl Clone for CommandItem {
         Self {
             label: self.label.clone(),
             keywords: self.keywords.clone(),
+            description: self.description.clone(),
             icon: self.icon.clone(),
             action: self.action.as_ref().map(|action| action.boxed_clone()),
             checked: self.checked,
@@ -41,6 +43,7 @@ impl CommandItem {
         Self {
             label: None,
             keywords: Vec::new(),
+            description: None,
             icon: None,
             action: None,
             checked: false,
@@ -52,6 +55,14 @@ impl CommandItem {
     /// Set the label to display and search.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// Set what a screen reader says after the label, such as the note a
+    /// custom [`child`](Self::child) draws beside it. It is neither drawn nor
+    /// searched.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -132,6 +143,10 @@ impl CommandItem {
 
     pub(crate) fn label_text(&self) -> Option<&SharedString> {
         self.label.as_ref()
+    }
+
+    pub(crate) fn description_text(&self) -> Option<&SharedString> {
+        self.description.as_ref()
     }
 
     /// Whether `other` filters and measures exactly like this item, so a

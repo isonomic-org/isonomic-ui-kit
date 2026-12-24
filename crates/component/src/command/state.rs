@@ -3,7 +3,7 @@
 
 use isonomic_ui_base::LogicalStyledExt as _;
 use isonomic_ui_base::TestSupportExt as _;
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     AbsoluteLength, AnyElement, App, AppContext as _, AvailableSpace, Context, Entity, FocusHandle,
@@ -19,6 +19,7 @@ use crate::{
     VirtualListScrollHandle,
     actions::{Cancel, Confirm, SelectDown, SelectUp},
     command::{
+        a11y::{CommandLinks, RowGroup, regroup, status_node},
         command::CommandOptions,
         item::{CommandEntry, CommandItem},
     },
@@ -136,6 +137,11 @@ pub struct CommandState {
     matched: Vec<MatchedItem>,
     selected_index: Option<usize>,
     preserve_no_selection: bool,
+    /// The arrow keys have moved the highlight since the query last changed or
+    /// the field last gained focus. Until then a screen reader stays on the
+    /// field, so that opening the palette names it and typing is echoed.
+    navigated: bool,
+    links: Rc<RefCell<CommandLinks>>,
     loading: bool,
     pending_scroll: Option<usize>,
     /// The placeholder last written to the query input, so that `render` only
@@ -168,6 +174,8 @@ impl CommandState {
             matched: Vec::new(),
             selected_index: None,
             preserve_no_selection: false,
+            navigated: false,
+            links: Rc::default(),
             loading: false,
             pending_scroll: None,
             applied_placeholder: SharedString::default(),
@@ -472,11 +480,14 @@ impl CommandState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(event, InputEvent::Change) {
-            return;
+        match event {
+            InputEvent::Change => self.on_query_changed(window, cx),
+            InputEvent::Focus | InputEvent::Blur if self.navigated => {
+                self.navigated = false;
+                cx.notify();
+            }
+            _ => {}
         }
-
-        self.on_query_changed(window, cx);
     }
 
     /// Re-filter for the query that is now in the field, and report it.
@@ -488,6 +499,7 @@ impl CommandState {
 
         let previous_selection = self.selected_index();
         self.applied_query = query.clone();
+        self.navigated = false;
         self.update_matches(cx);
         self.reset_selection();
         let selection_callback = self.on_select_if_changed(previous_selection);
@@ -584,6 +596,12 @@ impl CommandState {
                 enabled = Some(next);
                 break;
             }
+        }
+
+        // The only row there is stays highlighted, and is still read out.
+        if enabled.is_some() && !self.navigated {
+            self.navigated = true;
+            cx.notify();
         }
 
         if let Some(next) = enabled
@@ -868,8 +886,13 @@ impl CommandState {
                 .into_any_element(),
         };
 
+        let matched = &self.matched[matched_ix];
+        let index_path = matched.index_path;
+        let group = self.row_group(matched);
+        let links = self.links.clone();
+
         self.item_row(selected, window, cx)
-            .id(self.matched[matched_ix].index_path)
+            .id(index_path)
             .test_support()
             .role(Role::ListBoxOption)
             // The row's text is drawn by a child that isn't an accessibility
@@ -877,7 +900,22 @@ impl CommandState {
             .when_some(item.label_text().cloned(), |this, label| {
                 this.aria_label(label)
             })
+            .when_some(self.row_description(matched_ix, item), |this, text| {
+                this.aria_description(text)
+            })
             .aria_selected(selected)
+            // Counted from zero; the platform layers add the one.
+            .aria_position_in_set(matched_ix)
+            // Without a search field the frame around the list holds focus,
+            // and the row stands in for it.
+            .when(selected && !self.model.searchable, |this| {
+                this.aria_active_descendant()
+            })
+            .a11y_synthetic_children(move |builder| {
+                links
+                    .borrow_mut()
+                    .show_row(index_path, group, builder.parent_node());
+            })
             .when(disabled, |this| this.text_color(muted_foreground))
             .when(!disabled, |this| {
                 this.cursor_default()
@@ -902,6 +940,50 @@ impl CommandState {
                 }),
             })
             .into_any_element()
+    }
+
+    /// The titled group a matched item belongs to.
+    fn row_group(&self, matched: &MatchedItem) -> Option<RowGroup> {
+        match self.model.entries.get(matched.entry_ix)? {
+            CommandEntry::Group(group) => Some(RowGroup {
+                entry_ix: matched.entry_ix,
+                heading: group.heading()?.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// What a screen reader says after a row's name.
+    fn row_description(&self, matched_ix: usize, item: &CommandItem) -> Option<SharedString> {
+        // The macOS accessibility layer drops a row's position in its set, so
+        // the place is put into words there.
+        let place = cfg!(target_os = "macos").then(|| {
+            t!(
+                "Command.place",
+                position = matched_ix + 1,
+                total = self.matched.len()
+            )
+            .to_string()
+        });
+        match (item.description_text(), place) {
+            (Some(description), Some(place)) => Some(format!("{description}, {place}").into()),
+            (Some(description), None) => Some(description.clone()),
+            (None, place) => place.map(Into::into),
+        }
+    }
+
+    /// How many rows the query found, read out as it changes. Nothing is said
+    /// before anything is typed or while the answer is awaited.
+    fn status(&self) -> Option<SharedString> {
+        if !self.model.searchable || self.loading || self.applied_query.trim().is_empty() {
+            return None;
+        }
+        let status = match self.matched.len() {
+            0 => t!("Command.empty"),
+            1 => t!("Command.one_result"),
+            count => t!("Command.results", count = count),
+        };
+        Some(status.to_string().into())
     }
 
     fn render_empty(&self, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -948,11 +1030,18 @@ impl Render for CommandState {
 
         let rows_count = self.rows.len();
         let row_sizes = self.row_sizes.clone();
+        let has_rows = rows_count > 0;
         let command_state = cx.entity();
+        let links = self.links.clone();
+        links
+            .borrow_mut()
+            .begin_frame(self.navigated.then(|| self.selected_index()).flatten());
+        let status = self.status();
 
         v_flex()
             .id("command")
             .test_support()
+            .when(!self.model.searchable, |this| this.role(Role::Group))
             .key_context(CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::on_action_select_up))
@@ -985,6 +1074,18 @@ impl Render for CommandState {
                                     Icon::new(IconName::Search)
                                         .text_color(cx.theme().muted_foreground),
                                 )
+                                .role(Role::EditableComboBox)
+                                .a11y_node({
+                                    let links = links.clone();
+                                    move |builder| {
+                                        let key = builder.synthetic_node_id("command-field");
+                                        links.borrow_mut().describe_field(
+                                            builder.parent_node(),
+                                            key,
+                                            has_rows,
+                                        );
+                                    }
+                                })
                                 .appearance(false)
                                 .p_0(),
                         ),
@@ -993,7 +1094,19 @@ impl Render for CommandState {
             .child(
                 v_flex()
                     .id("command-list-container")
-                    .role(Role::ListBox)
+                    .role(Role::Group)
+                    .a11y_synthetic_children({
+                        let links = links.clone();
+                        move |builder| {
+                            links
+                                .borrow_mut()
+                                .note_list(builder.parent_node().children(), has_rows);
+                            if let Some(status) = status {
+                                let id = builder.synthetic_node_id("command-status");
+                                builder.push_child(id, status_node(&status));
+                            }
+                        }
+                    })
                     .relative()
                     .flex_1()
                     // The rows carry their inset on the virtual list itself so
@@ -1062,6 +1175,26 @@ impl Render for CommandState {
                             .p_1()
                             .with_sizing_behavior(ListSizingBehavior::Infer)
                             .track_scroll(&self.scroll_handle)
+                            .accessibility(|list| {
+                                let links = links.clone();
+                                list.role(Role::ListBox)
+                                    .aria_size_of_set(self.matched.len())
+                                    .a11y_synthetic_children(move |builder| {
+                                        let rows = builder.parent_node().children().to_vec();
+                                        let runs = links.borrow_mut().note_rows(&rows);
+                                        let mut held = Vec::new();
+                                        for (range, group, node) in runs {
+                                            let id = builder.synthetic_node_id((
+                                                "command-group",
+                                                group.entry_ix,
+                                            ));
+                                            if builder.push_child(id, node) {
+                                                held.push((range, id));
+                                            }
+                                        }
+                                        builder.parent_node().set_children(regroup(&rows, held));
+                                    })
+                            })
                             .map(|list| {
                                 isonomic_ui_base::ScrollBounce::new(
                                     "command-scroll-bounce",
@@ -1078,6 +1211,15 @@ impl Render for CommandState {
             )
             .when_some(self.options.footer.as_ref(), |this, footer| {
                 this.child(footer(self, window, cx))
+            })
+            .when(window.is_a11y_active(), |this| {
+                // Prepainted last, once this frame's rows are known.
+                this.on_prepaint(move |_, window, _| {
+                    if links.borrow().is_stale() {
+                        let entity_id = command_state.entity_id();
+                        window.on_next_frame(move |_, cx| cx.notify(entity_id));
+                    }
+                })
             })
     }
 }
@@ -2047,6 +2189,49 @@ mod tests {
                 state.select_by(-1, window, cx);
                 assert_eq!(state.selected_index(), Some(IndexPath::new(1).section(1)));
             });
+        });
+    }
+
+    #[gpui::test]
+    fn the_highlight_is_read_out_once_the_arrow_keys_move_it(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (state, cx) = cx.add_window_view(|window, cx| {
+            command_state(
+                window,
+                cx,
+                [
+                    CommandEntry::Item(CommandItem::new().label("alpha")),
+                    CommandEntry::Item(CommandItem::new().label("beta")),
+                ],
+            )
+        });
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                // Opening highlights the first row but stays on the field.
+                assert_eq!(state.selected_index, Some(0));
+                assert!(!state.navigated);
+                assert_eq!(state.status(), None);
+
+                state.select_by(1, window, cx);
+                assert!(state.navigated);
+
+                // Typing returns to the field, and says what was found.
+                state.set_query("alp", window, cx);
+                assert!(!state.navigated);
+                assert_eq!(state.status(), Some("1 result".into()));
+
+                // The only row is read out though the highlight stays on it.
+                state.select_by(1, window, cx);
+                assert_eq!(state.selected_index, Some(0));
+                assert!(state.navigated);
+
+                state.set_query("a", window, cx);
+                assert_eq!(state.status(), Some("2 results".into()));
+                state.set_query("nothing", window, cx);
+                assert_eq!(state.status(), Some("No results found.".into()));
+                state.set_loading(true, window, cx);
+                assert_eq!(state.status(), None);
+            })
         });
     }
 

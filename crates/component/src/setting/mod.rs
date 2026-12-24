@@ -6,6 +6,7 @@ mod group;
 mod item;
 mod link;
 mod page;
+mod row;
 mod selection;
 mod settings;
 
@@ -13,5 +14,6 @@ pub use fields::*;
 pub use group::*;
 pub use item::*;
 pub use page::*;
+pub use row::*;
 pub use selection::{SelectIndex, SettingsSelection};
 pub use settings::*;

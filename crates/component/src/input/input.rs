@@ -184,6 +184,7 @@ pub struct Input {
     role: RoleOverride,
     accessibility_id: Option<SharedString>,
     aria_label: Option<SharedString>,
+    a11y_node: Option<std::rc::Rc<isonomic_ui_base::input::InputNodeBuilder>>,
     gutter_style: isonomic_ui_base::input::GutterStyle,
 
     /// An optional context menu builder to allow a custom context menu on the input.
@@ -308,6 +309,7 @@ impl Input {
             role: RoleOverride::default(),
             accessibility_id: None,
             aria_label: None,
+            a11y_node: None,
             gutter_style: Default::default(),
             context_menu_builder: None,
             paste_handler: None,
@@ -428,6 +430,16 @@ impl Input {
     /// value or masked rendering state.
     pub fn content_type(mut self, content_type: InputContentType) -> Self {
         self.content_type = Some(content_type);
+        self
+    }
+
+    /// Finish the input's accessibility node each time the tree is built, for
+    /// a field that is one part of a larger control.
+    pub(crate) fn a11y_node(
+        mut self,
+        node: impl Fn(&mut gpui::A11ySubtreeBuilder) + 'static,
+    ) -> Self {
+        self.a11y_node = Some(std::rc::Rc::new(node));
         self
     }
 
@@ -879,7 +891,8 @@ impl RenderOnce for Input {
                 .with_placeholder(placeholder)
                 .with_accessibility_id(self.accessibility_id)
                 .with_value_exposed(exposes_accessibility_value(content_type))
-                .with_description(self.description),
+                .with_description(self.description)
+                .with_node(self.a11y_node),
             cx,
         );
         let id = self

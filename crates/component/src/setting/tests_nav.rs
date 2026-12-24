@@ -239,3 +239,126 @@ fn link_rows_are_searched_and_call_back(cx: &mut TestAppContext) {
     draw(cx);
     assert_eq!(pressed.get(), 1);
 }
+
+/// Settings with one long group, a second tab and named rows.
+fn long_pages() -> Vec<SettingPage> {
+    let tall = (0..30).map(|_| tagged("filler"));
+    vec![
+        SettingPage::new("General").group(SettingGroup::new().item(tagged("general"))),
+        SettingPage::new("Appearance")
+            .tabs(["Look", "Motion"])
+            .group(SettingGroup::new().title("Colors").item(tagged("theme")))
+            .group(
+                SettingGroup::new()
+                    .title("Motion")
+                    .tab(1)
+                    .items(tall)
+                    .item(tagged("reduce motion").id("reduce-motion")),
+            ),
+    ]
+}
+
+fn in_view(name: &'static str, cx: &mut VisualTestContext) -> bool {
+    cx.debug_bounds(name)
+        .is_some_and(|row| row.top() >= px(0.) && row.bottom() <= px(700.))
+}
+
+#[gpui::test]
+fn code_opens_a_page_at_one_row(cx: &mut TestAppContext) {
+    let (host, cx) = setup(long_pages(), cx);
+
+    // By id: the page, the tab, and a row far below the top of its group.
+    update(&host, cx, |s, cx| s.select_item_id("reduce-motion", cx));
+    draw(cx);
+    assert_eq!(page_ix(&host, cx), 1);
+    assert!(in_view("reduce motion", cx));
+    let index = cx.update(|_, cx| host.read(cx).selection.read(cx).index());
+    assert_eq!(index.group_ix, Some(1));
+
+    // The page stays where people scroll it afterwards.
+    draw(cx);
+    assert!(in_view("reduce motion", cx));
+
+    // An id no row has changes nothing.
+    update(&host, cx, |s, cx| s.select_item_id("missing", cx));
+    assert_eq!(page_ix(&host, cx), 1);
+
+    // By position, onto the other tab.
+    update(&host, cx, |s, cx| s.select_item(1, 0, 0, cx));
+    assert!(in_view("theme", cx) && !shown("reduce motion", cx));
+
+    // A later choice wins over a row asked for before it.
+    update(&host, cx, |s, cx| {
+        s.select_item_id("reduce-motion", cx);
+        s.select_page(0, cx);
+    });
+    assert_eq!(page_ix(&host, cx), 0);
+}
+
+#[gpui::test]
+fn opening_a_row_clears_a_search_that_hides_it(cx: &mut TestAppContext) {
+    let (host, cx) = setup(long_pages(), cx);
+    let query = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let state = host.read(cx).state.clone().unwrap();
+            state.read(cx).search_input.read(cx).value()
+        })
+    };
+
+    search(&host, "general", cx);
+    update(&host, cx, |s, cx| s.select_item_id("reduce-motion", cx));
+    draw(cx);
+    assert_eq!(query(cx), "");
+    assert_eq!(page_ix(&host, cx), 1);
+    assert!(in_view("reduce motion", cx));
+
+    // A search the row matches stays.
+    search(&host, "motion", cx);
+    update(&host, cx, |s, cx| s.select_item_id("reduce-motion", cx));
+    assert_eq!(query(cx), "motion");
+    assert!(shown("reduce motion", cx));
+}
+
+#[gpui::test]
+fn a_page_lists_its_rows(cx: &mut TestAppContext) {
+    let page = SettingPage::new("Appearance")
+        .group(
+            SettingGroup::new().item(
+                SettingItem::link("Theme", |_, _| {})
+                    .description("Light or dark")
+                    .keywords(["night"])
+                    .id("theme"),
+            ),
+        )
+        .group(
+            SettingGroup::new()
+                .title("Motion")
+                .item(tagged("custom"))
+                .item(SettingItem::link("Reduce motion", |_, _| {})),
+        )
+        .sub_page(SettingPage::new("Fonts").group(SettingGroup::new().item(tagged("font"))));
+    let rows = page.rows().collect::<Vec<_>>();
+    assert_eq!(rows.len(), 3);
+
+    let theme = &rows[0];
+    assert_eq!(theme.page_title, "Appearance");
+    assert_eq!(theme.group_title, None);
+    assert_eq!(theme.item.title(), Some(&"Theme".into()));
+    assert_eq!(theme.item.search_keywords(), ["night"]);
+    assert_eq!(theme.item.element_id(), Some(&"theme".into()));
+    cx.update(|cx| {
+        assert_eq!(
+            theme.item.description_text(cx),
+            Some("Light or dark".into())
+        );
+    });
+
+    // A row of the app's own has words to search but no title.
+    assert_eq!(rows[1].item.title(), None);
+    assert_eq!(rows[1].item.search_keywords(), ["custom"]);
+
+    let motion = &rows[2];
+    assert_eq!((motion.group_ix, motion.item_ix), (1, 1));
+    assert_eq!(motion.group_title, Some(&"Motion".into()));
+    assert_eq!(motion.item.element_id(), None);
+}

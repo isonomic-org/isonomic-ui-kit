@@ -246,6 +246,14 @@ impl VirtualList {
         self
     }
 
+    /// Describe the list to assistive technology: its role, name and size, set
+    /// on the element the items are drawn in. The items' own nodes are held by
+    /// the list's node once it has a role.
+    pub fn accessibility(mut self, describe: impl FnOnce(Stateful<Div>) -> Stateful<Div>) -> Self {
+        self.base = describe(self.base);
+        self
+    }
+
     /// Set the sizing behavior for the list.
     pub fn with_sizing_behavior(mut self, behavior: ListSizingBehavior) -> Self {
         self.sizing_behavior = behavior;
@@ -443,6 +451,22 @@ impl Element for VirtualList {
 
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
         None
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        self.base.a11y_role()
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        self.base.write_a11y_info(node);
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        prepaint: &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        Element::a11y_synthetic_children(&mut self.base, prepaint, builder);
     }
 
     fn request_layout(

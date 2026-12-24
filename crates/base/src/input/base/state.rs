@@ -620,7 +620,7 @@ pub struct InputBaseState<M: InputModeKind> {
 /// does not create a focus handle or register another text Tab stop. The engine
 /// supplies the live value and guards accessibility actions against its current
 /// disabled, read-only and masked state.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct InputAccessibility {
     role: Option<gpui::Role>,
     label: Option<SharedString>,
@@ -628,6 +628,25 @@ pub struct InputAccessibility {
     accessibility_id: Option<SharedString>,
     description: Option<SharedString>,
     value_exposed: bool,
+    node: Option<Rc<InputNodeBuilder>>,
+}
+
+/// Finishes the accessibility node of an input; see
+/// [`InputAccessibility::with_node`].
+pub type InputNodeBuilder = dyn Fn(&mut gpui::A11ySubtreeBuilder);
+
+impl std::fmt::Debug for InputAccessibility {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InputAccessibility")
+            .field("role", &self.role)
+            .field("label", &self.label)
+            .field("placeholder", &self.placeholder)
+            .field("accessibility_id", &self.accessibility_id)
+            .field("description", &self.description)
+            .field("value_exposed", &self.value_exposed)
+            .field("node", &self.node.is_some())
+            .finish()
+    }
 }
 
 impl InputAccessibility {
@@ -639,7 +658,16 @@ impl InputAccessibility {
             accessibility_id: None,
             description: None,
             value_exposed: true,
+            node: None,
         }
+    }
+
+    /// Finish the field's node each time the accessibility tree is built, for
+    /// what this projection has no words for: that a combo box controls a
+    /// list, say, and which of its rows is the active one.
+    pub fn with_node(mut self, node: Option<Rc<InputNodeBuilder>>) -> Self {
+        self.node = node;
+        self
     }
 
     /// Extra words read after the name: a hint, or what is wrong with the
@@ -5285,9 +5313,20 @@ impl<M: InputModeKind> Render for InputBaseState<M> {
                             && (window.is_a11y_active() || cfg!(feature = "test-support")),
                         |this| this.aria_value(self.text.to_string()),
                     )
-                    .when_some(text_runs, |this, runs| {
-                        this.a11y_synthetic_children(move |builder| runs.push(builder))
-                    })
+                    .when(
+                        text_runs.is_some() || accessibility.node.is_some(),
+                        |this| {
+                            let node = accessibility.node.clone();
+                            this.a11y_synthetic_children(move |builder| {
+                                if let Some(runs) = text_runs {
+                                    runs.push(builder);
+                                }
+                                if let Some(node) = node {
+                                    node(builder);
+                                }
+                            })
+                        },
+                    )
                     .on_a11y_action(gpui::AccessibleAction::Focus, {
                         let entity = entity.clone();
                         move |_, window, cx| {
