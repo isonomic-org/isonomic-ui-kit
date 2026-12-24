@@ -161,7 +161,8 @@ impl SettingItem {
 
     /// Set whether the setting item is disabled, default is false.
     ///
-    /// A disabled item is rendered with reduced opacity. For
+    /// A disabled item is rendered with reduced opacity, except for its
+    /// description, which stays readable so it can say why. For
     /// [`SettingItem::Item`] the underlying field is also rendered in a
     /// non-interactive state. For [`SettingItem::Element`] the `disabled` flag
     /// is forwarded via [`RenderOptions::disabled`] so the custom renderer can
@@ -327,7 +328,6 @@ impl SettingItem {
 
                 div()
                     .w_full()
-                    .when(disabled, |this| this.opacity(0.5))
                     .map(|this| {
                         if layout.is_horizontal() {
                             this.h_flex()
@@ -348,7 +348,13 @@ impl SettingItem {
                                     this.w_full()
                                 }
                             })
-                            .child(Label::new(title.clone()).text_sm())
+                            // The description stays at full strength: it is
+                            // where a disabled row says why.
+                            .child(
+                                Label::new(title.clone())
+                                    .text_sm()
+                                    .when(disabled, |this| this.opacity(0.5)),
+                            )
                             .when_some(description, |this, description| {
                                 this.child(
                                     div()
@@ -359,14 +365,19 @@ impl SettingItem {
                                 )
                             }),
                     )
-                    .child(div().id("field").child(Self::render_field(
-                        title,
-                        field,
-                        id,
-                        options.with_layout(layout).with_disabled(disabled),
-                        window,
-                        cx,
-                    )))
+                    .child(
+                        div()
+                            .id("field")
+                            .when(disabled, |this| this.opacity(0.5))
+                            .child(Self::render_field(
+                                title,
+                                field,
+                                id,
+                                options.with_layout(layout).with_disabled(disabled),
+                                window,
+                                cx,
+                            )),
+                    )
                     .into_any_element()
             }
             SettingItem::Element {

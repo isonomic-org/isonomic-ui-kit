@@ -192,6 +192,32 @@ The textarea keeps to the text itself: there is no prefix, suffix, clear
 button or reveal toggle as on `Input`. Place related buttons next to it
 instead.
 
+## Hiding the value
+
+```rust
+use isonomic_ui::component::button::Button;
+use isonomic_ui::component::input::{Textarea, TextareaState};
+use isonomic_ui::*;
+
+fn private_key(window: &mut Window, cx: &mut App) -> Entity<TextareaState> {
+    cx.new(|cx| TextareaState::new(window, cx).auto_grow(3, 8).masked(true))
+}
+
+fn key_field(state: &Entity<TextareaState>) -> impl IntoElement {
+    let field = state.clone();
+    div()
+        .child(Textarea::new(state).accessibility_label("Private key"))
+        .child(Button::new("show-key").label("Show or hide").on_click(
+            move |_, window, cx| field.update(cx, |state, cx| state.toggle_masked(window, cx)),
+        ))
+}
+```
+
+Each line is drawn as asterisks, and line breaks still show. A character
+outside ASCII takes more than one asterisk. As on a masked `Input`, Copy and
+Cut do nothing, a double click picks the whole value, and a screen reader is
+not told what it is.
+
 ## Atomic inline tokens
 
 Tokens put mentions, file references or commands into a message as single

@@ -69,6 +69,9 @@ impl CommandLinks {
     /// Start a frame that reports `active` as the active row.
     pub(super) fn begin_frame(&mut self, active: Option<IndexPath>) {
         self.shown.clear();
+        if self.active != active {
+            self.retries = 0;
+        }
         self.active = active;
         self.given = FieldLinks::default();
         self.described = false;
@@ -316,6 +319,15 @@ mod tests {
             })
             .count();
         assert_eq!(asked, MAX_RETRIES);
+    }
+
+    #[test]
+    fn a_held_arrow_key_still_ends_on_a_named_row() {
+        let mut links = CommandLinks::default();
+        for ix in 0..10 {
+            frame(&mut links, FIELD, &[(ix, NodeId(10 + ix as u64))], Some(ix));
+            assert!(links.wants_frame());
+        }
     }
 
     #[test]

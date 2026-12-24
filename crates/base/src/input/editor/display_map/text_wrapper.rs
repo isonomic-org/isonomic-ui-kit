@@ -341,6 +341,20 @@ impl<'a> sum_tree::Dimension<'a, LineSummary> for WrapRows {
     }
 }
 
+/// One masked line of a multi-line input.
+///
+/// Every byte becomes one asterisk, so offsets in the mask and in the text are
+/// the same and wrapping, selection and hit testing need no conversion. A line
+/// break stays a line break.
+pub(crate) fn mask_line(line: &str) -> String {
+    line.bytes()
+        .map(|byte| match byte {
+            b'\n' | b'\r' => byte as char,
+            _ => '*',
+        })
+        .collect()
+}
+
 /// Used to prepare the text with soft wrap to be get lines to displayed in the Editor.
 ///
 /// After use lines to calculate the scroll size of the Editor.
@@ -355,6 +369,9 @@ pub(crate) struct TextWrapper {
     tab_size: usize,
     /// The lines by split \n
     pub(crate) lines: SumTree<LineItem>,
+
+    /// Whether the text is drawn masked, so rows break where the mask does.
+    masked: bool,
 
     inline_metrics: Rc<[(Range<usize>, Pixels)]>,
     /// Exact native widths avoid reshaping the same prefix when a drag crosses wrap thresholds.
@@ -373,6 +390,7 @@ impl TextWrapper {
             wrapping_indent: WrappingIndent::default(),
             tab_size: TabSize::default().tab_size,
             lines: SumTree::new(&()),
+            masked: false,
             inline_metrics: Rc::from([]),
             width_measurements: Rc::default(),
             _initialized: false,
@@ -495,6 +513,18 @@ impl TextWrapper {
         true
     }
 
+    /// Set whether rows are measured as [`mask_line`] draws them. Returns
+    /// whether that changed, and so the wrapping.
+    pub(crate) fn set_masked(&mut self, masked: bool, cx: &mut App) -> bool {
+        if masked == self.masked {
+            return false;
+        }
+
+        self.masked = masked;
+        self.update_all(&self.text.clone(), cx);
+        true
+    }
+
     pub(crate) fn set_font(&mut self, font: Font, font_size: Pixels, cx: &mut App) {
         if self.font.eq(&font) && self.font_size == font_size {
             return;
@@ -554,6 +584,7 @@ impl TextWrapper {
         let font = self.font.clone();
         let font_size = self.font_size;
         let wrapping_indent = self.wrapping_indent;
+        let masked = self.masked;
         let tab_stop = tab_stop_width(&text_system, &font, font_size, self.tab_size);
         self.update_lines(
             changed_text,
@@ -561,6 +592,9 @@ impl TextWrapper {
             new_text,
             reuse_widths,
             &mut |line_str, wrap_width, line_start| {
+                let raw_line = line_str;
+                let masked_line = masked.then(|| mask_line(raw_line));
+                let line_str = masked_line.as_deref().unwrap_or(raw_line);
                 let mut fragments = Vec::new();
                 let mut offset = 0;
                 let first = metrics.partition_point(|(r, _)| r.end <= line_start);
@@ -584,7 +618,7 @@ impl TextWrapper {
                     offset = range.end;
                 }
                 if fragments.is_empty() {
-                    return measured_wrap(line_str, wrap_width, wrapping_indent, |text| {
+                    let mut wrap = measured_wrap(line_str, wrap_width, wrapping_indent, |text| {
                         measurements.borrow_mut().measure(text, || {
                             let layout = text_system.layout_line(
                                 text,
@@ -602,6 +636,18 @@ impl TextWrapper {
                             expanded_width(&layout, text, tab_stop)
                         })
                     });
+                    if masked {
+                        // The mask can break inside a character that takes
+                        // several bytes; the text itself can't.
+                        let mut previous = 0;
+                        wrap.boundaries.retain_mut(|boundary| {
+                            boundary.ix = raw_line.floor_char_boundary(boundary.ix);
+                            let keep = boundary.ix > previous;
+                            previous = previous.max(boundary.ix);
+                            keep
+                        });
+                    }
+                    return wrap;
                 }
                 if offset < line_str.len() {
                     fragments.push(LineFragment::text(&line_str[offset..]));

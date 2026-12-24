@@ -105,7 +105,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// observer that runs every frame — that would re-select the field under
     /// the user on every frame and make it impossible to type.
     pub fn open_search(&mut self, replace_mode: bool, cx: &mut Context<Self>) {
-        if !self.searchable {
+        if !self.searchable || self.masked {
             return;
         }
         self.search_activation_revision = self.search_activation_revision.wrapping_add(1);

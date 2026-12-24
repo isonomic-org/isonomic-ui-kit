@@ -174,7 +174,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             }
         }
 
-        (new_offset, new_affinity)
+        // Neither a column nor a masked glyph has to sit on a character.
+        (self.text.clip_offset(new_offset, Bias::Left), new_affinity)
     }
 
     /// Extend to the document edge when there is no further visual row. Plain

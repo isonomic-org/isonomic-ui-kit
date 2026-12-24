@@ -63,12 +63,15 @@ impl SettingItem {
             .items_center()
             .gap_3()
             .rounded(cx.theme().radius)
-            .when(disabled, |this| this.opacity(0.5))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(Label::new(title.clone()).text_sm())
+                    .child(
+                        Label::new(title.clone())
+                            .text_sm()
+                            .when(disabled, |this| this.opacity(0.5)),
+                    )
                     .when_some(description, |this, description| {
                         this.child(
                             div()
@@ -87,7 +90,8 @@ impl SettingItem {
                 })
                 .size_4()
                 .flex_shrink_0()
-                .text_color(cx.theme().muted_foreground),
+                .text_color(cx.theme().muted_foreground)
+                .when(disabled, |this| this.opacity(0.5)),
             )
             .when(!disabled, |this| {
                 this.pressable(true)

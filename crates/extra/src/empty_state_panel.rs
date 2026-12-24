@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -102,6 +102,7 @@ pub struct EmptyStatePanel {
     detail: Option<SharedString>,
     busy: bool,
     bare: bool,
+    icon: Option<SharedString>,
 }
 
 impl EmptyStatePanel {
@@ -124,6 +125,7 @@ impl EmptyStatePanel {
             detail: None,
             busy: false,
             bare: false,
+            icon: None,
         }
     }
 
@@ -144,6 +146,14 @@ impl EmptyStatePanel {
     /// can't be pressed again.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
+        self
+    }
+
+    /// Show this icon instead of the reason's own: any icon in the catalog
+    /// (`isonomic_ui::assets::IconName`) or in the component icon set. The
+    /// reason still sets its color.
+    pub fn icon(mut self, icon: impl IconNamed) -> Self {
+        self.icon = Some(icon.path());
         self
     }
 
@@ -192,6 +202,7 @@ impl RenderOnce for EmptyStatePanel {
         let quiet = theme.muted_foreground;
         let line = theme.border;
         let (icon, tone) = self.reason.look();
+        let icon = self.icon.clone().unwrap_or_else(|| icon.path());
         let color = tone.color(cx);
         // A toned reason tints its tile; a neutral one sits on a faint wash.
         let tint = match tone {
@@ -253,7 +264,7 @@ impl RenderOnce for EmptyStatePanel {
                         .size(px(36.))
                         .rounded(px(16.))
                         .bg(tint)
-                        .child(Icon::new(icon).size(px(16.)).text_color(color)),
+                        .child(Icon::default().path(icon).size(px(16.)).text_color(color)),
                 )
                 .child(
                     v_flex()
@@ -303,7 +314,7 @@ impl RenderOnce for EmptyStatePanel {
                     .justify_center()
                     .rounded(px(16.))
                     .bg(tint)
-                    .child(Icon::new(icon).size(px(20.)).text_color(color)),
+                    .child(Icon::default().path(icon).size(px(20.)).text_color(color)),
             )
             .child(
                 v_flex()
