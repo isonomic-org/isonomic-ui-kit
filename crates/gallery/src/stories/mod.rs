@@ -108,6 +108,7 @@ mod tooltip_story;
 mod tour_story;
 mod tree_story;
 mod typography_story;
+mod video_player_story;
 mod virtual_list_story;
 mod welcome_story;
 
@@ -219,6 +220,7 @@ pub use tooltip_story::TooltipStory;
 pub use tour_story::TourStory;
 pub use tree_story::TreeStory;
 pub use typography_story::TypographyStory;
+pub use video_player_story::VideoPlayerStory;
 pub use virtual_list_story::VirtualListStory;
 
 pub use welcome_story::WelcomeStory;

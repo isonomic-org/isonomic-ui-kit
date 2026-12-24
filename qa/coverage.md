@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 375 (13 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **375 of 375 (100%)**
+- Components and pieces: 376 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **376 of 376 (100%)**
 - With their own script (C4, C5): 65
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -189,6 +189,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | tour | base-product-tour | C1–C12 |
 | tree | base-tree | C1–C12 |
 | typeahead | base-select | C1–C12 |
+| video_player | base-video-player | C1–C12 |
 | virtual_list | base-virtuallist | C1–C12 |
 | window_border | base-introduction | C1–C12 |
 
@@ -419,6 +420,7 @@ Each component's story has its name, with `-` for `_`.
 | inspector | developer inspector hooks, off in release builds |
 | look | surface, elevation and hover-fade tokens; checked through every component that uses them |
 | now_playing | lets one player sound at a time; draws nothing itself |
+| output_device | tells whether the sound's device is still there; draws nothing itself |
 | picture | loads pictures for the parts that show large ones; draws nothing itself |
 | press_tint | the hover and press wash; C12 checks it on every part that uses it |
 | sizing | size tokens; nothing to draw |

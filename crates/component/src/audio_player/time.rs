@@ -6,7 +6,7 @@ use std::time::Duration;
 use rust_i18n::t;
 
 /// "0:08", "12:30" or "1:02:05".
-pub(super) fn clock(time: Duration) -> String {
+pub(crate) fn clock(time: Duration) -> String {
     let seconds = time.as_secs();
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     match hours {
@@ -16,7 +16,7 @@ pub(super) fn clock(time: Duration) -> String {
 }
 
 /// The place in the sound as a screen reader says it.
-pub(super) fn spoken(position: Duration, duration: Duration) -> String {
+pub(crate) fn spoken(position: Duration, duration: Duration) -> String {
     if duration < Duration::from_secs(60) {
         t!(
             "AudioPlayer.seconds",

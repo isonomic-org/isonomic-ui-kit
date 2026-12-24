@@ -16,6 +16,11 @@ mod index_path;
 #[cfg(any(feature = "inspector", debug_assertions))]
 mod inspector;
 mod now_playing;
+#[cfg(all(
+    any(feature = "audio", all(feature = "video", target_os = "macos")),
+    not(target_family = "wasm")
+))]
+mod output_device;
 mod picture;
 mod press_tint;
 mod root;
@@ -117,6 +122,7 @@ pub mod tooltip;
 pub mod tour;
 pub mod tree;
 pub mod typeahead;
+pub mod video_player;
 
 pub use crate::Disableable;
 pub use element_ext::*;
@@ -159,6 +165,7 @@ pub fn init(cx: &mut App) {
     inspector::init(cx);
     root::init(cx);
     audio_player::init(cx);
+    video_player::init(cx);
     isonomic_ui_base::init(cx);
     input::init(cx);
     diff::init(cx);

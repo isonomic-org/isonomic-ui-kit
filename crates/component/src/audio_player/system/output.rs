@@ -13,6 +13,7 @@ use cpal::{
 };
 
 use super::{super::AudioError, convert::Stereo};
+use crate::output_device::{Device, became_of};
 
 /// How many pieces of sound wait to be played.
 const WAITING: usize = 16;
@@ -157,17 +158,6 @@ impl Mixer {
     }
 }
 
-/// What became of the device an output was opened on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Device {
-    /// It is still the one to play on.
-    Same,
-    /// It is there, but the person chose another.
-    Other,
-    /// It was taken away.
-    Gone,
-}
-
 /// An open output, which runs until it is dropped. It lives on the thread that
 /// made it.
 pub(super) struct Output {
@@ -229,22 +219,6 @@ impl Output {
     /// and then.
     pub(super) fn device(&self) -> Device {
         (self.device)()
-    }
-}
-
-/// What became of the output device with this name.
-fn became_of(name: Option<&str>) -> Device {
-    let Some(name) = name else {
-        return Device::Same;
-    };
-    let host = cpal::default_host();
-    let is_it = |device: cpal::Device| device.name().is_ok_and(|it| it == name);
-    if host.default_output_device().is_some_and(is_it) {
-        return Device::Same;
-    }
-    match host.output_devices().is_ok_and(|mut all| all.any(is_it)) {
-        true => Device::Other,
-        false => Device::Gone,
     }
 }
 

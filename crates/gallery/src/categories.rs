@@ -343,6 +343,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "image_grid",
             "image_viewer",
             "audio_player",
+            "video_player",
             "image_compare",
             "image_wall",
             "image",

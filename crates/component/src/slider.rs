@@ -10,7 +10,7 @@ use isonomic_ui_base::{
 };
 
 use gpui::{
-    App, Axis, Background, Corners, DefiniteLength, ElementId, Entity, EntityId, Hsla,
+    App, Axis, Background, Corners, DefiniteLength, ElementId, Entity, EntityId, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, RenderOnce,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative,
@@ -179,6 +179,8 @@ pub struct Slider {
     style: StyleRefinement,
     disabled: bool,
     accessibility_label: Option<SharedString>,
+    accessibility_value: Option<SharedString>,
+    focus: Option<FocusHandle>,
     reverse: bool,
     tab_stop: bool,
     tab_index: isize,
@@ -198,6 +200,8 @@ impl Slider {
             style: StyleRefinement::default(),
             disabled: false,
             accessibility_label: None,
+            accessibility_value: None,
+            focus: None,
             reverse: false,
             tab_stop: true,
             tab_index: 0,
@@ -263,6 +267,19 @@ impl Slider {
     /// Sets the label exposed to accessibility clients.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Sets how the value is said to accessibility clients, where the bare
+    /// number would not say enough, such as "10 of 90 seconds".
+    pub fn accessibility_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.accessibility_value = Some(value.into());
+        self
+    }
+
+    /// Focus the slider with `focus`, for a part that moves the focus to it.
+    pub(crate) fn track_focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -395,10 +412,12 @@ impl RenderOnce for Slider {
 
         let ring_color = cx.theme().ring;
         let entity_id = self.state.entity_id();
-        let focus_handle = window
-            .use_keyed_state(("slider-focus", entity_id), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        let focus_handle = self.focus.clone().unwrap_or_else(|| {
+            window
+                .use_keyed_state(("slider-focus", entity_id), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
         let is_focused = focus_handle.is_focused(window);
         let start_ring =
             is_range.then(|| ThumbRing::new(entity_id, true, false, ring_color, window, cx));
@@ -581,6 +600,9 @@ impl RenderOnce for Slider {
             })
             .when_some(accessibility_label, |this, label| {
                 this.accessibility_label(label)
+            })
+            .when_some(self.accessibility_value, |this, value| {
+                this.accessibility_value(value)
             })
             .flex()
             .flex_1()

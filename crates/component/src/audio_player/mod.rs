@@ -14,7 +14,7 @@ mod engine;
 mod state;
 #[cfg(all(feature = "audio", not(target_family = "wasm")))]
 mod system;
-mod time;
+pub(crate) mod time;
 mod view;
 
 #[cfg(test)]
