@@ -27,7 +27,7 @@ pub(super) struct Shared {
     pub(super) playing: AtomicBool,
     /// The jump after which the sound played to its end, counted from 1.
     pub(super) ended: AtomicU64,
-    /// Set by the output when the device is gone.
+    /// Set by the output when it stopped by itself.
     pub(super) lost: AtomicBool,
     /// The bits of the volume, from 0 to 1.
     pub(super) volume: AtomicU32,
@@ -56,6 +56,18 @@ pub(super) struct Chunk {
     pub(super) frames: Vec<Stereo>,
     /// Whether the sound ends with it.
     pub(super) last: bool,
+}
+
+impl Chunk {
+    /// The end of the sound.
+    pub(super) fn end(epoch: u64) -> Self {
+        Self {
+            epoch,
+            start: 0.,
+            frames: Vec::new(),
+            last: true,
+        }
+    }
 }
 
 /// Feeds the output from the chunks. It runs on the system's audio thread, so
@@ -145,14 +157,26 @@ impl Mixer {
     }
 }
 
-/// An open output. It lives on the thread that made it.
+/// What became of the device an output was opened on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Device {
+    /// It is still the one to play on.
+    Same,
+    /// It is there, but the person chose another.
+    Other,
+    /// It was taken away.
+    Gone,
+}
+
+/// An open output, which runs until it is dropped. It lives on the thread that
+/// made it.
 pub(super) struct Output {
     /// None in tests, which take the sound from the mixer themselves.
-    stream: Option<cpal::Stream>,
+    _stream: Option<cpal::Stream>,
+    device: Box<dyn Fn() -> Device>,
     pub(super) rate: u32,
     pub(super) chunks: SyncSender<Chunk>,
     pub(super) freed: Receiver<Chunk>,
-    running: bool,
 }
 
 impl Output {
@@ -173,48 +197,54 @@ impl Output {
             SampleFormat::I32 => build::<i32>(&device, &config, mixer, lost),
             other => return Err(no_output(format!("unsupported sample format {other}"))),
         }?;
+        stream.play().map_err(no_output)?;
+        let name = device.name().ok();
         Ok(Self {
-            stream: Some(stream),
+            _stream: Some(stream),
+            device: Box::new(move || became_of(name.as_deref())),
             rate,
             chunks,
             freed,
-            running: false,
         })
     }
 
     #[cfg(test)]
-    pub(super) fn silent(shared: &Arc<Shared>, rate: u32) -> (Self, Mixer) {
+    pub(super) fn silent(
+        shared: &Arc<Shared>,
+        rate: u32,
+        device: impl Fn() -> Device + 'static,
+    ) -> (Self, Mixer) {
         let (mixer, chunks, freed) = Mixer::new(shared.clone(), rate);
         let output = Self {
-            stream: None,
+            _stream: None,
+            device: Box::new(device),
             rate,
             chunks,
             freed,
-            running: false,
         };
         (output, mixer)
     }
 
-    pub(super) fn run(&mut self) -> Result<(), AudioError> {
-        if !self.running {
-            if let Some(stream) = &self.stream {
-                stream.play().map_err(no_output)?;
-            }
-            self.running = true;
-        }
-        Ok(())
+    /// Not every system says so by itself when the device changes, so ask now
+    /// and then.
+    pub(super) fn device(&self) -> Device {
+        (self.device)()
     }
+}
 
-    /// Lets the device rest. Some cannot, and then play silence.
-    pub(super) fn rest(&mut self) {
-        self.running &= self
-            .stream
-            .as_ref()
-            .is_some_and(|stream| stream.pause().is_err());
+/// What became of the output device with this name.
+fn became_of(name: Option<&str>) -> Device {
+    let Some(name) = name else {
+        return Device::Same;
+    };
+    let host = cpal::default_host();
+    let is_it = |device: cpal::Device| device.name().is_ok_and(|it| it == name);
+    if host.default_output_device().is_some_and(is_it) {
+        return Device::Same;
     }
-
-    pub(super) fn is_running(&self) -> bool {
-        self.running
+    match host.output_devices().is_ok_and(|mut all| all.any(is_it)) {
+        true => Device::Other,
+        false => Device::Gone,
     }
 }
 
@@ -248,10 +278,8 @@ where
             },
             move |error| {
                 log::warn!("the sound output stopped: {error}");
-                if matches!(error, cpal::StreamError::DeviceNotAvailable) {
-                    lost.playing.store(false, Relaxed);
-                    lost.lost.store(true, Relaxed);
-                }
+                lost.playing.store(false, Relaxed);
+                lost.lost.store(true, Relaxed);
             },
             None,
         )

@@ -26,8 +26,8 @@ const STEP: Duration = Duration::from_secs(5);
 pub enum AudioPlayerEvent {
     /// The sound started or went on.
     Play,
-    /// The sound stands still: the person paused it, another player started, or
-    /// the output went away.
+    /// The sound stands still: the person paused it, another player started, the
+    /// output went away, or the sound could not be played on.
     Pause,
     /// The sound played to its end.
     End,
@@ -71,28 +71,22 @@ impl Focusable for AudioPlayerState {
 
 impl AudioPlayerState {
     /// A sound to play with the system's engine. It does not start by itself.
-    pub fn new(
-        source: impl Into<AudioSource>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        Self::create(source.into(), default_engine(), window, cx)
+    pub fn new(source: impl Into<AudioSource>, cx: &mut Context<Self>) -> Self {
+        Self::create(source.into(), default_engine(), cx)
     }
 
     /// A sound to play with `engine`.
     pub fn with_engine(
         source: impl Into<AudioSource>,
         engine: Rc<dyn AudioEngine>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::create(source.into(), Some(engine), window, cx)
+        Self::create(source.into(), Some(engine), cx)
     }
 
     fn create(
         source: AudioSource,
         engine: Option<Rc<dyn AudioEngine>>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let volume_slider = cx.new(|_| {
@@ -114,16 +108,12 @@ impl AudioPlayerState {
             seek_slider: None,
             seek_changed: None,
             scrub: None,
-            _volume_changed: cx.subscribe_in(
-                &volume_slider,
-                window,
-                |this, _, event: &SliderEvent, _, cx| {
-                    if let SliderEvent::Change(_) = event {
-                        this.muted = false;
-                        this.apply_volume(cx);
-                    }
-                },
-            ),
+            _volume_changed: cx.subscribe(&volume_slider, |this, _, event: &SliderEvent, cx| {
+                if let SliderEvent::Change(_) = event {
+                    this.muted = false;
+                    this.apply_volume(cx);
+                }
+            }),
             volume_slider,
             muted: false,
             ticking: None,
@@ -133,17 +123,12 @@ impl AudioPlayerState {
 
     /// The length and levels of the sound, worked out before, so that it does
     /// not have to be read again to show them.
-    pub fn summary(
-        mut self,
-        summary: AudioSummary,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        self.set_summary(summary, window, cx);
+    pub fn summary(mut self, summary: AudioSummary, cx: &mut Context<Self>) -> Self {
+        self.set_summary(summary, cx);
         self
     }
 
-    fn set_summary(&mut self, summary: AudioSummary, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_summary(&mut self, summary: AudioSummary, cx: &mut Context<Self>) {
         let length = summary.duration.as_secs_f32().max(f32::MIN_POSITIVE);
         let position = self.position.as_secs_f32();
         let slider = cx.new(|_| {
@@ -153,20 +138,19 @@ impl AudioPlayerState {
                 .step(0.)
                 .default_value(position)
         });
-        self.seek_changed = Some(cx.subscribe_in(
-            &slider,
-            window,
-            |this, _, event: &SliderEvent, window, cx| match event {
-                SliderEvent::Change(value) => {
-                    this.scrub = Some(seconds(value.end()));
-                    cx.notify();
-                }
-                SliderEvent::Release(value) => {
-                    this.scrub = None;
-                    this.seek(seconds(value.end()), window, cx);
-                }
-            },
-        ));
+        self.seek_changed =
+            Some(
+                cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| match event {
+                    SliderEvent::Change(value) => {
+                        this.scrub = Some(seconds(value.end()));
+                        cx.notify();
+                    }
+                    SliderEvent::Release(value) => {
+                        this.scrub = None;
+                        this.seek(seconds(value.end()), cx);
+                    }
+                }),
+            );
         self.seek_slider = Some(slider);
         self.summary = Some(summary);
         cx.notify();
@@ -174,7 +158,7 @@ impl AudioPlayerState {
 
     /// Plays another sound from now on, from its start and paused.
     pub fn set_source(&mut self, source: impl Into<AudioSource>, cx: &mut Context<Self>) {
-        self.stop(cx);
+        self.pause(cx);
         self.source = source.into();
         self.error = self.engine.is_none().then_some(AudioError::NoEngine);
         self.playback = None;
@@ -187,8 +171,9 @@ impl AudioPlayerState {
         cx.notify();
     }
 
-    /// Starts to read the sound, unless that was done.
+    /// Gets ready to be shown: starts to read the sound, unless that was done.
     pub(super) fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_slider(window, cx);
         if self.summary.is_some() || self.summarizing.is_some() || self.error.is_some() {
             return;
         }
@@ -196,10 +181,10 @@ impl AudioPlayerState {
             return;
         };
         let summary = engine.summarize(&self.source, cx);
-        self.summarizing = Some(cx.spawn_in(window, async move |this, cx| {
+        self.summarizing = Some(cx.spawn(async move |this, cx| {
             let summary = summary.await;
-            this.update_in(cx, |this, window, cx| match summary {
-                Ok(summary) => this.set_summary(summary, window, cx),
+            this.update(cx, |this, cx| match summary {
+                Ok(summary) => this.set_summary(summary, cx),
                 Err(error) => this.fail(error, cx),
             })
             .ok();
@@ -234,8 +219,13 @@ impl AudioPlayerState {
             .map_or(position, |duration| position.min(duration))
     }
 
+    /// Whether the person holds or drags the waveform now.
+    pub(super) fn is_scrubbing(&self) -> bool {
+        self.scrub.is_some()
+    }
+
     /// Play on from the current place, or from the start after the end.
-    pub fn play(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn play(&mut self, cx: &mut Context<Self>) {
         if self.playing || self.error.is_some() {
             return;
         }
@@ -258,7 +248,7 @@ impl AudioPlayerState {
             .duration()
             .is_some_and(|duration| self.position >= duration);
         if at_end {
-            self.go_to(Duration::ZERO, window, cx);
+            self.go_to(Duration::ZERO, cx);
         }
         if let Some(playback) = &mut self.playback {
             playback.play();
@@ -272,11 +262,11 @@ impl AudioPlayerState {
             },
             cx,
         );
-        self.ticking = Some(cx.spawn_in(window, async move |this, cx| {
+        self.ticking = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
-                let playing = this.update_in(cx, |this, window, cx| {
-                    this.tick(window, cx);
+                let playing = this.update(cx, |this, cx| {
+                    this.tick(cx);
                     this.playing
                 });
                 if !playing.unwrap_or(false) {
@@ -305,40 +295,39 @@ impl AudioPlayerState {
     }
 
     /// Play if it stands still, and the other way around.
-    pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn toggle(&mut self, cx: &mut Context<Self>) {
         match self.playing {
             true => self.pause(cx),
-            false => self.play(window, cx),
+            false => self.play(cx),
         }
     }
 
     /// Go to `position`, playing or not as before.
-    pub fn seek(&mut self, position: Duration, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn seek(&mut self, position: Duration, cx: &mut Context<Self>) {
         if self.error.is_some() {
             return;
         }
-        self.go_to(position, window, cx);
+        self.go_to(position, cx);
         cx.emit(AudioPlayerEvent::Seek(self.position));
     }
 
-    fn go_to(&mut self, position: Duration, window: &mut Window, cx: &mut Context<Self>) {
+    fn go_to(&mut self, position: Duration, cx: &mut Context<Self>) {
         self.position = self
             .duration()
             .map_or(position, |duration| position.min(duration));
         if let Some(playback) = &mut self.playback {
             playback.seek(self.position);
         }
-        self.move_slider(window, cx);
         cx.notify();
     }
 
     /// An arrow key's step.
-    pub(super) fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let position = match forward {
             true => self.position + STEP,
             false => self.position.saturating_sub(STEP),
         };
-        self.seek(position, window, cx);
+        self.seek(position, cx);
     }
 
     /// How loud it plays, from 0 to 1.
@@ -388,7 +377,7 @@ impl AudioPlayerState {
     }
 
     /// Reads where the sound is.
-    fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn tick(&mut self, cx: &mut Context<Self>) {
         let Some(status) = self.playback.as_ref().map(|playback| playback.status()) else {
             return;
         };
@@ -409,7 +398,6 @@ impl AudioPlayerState {
             }
             PlaybackStatus::Failed(error) => return self.fail(error, cx),
         }
-        self.move_slider(window, cx);
         cx.notify();
     }
 
@@ -417,6 +405,9 @@ impl AudioPlayerState {
     fn move_slider(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let (Some(slider), None) = (&self.seek_slider, self.scrub) {
             let position = self.position.as_secs_f32();
+            if slider.read(cx).value().end() == position {
+                return;
+            }
             slider.update(cx, |slider, cx| slider.set_value(position, window, cx));
         }
     }
@@ -424,7 +415,10 @@ impl AudioPlayerState {
     fn fail(&mut self, error: AudioError, cx: &mut Context<Self>) {
         log::warn!("{error}");
         self.playback = None;
-        self.playing = false;
+        if self.playing {
+            self.playing = false;
+            cx.emit(AudioPlayerEvent::Pause);
+        }
         self.error = Some(error);
         cx.notify();
     }

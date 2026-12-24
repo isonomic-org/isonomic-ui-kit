@@ -7,20 +7,24 @@ use std::{
         atomic::Ordering::Relaxed,
         mpsc::{Receiver, RecvTimeoutError, Sender, TrySendError, channel},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use super::{
     super::{AudioError, AudioPlayback, AudioSource, PlaybackStatus},
     convert::{Resampler, to_stereo},
     decode::Decoder,
-    output::{Chunk, Output, Shared},
+    output::{Chunk, Device, Output, Shared},
 };
 
 /// How long the worker waits before it looks again whether the output has room.
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
 
-/// How long a pause lasts before the device may rest.
+/// How often to ask whether the device is still there while a sound plays.
+const LOOK_AT_DEVICE: Duration = Duration::from_millis(500);
+
+/// How long a pause lasts before it lets go of the device. The sound fades out
+/// before that.
 const REST_AFTER: Duration = Duration::from_secs(1);
 
 enum Command {
@@ -69,6 +73,10 @@ impl AudioPlayback for Playback {
     }
 
     fn seek(&mut self, position: Duration) {
+        // After the end it stands still, and a jump does not start it.
+        if self.shared.is_ended() {
+            self.shared.playing.store(false, Relaxed);
+        }
         let epoch = self.shared.epoch.fetch_add(1, Relaxed) + 1;
         self.shared
             .position
@@ -108,7 +116,10 @@ struct Worker {
     source: AudioSource,
     shared: Arc<Shared>,
     decoder: Option<Decoder>,
+    /// Open while it plays and shortly after.
     output: Option<Output>,
+    /// When the output's device was last looked at.
+    looked: Instant,
     /// Decoded, but the output had no room for it.
     waiting: Option<Chunk>,
     /// Whether all of the sound is decoded.
@@ -126,6 +137,7 @@ impl Worker {
             shared,
             decoder: None,
             output: None,
+            looked: Instant::now(),
             waiting: None,
             finished: false,
             epoch: 0,
@@ -135,12 +147,17 @@ impl Worker {
 
     fn run(mut self, commands: &Receiver<Command>, failure: &Mutex<Option<AudioError>>) {
         loop {
-            let command = match self.patience() {
+            let patience = self.patience();
+            let command = match patience {
                 Some(wait) => commands.recv_timeout(wait),
                 None => commands.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             let done = match command {
                 Ok(command) => self.obey(command),
+                Err(RecvTimeoutError::Timeout) if patience == Some(REST_AFTER) => {
+                    self.rest();
+                    Ok(())
+                }
                 Err(RecvTimeoutError::Timeout) => self.work(),
                 Err(RecvTimeoutError::Disconnected) => return,
             };
@@ -155,33 +172,26 @@ impl Worker {
     /// How long to wait for a command before working on; none to wait for as
     /// long as it takes.
     fn patience(&self) -> Option<Duration> {
-        let output = self.output.as_ref()?;
-        if self.waiting.is_none() && !self.finished {
+        self.output.as_ref()?;
+        if self.shared.lost.load(Relaxed) || (self.waiting.is_none() && !self.finished) {
             Some(Duration::ZERO)
         } else if self.shared.is_playing() {
             Some(LOOK_AGAIN)
         } else {
-            output.is_running().then_some(REST_AFTER)
+            Some(REST_AFTER)
         }
     }
 
     fn obey(&mut self, command: Command) -> Result<(), AudioError> {
         match command {
             Command::Play => {
-                if self.shared.lost.swap(false, Relaxed) {
-                    self.output = None;
+                if self.shared.lost.load(Relaxed) {
+                    self.rest();
                 }
-                if self.output.is_none() {
-                    let output = (self.open)(&self.shared)?;
-                    self.output = Some(output);
-                    // What was decoded went with the output before.
-                    let place = self.shared.position.load(Relaxed) as f64 / 1e6;
-                    self.go_to(place)?;
+                match self.output {
+                    Some(_) => Ok(()),
+                    None => self.start(),
                 }
-                if let Some(output) = &mut self.output {
-                    output.run()?;
-                }
-                Ok(())
             }
             Command::Seek { epoch, seconds } => {
                 self.epoch = epoch;
@@ -192,6 +202,20 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// Opens the output and goes on from the current place.
+    fn start(&mut self) -> Result<(), AudioError> {
+        self.output = Some((self.open)(&self.shared)?);
+        self.looked = Instant::now();
+        self.go_to(self.shared.position.load(Relaxed) as f64 / 1e6)
+    }
+
+    /// Lets go of the device and of what was decoded for it.
+    fn rest(&mut self) {
+        self.output = None;
+        self.waiting = None;
+        self.shared.lost.store(false, Relaxed);
     }
 
     fn go_to(&mut self, seconds: f64) -> Result<(), AudioError> {
@@ -212,19 +236,20 @@ impl Worker {
         if decoder.seek(seconds).is_err() {
             // Past the end, or in a file that cannot be searched: the end.
             self.finished = true;
-            self.waiting = Some(Chunk {
-                epoch: self.epoch,
-                start: seconds,
-                frames: Vec::new(),
-                last: true,
-            });
+            self.waiting = Some(Chunk::end(self.epoch));
         }
         Ok(())
     }
 
-    /// Hands over what waits, decodes one more piece, or lets the device rest.
+    /// Hands over what waits, or decodes one more piece.
     fn work(&mut self) -> Result<(), AudioError> {
-        let idle = self.patience() == Some(REST_AFTER);
+        if self.shared.lost.load(Relaxed) {
+            self.rest();
+            return Ok(());
+        }
+        if self.looked.elapsed() >= LOOK_AT_DEVICE {
+            self.look_at_device()?;
+        }
         let (Some(output), Some(decoder)) = (&mut self.output, &mut self.decoder) else {
             return Ok(());
         };
@@ -250,159 +275,45 @@ impl Worker {
                 }
                 None => {
                     self.finished = true;
-                    Chunk {
-                        epoch: self.epoch,
-                        start: 0.,
-                        frames: Vec::new(),
-                        last: true,
-                    }
+                    Chunk::end(self.epoch)
                 }
             });
         }
         if let Some(chunk) = self.waiting.take() {
-            if let Err(TrySendError::Full(chunk)) = output.chunks.try_send(chunk) {
-                self.waiting = Some(chunk);
+            match output.chunks.try_send(chunk) {
+                Ok(()) => {}
+                Err(TrySendError::Full(chunk)) => self.waiting = Some(chunk),
+                Err(TrySendError::Disconnected(_)) => {
+                    self.shared.playing.store(false, Relaxed);
+                    self.rest();
+                }
             }
         }
-        if idle {
-            output.rest();
-        }
         Ok(())
+    }
+
+    /// Follows the person to another device, and pauses when the one it plays
+    /// on was taken away, so that headphones do not turn into loudspeakers.
+    fn look_at_device(&mut self) -> Result<(), AudioError> {
+        self.looked = Instant::now();
+        let Some(output) = &self.output else {
+            return Ok(());
+        };
+        match output.device() {
+            Device::Same => Ok(()),
+            Device::Other => {
+                self.rest();
+                self.start()
+            }
+            Device::Gone => {
+                self.shared.playing.store(false, Relaxed);
+                self.rest();
+                Ok(())
+            }
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{cell::RefCell, rc::Rc};
-
-    use super::{super::decode::tests::wav, super::output::Mixer, *};
-
-    const RATE: u32 = 48_000;
-
-    struct Test {
-        worker: Worker,
-        playback: Playback,
-        commands: Receiver<Command>,
-        /// The one of the newest output.
-        mixer: Rc<RefCell<Option<Mixer>>>,
-    }
-
-    fn test(source: AudioSource) -> Test {
-        let shared = Arc::new(Shared::default());
-        shared.volume.store(1f32.to_bits(), Relaxed);
-        let (sender, commands) = channel();
-        let mixer = Rc::new(RefCell::new(None));
-        let mut worker = Worker::new(source, shared.clone());
-        let newest = mixer.clone();
-        worker.open = Box::new(move |shared| {
-            let (output, mixer) = Output::silent(shared, RATE);
-            *newest.borrow_mut() = Some(mixer);
-            Ok(output)
-        });
-        Test {
-            worker,
-            playback: Playback {
-                shared,
-                failure: Default::default(),
-                commands: sender,
-            },
-            commands,
-            mixer,
-        }
-    }
-
-    impl Test {
-        /// Plays this many seconds; true for each hundredth that was loud.
-        fn hear(&mut self, seconds: f64) -> Vec<bool> {
-            (0..(seconds * 100.).round() as usize)
-                .map(|_| {
-                    self.work();
-                    let mut mixer = self.mixer.borrow_mut();
-                    let mixer = mixer.as_mut().unwrap();
-                    let loudest = (0..RATE / 100)
-                        .map(|_| mixer.next()[0].abs())
-                        .fold(0f32, f32::max);
-                    mixer.report();
-                    loudest > 0.1
-                })
-                .collect()
-        }
-
-        /// What the thread does until it would wait.
-        fn work(&mut self) {
-            for command in self.commands.try_iter() {
-                self.worker.obey(command).unwrap();
-            }
-            self.worker.work().unwrap();
-            while self.worker.patience() == Some(Duration::ZERO) {
-                self.worker.work().unwrap();
-            }
-        }
-
-        fn at(&self) -> f64 {
-            match self.playback.status() {
-                PlaybackStatus::Playing(at) | PlaybackStatus::Paused(at) => at.as_secs_f64(),
-                other => panic!("{other:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn it_plays_all_of_a_sound_once_and_then_again() {
-        // Silent for a second, then loud for one.
-        let mut test = test(wav(2., 1));
-        test.playback.play();
-        for _ in 0..2 {
-            let heard = test.hear(1.5);
-            assert!(heard[..99].iter().all(|loud| !loud));
-            assert!(heard[102..].iter().all(|loud| *loud));
-            assert!((test.at() - 1.5).abs() < 0.02, "{}", test.at());
-            test.hear(0.6);
-            assert_eq!(test.playback.status(), PlaybackStatus::Ended);
-            assert_eq!(test.worker.patience(), None, "it rests");
-            test.playback.play();
-        }
-    }
-
-    #[test]
-    fn a_jump_is_heard_from_there() {
-        let mut test = test(wav(4., 2));
-        test.playback.play();
-        assert!(test.hear(0.5).iter().all(|loud| !loud));
-        test.playback.seek(Duration::from_secs(3));
-        assert_eq!(test.at(), 3.);
-        let heard = test.hear(0.5);
-        assert!(heard[3..].iter().all(|loud| *loud), "{heard:?}");
-        assert!((test.at() - 3.5).abs() < 0.05, "{}", test.at());
-        test.playback.seek(Duration::from_secs(9));
-        test.hear(0.1);
-        assert_eq!(test.playback.status(), PlaybackStatus::Ended);
-    }
-
-    #[test]
-    fn the_device_rests_in_a_pause_and_goes_on_after() {
-        let mut test = test(wav(4., 1));
-        test.playback.play();
-        test.hear(2.5);
-        test.playback.pause();
-        test.hear(0.1);
-        let place = test.at();
-        assert_eq!(test.worker.patience(), None, "it rests");
-        test.playback.play();
-        assert!(test.hear(0.5)[3..].iter().all(|loud| *loud));
-        assert!((test.at() - place - 0.5).abs() < 0.02);
-    }
-
-    #[test]
-    fn a_new_device_goes_on_where_the_old_one_went_away() {
-        let mut test = test(wav(4., 1));
-        test.playback.play();
-        test.hear(2.5);
-        test.playback.shared.playing.store(false, Relaxed);
-        test.playback.shared.lost.store(true, Relaxed);
-        assert!(matches!(test.playback.status(), PlaybackStatus::Paused(_)));
-        test.playback.play();
-        assert!(test.hear(0.5)[3..].iter().all(|loud| *loud));
-        assert!((test.at() - 3.).abs() < 0.05, "{}", test.at());
-    }
-}
+#[path = "worker_tests.rs"]
+mod tests;

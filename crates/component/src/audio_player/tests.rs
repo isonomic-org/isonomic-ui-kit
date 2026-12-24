@@ -129,12 +129,12 @@ struct Test<'a> {
 fn open(cx: &mut TestAppContext, count: usize, engine: FakeEngine) -> Test<'_> {
     cx.update(crate::init);
     let events = Events::default();
-    let (page, cx) = cx.add_window_view(|window, cx| {
+    let (page, cx) = cx.add_window_view(|_, cx| {
         let players = (0..count)
             .map(|_| {
                 let engine = Rc::new(engine.clone());
                 let source = vec![0u8];
-                cx.new(|cx| AudioPlayerState::with_engine(source, engine, window, cx))
+                cx.new(|cx| AudioPlayerState::with_engine(source, engine, cx))
             })
             .collect();
         Page { players }
@@ -218,7 +218,7 @@ fn it_plays_follows_the_sound_and_ends(cx: &mut TestAppContext) {
         Some(summary())
     );
 
-    test.update(0, |player, window, cx| player.play(window, cx));
+    test.update(0, |player, _, cx| player.play(cx));
     assert_eq!(test.engine.told(), ["volume 1", "play"]);
     test.engine.now(PlaybackStatus::Playing(secs(3.)));
     test.tick();
@@ -234,7 +234,7 @@ fn it_plays_follows_the_sound_and_ends(cx: &mut TestAppContext) {
     );
 
     // Once more, from the start.
-    test.update(0, |player, window, cx| player.play(window, cx));
+    test.update(0, |player, _, cx| player.play(cx));
     assert_eq!(test.engine.told(), ["seek 0", "play"]);
     assert_eq!(test.position(), 0.);
 }
@@ -242,7 +242,7 @@ fn it_plays_follows_the_sound_and_ends(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_lost_output_pauses_it(cx: &mut TestAppContext) {
     let mut test = open(cx, 1, FakeEngine::new());
-    test.update(0, |player, window, cx| player.play(window, cx));
+    test.update(0, |player, _, cx| player.play(cx));
     test.engine.now(PlaybackStatus::Paused(secs(2.)));
     test.tick();
     assert_eq!(test.position(), 2.);
@@ -256,7 +256,7 @@ fn a_lost_output_pauses_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn pressing_the_waveform_goes_there(cx: &mut TestAppContext) {
     let mut test = open(cx, 1, FakeEngine::new());
-    test.update(0, |player, window, cx| player.play(window, cx));
+    test.update(0, |player, _, cx| player.play(cx));
     test.engine.told();
     let bounds = test.waveform();
     let at = |part: f32| point(bounds.left() + bounds.size.width * part, bounds.center().y);
@@ -310,8 +310,8 @@ fn the_keyboard_seeks_and_plays(cx: &mut TestAppContext) {
 #[gpui::test]
 fn one_player_sounds_at_a_time(cx: &mut TestAppContext) {
     let mut test = open(cx, 2, FakeEngine::new());
-    test.update(0, |player, window, cx| player.play(window, cx));
-    test.update(1, |player, window, cx| player.play(window, cx));
+    test.update(0, |player, _, cx| player.play(cx));
+    test.update(1, |player, _, cx| player.play(cx));
     assert!(!test.read(|player, _| player.is_playing()));
     let second = test.players[1].clone();
     assert!(test.cx.update(|_, cx| second.read(cx).is_playing()));
@@ -329,7 +329,7 @@ fn what_cannot_be_read_says_so_and_can_be_tried_again(cx: &mut TestAppContext) {
     // It is not read over and over.
     test.settle();
     assert_eq!(test.engine.told(), ["summarize"]);
-    test.update(0, |player, window, cx| player.play(window, cx));
+    test.update(0, |player, _, cx| player.play(cx));
     assert!(!test.read(|player, _| player.is_playing()));
 
     *test.engine.0.readable.borrow_mut() = true;
@@ -343,7 +343,7 @@ fn muting_keeps_the_volume(cx: &mut TestAppContext) {
     let mut test = open(cx, 1, FakeEngine::new());
     test.update(0, |player, window, cx| {
         player.set_volume(0.4, window, cx);
-        player.play(window, cx);
+        player.play(cx);
         player.toggle_muted(window, cx);
     });
     assert_eq!(test.read(|player, cx| player.volume(cx)), 0.);
@@ -356,4 +356,36 @@ fn muting_keeps_the_volume(cx: &mut TestAppContext) {
         player.toggle_muted(window, cx);
     });
     assert_eq!(test.read(|player, cx| player.volume(cx)), 1.);
+}
+
+#[gpui::test]
+fn it_goes_on_after_its_window_closed(cx: &mut TestAppContext) {
+    let mut test = open(cx, 1, FakeEngine::new());
+    test.update(0, |player, _, cx| player.play(cx));
+    let (player, engine, events) = (
+        test.players[0].clone(),
+        test.engine.clone(),
+        test.events.clone(),
+    );
+    test.cx.update(|window, _| window.remove_window());
+    test.cx.run_until_parked();
+    engine.now(PlaybackStatus::Ended);
+    cx.executor().advance_clock(Duration::from_millis(60));
+    cx.run_until_parked();
+    assert!(!cx.update(|cx| player.read(cx).is_playing()));
+    assert_eq!(events.borrow().last(), Some(&AudioPlayerEvent::End));
+}
+
+#[gpui::test]
+fn a_failure_while_playing_is_reported(cx: &mut TestAppContext) {
+    let mut test = open(cx, 1, FakeEngine::new());
+    test.update(0, |player, _, cx| player.play(cx));
+    test.engine
+        .now(PlaybackStatus::Failed(AudioError::NoOutput("gone".into())));
+    test.tick();
+    assert!(test.read(|player, _| player.error().is_some()));
+    assert_eq!(
+        test.events(),
+        [AudioPlayerEvent::Play, AudioPlayerEvent::Pause]
+    );
 }

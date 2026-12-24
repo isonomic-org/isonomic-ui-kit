@@ -26,10 +26,9 @@ impl super::Story for AudioPlayerStory {
         "A sound with its waveform to see and to seek in."
     }
 
-    fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {
+    fn new_view(_: &mut Window, cx: &mut App) -> Entity<impl Render> {
         cx.new(|cx| {
-            let mut player =
-                |source: AudioSource| cx.new(|cx| AudioPlayerState::new(source, window, cx));
+            let mut player = |source: AudioSource| cx.new(|cx| AudioPlayerState::new(source, cx));
             Self {
                 chimes: player(chimes()),
                 pulse: player(pulse()),

@@ -13,7 +13,7 @@ use isonomic_ui_base::{
 use rust_i18n::t;
 
 use super::{
-    AudioPlayerState, CONTEXT, SeekBack, SeekForward, SeekLeft, SeekRight, Toggle,
+    AudioError, AudioPlayerState, CONTEXT, SeekBack, SeekForward, SeekLeft, SeekRight, Toggle,
     time::{clock, spoken},
 };
 use crate::{
@@ -120,8 +120,8 @@ impl RenderOnce for AudioPlayer {
                 } else {
                     t!("AudioPlayer.play")
                 })
-                .on_click(window.listener_for(&self.state, |state, _, window, cx| {
-                    state.toggle(window, cx);
+                .on_click(window.listener_for(&self.state, |state, _, _, cx| {
+                    state.toggle(cx);
                 })),
         )
         .child(waveform)
@@ -158,12 +158,18 @@ fn failed(state: &Entity<AudioPlayerState>, window: &mut Window, cx: &App) -> An
                 .truncate()
                 .child(t!("AudioPlayer.failed").to_string()),
         )
-        .child(
-            Button::new("retry")
-                .ghost()
-                .small()
-                .label(t!("AudioPlayer.retry"))
-                .on_click(window.listener_for(state, |state, _, _, cx| state.retry(cx))),
+        // Without an engine there is nothing to try.
+        .when(
+            state.read(cx).error() != Some(&AudioError::NoEngine),
+            |this| {
+                this.child(
+                    Button::new("retry")
+                        .ghost()
+                        .small()
+                        .label(t!("AudioPlayer.retry"))
+                        .on_click(window.listener_for(state, |state, _, _, cx| state.retry(cx))),
+                )
+            },
         )
         .into_any_element()
 }
@@ -236,22 +242,20 @@ fn waveform(
     let ringed = state.focus_handle.is_focused(window) && window.last_input_was_keyboard();
     let key = |forward: bool| {
         let state = entity.clone();
-        move |window: &mut Window, cx: &mut App| {
-            state.update(cx, |state, cx| state.step(forward, window, cx));
+        move |cx: &mut App| {
+            state.update(cx, |state, cx| state.step(forward, cx));
         }
     };
     let (left, right, on, back_by) = (key(rtl), key(!rtl), key(true), key(false));
     frame
         .key_context(CONTEXT)
-        .on_action(move |_: &SeekLeft, window, cx| left(window, cx))
-        .on_action(move |_: &SeekRight, window, cx| right(window, cx))
-        .on_action(move |_: &SeekForward, window, cx| on(window, cx))
-        .on_action(move |_: &SeekBack, window, cx| back_by(window, cx))
-        .on_action(
-            window.listener_for(entity, |state, _: &Toggle, window, cx| {
-                state.toggle(window, cx);
-            }),
-        )
+        .on_action(move |_: &SeekLeft, _, cx| left(cx))
+        .on_action(move |_: &SeekRight, _, cx| right(cx))
+        .on_action(move |_: &SeekForward, _, cx| on(cx))
+        .on_action(move |_: &SeekBack, _, cx| back_by(cx))
+        .on_action(window.listener_for(entity, |state, _: &Toggle, _, cx| {
+            state.toggle(cx);
+        }))
         .child(
             BaseSlider::new(slider)
                 .track_focus(&state.focus_handle.clone().tab_stop(true))
@@ -264,7 +268,10 @@ fn waveform(
                         .size_full()
                         .rounded(cx.theme().radius)
                         .cursor_pointer()
-                        .hover(|style| style.bg(look::ink::wash(cx)))
+                        .map(|track| match state.is_scrubbing() {
+                            true => track.bg(look::ink::wash_strong(cx)),
+                            false => track.hover(|style| style.bg(look::ink::wash(cx))),
+                        })
                         .child(
                             SliderIndicator::new(slider)
                                 .absolute()

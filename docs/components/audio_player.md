@@ -18,10 +18,10 @@ struct Note {
 }
 
 impl Note {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(cx: &mut Context<Self>) -> Self {
         let sound = Path::new("sounds/note.m4a");
         Self {
-            player: cx.new(|cx| AudioPlayerState::new(sound, window, cx)),
+            player: cx.new(|cx| AudioPlayerState::new(sound, cx)),
         }
     }
 }
@@ -45,8 +45,12 @@ of its own, see below, and otherwise says that the sound cannot be played.
 A sound is a file on the machine or the bytes of one. The player reads WAV,
 FLAC, MP3, AAC and ALAC in MP4, and Ogg Vorbis. It does not read Opus. Decoding
 happens as the sound plays and away from the window's thread, so a long sound
-starts as quickly as a short one. It plays on the system's default output, and
-pauses when that output goes away, such as when headphones are pulled out.
+starts as quickly as a short one.
+
+It plays on the system's default output. When the person chooses another output,
+the sound moves there. When the output goes away, such as when wireless
+headphones are switched off, the sound pauses. This works for outputs that the
+system lists as devices of their own.
 
 Only one player in the app sounds at a time: starting one pauses the one
 before. A sound goes on while its state is alive, also when the player is
@@ -66,11 +70,10 @@ use isonomic_ui::*;
 
 fn stored(
     summary: AudioSummary,
-    window: &mut Window,
     cx: &mut App,
 ) -> Entity<AudioPlayerState> {
     let sound = Path::new("sounds/note.m4a");
-    cx.new(|cx| AudioPlayerState::new(sound, window, cx).summary(summary, window, cx))
+    cx.new(|cx| AudioPlayerState::new(sound, cx).summary(summary, cx))
 }
 ```
 
@@ -97,4 +100,5 @@ pass the engine to `AudioPlayerState::with_engine`.
 ## A sound that does not play
 
 A sound that cannot be read, or a machine without an output, leaves a line that
-says so with a button to try again. `error` says why.
+says so with a button to try again. `error` says why. In a build without an
+engine there is no such button.
