@@ -9,12 +9,12 @@
 //! Enter or Space opens. The compact form drops the second line's spacing
 //! for dense lists.
 
-use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement,
@@ -55,6 +55,7 @@ pub struct MediaListRow {
     id: ElementId,
     style: StyleRefinement,
     media: Option<RowMedia>,
+    icon: Option<SharedString>,
     title: SharedString,
     secondary: Option<SharedString>,
     trailing: Option<AnyElement>,
@@ -65,12 +66,13 @@ pub struct MediaListRow {
 }
 
 impl MediaListRow {
-    /// Create a row with a title.
+    /// Create a row with a title. Tests find the row by `id`.
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
             media: None,
+            icon: None,
             title: title.into(),
             secondary: None,
             trailing: None,
@@ -84,6 +86,15 @@ impl MediaListRow {
     /// Lead with an icon or a picture.
     pub fn media(mut self, media: RowMedia) -> Self {
         self.media = Some(media);
+        self.icon = None;
+        self
+    }
+
+    /// Lead with any icon in the catalog (`isonomic_ui::assets::IconName`) or
+    /// in the component icon set. It takes the place of [`Self::media`].
+    pub fn icon(mut self, icon: impl IconNamed) -> Self {
+        self.icon = Some(icon.path());
+        self.media = None;
         self
     }
 
@@ -168,13 +179,24 @@ impl RenderOnce for MediaListRow {
         );
         let click = self.on_click.clone();
 
-        let media = self.media.map(|media| match media {
-            RowMedia::Icon(icon) => Icon::new(icon).small().text_color(quiet).into_any_element(),
-            RowMedia::Image(src) => img(src).size(px(20.)).rounded(px(4.)).into_any_element(),
-        });
+        let icon = |path: SharedString| {
+            Icon::default()
+                .path(path)
+                .small()
+                .text_color(quiet)
+                .into_any_element()
+        };
+        let media = match self.media {
+            Some(RowMedia::Icon(name)) => Some(icon(name.path())),
+            Some(RowMedia::Image(src)) => {
+                Some(img(src).size(px(20.)).rounded(px(4.)).into_any_element())
+            }
+            None => self.icon.map(icon),
+        };
 
         h_flex()
             .id(self.id.clone())
+            .test_support()
             .role(Role::ListItem)
             .aria_label(spoken)
             .aria_selected(self.picked)
@@ -261,5 +283,10 @@ mod tests {
             .media(RowMedia::Image("mail.png".into()))
             .compact();
         assert!(row.compact && row.media.is_some());
+        // The last of the two asked for leads the row.
+        let row = row.icon(isonomic_ui::assets::IconName::Mic);
+        assert!(row.media.is_none() && row.icon.is_some());
+        let row = row.media(RowMedia::Icon(IconName::Search));
+        assert!(row.media.is_some() && row.icon.is_none());
     }
 }

@@ -322,7 +322,8 @@ fn telemetry() -> SettingItem {
 
 ### Disabled
 
-A disabled row is dimmed and its built-in field stops responding. A row
+A disabled row is dimmed and its built-in field stops responding. Its
+description keeps its full strength, so use it to say why. A row
 drawn with `render` is dimmed too; read `options.is_disabled()` to turn its
 own controls off.
 

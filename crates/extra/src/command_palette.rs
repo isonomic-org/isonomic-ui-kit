@@ -20,8 +20,8 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _, Pixels,
-    Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div, prelude::FluentBuilder as _, px,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use isonomic_ui::TestSupportExt as _;
@@ -169,6 +169,7 @@ pub struct CommandPalette {
     /// `select_first` is off.
     touched: bool,
     options: PaletteOptions,
+    scroll: ScrollHandle,
     _events: Subscription,
 }
 
@@ -188,6 +189,7 @@ impl CommandPalette {
             InputEvent::Change => {
                 this.cursor = 0;
                 this.touched = true;
+                this.scroll.scroll_to_top_of_item(0);
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => this.run(cx),
@@ -200,6 +202,7 @@ impl CommandPalette {
             cursor: 0,
             touched: false,
             options: PaletteOptions::default(),
+            scroll: ScrollHandle::new(),
             _events: events,
         }
     }
@@ -286,6 +289,7 @@ impl CommandPalette {
     pub fn reset_selection(&mut self, cx: &mut Context<Self>) {
         self.cursor = 0;
         self.touched = false;
+        self.scroll.scroll_to_top_of_item(0);
         cx.notify();
     }
 
@@ -524,6 +528,7 @@ impl Render for CommandPalette {
                             Some(at) => (at + 1) % count,
                             None => 0,
                         };
+                        this.scroll.scroll_to_item(this.cursor);
                         this.touched = true;
                         cx.notify();
                         cx.stop_propagation();
@@ -533,6 +538,7 @@ impl Render for CommandPalette {
                             Some(at) => (at + count - 1) % count,
                             None => count - 1,
                         };
+                        this.scroll.scroll_to_item(this.cursor);
                         this.touched = true;
                         cx.notify();
                         cx.stop_propagation();
@@ -572,8 +578,10 @@ impl Render for CommandPalette {
             .child(
                 v_flex()
                     .id("palette-list")
+                    .test_support()
                     .max_h(px(340.))
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .p_1()
                     .children(list)
                     .when(count == 0, |this| {

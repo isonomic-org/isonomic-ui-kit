@@ -127,6 +127,7 @@ impl Render for Workspace {
 ## Motion
 
 - The highlight moves to the active row at once, with no slide
+- The list scrolls just far enough to keep the highlighted row in view
 - A command that cannot run keeps its place in the list, greyed, so the
   layout does not shift when it becomes available
 

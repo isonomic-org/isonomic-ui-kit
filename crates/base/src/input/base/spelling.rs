@@ -179,6 +179,10 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// The misspelled word at `offset` and its range, if there is one.
     pub fn misspelled_word_at(&self, offset: usize) -> Option<(Range<usize>, SharedString)> {
+        // Corrections would tell what a masked value says.
+        if self.masked {
+            return None;
+        }
         let spelling = self.spelling.as_ref()?;
         let line = self.text.offset_to_point(offset.min(self.text.len())).row;
         let line_start = self.text.line_start_offset(line);

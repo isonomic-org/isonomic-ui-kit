@@ -429,6 +429,7 @@ fn tracked(window: &mut Window, cx: &mut App) {
 | `trigger` | `impl IntoElement` | none | Opens the dialog when pressed. |
 | `content` | `Fn(DialogContent, &mut Window, &mut App) -> DialogContent` | none | Builds the body. |
 | `title` / `description` / `icon` | `impl IntoElement` | none | The header, in the imperative form. |
+| `accessibility_label` | `impl Into<SharedString>` | the title, if plain text | The name a screen reader gives the dialog. |
 | `footer` | `impl IntoElement` | OK and optional Cancel | Replaces the default row of buttons. |
 | `confirm` | none | off | Shows both OK and Cancel. |
 | `ok_text` / `cancel_text` | `impl Into<SharedString>` | `"OK"` / `"Cancel"` | Button labels. |

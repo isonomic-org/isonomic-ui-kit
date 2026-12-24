@@ -89,12 +89,13 @@ fn nothing_selected() -> impl IntoElement {
 | `secondary` | `(label, Fn(&mut Window, &mut App))` | none | A quieter second action beside it. |
 | `detail` | `impl Into<SharedString>` | none | A line in mono under the body, such as an error code or a request reference. |
 | `busy` | `bool` | `false` | Shows the main action as running: it spins and cannot be pressed again. |
+| `icon` | `impl IconNamed` | the reason's own | Another icon, from the catalog (`isonomic_ui::assets::IconName`) or the component set. The reason still sets its tint. |
 | `bare` | `bool` | `false` | Leaves out the dashed outline. |
 | `compact` | `bool` | `false` | A one-line row for an empty list inside a panel. |
 | `Styled` methods | `w`, `h`, `mt_4`, ... | none | Size and place the panel. |
 
 `EmptyReason` is `Fresh`, `NoMatches`, `Failed` or `Locked`; each picks its
-own icon and tint, and `default_words` returns the stock title and line.
+own icon and tint (`icon` replaces the icon), and `default_words` returns the stock title and line.
 
 ## Accessibility
 
