@@ -15,8 +15,9 @@ use super::{
     super::{AudioError, AudioPlayback, AudioSource, PlaybackStatus},
     convert::{Resampler, to_stereo},
     decode::Decoder,
-    output::{Chunk, Device, Output, Shared},
+    output::{Chunk, Output, Shared},
 };
+use crate::output_device::Device;
 
 /// How long the worker waits before it looks again whether the output has room.
 const LOOK_AGAIN: Duration = Duration::from_millis(20);

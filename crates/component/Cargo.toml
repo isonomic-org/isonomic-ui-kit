@@ -22,6 +22,31 @@ tree-sitter = ["dep:tree-sitter", "dep:tree-sitter-json"]
 syntect = ["dep:syntect", "dep:two-face"]
 # Sound playback: decoding the common formats and the system's sound output.
 audio = ["dep:cpal", "dep:symphonia"]
+# Video playback with the system's own player. macOS only so far.
+video = [
+    "dep:block2",
+    "dep:cpal",
+    "dep:objc2-av-foundation",
+    "dep:objc2-core-foundation",
+    "dep:objc2-core-media",
+    "dep:objc2-core-video",
+    "objc2-av-foundation/AVAsset",
+    "objc2-av-foundation/AVAssetTrack",
+    "objc2-av-foundation/AVMediaFormat",
+    "objc2-av-foundation/AVPlayer",
+    "objc2-av-foundation/AVPlayerItem",
+    "objc2-av-foundation/AVPlayerItemOutput",
+    "objc2-av-foundation/AVVideoComposition",
+    "objc2-av-foundation/AVVideoSettings",
+    "objc2-av-foundation/block2",
+    "objc2-av-foundation/objc2-core-foundation",
+    "objc2-av-foundation/objc2-core-media",
+    "objc2-av-foundation/objc2-core-video",
+    "objc2-foundation/NSDictionary",
+    "objc2-foundation/NSError",
+    "objc2-foundation/NSURL",
+    "objc2-foundation/NSValue",
+]
 # Speech input: microphone capture and the system speech recognizer.
 speech = [
     "dep:cpal",
@@ -226,6 +251,20 @@ objc2-av-foundation = { version = "0.3", default-features = false, features = [
     "std",
     "AVCaptureDevice",
     "AVMediaFormat",
+], optional = true }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "CFCGTypes",
+], optional = true }
+objc2-core-media = { version = "0.3", default-features = false, features = [
+    "std",
+    "CMTime",
+], optional = true }
+objc2-core-video = { version = "0.3", default-features = false, features = [
+    "std",
+    "CVBuffer",
+    "CVImageBuffer",
+    "CVPixelBuffer",
 ], optional = true }
 objc2-avf-audio = { version = "0.3", default-features = false, features = [
     "std",

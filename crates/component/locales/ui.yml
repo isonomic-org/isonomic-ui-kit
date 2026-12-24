@@ -1164,3 +1164,25 @@ ImageViewer:
     zh-CN: "重试"
     zh-HK: "重試"
     zh-TW: "重試"
+VideoPlayer:
+  label:
+    en: "Video player"
+    pt-BR: "Reprodutor de vídeo"
+    ru: "Видеоплеер"
+    zh-CN: "视频播放器"
+    zh-HK: "影片播放器"
+    zh-TW: "影片播放器"
+  failed:
+    en: "This video can't be played"
+    pt-BR: "Não é possível reproduzir este vídeo"
+    ru: "Не удаётся воспроизвести это видео"
+    zh-CN: "无法播放此视频"
+    zh-HK: "無法播放此影片"
+    zh-TW: "無法播放此影片"
+  loop:
+    en: "Repeat"
+    pt-BR: "Repetir"
+    ru: "Повтор"
+    zh-CN: "循环播放"
+    zh-HK: "重複播放"
+    zh-TW: "重複播放"

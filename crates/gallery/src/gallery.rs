@@ -253,6 +253,7 @@ impl Gallery {
             StoryContainer::panel::<ImageViewerStory>(window, cx),
             StoryContainer::panel::<ImageCompareStory>(window, cx),
             StoryContainer::panel::<AudioPlayerStory>(window, cx),
+            StoryContainer::panel::<VideoPlayerStory>(window, cx),
             StoryContainer::panel::<ImageWallStory>(window, cx),
             StoryContainer::panel::<FormattedValueStory>(window, cx),
             StoryContainer::panel::<AspectRatioStory>(window, cx),
