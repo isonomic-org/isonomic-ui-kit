@@ -276,8 +276,14 @@ fn code_opens_a_page_at_one_row(cx: &mut TestAppContext) {
     assert_eq!(index.group_ix, Some(1));
 
     // The page stays where people scroll it afterwards.
+    cx.simulate_event(gpui::ScrollWheelEvent {
+        position: gpui::point(px(600.), px(400.)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(600.))),
+        ..Default::default()
+    });
     draw(cx);
-    assert!(in_view("reduce motion", cx));
+    draw(cx);
+    assert!(!in_view("reduce motion", cx));
 
     // An id no row has changes nothing.
     update(&host, cx, |s, cx| s.select_item_id("missing", cx));

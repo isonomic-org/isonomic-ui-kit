@@ -908,9 +908,10 @@ impl CommandState {
             .aria_position_in_set(matched_ix)
             // Without a search field the frame around the list holds focus,
             // and the row stands in for it.
-            .when(selected && !self.model.searchable, |this| {
-                this.aria_active_descendant()
-            })
+            .when(
+                selected && !self.model.searchable && self.focus_handle.is_focused(window),
+                |this| this.aria_active_descendant(),
+            )
             .a11y_synthetic_children(move |builder| {
                 links
                     .borrow_mut()
@@ -1215,7 +1216,7 @@ impl Render for CommandState {
             .when(window.is_a11y_active(), |this| {
                 // Prepainted last, once this frame's rows are known.
                 this.on_prepaint(move |_, window, _| {
-                    if links.borrow().is_stale() {
+                    if links.borrow_mut().wants_frame() {
                         let entity_id = command_state.entity_id();
                         window.on_next_frame(move |_, cx| cx.notify(entity_id));
                     }

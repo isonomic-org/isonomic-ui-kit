@@ -55,7 +55,15 @@ pub(super) struct CommandLinks {
     /// The row to report as active, once the highlight has been moved.
     active: Option<IndexPath>,
     given: FieldLinks,
+    /// Whether a field was described in this frame.
+    described: bool,
+    /// How many frames in a row were asked for to catch up.
+    retries: usize,
 }
+
+/// Two frames settle a palette. More would only chase links that never do,
+/// such as those of one palette drawn in two places.
+const MAX_RETRIES: usize = 3;
 
 impl CommandLinks {
     /// Start a frame that reports `active` as the active row.
@@ -63,6 +71,7 @@ impl CommandLinks {
         self.shown.clear();
         self.active = active;
         self.given = FieldLinks::default();
+        self.described = false;
     }
 
     fn wanted(&self) -> FieldLinks {
@@ -81,6 +90,7 @@ impl CommandLinks {
             self.list = None;
             self.rows.clear();
         }
+        self.described = true;
         node.set_has_popup(HasPopup::Listbox);
         node.set_expanded(has_rows);
         // A node may only name a list that is in the same tree.
@@ -146,8 +156,18 @@ impl CommandLinks {
 
     /// Whether the field was described before the ids it needs were known, so
     /// that another frame would describe it better.
-    pub(super) fn is_stale(&self) -> bool {
-        self.field_key.is_some() && self.given != self.wanted()
+    fn is_stale(&self) -> bool {
+        self.described && self.given != self.wanted()
+    }
+
+    /// Whether to draw another frame, now that this one is built.
+    pub(super) fn wants_frame(&mut self) -> bool {
+        if !self.is_stale() {
+            self.retries = 0;
+            return false;
+        }
+        self.retries += 1;
+        self.retries <= MAX_RETRIES
     }
 }
 
@@ -270,6 +290,32 @@ mod tests {
         assert!(field.controls().is_empty());
         assert_eq!(field.active_descendant(), None);
         assert!(links.is_stale());
+    }
+
+    #[test]
+    fn a_palette_without_a_field_asks_for_no_frames() {
+        let mut links = CommandLinks::default();
+        let rows = [(0, NodeId(10))];
+        frame(&mut links, FIELD, &rows, None);
+        frame(&mut links, FIELD, &rows, None);
+
+        // The field was switched off; the list is still drawn.
+        links.begin_frame(Some(IndexPath::new(0)));
+        links.note_list(&[LIST], true);
+        assert!(!links.wants_frame());
+    }
+
+    #[test]
+    fn a_palette_drawn_in_two_places_stops_asking_for_frames() {
+        let mut links = CommandLinks::default();
+        let rows = [(0, NodeId(10))];
+        let asked = (0..20)
+            .filter(|ix| {
+                frame(&mut links, NodeId(ix % 2), &rows, None);
+                links.wants_frame()
+            })
+            .count();
+        assert_eq!(asked, MAX_RETRIES);
     }
 
     #[test]
