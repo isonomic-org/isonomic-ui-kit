@@ -93,7 +93,7 @@ fn mixed() -> impl IntoElement {
         BackgroundTask::new("index", "Index the help centre")
             .state(BackgroundState::Running, "Reading article 140 of 310")
             .progress(0.45),
-        BackgroundTask::new("refund", "Refund review").state(
+        BackgroundTask::new("refund", "Return checks").state(
             BackgroundState::Waiting,
             "Needs your approval for 3 refunds",
         ),

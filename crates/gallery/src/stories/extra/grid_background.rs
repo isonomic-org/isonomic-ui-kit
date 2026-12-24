@@ -60,7 +60,7 @@ impl Render for GridBackgroundStory {
                                 .line_height(px(40.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.foreground)
-                                .child("Build on a steady grid"),
+                                .child("Lay it out in even rows"),
                         )
                         .child(
                             div()

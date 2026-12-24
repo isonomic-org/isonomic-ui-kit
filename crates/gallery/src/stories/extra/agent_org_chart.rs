@@ -25,11 +25,11 @@ pub struct AgentOrgChartStory {
 fn team(cx: &App) -> Vec<OrgNode> {
     let theme = cx.theme();
     vec![
-        OrgNode::person("lena", "Lena Okafor").role("Head of operations"),
+        OrgNode::person("lena", "Lena Okafor").role("Operations director"),
         OrgNode::person("noah", "Noah Brandt")
             .parent("lena")
-            .role("Support lead"),
-        OrgNode::person("mara", "Mara Lindqvist")
+            .role("Help desk lead"),
+        OrgNode::person("mara", "Ines Cardoso")
             .parent("lena")
             .role("Engineering lead"),
         OrgNode::agent("triage", "Triage")

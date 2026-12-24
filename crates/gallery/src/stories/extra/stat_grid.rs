@@ -33,11 +33,11 @@ impl StatGridStory {
     fn stats(week: usize) -> Vec<Stat> {
         if week == 0 {
             vec![
-                Stat::new("sales", "Plants sold", "1,204")
-                    .delta(8.4)
+                Stat::new("sales", "Plants sold", "1,318")
+                    .delta(18.7)
                     .hint("vs last week")
-                    .trend([820., 910., 870., 1010., 990., 1110., 1204.])
-                    .goal(0.8, "Goal 1,500"),
+                    .trend([820., 910., 870., 1010., 990., 1110., 1318.])
+                    .goal(0.88, "Goal 1,500"),
                 Stat::new("wait", "Wait at the till", "3.4 min")
                     .delta(-12.)
                     .lower_is_better()
@@ -54,11 +54,11 @@ impl StatGridStory {
             ]
         } else {
             vec![
-                Stat::new("sales", "Plants sold", "1,531")
-                    .delta(27.2)
+                Stat::new("sales", "Plants sold", "1,642")
+                    .delta(24.6)
                     .hint("vs last week")
-                    .trend([910., 870., 1010., 990., 1110., 1204., 1531.])
-                    .goal(1.02, "Goal 1,500"),
+                    .trend([910., 870., 1010., 990., 1110., 1318., 1642.])
+                    .goal(1.09, "Goal 1,500"),
                 Stat::new("wait", "Wait at the till", "4.1 min")
                     .delta(20.6)
                     .lower_is_better()

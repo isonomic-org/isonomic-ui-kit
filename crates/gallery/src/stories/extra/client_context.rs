@@ -97,7 +97,7 @@ fn entries(client: &str) -> Vec<ContextEntry> {
             "Today, 9:40",
             "Board wants a fuel hedge plan by the 15th. Start from @[Fuel cost outlook].",
         ),
-        ContextEntry::report("n2", "Jonas Weber", "Yesterday", "Fuel cost outlook"),
+        ContextEntry::report("n2", "Tomas Berg", "Yesterday", "Fuel cost outlook"),
         ContextEntry::files(
             "n3",
             "Marta Silva",
@@ -106,7 +106,7 @@ fn entries(client: &str) -> Vec<ContextEntry> {
         ),
         ContextEntry::note(
             "n4",
-            "Jonas Weber",
+            "Tomas Berg",
             "Nov 20",
             "Decided: chase anything over 45 days weekly, not monthly. See @[Late invoice review].",
         ),

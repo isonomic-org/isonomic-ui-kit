@@ -42,7 +42,7 @@ impl CommentsPanelStory {
                     .closable(true)
                     .comment(PanelComment::new(
                         "c1",
-                        CommentAuthor::new("Mara Lind"),
+                        CommentAuthor::new("Ines Card"),
                         ago(3),
                         "/edit Show every amount in thousands, with one decimal.",
                     ))
@@ -54,7 +54,7 @@ impl CommentsPanelStory {
                     ))
                     .comment(PanelComment::new(
                         "c3",
-                        CommentAuthor::new("Lena Hart"),
+                        CommentAuthor::new("Nora Finch"),
                         ago(14),
                         "The cash bridge reads much better now.",
                     ))

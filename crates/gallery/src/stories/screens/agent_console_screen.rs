@@ -96,7 +96,7 @@ fn fleet() -> Vec<FleetAgent> {
                 .error("The image store refused files over 10 MB.")
                 .cost(0.02),
         ),
-        FleetAgent::new("support", "Support lead", "Answer 23 delivery questions")
+        FleetAgent::new("support", "Help desk lead", "Answer 23 delivery questions")
             .model("Large model")
             .status(FleetStatus::Running)
             .tool(AssetIcon::Email)
@@ -208,7 +208,7 @@ fn finder() -> Vec<FinderAgent> {
                         "error: 7 files are over the 10 MB limit",
                     ),
             ),
-        FinderAgent::new("support", "Support lead")
+        FinderAgent::new("support", "Help desk lead")
             .status(FinderStatus::Running)
             .model("Large model")
             .tokens(52_010),

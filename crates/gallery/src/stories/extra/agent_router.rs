@@ -32,7 +32,7 @@ fn agents(cx: &App) -> Vec<RouterAgent> {
             .model("Ledger 2")
             .load(0.4)
             .color(theme.chart_5),
-        RouterAgent::new("tech", "Tech support")
+        RouterAgent::new("tech", "IT questions")
             .model("Fixer 4")
             .activity("Checking the DNS records")
             .load(0.7)
@@ -41,7 +41,7 @@ fn agents(cx: &App) -> Vec<RouterAgent> {
             .model("Pitch 1")
             .load(0.1)
             .color(theme.success),
-        RouterAgent::human("person", "Support lead"),
+        RouterAgent::human("person", "Help desk lead"),
     ]
 }
 

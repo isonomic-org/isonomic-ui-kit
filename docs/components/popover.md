@@ -403,9 +403,9 @@ impl Render for InviteButton {
             .child(
                 v_flex()
                     .gap_2()
-                    .child("They get an email with a link to join.")
+                    .child("We send them a note with a way to sign in.")
                     .child(Input::new(&email))
-                    .child(Button::new("send").label("Send invite").primary().on_click(
+                    .child(Button::new("send").label("Invite them").primary().on_click(
                         cx.listener(|this, _, _window, cx| {
                             let address = this.email.read(cx).value();
                             this.sent.push(address);
@@ -502,7 +502,7 @@ fn rename(title: Entity<InputState>) -> impl IntoElement {
         .content(move |_state, _window, cx| {
             v_flex()
                 .gap_2()
-                .child("Rename chat")
+                .child("Rename note")
                 .child(Input::new(&title))
                 .child(
                     Button::new("save-title")

@@ -52,7 +52,7 @@ impl StepFormWizardStory {
                     .step(
                         WizardStep::new("People")
                             .heading("Bring in your accountant")
-                            .description("They get an email with a link to join.")
+                            .description("We send them a note with a way to sign in.")
                             .field(
                                 WizardField::tags("people", "Email addresses")
                                     .placeholder("name@firm.example")

@@ -28,19 +28,19 @@ const TILES: [Tile; 7] = [
     Tile {
         id: "revenue",
         title: "Revenue",
-        value: "$48,210",
+        value: "$52,640",
         detail: "Up 12% from last week",
     },
     Tile {
         id: "orders",
         title: "Orders",
-        value: "1,284",
+        value: "1,357",
         detail: "312 awaiting shipment",
     },
     Tile {
         id: "visitors",
         title: "Visitors",
-        value: "23,906",
+        value: "27,418",
         detail: "Peak at 14:00",
     },
     Tile {

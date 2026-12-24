@@ -44,7 +44,7 @@ impl SignupForm {
                 ..FieldRules::default()
             };
             CheckedTextField::new("Team name", rules, window, cx)
-                .placeholder("Night shift", window, cx)
+                .placeholder("Late shift", window, cx)
                 .hint("Shown on every shared board.")
         });
         let contact = cx.new(|cx| {

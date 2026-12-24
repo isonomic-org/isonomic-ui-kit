@@ -26,7 +26,7 @@ fn senders() -> Vec<Sender> {
         ("school-office", "School Office", 12., 0.97),
         ("team-digest", "Team Digest", 40., 0.81),
         ("gadget-news", "Gadget News", 77., 0.22),
-        ("recipe-box", "Recipe Box", 30., 0.41),
+        ("menu-notes", "Menu Notes", 30., 0.41),
         ("survey-desk", "Survey Desk", 64., 0.04),
         ("points-club", "Points Club", 104., 0.18),
         ("local-paper", "Local Paper", 28., 0.66),
