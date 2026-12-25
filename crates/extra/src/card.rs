@@ -206,6 +206,18 @@ impl RenderOnce for Card {
         .on_click(move |event, window, cx| on_click(event, window, cx))
         .when(self.disabled, |this| this.opacity(0.5))
         .on_hover(lift_hover)
+        // A chosen card does not lift, so it darkens a little under the
+        // pointer instead and a little more while held.
+        .when(!self.disabled, |this| {
+            let (hover, held) = isonomic_ui::component::press_fills(fill, cx);
+            if self.selected {
+                this.hover(move |style| style.bg(hover))
+                    .active(move |style| style.bg(held))
+            } else {
+                // A card that lifts on hover sinks back and darkens while held.
+                this.active(move |style| style.bg(hover))
+            }
+        })
         .when(is_focused, |this| this.focus_ring_style(window, cx))
         .children(parts)
         .refine_style(&self.style)
@@ -302,7 +314,7 @@ impl RenderOnce for CardHeader {
                         this.child(div().font_medium().text_color(ink).child(title))
                     })
                     .when_some(self.description, |this, description| {
-                        this.child(div().text_color(quiet).child(description))
+                        this.child(div().text_body_large().text_color(quiet).child(description))
                     })
                     .children(self.children),
             )
@@ -347,7 +359,7 @@ impl RenderOnce for CardFooter {
             .gap_2()
             .min_w_0()
             .min_h_7()
-            .text_caption()
+            .text_body()
             .text_color(cx.theme().muted_foreground)
             .children(self.children)
             .when(!self.trailing.is_empty(), |this| {
