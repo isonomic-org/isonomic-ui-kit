@@ -4,6 +4,8 @@
 //! A key held down repeats. Only its first press counts, in a menu and on the
 //! button that opened it.
 
+use std::time::Duration;
+
 use crate::common;
 use isonomic_ui::component::{button::Button, menu::DropdownMenu};
 use isonomic_ui::test::{TestEventExt, TestSupportExt, TestWindowExt};
@@ -65,7 +67,11 @@ fn tap(handle: AnyWindowHandle, key: &str, cx: &mut TestAppContext) {
     key_up(handle, key, cx);
 }
 
+/// A held key repeats a while after it went down, as on every platform.
 fn key_down(handle: AnyWindowHandle, key: &str, is_held: bool, cx: &mut TestAppContext) {
+    if is_held {
+        cx.executor().advance_clock(Duration::from_millis(300));
+    }
     cx.update_window(handle, |_, window, cx| window.key_down(key, is_held, cx))
         .unwrap();
     cx.run_until_parked();
@@ -134,4 +140,30 @@ fn holding_enter_on_a_submenu_does_not_choose_in_it(cx: &mut TestAppContext) {
     key_up(handle, "enter", cx);
     assert_eq!(view.read_with(cx, |view, _| view.chosen), 0);
     assert!(menu_open(handle, cx));
+}
+
+/// Key downs sent at once with no key up between, as tests send them, are
+/// each a new press.
+#[isonomic_ui::test]
+fn a_second_press_without_a_key_up_still_counts(cx: &mut TestAppContext) {
+    let (handle, view) = open(cx);
+    tap(handle, "enter", cx);
+    tap(handle, "down", cx);
+    key_down(handle, "enter", false, cx);
+    assert_eq!(view.read_with(cx, |view, _| view.chosen), 1);
+    key_down(handle, "enter", false, cx);
+    assert!(menu_open(handle, cx), "the second press opens the menu");
+}
+
+/// A different key going down while the first is held is a new press.
+#[isonomic_ui::test]
+fn rolling_from_enter_to_space_presses_space(cx: &mut TestAppContext) {
+    let (handle, view) = open(cx);
+    tap(handle, "space", cx);
+    tap(handle, "down", cx);
+    key_down(handle, "enter", false, cx);
+    assert_eq!(view.read_with(cx, |view, _| view.chosen), 1);
+    cx.executor().advance_clock(Duration::from_millis(300));
+    key_down(handle, "space", false, cx);
+    assert!(menu_open(handle, cx), "space opens the menu");
 }

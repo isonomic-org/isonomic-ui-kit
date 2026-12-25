@@ -7,82 +7,83 @@
 //! gone meanwhile: choosing in a menu gives focus back to the button that
 //! opened it, and the held key must not open the menu again.
 //!
-//! GPUI runs key bindings before any key listener, and gives an action no
-//! event, so the press is remembered here. It is forgotten when
-//! [`Root`](crate::Root) sees the key come up, when another key or a mouse
-//! button goes down, or after a while. A window without a `Root` never
-//! hears keys come up, so presses there are not remembered, and every key
-//! down acts as it did before.
+//! GPUI runs key bindings before any key listener and gives an action no
+//! event, so whether a key down repeats is worked out here, before the
+//! bindings run, from the keys seen so far. A key down counts as a repeat
+//! only if it is the key that acted, it has not come up, no other key or
+//! mouse button went down since, and it comes as late as a platform's first
+//! repeat does, or as soon as the next ones do. Keys pressed by a test
+//! without a key up in between, at once, are each a new press. A window
+//! without a [`Root`](crate::Root) never hears keys come up, so nothing is
+//! marked there.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use gpui::{App, Global, KeyUpEvent, KeystrokeEvent, Window, WindowId};
 
-/// Longer than any wait between repeats, so a window that never sees the key
-/// come up takes presses again after it.
-const LONGEST_REPEAT_GAP: Duration = Duration::from_secs(3);
+/// No platform repeats a key sooner than this after it went down; a second
+/// key down sooner is a new press whose key up was not sent.
+const EARLIEST_FIRST_REPEAT: Duration = Duration::from_millis(100);
+
+/// Longer than any platform waits before or between repeats.
+const LONGEST_REPEAT_GAP: Duration = Duration::from_secs(2);
 
 /// A press a control acted on.
-#[derive(Clone)]
 struct Press {
+    key: String,
     /// When it acted, or last repeated.
     at: Instant,
-    /// The key, once the keystroke that acted has been seen.
-    key: Option<String>,
+    repeating: bool,
 }
 
-/// Each window whose `Root` listens for keys coming up, and the press that
-/// acted there, while it may still be held.
 #[derive(Default)]
-struct Pressed(HashMap<WindowId, Option<Press>>);
+struct WindowKeys {
+    /// The key of the key down being handled.
+    key: Option<String>,
+    /// Whether that key down repeats `press`.
+    repeat: bool,
+    press: Option<Press>,
+}
+
+/// Each window whose `Root` listens for keys coming up.
+#[derive(Default)]
+struct Pressed(HashMap<WindowId, WindowKeys>);
 
 impl Global for Pressed {}
 
-fn window_id(window: &Window) -> WindowId {
-    window.window_handle().window_id()
-}
-
-fn press(window: &Window, cx: &App) -> Option<Press> {
-    let pressed = cx.try_global::<Pressed>()?;
-    pressed.0.get(&window_id(window)).cloned().flatten()
-}
-
-fn set(window: &Window, cx: &mut App, press: Option<Press>) {
-    if let Some(at) = cx.global_mut::<Pressed>().0.get_mut(&window_id(window)) {
-        *at = press;
+fn keys<'a>(window: &Window, cx: &'a mut App) -> Option<&'a mut WindowKeys> {
+    let id = window.window_handle().window_id();
+    if !cx.has_global::<Pressed>() {
+        return None;
     }
+    cx.global_mut::<Pressed>().0.get_mut(&id)
 }
 
-/// Whether Enter or Space is still down from a press a control already
-/// acted on, so this run of an action bound to it is a repeat.
+/// Whether the Enter or Space being handled is the key a control already
+/// acted on, still held down, so this run of an action bound to it is a
+/// repeat.
 pub fn key_down_is_held(window: &Window, cx: &mut App) -> bool {
-    let Some(mut press) = press(window, cx) else {
-        return false;
-    };
-    let now = Instant::now();
-    let held = now.duration_since(press.at) < LONGEST_REPEAT_GAP;
-    press.at = now;
-    set(window, cx, held.then_some(press));
-    held
+    keys(window, cx).is_some_and(|keys| keys.repeat)
 }
 
-/// Marks that a control acted on a press of Enter or Space, so repeats are
-/// left alone until the key comes up. A pointer or a call from code marks
+/// Marks that a control acted on the key being handled, so its repeats are
+/// left alone until it comes up. A pointer or a call from code marks
 /// nothing.
 pub fn key_acted(window: &Window, cx: &mut App) {
     if !window.last_input_was_keyboard() {
         return;
     }
-    if cx
-        .try_global::<Pressed>()
-        .is_some_and(|pressed| pressed.0.contains_key(&window_id(window)))
+    let now = cx.background_executor().now();
+    if let Some(keys) = keys(window, cx)
+        && let Some(key) = keys.key.clone()
+        && !keys.repeat
     {
-        let press = Press {
-            at: Instant::now(),
-            key: None,
-        };
-        set(window, cx, Some(press));
+        keys.press = Some(Press {
+            key,
+            at: now,
+            repeating: false,
+        });
     }
 }
 
@@ -90,39 +91,51 @@ pub fn key_acted(window: &Window, cx: &mut App) {
 pub(crate) fn listen(window: &Window, cx: &mut App) {
     if !cx.has_global::<Pressed>() {
         cx.set_global(Pressed::default());
-        cx.observe_keystrokes(seen).detach();
+        cx.intercept_keystrokes(key_down).detach();
     }
-    let id = window_id(window);
-    cx.global_mut::<Pressed>().0.entry(id).or_insert(None);
+    let id = window.window_handle().window_id();
+    cx.global_mut::<Pressed>().0.entry(id).or_default();
 }
 
-/// After each keystroke: the first one after a mark is the key that acted,
-/// and any other key means it is no longer repeating.
-fn seen(event: &KeystrokeEvent, window: &mut Window, cx: &mut App) {
-    let Some(mut press) = press(window, cx) else {
+/// Before the bindings for each key down run.
+fn key_down(event: &KeystrokeEvent, window: &mut Window, cx: &mut App) {
+    let now = cx.background_executor().now();
+    let Some(keys) = keys(window, cx) else {
         return;
     };
     let key = &event.keystroke.key;
-    match &press.key {
-        None => {
-            press.key = Some(key.clone());
-            set(window, cx, Some(press));
-        }
-        Some(held) if held != key => set(window, cx, None),
-        Some(_) => {}
+    keys.repeat = keys.press.as_mut().is_some_and(|press| {
+        let gap = now.saturating_duration_since(press.at);
+        let repeat = press.key == *key
+            && gap < LONGEST_REPEAT_GAP
+            && (press.repeating || gap >= EARLIEST_FIRST_REPEAT);
+        press.at = now;
+        press.repeating = true;
+        repeat
+    });
+    if !keys.repeat {
+        keys.press = None;
     }
+    keys.key = Some(key.clone());
 }
 
-/// The key came up, or a mouse button went down: the next press counts.
+/// A mouse button went down, or the window's content went away: the next
+/// key down is a new press.
 pub(crate) fn forget(window: &Window, cx: &mut App) {
-    if press(window, cx).is_some() {
-        set(window, cx, None);
+    if let Some(keys) = keys(window, cx) {
+        keys.press = None;
+        keys.repeat = false;
     }
 }
 
-/// The key came up: the next press counts again.
+/// A key came up: if it was the one that acted, the next press counts.
 pub(crate) fn key_released(event: &KeyUpEvent, window: &Window, cx: &mut App) {
-    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-        forget(window, cx);
+    if let Some(keys) = keys(window, cx)
+        && keys
+            .press
+            .as_ref()
+            .is_some_and(|press| press.key == event.keystroke.key)
+    {
+        keys.press = None;
     }
 }
