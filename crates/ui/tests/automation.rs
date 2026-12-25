@@ -14,7 +14,7 @@ use isonomic_ui::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Element, ElementId, Entity,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Render, SharedString,
     TestAppContext, Window,
-    automation::{Automation, AutomationOptions, CALLS},
+    automation::CALLS,
     component::{
         button::Button,
         input::{Input, InputState},
@@ -247,6 +247,7 @@ fn sets_the_window_presentation(cx: &mut TestAppContext) {
 #[cfg(unix)]
 #[isonomic_ui::test]
 fn starts_and_stops_its_socket(cx: &mut TestAppContext) {
+    use isonomic_ui::automation::{Automation, AutomationOptions};
     use std::os::unix::fs::{FileTypeExt as _, PermissionsExt as _};
 
     let window = open(cx);
