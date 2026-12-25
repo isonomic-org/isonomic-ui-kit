@@ -164,7 +164,7 @@ impl SidebarMenuItem {
         self
     }
 
-    /// Set the row's height while the sidebar is expanded. The default is 28 px.
+    /// Set the row's height while the sidebar is expanded. The default is 30 px.
     pub fn height(mut self, height: Pixels) -> Self {
         self.height = Some(height);
         self
@@ -366,12 +366,19 @@ impl SidebarItem for SidebarMenuItem {
                     .aria_selected(is_active)
                     .overflow_x_hidden()
                     .flex_shrink_0()
-                    .p_2()
+                    .map(|this| {
+                        if is_collapsed {
+                            this.p_2()
+                        } else {
+                            this.px(px(6.))
+                        }
+                    })
                     .gap_x_2()
-                    .rounded(cx.theme().radius)
-                    // 13/20 rows in muted ink, full ink under the pointer or
-                    // when current, on the hover wash.
+                    .rounded(cx.theme().radius * (4. / 3.))
+                    // 13/16 rows in muted ink, full ink on the light wash
+                    // under the pointer or when current.
                     .text_body()
+                    .line_height(px(16.))
                     .text_color(crate::look::ink::muted(cx))
                     .refine_style(&self.style)
                     .when(is_focusable, |this| {
@@ -379,7 +386,7 @@ impl SidebarItem for SidebarMenuItem {
                         // The arrows walk the Tab order, which in a sidebar
                         // is the rows in the order they are shown.
                         this.tab_index(0)
-                            .focus_visible(move |style| style.border_1().border_color(ring))
+                            .focus_visible(move |style| style.border_2().border_color(ring))
                             .on_key_down(arrow_keys_move_focus)
                     })
                     .when(is_hoverable, |this| {
@@ -391,19 +398,18 @@ impl SidebarItem for SidebarMenuItem {
                             .active(move |this| this.bg(held).text_color(strong))
                     })
                     .when(is_active, |this| {
-                        this.font_medium()
-                            .bg(crate::look::ink::wash_strong(cx))
+                        this.bg(crate::look::ink::wash(cx))
                             .text_color(crate::look::ink::strong(cx))
                     })
                     .when_some(self.icon.clone(), |this, icon| this.child(icon))
                     .when(is_collapsed, |this| {
                         this.justify_center().when(is_active, |this| {
-                            this.bg(crate::look::ink::wash_strong(cx))
+                            this.bg(crate::look::ink::wash(cx))
                                 .text_color(crate::look::ink::strong(cx))
                         })
                     })
                     .when(!is_collapsed, |this| {
-                        this.h(row_height.unwrap_or(px(28.)))
+                        this.h(row_height.unwrap_or(px(30.)))
                             .child(
                                 h_flex()
                                     .flex_row_dir(cx)
