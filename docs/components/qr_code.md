@@ -41,7 +41,10 @@ fn expired(link: SharedString) -> impl IntoElement {
   the code. `QrModules::encode` returns `None` for it, so an owner can check
   first.
 - A screen reader hears it as a picture named "QR code", or the
-  `accessibility_label` given. No one can read a code by ear, so put the same
-  text beside it as a "Copy link" button.
-- `cover` fades the code and puts its element in the middle; the element
-  stays clickable.
+  `accessibility_label` given; text too long for a code is named "Too long
+  for a QR code". No one can read a code by ear, so put the same text beside
+  it as a "Copy link" button.
+- `cover` fades the code and puts its element in the middle on a small card
+  in the theme's colours, so it reads in dark themes too. While covered the
+  code is a group, not a picture, so a screen reader reaches the cover's
+  buttons, which stay clickable.

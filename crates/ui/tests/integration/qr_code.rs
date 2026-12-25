@@ -80,12 +80,27 @@ fn a_cover_stays_clickable(cx: &mut TestAppContext) {
             .into_any_element()
     });
     cx.update(|window, cx| {
+        // A screen reader reaches the cover: the code is a group now.
+        assert_eq!(window.find("pairing").role(), Some(Role::Group));
         let code = window.find("pairing").bounds();
         let again = window.find("again").bounds();
         assert!(code.contains(&again.center()));
         window.click("again", cx);
     });
     assert_eq!(pressed.get(), 1);
+}
+
+#[isonomic_ui::test]
+fn too_much_text_is_named_by_what_it_says(cx: &mut TestAppContext) {
+    let cx = open(cx, || {
+        QrCode::new("pairing", "x".repeat(8_000)).into_any_element()
+    });
+    cx.update(|window, _| {
+        assert_eq!(
+            window.find("pairing").label(),
+            Some("Too long for a QR code")
+        );
+    });
 }
 
 #[test]

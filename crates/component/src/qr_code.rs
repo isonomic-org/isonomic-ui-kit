@@ -161,8 +161,11 @@ impl QrCode {
         self
     }
 
-    /// Fade the code and show `cover` in its middle, such as "Expired" with
-    /// a button for a new code. A faded code can't be scanned by mistake.
+    /// Fade the code and show `cover` in its middle on a small card of the
+    /// theme's own colours, such as "Code expired" with a button for a new
+    /// code. A faded code can't be scanned by mistake. While covered, the
+    /// code is a group rather than a picture, so a screen reader reaches the
+    /// cover's text and buttons.
     pub fn cover(mut self, cover: impl IntoElement) -> Self {
         self.cover = Some(cover.into_any_element());
         self
@@ -212,21 +215,32 @@ impl RenderOnce for QrCode {
             .accessibility_label
             .unwrap_or_else(|| t!("QrCode.label").to_string().into());
         let covered = self.cover.is_some();
+        // A code too long to draw is named by what the tile says instead.
+        let name: SharedString = if code.is_some() {
+            name
+        } else {
+            t!("QrCode.too_long").to_string().into()
+        };
         // Ink and tile stay fixed whatever the theme, for the reader's sake.
         let ink = gpui::black();
         let side = self.size;
+        let theme = cx.theme();
+        let (radius, border) = (theme.radius, theme.border);
+        let (surface, text, card_radius) = (theme.background, theme.foreground, theme.radius_lg);
         div()
             .id(self.id)
-            .role(Role::Image)
+            // A covered code is a group, so a screen reader reaches what
+            // covers it; a picture's children are hidden from it.
+            .role(if covered { Role::Group } else { Role::Image })
             .aria_label(name)
             .test_support()
             .relative()
             .flex_none()
             .size(side)
-            .rounded(cx.theme().radius)
+            .rounded(radius)
             .bg(white())
             .border_1()
-            .border_color(cx.theme().border)
+            .border_color(border)
             .overflow_hidden()
             .refine_style(&self.style)
             .map(|this| match code {
@@ -259,18 +273,32 @@ impl RenderOnce for QrCode {
                 ),
             })
             .when_some(self.cover, |this, cover| {
+                // The cover has a surface of the theme's own, so its text and
+                // buttons read in a dark theme too, over the white tile.
                 this.child(
                     div()
                         .absolute()
                         .inset_0()
                         .flex()
-                        .flex_col()
                         .items_center()
                         .justify_center()
-                        .gap_2()
-                        .p_4()
-                        .text_color(gpui::black())
-                        .child(cover),
+                        .p_3()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap_2()
+                                .px_3()
+                                .py_2()
+                                .rounded(card_radius)
+                                .bg(surface)
+                                .text_color(text)
+                                .border_1()
+                                .border_color(border)
+                                .shadow_md()
+                                .child(cover),
+                        ),
                 )
             })
     }
