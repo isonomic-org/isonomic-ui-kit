@@ -8,8 +8,10 @@
 //! written back as one line before the next line is read, so a client sees
 //! its answers in the order it asked.
 
+#[cfg(unix)]
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::{
-    io::{self, BufRead as _, BufReader, Read as _, Write as _},
+    io,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -23,6 +25,7 @@ use std::{
 pub const MAX_SOCKET_PATH: usize = 99;
 
 /// The longest request line the port reads, in bytes.
+#[cfg(unix)]
 pub(crate) const MAX_LINE: u64 = 1 << 20;
 
 /// One request line and where its answer goes.
