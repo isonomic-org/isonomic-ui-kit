@@ -14,7 +14,7 @@ use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Subscription, Window, div, px,
 };
-use isonomic_ui_extra::chat_thread::{ChatThread, Speaker, ThreadMessage};
+use isonomic_ui_extra::chat_thread::{CHAT_COLUMN_WIDTH, ChatThread, Speaker, ThreadMessage};
 use isonomic_ui_extra::conversation_list::{Conversation, ConversationList};
 use isonomic_ui_extra::message_action_bar::MessageActionBar;
 use isonomic_ui_extra::model_picker::{ModelOption, ModelPicker, PickerSetting};
@@ -294,6 +294,9 @@ impl Render for ChatScreenStory {
             .child(
                 div()
                     .flex_none()
+                    .w_full()
+                    .max_w(CHAT_COLUMN_WIDTH)
+                    .mx_auto()
                     .px_4()
                     .pb_4()
                     .pt_2()

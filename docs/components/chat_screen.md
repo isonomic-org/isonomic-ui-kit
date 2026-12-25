@@ -19,7 +19,7 @@ assistant, and the list's `Select` and `New` events to your store of chats.
 ```rust
 use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use isonomic_ui::*;
-use isonomic_ui_extra::chat_thread::{ChatThread, Speaker, ThreadMessage};
+use isonomic_ui_extra::chat_thread::{CHAT_COLUMN_WIDTH, ChatThread, Speaker, ThreadMessage};
 use isonomic_ui_extra::conversation_list::{Conversation, ConversationList, ConversationListEvent};
 use isonomic_ui_extra::prompt_composer::{PromptComposer, PromptComposerEvent};
 
@@ -136,7 +136,15 @@ impl Render for ChatScreen {
                             .min_h_0()
                             .child(ChatThread::new("thread", messages).bare().now(self.now, 0)),
                     )
-                    .child(div().px_4().pb_4().child(self.composer.clone())),
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(CHAT_COLUMN_WIDTH)
+                            .mx_auto()
+                            .px_4()
+                            .pb_4()
+                            .child(self.composer.clone()),
+                    ),
             )
     }
 }
