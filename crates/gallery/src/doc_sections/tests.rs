@@ -549,12 +549,14 @@ fn the_text_is_drawn_in_the_serif_and_headings_code_and_the_row_are_not() {
         .spawn({
             let recorder = recorder.clone();
             move || {
-                let mut cx =
+                let mut app =
                     TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder);
-                let (_, cx) = host(&[("otp_input.md", SAMPLE)], "OtpInputStory", &mut cx);
+                let (_, cx) = host(&[("otp_input.md", SAMPLE)], "OtpInputStory", &mut app);
                 draw(cx);
                 let app_font = cx.update(|_, cx| cx.theme().font_family.to_string());
-                cx.quit();
+                // Quit through the app's own context: quitting frees the
+                // window's context, so it cannot be the one that quits.
+                app.quit();
                 app_font
             }
         })
