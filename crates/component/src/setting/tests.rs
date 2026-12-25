@@ -151,7 +151,7 @@ fn search_preserves_the_page_and_clicks_use_original_indices(cx: &mut TestAppCon
 
     // Select Editor from the compressed result list, then clear the query.
     search(&host, "theme", cx);
-    click_nav(156., cx);
+    click_nav(164., cx);
     assert_eq!(selection(&host, cx), (2, None));
     search(&host, "", cx);
     assert_eq!(selection(&host, cx), (2, None));
@@ -330,7 +330,7 @@ fn search_preserves_group_and_item_identity(cx: &mut TestAppContext) {
         });
     });
     draw(cx);
-    click_nav(156., cx);
+    click_nav(164., cx);
     assert_eq!(selection(&host, cx), (1, Some(2)));
     search(&host, "theme", cx);
     assert_eq!(selection(&host, cx), (1, Some(2)));
