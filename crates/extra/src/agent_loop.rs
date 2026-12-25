@@ -13,7 +13,7 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Window, canvas, div, point, prelude::FluentBuilder as _, px,
@@ -603,11 +603,26 @@ impl RenderOnce for AgentLoop {
             open: None,
         });
         let focus = window
-            .use_keyed_state(part("focus".into()), cx, |_, cx| {
-                cx.focus_handle().tab_stop(true)
-            })
+            .use_keyed_state(part("focus".into()), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        // Every step, count and artifact is a Tab stop of its own.
+        let mut stop = |name: String| {
+            window
+                .use_keyed_state(part(name), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone()
+        };
+        let step_stops: Vec<FocusHandle> = (0..self.steps.len())
+            .map(|ix| stop(format!("stop-step-{ix}")))
+            .collect();
+        let loop_stops: Vec<FocusHandle> = (0..arcs.len())
+            .map(|n| stop(format!("stop-loop-{n}")))
+            .collect();
+        let made_stops: Vec<FocusHandle> = (0..self.artifacts.len())
+            .map(|n| stop(format!("stop-made-{n}")))
+            .collect();
+        let keyboard = window.last_input_was_keyboard();
         let area = window
             .use_keyed_state(part("area".into()), cx, |_, _| {
                 Rc::new(Cell::new(Bounds::<Pixels>::default()))
@@ -623,7 +638,7 @@ impl RenderOnce for AgentLoop {
             Target::Artifact(ix) => ix < self.artifacts.len(),
         };
         let hovered = ui.read(cx).hovered.filter(|t| valid(*t));
-        let focused = ui.read(cx).focused.filter(|ix| *ix < count);
+        let focused = step_stops.iter().position(|stop| stop.is_focused(window));
         let open = ui.read(cx).open.filter(|t| valid(*t));
 
         // What a pointed-at step or count brings forward.
@@ -918,7 +933,10 @@ impl RenderOnce for AgentLoop {
             let color = agent_color(ix);
             let running = step.status == StepStatus::Running;
             let dim = lit.as_ref().is_some_and(|l| !l.0[ix]);
-            let here = focused == Some(ix);
+            let here = focused == Some(ix) && keyboard;
+            let stop = step_stops[ix].clone();
+            let key_stop = stop.clone();
+            let key_toggle = toggle.clone();
             let narrow = card_w < 170.;
             let toggle = toggle.clone();
             let hover = hover.clone();
@@ -930,10 +948,20 @@ impl RenderOnce for AgentLoop {
             };
             let mark = {
                 let bits = mark_bits(step.agent.as_deref().unwrap_or(step.id.as_ref()));
-                div().flex_none().size(px(14.)).flex().flex_wrap().children(
-                    bits.into_iter()
-                        .map(move |on| div().size(px(14. / 3.)).when(on, |this| this.bg(color))),
-                )
+                v_flex()
+                    .flex_none()
+                    .size(px(14.))
+                    .justify_center()
+                    .gap(px(1.))
+                    .children(bits.chunks(3).map(|row| {
+                        h_flex().justify_center().gap(px(1.)).children(row.iter().map(|on| {
+                            div()
+                                .flex_none()
+                                .size(px(3.))
+                                .rounded(px(0.75))
+                                .bg(if *on { color } else { color.opacity(0.18) })
+                        }))
+                    }))
             };
             let mark: AnyElement = if running {
                 mark.with_animation(
@@ -1014,6 +1042,16 @@ impl RenderOnce for AgentLoop {
                 .opacity(if dim { 0.35 } else { 1. })
                 .cursor_pointer()
                 .hover(|this| this.border_color(ink.opacity(0.3)))
+                .active(|this| this.bg(ink.opacity(0.06)))
+                .track_focus(&stop)
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if key_stop.is_focused(window)
+                        && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                    {
+                        key_toggle(Target::Step(ix), window, cx);
+                        cx.stop_propagation();
+                    }
+                })
                 .role(Role::Button)
                 .aria_label(describe_step(ix))
                 .aria_expanded(open == Some(Target::Step(ix)))
@@ -1113,11 +1151,25 @@ impl RenderOnce for AgentLoop {
                 let toggle = toggle.clone();
                 let hover = hover.clone();
                 let fired = arc.count > 0;
-                div()
+                let stop = loop_stops[n].clone();
+                let ring = stop.is_focused(window) && keyboard;
+                let key_stop = stop.clone();
+                let key_toggle = toggle.clone();
+                let words = match &self.loops[cleaned[n].1].label {
+                    Some(label) => format!("{label} {}×", arc.count),
+                    None => format!("{}×", arc.count),
+                };
+                let pill = div()
                     .id(part(format!("count-{n}")))
-                    .absolute()
-                    .left(px(apex.0 - 14.))
-                    .top(px(apex.1 - 10.))
+                    .track_focus(&stop)
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if key_stop.is_focused(window)
+                            && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                        {
+                            key_toggle(Target::Loop(n), window, cx);
+                            cx.stop_propagation();
+                        }
+                    })
                     .min_w(px(28.))
                     .h(px(20.))
                     .px_1p5()
@@ -1127,28 +1179,38 @@ impl RenderOnce for AgentLoop {
                     .rounded_full()
                     .bg(theme.background)
                     .border_1()
-                    .border_color(if open == Some(Target::Loop(n)) {
+                    .border_color(if open == Some(Target::Loop(n)) || ring {
                         blue
                     } else {
                         line
                     })
+                    .when(ring, |this| this.border_2())
                     .text_badge()
                     .text_color(if fired { ink } else { quiet })
                     .opacity(if dim { 0.35 } else { 1. })
                     .cursor_pointer()
                     .hover(|this| this.border_color(ink.opacity(0.3)))
+                    .active(|this| this.bg(ink.opacity(0.06)))
                     .role(Role::Button)
                     .aria_label(describe_loop(n))
                     .aria_expanded(open == Some(Target::Loop(n)))
                     .on_hover(move |inside, _, cx| hover(Target::Loop(n), *inside, cx))
                     .on_click(move |_, window, cx| toggle(Target::Loop(n), window, cx))
-                    .child(format!("{}×", arc.count))
+                    .child(words);
+                // A row as wide as any label, so the pill centres on the arc.
+                div()
+                    .absolute()
+                    .left(px(apex.0 - 120.))
+                    .top(px(apex.1 - 10.))
+                    .w(px(240.))
+                    .flex()
+                    .justify_center()
+                    .child(pill)
                     .into_any_element()
             })
             .collect();
 
         let diagram = {
-            let toggle = toggle.clone();
             let select = select.clone();
             let stacked = geometry.stacked;
             div()
@@ -1164,7 +1226,6 @@ impl RenderOnce for AgentLoop {
                 .w_full()
                 .h(px(geometry.height))
                 .rounded(px(8.))
-                .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
                     let (back, ahead) = if stacked {
@@ -1172,9 +1233,10 @@ impl RenderOnce for AgentLoop {
                     } else {
                         ("left", "right")
                     };
-                    let at = ui.read(cx).focused.filter(|ix| *ix < count);
+                    let at = step_stops.iter().position(|stop| stop.is_focused(window));
                     let next = match (key, at) {
                         _ if count == 0 => None,
+                        (_, None) if key != "escape" => return,
                         ("home", _) => Some(0),
                         ("end", _) => Some(count - 1),
                         (k, None) if k == back || k == ahead => Some(0),
@@ -1183,11 +1245,13 @@ impl RenderOnce for AgentLoop {
                         _ => None,
                     };
                     match (key, next, at) {
-                        (_, Some(next), _) => ui.update(cx, |ui, cx| {
-                            ui.focused = Some(next);
-                            cx.notify();
-                        }),
-                        ("enter" | "space", _, Some(ix)) => toggle(Target::Step(ix), window, cx),
+                        (_, Some(next), _) => {
+                            step_stops[next].focus(window, cx);
+                            ui.update(cx, |ui, cx| {
+                                ui.focused = Some(next);
+                                cx.notify();
+                            });
+                        }
                         ("escape", _, _) => {
                             ui.update(cx, |ui, cx| {
                                 ui.open = None;
@@ -1205,11 +1269,24 @@ impl RenderOnce for AgentLoop {
                 .children(counts)
         };
 
+        // Artifacts sit in the steps' own columns when the steps run in a row.
+        let (tile_w, tile_gap) = match geometry.cards.as_slice() {
+            [first, second, ..] if !geometry.stacked => (first.2, second.0 - first.0 - first.2),
+            [first] if !geometry.stacked => (first.2.min(TILE * 1.4), 16.),
+            _ => (TILE, 8.),
+        };
+        let tile_left = geometry
+            .cards
+            .first()
+            .filter(|_| !geometry.stacked)
+            .map_or(0., |card| card.0);
+        let artifact_count = self.artifacts.len();
         let artifacts = (!self.artifacts.is_empty()).then(|| {
             div()
                 .flex()
                 .flex_wrap()
-                .gap_2()
+                .pl(px(tile_left))
+                .gap(px(tile_gap))
                 .children(self.artifacts.iter().enumerate().map(|(n, made)| {
                     let dim = lit.as_ref().is_some_and(|l| !l.2[n]);
                     let toggle = toggle.clone();
@@ -1223,21 +1300,48 @@ impl RenderOnce for AgentLoop {
                         ArtifactStatus::Fail => (theme.red, "failed"),
                     });
                     let by = made_by[n].map(|ix| steps[ix].label.clone());
+                    let stop = made_stops[n].clone();
+                    let ring = stop.is_focused(window) && keyboard;
+                    let key_stop = stop.clone();
+                    let key_toggle = toggle.clone();
+                    let meta = [
+                        Some(match made.status {
+                            Some(ArtifactStatus::Pass) => "Passed",
+                            Some(ArtifactStatus::Fail) => "Failed",
+                            None => "Pending",
+                        }),
+                        by.as_deref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · ");
                     v_flex()
                         .id(part(format!("artifact-{n}")))
-                        .w(px(TILE))
+                        .w(px(tile_w))
+                        .track_focus(&stop)
+                        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                            if key_stop.is_focused(window)
+                                && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                            {
+                                key_toggle(Target::Artifact(n), window, cx);
+                                cx.stop_propagation();
+                            }
+                        })
                         .gap_1()
-                        .p_1p5()
+                        .p_1()
                         .rounded(px(10.))
                         .border_1()
-                        .border_color(if open == Some(Target::Artifact(n)) {
+                        .border_color(if open == Some(Target::Artifact(n)) || ring {
                             blue
                         } else {
-                            line
+                            theme.transparent
                         })
+                        .when(ring, |this| this.border_2())
                         .opacity(if dim { 0.35 } else { 1. })
                         .cursor_pointer()
                         .hover(|this| this.border_color(ink.opacity(0.3)))
+                        .active(|this| this.bg(ink.opacity(0.06)))
                         .role(Role::Button)
                         .aria_label(format!(
                             "{kind}, {}{}{}",
@@ -1253,7 +1357,7 @@ impl RenderOnce for AgentLoop {
                         .child(
                             inset(cx)
                                 .relative()
-                                .h(px(64.))
+                                .h(px(84.))
                                 .overflow_hidden()
                                 .rounded(px(7.))
                                 .map(|this| match made.kind {
@@ -1301,7 +1405,34 @@ impl RenderOnce for AgentLoop {
                                         .child(made.title.clone()),
                                 ),
                         )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(meta),
+                        )
                 }))
+        });
+        let artifacts = artifacts.map(|tiles| {
+            v_flex()
+                .gap_3()
+                .pt_4()
+                .border_t_1()
+                .border_color(line)
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .pl(px(tile_left))
+                        .child(div().text_label().text_color(ink).child("Artifacts"))
+                        .child(
+                            div()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(artifact_count.to_string()),
+                        ),
+                )
+                .child(tiles)
         });
 
         // The open card's details, under everything.
