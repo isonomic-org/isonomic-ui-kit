@@ -250,12 +250,16 @@ impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(feature = "test-support")]
         crate::test_support::begin_frame(window);
+        crate::held_key::listen(window, cx);
         for plugin in &self.plugins {
             (plugin.prepare)(window, cx);
         }
         let mut content = div()
             .id("root")
             .key_context(CONTEXT)
+            // Before any control can stop it: a held key is up again.
+            .capture_key_up(|event, window, cx| crate::held_key::key_released(event, window, cx))
+            .capture_any_mouse_down(|_, window, cx| crate::held_key::forget(window, cx))
             .on_action(cx.listener(Self::on_action_tab))
             .on_action(cx.listener(Self::on_action_tab_prev))
             .on_action(cx.listener(Self::on_action_copy))

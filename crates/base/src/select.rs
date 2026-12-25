@@ -295,9 +295,10 @@ impl RenderOnce for Select {
                     }
                     // A held key repeats. Only its first press chooses or
                     // opens, so holding it does not choose and open again.
-                    if crate::key_down_is_held(window) {
+                    if crate::key_down_is_held(window, cx) {
                         return;
                     }
+                    crate::key_acted(window, cx);
 
                     if open {
                         if let Some(handler) = on_confirm.as_ref() {

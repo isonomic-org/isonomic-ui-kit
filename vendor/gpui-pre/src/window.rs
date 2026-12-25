@@ -1283,7 +1283,6 @@ pub struct Window {
     #[cfg(feature = "profiler")]
     pub(crate) window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
-    key_down_is_held: bool,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
@@ -2404,7 +2403,6 @@ impl Window {
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
-            key_down_is_held: false,
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
@@ -3644,13 +3642,6 @@ impl Window {
     /// This is used for focus-visible styling to show focus indicators only for keyboard navigation.
     pub fn last_input_was_keyboard(&self) -> bool {
         self.last_input_modality == InputModality::Keyboard
-    }
-
-    /// Returns whether the key-down being dispatched is an auto-repeat of a
-    /// key that is held. An action bound to a key can check this to act only
-    /// on the first press.
-    pub fn key_down_is_held(&self) -> bool {
-        self.key_down_is_held
     }
 
     /// Returns whether the last input event came from a touch screen.
@@ -5889,7 +5880,6 @@ impl Window {
         if self.last_input_modality != old_modality {
             self.refresh();
         }
-        self.key_down_is_held = matches!(&event, PlatformInput::KeyDown(key_down) if key_down.is_held);
 
         // Handlers may set this to false by calling `stop_propagation`.
         cx.propagate_event = true;

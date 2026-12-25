@@ -3092,14 +3092,6 @@ impl Interactivity {
                                 let is_activation_key = (stroke.key.eq("enter")
                                     || stroke.key.eq("space"))
                                     && !stroke.modifiers.modified();
-                                // A held key repeats. A repeat neither starts
-                                // nor cancels a press, so a key that went down
-                                // somewhere else (in a menu that then closed
-                                // and gave focus back here) does not click
-                                // this element when it is released.
-                                if is_activation_key && event.is_held {
-                                    return;
-                                }
                                 *pending_keyboard_down.borrow_mut() =
                                     is_activation_key.then_some(window.focus_generation);
                             }
