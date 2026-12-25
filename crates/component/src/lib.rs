@@ -95,6 +95,7 @@ pub mod plot;
 pub mod pointing_popover;
 pub mod popover;
 pub mod progress;
+pub mod qr_code;
 pub mod questionnaire;
 pub mod radio;
 pub mod rating;
