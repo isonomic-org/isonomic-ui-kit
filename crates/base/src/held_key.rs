@@ -137,5 +137,6 @@ pub(crate) fn key_released(event: &KeyUpEvent, window: &Window, cx: &mut App) {
             .is_some_and(|press| press.key == event.keystroke.key)
     {
         keys.press = None;
+        keys.repeat = false;
     }
 }
