@@ -45,6 +45,7 @@ impl Render for QrCodeStory {
                         .child(
                             v_flex()
                                 .gap_1()
+                                .items_start()
                                 .child(div().font_semibold().child("Scan with your phone"))
                                 .child(
                                     div()
