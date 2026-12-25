@@ -291,8 +291,11 @@ impl Render for VerificationCodeField {
                         this.focus_ring_style(window, cx)
                     })
                     .child(label)
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(cx.listener(|this, _, window, cx| {
                         this.code.clear();
+                        // The link turns into a countdown, so keep focus on
+                        // the boxes, where the new code is typed next.
+                        window.focus(&this.focus, cx);
                         cx.emit(CodeEvent::Resend);
                         cx.notify();
                     }))

@@ -109,4 +109,15 @@ fn tab_walks_the_link_the_code_boxes_and_resend(cx: &mut TestAppContext) {
         .unwrap();
     cx.run_until_parked();
     assert!(focused(cx, window, "code-boxes"), "Shift-Tab goes back");
+
+    cx.update_window(window.into(), |_, window, cx| window.press("tab", cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| window.press("enter", cx))
+        .unwrap();
+    cx.run_until_parked();
+    assert!(
+        focused(cx, window, "code-boxes"),
+        "Resend code hands focus back to the boxes"
+    );
 }

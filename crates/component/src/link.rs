@@ -242,12 +242,53 @@ mod tests {
         assert_eq!(clicks.get(), 0);
     }
 
+    /// A key press as the platform sends it: down, then up. A keyboard click
+    /// fires on the release.
+    fn press_enter_and_space(cx: &mut gpui::VisualTestContext) {
+        for key in ["enter", "space"] {
+            let keystroke = gpui::Keystroke::parse(key).unwrap();
+            cx.simulate_event(gpui::KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        }
+    }
+
     #[gpui::test]
-    fn legacy_link_remains_pointer_only(cx: &mut TestAppContext) {
+    fn unfocused_link_ignores_keys(cx: &mut TestAppContext) {
         let (cx, clicks) = harness(cx, false);
-        cx.simulate_keystrokes("enter space");
+        press_enter_and_space(cx);
 
         assert_eq!(cx.opened_url(), None);
         assert_eq!(clicks.get(), 0);
+    }
+
+    #[gpui::test]
+    fn tab_focuses_a_link_and_enter_and_space_press_it(cx: &mut TestAppContext) {
+        let (cx, clicks) = harness(cx, false);
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(
+            cx.update(|window, cx| window.focused(cx).is_some()),
+            "Tab focuses the link"
+        );
+        press_enter_and_space(cx);
+
+        assert_eq!(cx.opened_url().as_deref(), Some("https://example.com"));
+        assert_eq!(clicks.get(), 2);
+    }
+
+    #[gpui::test]
+    fn tab_skips_a_disabled_link(cx: &mut TestAppContext) {
+        let (cx, clicks) = harness(cx, true);
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        press_enter_and_space(cx);
+
+        assert_eq!(cx.opened_url(), None);
+        assert_eq!(clicks.get(), 0);
+        assert!(cx.update(|window, cx| window.focused(cx).is_none()));
     }
 }
