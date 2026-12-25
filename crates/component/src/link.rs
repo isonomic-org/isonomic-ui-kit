@@ -8,7 +8,7 @@ use gpui::{
 };
 use isonomic_ui_base::{PressableExt as _, TestSupportExt as _};
 
-use crate::{ActiveTheme as _, StyledExt};
+use crate::{ActiveTheme as _, StyledExt, ThemeStyled as _};
 
 /// When a [`Link`] draws its underline.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,6 +28,7 @@ pub struct Link {
     href: Option<SharedString>,
     disabled: bool,
     underline: LinkUnderline,
+    tab_stop: bool,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>>,
     children: Vec<AnyElement>,
 }
@@ -42,6 +43,7 @@ impl Link {
             on_click: None,
             disabled: false,
             underline: LinkUnderline::Always,
+            tab_stop: true,
             children: Vec::new(),
         }
     }
@@ -72,6 +74,14 @@ impl Link {
         self
     }
 
+    /// Whether Tab stops on the link, default true. A disabled link is never
+    /// a stop. Turn it off only where another control already offers the
+    /// same action from the keyboard.
+    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.tab_stop = tab_stop;
+        self
+    }
+
     /// Set the disabled state, default false.
     ///
     /// A disabled link is drawn at 40% opacity with no hover, shows the arrow
@@ -96,14 +106,25 @@ impl ParentElement for Link {
 }
 
 impl RenderOnce for Link {
-    fn render(self, _: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
         let href = self.href.clone();
         let on_click = self.on_click;
         let disabled = self.disabled;
+        // Tab reaches a link like any other control, and Enter or Space on it
+        // clicks it, so a page that is only a link away can be got to without
+        // a pointer.
+        let focus_handle = window
+            .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone()
+            .tab_stop(self.tab_stop && !disabled);
+        let is_focused = focus_handle.is_focused(window);
 
         div()
             .id(self.id)
             .test_support()
+            .track_focus(&focus_handle)
+            .tab_stop(self.tab_stop && !disabled)
             .role(gpui::Role::Link)
             .text_color(cx.theme().link)
             .when(self.underline == LinkUnderline::Always, |this| {
@@ -124,6 +145,10 @@ impl RenderOnce for Link {
                 })
             })
             .pressable(!self.disabled)
+            .rounded(cx.theme().radius * 0.5)
+            .when(is_focused && !disabled, |this| {
+                this.focus_ring_style(window, cx)
+            })
             .refine_style(&self.style)
             .on_mouse_down(MouseButton::Left, |_, _, cx| {
                 cx.stop_propagation();
