@@ -73,6 +73,12 @@ class Guard(unittest.TestCase):
         self.assertTrue(scan("    runs-on: ${{ fromJSON('[\"macos-latest\"]') }}\n"))
         self.assertTrue(scan("  RUNNER: ${{ vars.MAC || 'macos-latest' }}\n"))
 
+    def test_allowed_line_is_let_through(self):
+        self.assertFalse(scan("    runs-on: macos-15 # hosted-mac: allowed\n"))
+        self.assertTrue(scan("    runs-on: macos-15 # hosted-mac: not allowed\n"))
+        self.assertTrue(scan("    runs-on: macos-15\n    # hosted-mac: allowed\n"))
+        self.assertTrue(scan("    runs-on: 'macos-15 hosted-mac: allowed'\n"))
+
     def test_line_is_reported(self):
         bad = scan("a: 1\n    runs-on: macos-latest\n")
         self.assertEqual(len(bad), 1)

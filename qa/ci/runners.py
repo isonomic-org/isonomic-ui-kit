@@ -18,6 +18,10 @@ The guard reads every line of the QA workflows that is not a comment, so a
 hosted macOS label is caught wherever it is: in runs-on, in a matrix value,
 in an include entry or inside an expression such as
 ${{ inputs.mac && 'macos-14' || 'ubuntu-latest' }}.
+
+A line whose comment says "hosted-mac: allowed" is let through. Use it only
+for a job that needs a machine nobody else uses, such as the overlay check
+in qa.yml, which a public repository runs for free.
 """
 from __future__ import annotations
 
@@ -33,6 +37,7 @@ WORKFLOWS = [REPO / ".github/workflows/component-qa.yml", REPO / ".github/workfl
 # GitHub's macOS images: macos-latest, macos-14, macos-15-xlarge, macos-13-large...
 # The self-hosted label "macOS" has no suffix and does not match.
 HOSTED_MAC = re.compile(r"(?<![\w-])macos-(?:latest|\d+)(?:[\w.-]*)", re.I)
+ALLOWED = "hosted-mac: allowed"
 
 
 def machines() -> list[dict]:
@@ -64,10 +69,14 @@ def strip_comment(line: str) -> str:
 
 
 def hosted_mac_lines(text: str) -> list[tuple[int, str]]:
-    """(line number, label) for every hosted macOS label outside comments."""
+    """(line number, label) for every hosted macOS label outside comments,
+    except on a line whose comment says it is allowed."""
     out = []
     for n, line in enumerate(text.splitlines(), 1):
-        for m in HOSTED_MAC.finditer(strip_comment(line)):
+        code = strip_comment(line)
+        if ALLOWED in line[len(code):]:
+            continue
+        for m in HOSTED_MAC.finditer(code):
             out.append((n, m.group(0)))
     return out
 
