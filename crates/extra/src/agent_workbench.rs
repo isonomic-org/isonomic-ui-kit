@@ -833,6 +833,7 @@ impl AgentWorkbench {
         let focused = handle.is_focused(window);
         let expanded = self.open.as_ref() == Some(&target);
         let entity = cx.entity().downgrade();
+        let (_, held) = isonomic_ui::component::press_fills(cx.theme().background, cx);
         base.id(id)
             .test_support()
             .track_focus(&handle)
@@ -840,7 +841,10 @@ impl AgentWorkbench {
             .aria_label(format!("{name} details"))
             .aria_expanded(expanded)
             .cursor_pointer()
-            .when(focused, |this| this.focus_ring_style(window, cx))
+            .active(move |this| this.bg(held))
+            .when(focused && window.last_input_was_keyboard(), |this| {
+                this.focus_ring_style(window, cx)
+            })
             .on_click(move |_: &ClickEvent, _, cx| {
                 let target = target.clone();
                 _ = entity.update(cx, |this, cx| this.toggle(target, cx));
@@ -906,7 +910,7 @@ impl AgentWorkbench {
             rows.push(
                 h_flex()
                     .id(self.key(format!("row-{}", step.id), cx))
-                    .role(Role::ListItem)
+                    .role(Role::Label)
                     .aria_label(if live {
                         format!("{text}, running")
                     } else {
@@ -970,7 +974,7 @@ impl AgentWorkbench {
             .child(
                 well(cx)
                     .id(self.key("work", cx))
-                    .role(Role::List)
+                    .role(Role::Log)
                     .aria_label("Steps")
                     .flex()
                     .flex_col()
