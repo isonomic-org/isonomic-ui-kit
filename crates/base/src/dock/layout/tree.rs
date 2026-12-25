@@ -139,6 +139,8 @@ impl PaneTree {
     }
 
     pub(crate) fn node_at(&self, path: &NodePath) -> &PaneNode {
+        // Paths come from `path_of_node` on this same tree, just before use,
+        // so they only ever step through splits.
         let mut node = &self.root;
         for ix in path {
             let NodeKind::Split { children, .. } = node.kind_ref() else {
@@ -150,6 +152,7 @@ impl PaneTree {
     }
 
     pub(crate) fn node_at_mut(&mut self, path: &NodePath) -> &mut PaneNode {
+        // See `node_at`: the path only ever steps through splits.
         let mut node = &mut self.root;
         for ix in path {
             let NodeKind::Split { children, .. } = node.kind_mut() else {

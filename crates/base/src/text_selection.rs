@@ -37,6 +37,8 @@ impl TextSelectionScopeId {
     /// Keep the returned identifier for the semantic lifetime of the scope;
     /// do not allocate a new identifier on every frame.
     pub fn new() -> Self {
+        // Safe to `expect`: a `u64` counter would take centuries to run out
+        // at a billion scopes a second.
         static NEXT_SCOPE_ID: AtomicU64 = AtomicU64::new(1);
         let value = NEXT_SCOPE_ID
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {

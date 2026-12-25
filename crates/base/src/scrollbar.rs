@@ -1003,25 +1003,29 @@ impl Scrollbar {
                 .or(self.styles.thumb.background)
                 .or(global_state.background)
                 .or(global.thumb.background)
-                .unwrap_or_else(|| defaults.background.unwrap()),
+                .or(defaults.background)
+                .unwrap_or_default(),
             state
                 .width
                 .or(self.styles.thumb.width)
                 .or(global_state.width)
                 .or(global.thumb.width)
-                .unwrap_or_else(|| defaults.width.unwrap()),
+                .or(defaults.width)
+                .unwrap_or_default(),
             state
                 .inset
                 .or(self.styles.thumb.inset)
                 .or(global_state.inset)
                 .or(global.thumb.inset)
-                .unwrap_or_else(|| defaults.inset.unwrap()),
+                .or(defaults.inset)
+                .unwrap_or_default(),
             state
                 .radius
                 .or(self.styles.thumb.radius)
                 .or(global_state.radius)
                 .or(global.thumb.radius)
-                .unwrap_or_else(|| defaults.radius.unwrap()),
+                .or(defaults.radius)
+                .unwrap_or_default(),
             state
                 .min_length
                 .or(self.styles.thumb.min_length)

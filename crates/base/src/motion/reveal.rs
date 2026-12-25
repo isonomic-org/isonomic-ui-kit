@@ -56,7 +56,8 @@ impl Element for MotionReveal {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let height = window.with_element_state(
-            global_id.expect("MotionReveal must have an id"),
+            // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+            global_id.expect("element id"),
             |state: Option<RevealState>, _| {
                 let state = state.unwrap_or_default();
                 (state.height, state)
@@ -90,7 +91,8 @@ impl Element for MotionReveal {
             cx,
         );
         let changed = window.with_element_state(
-            global_id.expect("MotionReveal must have an id"),
+            // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+            global_id.expect("element id"),
             |state: Option<RevealState>, _| {
                 let mut state = state.unwrap_or_default();
                 let changed = state.height != Some(measured.height);

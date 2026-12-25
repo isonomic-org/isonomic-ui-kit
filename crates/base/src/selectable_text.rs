@@ -180,7 +180,8 @@ impl Element for SelectableText {
     ) -> (LayoutId, Self::RequestLayoutState) {
         let handle = self.handle.clone().unwrap_or_else(|| {
             window.with_element_state(
-                global_id.expect("SelectableText must have a stable element id"),
+                // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+                global_id.expect("element id"),
                 |retained: Option<OwnedSelection>, window| {
                     let retained = retained.unwrap_or_else(|| {
                         let handle = TextSelectionHandle::new(self.text.clone(), cx);

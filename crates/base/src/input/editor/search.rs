@@ -357,12 +357,15 @@ impl SearchMatcher {
     }
 
     pub fn update_query(&mut self, query: &str, case_insensitive: bool) {
-        self.query = (!query.is_empty()).then(|| {
-            AhoCorasick::builder()
-                .ascii_case_insensitive(case_insensitive)
-                .build([query])
-                .expect("failed to build input search query")
-        });
+        // A query too large to build finds nothing rather than failing.
+        self.query = (!query.is_empty())
+            .then(|| {
+                AhoCorasick::builder()
+                    .ascii_case_insensitive(case_insensitive)
+                    .build([query])
+                    .ok()
+            })
+            .flatten();
         self.update_matches();
     }
 
@@ -440,7 +443,8 @@ impl SearchMatcher {
             ranges.extend(
                 query
                     .stream_find_iter(text.as_bytes())
-                    .map(|result| result.expect("input search match").range()),
+                    // Reading from a byte slice can't fail.
+                    .map_while(|result| result.ok().map(|found| found.range())),
             );
         }
         self.matched_ranges = Rc::new(ranges);
