@@ -98,7 +98,7 @@ impl<E: ParentElement + Styled> ContextMenu<E> {
         window.with_optional_element_state::<ContextMenuState, _>(
             Some(id),
             |element_state, window| {
-                let mut element_state = element_state.unwrap().unwrap_or_default();
+                let mut element_state = element_state.flatten().unwrap_or_default();
                 let result = f(self, &mut element_state, window, cx);
                 (result, Some(element_state))
             },
@@ -323,7 +323,8 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
         );
 
         self.with_element_state(
-            id.unwrap(),
+            // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+            id.expect("element id"),
             window,
             cx,
             |this, state: &mut ContextMenuState, window, cx| {
@@ -348,10 +349,12 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
                         menu: None,
                     });
 
+                // GPUI lays an element out once per frame, and the trigger
+                // is only taken here.
                 let mut element = this
                     .element
                     .take()
-                    .expect("Element should exists.")
+                    .expect("context menu trigger is laid out once")
                     .children(menu_element)
                     .into_any_element();
 

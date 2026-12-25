@@ -49,9 +49,11 @@ pub(crate) fn init(cx: &mut gpui::App) {
 /// as a block opener. Plain text has no structural or automatic pairs.
 fn default_language_config(language: &str) -> LanguageConfig {
     static PYTHON_INDENT: LazyLock<IndentationRules> = LazyLock::new(|| {
+        // Constant patterns that `colon_indentation_is_language_specific`
+        // runs, so they can't fail here.
         IndentationRules::new(
-            Regex::new(r"[\{\(\[:]\s*$").unwrap(),
-            Regex::new(r"^\s*[\}\)\]]").unwrap(),
+            Regex::new(r"[\{\(\[:]\s*$").expect("constant pattern"),
+            Regex::new(r"^\s*[\}\)\]]").expect("constant pattern"),
         )
     });
     match language.to_lowercase().as_str() {

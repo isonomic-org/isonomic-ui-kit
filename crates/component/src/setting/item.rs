@@ -293,8 +293,11 @@ impl SettingItem {
                     id,
                 ))
             }
-            _ if field_type.is_element() => Box::new(ElementField::new(field_type.element())),
-            _ => unimplemented!("Unsupported setting type: {}", field.deref().type_name()),
+            _ => match field_type.element() {
+                Some(element) => Box::new(ElementField::new(element)),
+                // A type no field renders shows nothing rather than failing.
+                None => return gpui::Empty.into_any_element(),
+            },
         };
 
         renderer.render(field, &options, &style, window, cx)

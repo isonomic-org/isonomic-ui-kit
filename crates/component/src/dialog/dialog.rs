@@ -695,6 +695,11 @@ impl RenderOnce for Dialog {
         if let Some(trigger) = self.trigger.take() {
             return self.render_trigger(trigger, window, cx);
         }
+        // Every constructor gives the dialog its base host; without one
+        // there is nothing to show.
+        let Some(base) = self.base.take() else {
+            return div().into_any_element();
+        };
         let mut title = self.title.take();
         self = self.named_after(title.as_mut());
         self.title = title;
@@ -787,10 +792,7 @@ impl RenderOnce for Dialog {
                         this.child(div().absolute().inset_0().bg(overlay_color(true, cx)))
                     })
                     .child(
-                        self.base
-                            .take()
-                            .expect("Dialog base host is always present")
-                            .layer(self.id, is_topmost)
+                        base.layer(self.id, is_topmost)
                             .focus_handle(self.focus_handle.clone())
                             .when_some(self.props.accessibility_label.clone(), |this, label| {
                                 this.accessibility_label(label)

@@ -348,6 +348,8 @@ impl Colorize for Hsla {
     }
 }
 
+// Safe to `expect`: the JSON is compiled in, and `test_default_colors` and
+// `test_color_name` read it, so a bad file fails the tests, not an app.
 pub(crate) static DEFAULT_COLORS: once_cell::sync::Lazy<PaletteColors> =
     once_cell::sync::Lazy::new(|| {
         serde_json::from_str(include_str!("./default-colors.json"))
@@ -476,14 +478,9 @@ impl ColorName {
     /// The `scale` is any of `[50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]`
     /// falls back to 500 if out of range.
     pub fn scale(&self, scale: usize) -> Hsla {
-        if self == &ColorName::White {
-            return DEFAULT_COLORS.white.hsla;
-        }
-        if self == &ColorName::Black {
-            return DEFAULT_COLORS.black.hsla;
-        }
-
         let colors = match self {
+            ColorName::White => return DEFAULT_COLORS.white.hsla,
+            ColorName::Black => return DEFAULT_COLORS.black.hsla,
             ColorName::Neutral => &DEFAULT_COLORS.neutral,
             ColorName::Gray => &DEFAULT_COLORS.gray,
             ColorName::Red => &DEFAULT_COLORS.red,
@@ -503,14 +500,12 @@ impl ColorName {
             ColorName::Fuchsia => &DEFAULT_COLORS.fuchsia,
             ColorName::Pink => &DEFAULT_COLORS.pink,
             ColorName::Rose => &DEFAULT_COLORS.rose,
-            _ => unreachable!(),
         };
 
-        if let Some(color) = colors.get(&scale) {
-            color.hsla
-        } else {
-            colors.get(&500).unwrap().hsla
-        }
+        colors
+            .get(&scale)
+            .or_else(|| colors.get(&500))
+            .map_or_else(Hsla::default, |color| color.hsla)
     }
 }
 
@@ -577,26 +572,18 @@ fn from_hsl_channel<'de, D>(deserializer: D) -> Result<Hsla, D::Error>
 where
     D: Deserializer<'de>,
 {
-    let s: String = Deserialize::deserialize(deserializer).unwrap();
+    let s: String = Deserialize::deserialize(deserializer)?;
 
-    let mut parts = s.split_whitespace();
-    if parts.clone().count() != 3 {
+    let parts = s
+        .split_whitespace()
+        .map(|part| part.trim_end_matches('%').parse::<f32>())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| D::Error::custom(format!("invalid hslChannel number: {err}")))?;
+    let [h, s, l] = parts[..] else {
         return Err(D::Error::custom(
             "expected hslChannel has 3 parts, e.g: '210 40% 98%'",
         ));
-    }
-
-    fn parse_number(s: &str) -> f32 {
-        s.trim_end_matches('%')
-            .parse()
-            .expect("failed to parse number")
-    }
-
-    let (h, s, l) = (
-        parse_number(parts.next().unwrap()),
-        parse_number(parts.next().unwrap()),
-        parse_number(parts.next().unwrap()),
-    );
+    };
 
     Ok(hsl(h, s, l))
 }

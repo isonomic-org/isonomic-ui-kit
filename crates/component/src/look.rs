@@ -489,7 +489,7 @@ pub fn hover_fade(
     cx: &mut App,
 ) -> f32 {
     // The browser's plain `ease`, which is what a hover colour change rides on.
-    let ease = Easing::cubic_bezier(0.25, 0.1, 0.25, 1.0).expect("static curve is valid");
+    let ease = Easing::cubic_bezier(0.25, 0.1, 0.25, 1.0).unwrap_or(Easing::Linear);
     let policy = Transition::new(cx.theme().motion.duration_fast).easing(ease);
     transition(
         ElementId::NamedChild(std::sync::Arc::new(id.into()), "hover-fade".into()),
@@ -581,11 +581,13 @@ pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
 /// the longer one's extra layers faded in or out.
 pub fn mix_shadows(from: &[BoxShadow], to: &[BoxShadow], t: f32) -> Vec<BoxShadow> {
     let n = from.len().max(to.len());
+    // `ix` stays below the longer stack's length, so one side always has a
+    // layer; `filter_map` just keeps that out of a panic.
     (0..n)
-        .map(|ix| {
+        .filter_map(|ix| {
             let a = from.get(ix);
             let b = to.get(ix);
-            match (a, b) {
+            Some(match (a, b) {
                 (Some(a), Some(b)) => BoxShadow {
                     color: mix(a.color, b.color, t),
                     offset: point(
@@ -604,8 +606,8 @@ pub fn mix_shadows(from: &[BoxShadow], to: &[BoxShadow], t: f32) -> Vec<BoxShado
                     color: b.color.alpha(b.color.a * t),
                     ..b.clone()
                 },
-                (None, None) => unreachable!(),
-            }
+                (None, None) => return None,
+            })
         })
         .collect()
 }
