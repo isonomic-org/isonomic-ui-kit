@@ -57,7 +57,7 @@ const INDENT: f32 = 36.;
 const POP_W: f32 = 284.;
 
 fn settle() -> Easing {
-    Easing::cubic_bezier(0.32, 0.72, 0.0, 1.0).expect("static curve is valid")
+    Easing::cubic_bezier(0.32, 0.72, 0.0, 1.0).unwrap_or(Easing::Linear)
 }
 
 /// Whether a card is a person or an agent.

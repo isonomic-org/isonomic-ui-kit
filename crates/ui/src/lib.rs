@@ -200,6 +200,8 @@ pub fn open_window<V: Render>(
         built = Some(view.clone());
         cx.new(|cx| base::Root::new(view, window, cx))
     })?;
+    // Safe to `expect`: GPUI runs the build closure before `open_window`
+    // returns `Ok`, and an error has already returned above.
     Ok((
         window.into(),
         built.expect("open_window ran its build closure"),

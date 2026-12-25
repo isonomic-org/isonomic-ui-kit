@@ -464,7 +464,7 @@ fn eased_cell_color(id: ElementId, target: Hsla, window: &mut Window, cx: &mut A
         fade.start = fade.clock;
         fade.step += 1.;
     }
-    let ease_out = Easing::cubic_bezier(0., 0., 0.2, 1.).expect("static curve is valid");
+    let ease_out = Easing::cubic_bezier(0., 0., 0.2, 1.).unwrap_or(Easing::Linear);
     fade.clock = transition(
         ElementId::NamedChild(std::sync::Arc::new(id), "fade".into()),
         fade.step,
