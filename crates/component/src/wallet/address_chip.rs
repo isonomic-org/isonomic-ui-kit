@@ -154,7 +154,13 @@ impl RenderOnce for AddressChip {
             .max_w_full()
             .gap_1()
             .pl_2()
-            .when(!self.copyable, |this| this.pr_2())
+            .map(|this| {
+                if self.copyable {
+                    this.pr_0p5()
+                } else {
+                    this.pr_2()
+                }
+            })
             .py_0p5()
             .rounded(theme.radius_lg)
             .bg(theme.muted)
