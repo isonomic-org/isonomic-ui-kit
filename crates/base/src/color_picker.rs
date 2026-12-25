@@ -197,7 +197,12 @@ impl ColorPickerState {
     /// Creates an empty, closed picker.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let hex_input = cx
-            .new(|cx| InputState::new(window, cx).pattern(regex::Regex::new(HEX_PATTERN).unwrap()));
+            // `HEX_PATTERN` is a constant that `the_hex_pattern_compiles`
+            // checks, so this can't fail.
+            .new(|cx| {
+                InputState::new(window, cx)
+                    .pattern(regex::Regex::new(HEX_PATTERN).expect("HEX_PATTERN is valid"))
+            });
         let sliders = HslaSliders::new(cx);
 
         let mut subscriptions = vec![cx.subscribe_in(
@@ -206,8 +211,9 @@ impl ColorPickerState {
             |this, input, event: &InputEvent, window, cx| match event {
                 InputEvent::Change => {
                     let value = input.read(cx).value();
-                    if this.preview_hex(value.as_str(), window, cx) {
-                        let color = this.preview.expect("valid hex leaves a preview");
+                    if this.preview_hex(value.as_str(), window, cx)
+                        && let Some(color) = this.preview
+                    {
                         this.sliders.write(color, window, cx);
                     }
                 }
@@ -798,6 +804,11 @@ mod tests {
     use super::*;
     use gpui::{TestAppContext, hsla, px};
     use std::{cell::RefCell, rc::Rc};
+
+    #[test]
+    fn the_hex_pattern_compiles() {
+        assert!(regex::Regex::new(HEX_PATTERN).is_ok());
+    }
 
     #[test]
     fn parses_every_supported_hex_width() {

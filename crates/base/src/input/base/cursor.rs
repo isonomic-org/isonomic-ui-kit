@@ -148,13 +148,17 @@ impl Selections {
     }
 
     /// Returns the active selection.
+    ///
+    /// Safe to `expect`: `new` starts with one selection, `replace_all`
+    /// ignores an empty list, `remove_all_but_active` keeps one and
+    /// `merge_overlapping` never merges to nothing.
     pub(super) fn active(&self) -> &CursorSelection {
         self.selections
             .first()
             .expect("Selections always has at least one selection")
     }
 
-    /// Returns a mutable reference to the active selection.
+    /// Returns a mutable reference to the active selection. See [`Self::active`].
     pub(super) fn active_mut(&mut self) -> &mut CursorSelection {
         self.selections
             .first_mut()

@@ -502,7 +502,8 @@ impl Element for VirtualList {
             cx,
             |style, window, cx| {
                 size_layout = window.with_element_state(
-                    global_id.unwrap(),
+                    // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+                    global_id.expect("element id"),
                     |state: Option<ItemSizeLayout>, _window| {
                         let mut state = state.unwrap_or(ItemSizeLayout::default());
 

@@ -78,7 +78,8 @@ impl<T> History<T> {
         if self.entries.len() <= 1 {
             return None;
         }
-        self.forward_entries.push(self.entries.pop().unwrap());
+        let entry = self.entries.pop()?;
+        self.forward_entries.push(entry);
         self.current().cloned()
     }
 

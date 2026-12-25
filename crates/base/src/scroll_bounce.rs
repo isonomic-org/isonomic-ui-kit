@@ -323,7 +323,8 @@ impl Element for ScrollBounce {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let state = window.with_element_state(
-            id.expect("ScrollBounce has an id"),
+            // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+            id.expect("element id"),
             |state: Option<Rc<RefCell<State>>>, _| {
                 let state = state.unwrap_or_default();
                 (state.clone(), state)

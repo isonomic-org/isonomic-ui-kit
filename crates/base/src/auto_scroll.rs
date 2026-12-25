@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gpui::{AsyncApp, Bounds, Context, Pixels, Point, Task, WeakEntity, px};
@@ -32,7 +32,7 @@ impl Default for AutoScroll {
 impl AutoScroll {
     /// Returns the current scroll delta.
     pub fn delta(&self) -> Option<Pixels> {
-        *self.shared.lock().unwrap()
+        *self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Computes the scroll delta for a pointer Y position within the viewport.
@@ -71,7 +71,7 @@ impl AutoScroll {
         F: Fn(Pixels, &mut T, &mut Context<T>) + Send + 'static,
     {
         let was_idle = self.task.is_none();
-        *self.shared.lock().unwrap() = delta;
+        *self.shared.lock().unwrap_or_else(PoisonError::into_inner) = delta;
 
         if delta.is_none() {
             self.task = None;
@@ -97,7 +97,7 @@ impl AutoScroll {
                 cx.background_executor()
                     .timer(Duration::from_millis(16))
                     .await;
-                let Some(delta) = *shared.lock().unwrap() else {
+                let Some(delta) = *shared.lock().unwrap_or_else(PoisonError::into_inner) else {
                     break;
                 };
                 let alive = this
@@ -120,7 +120,7 @@ impl AutoScroll {
 
     /// Stops automatic scrolling and clears the last drag position.
     pub fn stop(&mut self) {
-        *self.shared.lock().unwrap() = None;
+        *self.shared.lock().unwrap_or_else(PoisonError::into_inner) = None;
         self.task = None;
         self.last_drag_position = None;
     }
@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn stop_clears_delta_and_drag_position() {
         let mut scroll = AutoScroll::default();
-        *scroll.shared.lock().unwrap() = Some(px(20.));
+        *scroll.shared.lock().unwrap_or_else(PoisonError::into_inner) = Some(px(20.));
         scroll.last_drag_position = Some(point(px(1.), px(2.)));
 
         scroll.stop();
