@@ -236,7 +236,7 @@ impl Element for Fit {
                 } else {
                     state.shown..state.widths.len()
                 };
-                state.refocus = leaving.into_iter().find_map(|ix| {
+                let found = leaving.into_iter().find_map(|ix| {
                     let slot = state.slots.get(ix)?;
                     let place = focus_place(slot, window, cx)?;
                     Some(Refocus {
@@ -245,6 +245,9 @@ impl Element for Fit {
                         drawn: false,
                     })
                 });
+                // An item that moves again before it is drawn keeps where
+                // focus is to go.
+                state.refocus = found.or(state.refocus);
             }
             state.shown = shown;
             state.open &= overflows;

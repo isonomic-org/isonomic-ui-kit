@@ -192,7 +192,7 @@ impl RenderOnce for Tab {
             })
             .aria_selected(self.selected)
             .when_some(self.position_in_set, |this, position| {
-                // Stored from zero; the platform layers add the one.
+                // The platform layers add the one, so it is passed from zero.
                 this.aria_position_in_set(position.saturating_sub(1))
             })
             .when_some(self.size_of_set, |this, size| this.aria_size_of_set(size))
