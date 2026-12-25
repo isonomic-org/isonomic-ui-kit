@@ -15,7 +15,7 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Window, canvas, div, point, prelude::FluentBuilder as _, px,
@@ -652,11 +652,10 @@ impl RenderOnce for AgentStateMachine {
             moved: None,
         });
         let focus = window
-            .use_keyed_state(part("focus".into()), cx, |_, cx| {
-                cx.focus_handle().tab_stop(true)
-            })
+            .use_keyed_state(part("focus".into()), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        let keyboard = window.last_input_was_keyboard();
         let area = window
             .use_keyed_state(part("area".into()), cx, |_, _| {
                 Rc::new(Cell::new(Bounds::<Pixels>::default()))
@@ -696,7 +695,20 @@ impl RenderOnce for AgentStateMachine {
             Target::Line(ix) => ix < links.len(),
         };
         let hovered = ui.read(cx).hovered.filter(|t| valid(*t));
-        let focused = ui.read(cx).focused.filter(|ix| *ix < count);
+        // Every state and every count is a Tab stop of its own.
+        let mut stop = |name: String| {
+            window
+                .use_keyed_state(part(name), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone()
+        };
+        let state_stops: Vec<FocusHandle> = (0..count)
+            .map(|ix| stop(format!("stop-state-{ix}")))
+            .collect();
+        let line_stops: Vec<FocusHandle> = (0..links.len())
+            .map(|n| stop(format!("stop-line-{n}")))
+            .collect();
+        let focused = state_stops.iter().position(|stop| stop.is_focused(window));
         let open = ui.read(cx).open.filter(|t| valid(*t));
         let moved = ui.read(cx).moved.filter(|(l, _)| *l < links.len());
 
@@ -966,8 +978,11 @@ impl RenderOnce for AgentStateMachine {
             let state = &states[ix];
             let (left, top) = geometry.cards[ix];
             let color = tones[ix];
-            let here = focused == Some(ix);
+            let here = focused == Some(ix) && keyboard;
             let now = current == Some(ix);
+            let stop = state_stops[ix].clone();
+            let key_stop = stop.clone();
+            let key_toggle = toggle.clone();
             let dim = lit_states.as_ref().is_some_and(|l| !l[ix]);
             let toggle = toggle.clone();
             let hover = hover.clone();
@@ -1036,6 +1051,16 @@ impl RenderOnce for AgentStateMachine {
                 .opacity(if dim { 0.35 } else { 1. })
                 .cursor_pointer()
                 .hover(|this| this.border_color(ink.opacity(0.3)))
+                .active(|this| this.bg(ink.opacity(0.06)))
+                .track_focus(&stop)
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if key_stop.is_focused(window)
+                        && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                    {
+                        key_toggle(Target::State(ix), window, cx);
+                        cx.stop_propagation();
+                    }
+                })
                 .role(Role::Button)
                 .aria_label(describe_state(ix))
                 .aria_expanded(open == Some(Target::State(ix)))
@@ -1137,8 +1162,21 @@ impl RenderOnce for AgentStateMachine {
                 let hover = hover.clone();
                 let text = t.count.map(format_count);
                 let is_open = open == Some(Target::Line(n));
+                let stop = line_stops[n].clone();
+                let ring = stop.is_focused(window) && keyboard;
+                let key_stop = stop.clone();
+                let key_toggle = toggle.clone();
                 let badge = div()
                     .id(part(format!("line-{n}")))
+                    .track_focus(&stop)
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if key_stop.is_focused(window)
+                            && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                        {
+                            key_toggle(Target::Line(n), window, cx);
+                            cx.stop_propagation();
+                        }
+                    })
                     .absolute()
                     .flex()
                     .items_center()
@@ -1146,10 +1184,12 @@ impl RenderOnce for AgentStateMachine {
                     .rounded_full()
                     .bg(theme.background)
                     .border_1()
-                    .border_color(if is_open { blue } else { line_color })
+                    .border_color(if is_open || ring { blue } else { line_color })
+                    .when(ring, |this| this.border_2())
                     .opacity(if dim { 0.35 } else { 1. })
                     .cursor_pointer()
                     .hover(|this| this.border_color(ink.opacity(0.3)))
+                    .active(|this| this.bg(ink.opacity(0.08)))
                     .role(Role::Button)
                     .aria_label(describe_line(n))
                     .aria_expanded(is_open)
@@ -1176,7 +1216,6 @@ impl RenderOnce for AgentStateMachine {
 
         let diagram = {
             let ui = ui.clone();
-            let toggle = toggle.clone();
             let select = select.clone();
             let cards_at: Vec<(f32, f32)> = geometry.cards.clone();
             div()
@@ -1195,10 +1234,9 @@ impl RenderOnce for AgentStateMachine {
                 .w_full()
                 .h(px(geometry.height))
                 .rounded(px(8.))
-                .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
-                    let at = ui.read(cx).focused.filter(|ix| *ix < count);
+                    let at = state_stops.iter().position(|stop| stop.is_focused(window));
                     match (key, at) {
                         ("escape", _) => {
                             ui.update(cx, |ui, cx| {
@@ -1207,18 +1245,14 @@ impl RenderOnce for AgentStateMachine {
                             });
                             select(None, window, cx);
                         }
-                        ("enter" | "space", Some(ix)) => toggle(Target::State(ix), window, cx),
-                        ("up" | "down" | "left" | "right" | "home" | "end", None) if count > 0 => {
-                            ui.update(cx, |ui, cx| {
-                                ui.focused = Some(0);
-                                cx.notify();
-                            })
-                        }
                         (_, Some(ix)) => match step(ix, key, &cards_at) {
-                            Some(next) => ui.update(cx, |ui, cx| {
-                                ui.focused = Some(next);
-                                cx.notify();
-                            }),
+                            Some(next) => {
+                                state_stops[next].focus(window, cx);
+                                ui.update(cx, |ui, cx| {
+                                    ui.focused = Some(next);
+                                    cx.notify();
+                                })
+                            }
                             None => return,
                         },
                         _ => return,
