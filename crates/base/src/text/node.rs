@@ -395,8 +395,10 @@ impl Element for CustomBlockElement {
             }
         }
         self.content.paint(window, cx);
-        if selection == Some(BlockSelection::Full) {
-            let color = view.as_ref().unwrap().read(cx).text_view_style.selection();
+        if selection == Some(BlockSelection::Full)
+            && let Some(view) = &view
+        {
+            let color = view.read(cx).text_view_style.selection();
             window.paint_quad(gpui::fill(bounds, color));
         }
     }
@@ -1236,12 +1238,15 @@ impl MarkdownSource {
     }
 
     fn push_object(&mut self, node: &InlineNode) {
+        let Some(custom) = &node.custom else {
+            return;
+        };
         self.has_objects = true;
         let mut mark = TextMark::default();
         for (_, layer) in &node.marks {
             mark.merge(layer.clone());
         }
-        self.push_marked(&node.custom.as_ref().unwrap().to_markdown(), &mark);
+        self.push_marked(&custom.to_markdown(), &mark);
     }
 
     fn is_empty(&self) -> bool {

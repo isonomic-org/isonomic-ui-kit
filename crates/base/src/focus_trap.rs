@@ -209,7 +209,12 @@ impl<E: InteractiveElement + ParentElement + Styled + Element + 'static> Element
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         // Register this focus trap with the manager
-        FocusTrapManager::register_trap(global_id.unwrap(), self.focus_handle.downgrade(), cx);
+        // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+        FocusTrapManager::register_trap(
+            global_id.expect("element id"),
+            self.focus_handle.downgrade(),
+            cx,
+        );
 
         self.base.request_layout(global_id, None, window, cx)
     }

@@ -289,7 +289,8 @@ impl<T: 'static, E: 'static + Render> Element for ResizeHandle<T, E> {
         let base = std::mem::replace(&mut self.base, div());
         let drag = self.drag.take();
 
-        window.with_element_state(id.unwrap(), |state, window| {
+        // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+        window.with_element_state(id.expect("element id"), |state, window| {
             let state: SharedHandleState = state.unwrap_or_default();
 
             let bg_color = handle_color(&cx.theme(), state.get().is_active());
@@ -433,71 +434,75 @@ impl<T: 'static, E: 'static + Render> Element for ResizeHandle<T, E> {
         // where it lay; the hitbox is occluded by that drawer and says no.
         let hitbox = hitbox.clone();
 
-        window.with_element_state(id.unwrap(), |state: Option<SharedHandleState>, window| {
-            let state = state.unwrap_or_default();
+        // GPUI passes an id to every element whose `id()` is `Some`, as this one's always is.
+        window.with_element_state(
+            id.expect("element id"),
+            |state: Option<SharedHandleState>, window| {
+                let state = state.unwrap_or_default();
 
-            window.on_mouse_event({
-                let state = state.clone();
-                let hitbox = hitbox.clone();
-                move |ev: &MouseDownEvent, phase, window, _| {
-                    if phase.bubble()
-                        && hitbox.is_hovered_at(ev.position, window)
-                        && state.set(ResizeHandleState::Pressed)
-                    {
-                        window.refresh();
-                    }
-                }
-            });
-
-            window.on_mouse_event({
-                let state = state.clone();
-                let hitbox = hitbox.clone();
-                move |ev: &MouseMoveEvent, phase, window, _| {
-                    if !phase.bubble() {
-                        return;
-                    }
-
-                    // A press that moves is a drag, and stays one until the
-                    // button comes back up: by the second frame the pointer is
-                    // outside this nine-pixel band, so where it is says nothing
-                    // about whether the handle is still being dragged.
-                    let next = match state.get() {
-                        engaged if engaged.is_active() => ResizeHandleState::Dragging,
-                        _ if hitbox.is_hovered_at(ev.position, window) => {
-                            ResizeHandleState::Hovered
+                window.on_mouse_event({
+                    let state = state.clone();
+                    let hitbox = hitbox.clone();
+                    move |ev: &MouseDownEvent, phase, window, _| {
+                        if phase.bubble()
+                            && hitbox.is_hovered_at(ev.position, window)
+                            && state.set(ResizeHandleState::Pressed)
+                        {
+                            window.refresh();
                         }
-                        _ => ResizeHandleState::Idle,
-                    };
-                    if state.set(next) {
-                        window.refresh();
                     }
-                }
-            });
+                });
 
-            window.on_mouse_event({
-                let state = state.clone();
-                let hitbox = hitbox.clone();
-                move |ev: &MouseUpEvent, _, window, _| {
-                    if !state.get().is_active() {
-                        return;
+                window.on_mouse_event({
+                    let state = state.clone();
+                    let hitbox = hitbox.clone();
+                    move |ev: &MouseMoveEvent, phase, window, _| {
+                        if !phase.bubble() {
+                            return;
+                        }
+
+                        // A press that moves is a drag, and stays one until the
+                        // button comes back up: by the second frame the pointer is
+                        // outside this nine-pixel band, so where it is says nothing
+                        // about whether the handle is still being dragged.
+                        let next = match state.get() {
+                            engaged if engaged.is_active() => ResizeHandleState::Dragging,
+                            _ if hitbox.is_hovered_at(ev.position, window) => {
+                                ResizeHandleState::Hovered
+                            }
+                            _ => ResizeHandleState::Idle,
+                        };
+                        if state.set(next) {
+                            window.refresh();
+                        }
                     }
+                });
 
-                    // Releasing over the handle leaves it hovered. Going
-                    // straight to idle there would drop the indicator for one
-                    // frame and bring it back under a pointer that never left.
-                    let next = if hitbox.is_hovered_at(ev.position, window) {
-                        ResizeHandleState::Hovered
-                    } else {
-                        ResizeHandleState::Idle
-                    };
-                    if state.set(next) {
-                        window.refresh();
+                window.on_mouse_event({
+                    let state = state.clone();
+                    let hitbox = hitbox.clone();
+                    move |ev: &MouseUpEvent, _, window, _| {
+                        if !state.get().is_active() {
+                            return;
+                        }
+
+                        // Releasing over the handle leaves it hovered. Going
+                        // straight to idle there would drop the indicator for one
+                        // frame and bring it back under a pointer that never left.
+                        let next = if hitbox.is_hovered_at(ev.position, window) {
+                            ResizeHandleState::Hovered
+                        } else {
+                            ResizeHandleState::Idle
+                        };
+                        if state.set(next) {
+                            window.refresh();
+                        }
                     }
-                }
-            });
+                });
 
-            ((), state)
-        });
+                ((), state)
+            },
+        );
     }
 }
 

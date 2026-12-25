@@ -503,7 +503,10 @@ impl Element for InlineFlow {
                     return size;
                 }
                 let state = &mut *state;
-                let key = state.key.as_ref().expect("set by request_layout");
+                // `request_layout` sets the key before GPUI measures.
+                let Some(key) = state.key.as_ref() else {
+                    return Default::default();
+                };
                 let layout = window.with_rem_size(Some(typography.rem_size), |window| {
                     window.with_text_style(
                         Some(typography.text_style.subtract(&Default::default())),

@@ -255,13 +255,10 @@ impl QuestionnaireState {
     }
 
     pub fn navigation_state(&self) -> QuestionnaireNavigationState {
-        let Some(ix) = self.current_ix() else {
+        let (Some(ix), Some(item_ix)) = (self.current_ix(), self.current) else {
             return QuestionnaireNavigationState::default();
         };
         let total = self.total();
-        let item_ix = self
-            .current
-            .expect("current item exists when enabled index exists");
         QuestionnaireNavigationState::new(
             ix > 0,
             ix + 1 < total,

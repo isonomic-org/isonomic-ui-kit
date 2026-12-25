@@ -326,14 +326,14 @@ impl RenderOnce for ResizablePanel {
             return div().id(("resizable-panel", self.panel_ix));
         }
 
-        let state = self
-            .state
-            .expect("BUG: The `state` in ResizablePanel should be present.");
-        let panel_state = state
-            .read(cx)
-            .panels
-            .get(self.panel_ix)
-            .expect("BUG: The `index` of ResizablePanel should be one of in `state`.");
+        // The group hands every panel its state and index; a panel used on
+        // its own, or one past the group's panels, lays out as hidden.
+        let Some(state) = self.state else {
+            return div().id(("resizable-panel", self.panel_ix));
+        };
+        let Some(panel_state) = state.read(cx).panels.get(self.panel_ix) else {
+            return div().id(("resizable-panel", self.panel_ix));
+        };
         let size_range = self.size_range.clone();
         // A fixed panel needs a size to keep; without one it lays out as usual.
         let fixed = self.fixed && self.initial_size.is_some();
@@ -486,7 +486,9 @@ impl Element for ResizePanelGroupElement {
                 };
 
                 state.update(cx, |state, cx| {
-                    let panel = state.panels.get(ix).expect("BUG: invalid panel index");
+                    let Some(panel) = state.panels.get(ix) else {
+                        return;
+                    };
 
                     match axis {
                         Axis::Horizontal => state.resize_panel_at_handle(

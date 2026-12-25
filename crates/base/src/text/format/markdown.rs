@@ -635,10 +635,9 @@ fn aligned_source_segments(
             continue;
         }
 
-        let rendered_char = rendered[rendered_start..]
-            .chars()
-            .next()
-            .expect("rendered cursor must be on a character boundary");
+        let Some(rendered_char) = rendered[rendered_start..].chars().next() else {
+            break;
+        };
         let rendered_end = rendered_start + rendered_char.len_utf8();
         let remainder = &raw[raw_cursor..];
         if rendered_char == ' ' && raw_cursor >= whitespace_end {
@@ -1110,9 +1109,12 @@ fn ast_to_document(source: &str, root: mdast::Node, cx: &mut NodeContext) -> Par
         cx.add_ref(identifier.into(), definition);
     }
 
-    let root = match root {
-        Node::Root(r) => r,
-        _ => panic!("expected root node"),
+    // The parser always hands back a root; anything else shows nothing.
+    let Node::Root(root) = root else {
+        return ParsedDocument {
+            source: source.to_string().into(),
+            blocks: Arc::new(Vec::new()),
+        };
     };
 
     let has_surfaces = cx.markdown_extensions.has_block_surfaces();
@@ -1272,7 +1274,8 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
     }
 
     match value {
-        Node::Root(_) => unreachable!("node::Root should be handled separately"),
+        // A root only comes at the top, where `ast_to_document` takes it.
+        Node::Root(_) => BlockNode::Unknown,
         Node::Paragraph(val) => {
             let mut paragraph = Paragraph::default();
             parse_inline_children(source, &mut paragraph, &val.children, cx);

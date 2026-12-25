@@ -75,7 +75,9 @@ fn method_type_encoding(ret: &Encoding, args: &[Encoding]) -> CString {
     let mut types = format!("{ret}{}{}", <*mut AnyObject>::ENCODING, Sel::ENCODING);
     for enc in args {
         use core::fmt::Write;
-        write!(&mut types, "{enc}").unwrap();
+        // Writing to a `String` can't fail.
+        write!(&mut types, "{enc}").expect("writing to a String");
     }
-    CString::new(types).unwrap()
+    // Objective-C type encodings never hold a NUL byte.
+    CString::new(types).expect("type encodings hold no NUL")
 }

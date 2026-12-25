@@ -2458,10 +2458,11 @@ impl<M: InputModeKind> TextElement<M> {
     ) -> Vec<LineLayout> {
         use crate::input::display_map::{InlineFragment, InputLine};
         let spans = state.token_spans();
-        let cache = state
-            .token_layout_cache
-            .as_ref()
-            .expect("tokens measured before shaping");
+        // Tokens are measured before shaping; without them there is
+        // nothing to lay out this frame.
+        let Some(cache) = state.token_layout_cache.as_ref() else {
+            return Vec::new();
+        };
         let mut run_offset = 0;
         last_layout
             .visible_buffer_lines
@@ -2472,12 +2473,12 @@ impl<M: InputModeKind> TextElement<M> {
                 let ranges = if state.is_single_line() {
                     smallvec::smallvec![0..text.len()]
                 } else {
+                    // A line the wrapper hasn't prepared shows unwrapped.
                     state
                         .display_map
                         .line(row)
-                        .expect("prepared line")
-                        .wrapped_lines
-                        .clone()
+                        .map(|line| line.wrapped_lines.clone())
+                        .unwrap_or_else(|| smallvec::smallvec![0..text.len()])
                 };
                 let mut lines: SmallVec<[InputLine; 1]> = SmallVec::new();
                 for range in ranges {
@@ -2765,10 +2766,14 @@ impl<M: InputModeKind> TextElement<M> {
             if state.masks_by_byte() {
                 line_text = mask_line(&line_text);
             }
-            let line_item = state
-                .display_map
-                .line(buffer_line)
-                .expect("line should exists in wrapper");
+            // The wrapper prepares every visible line in this same layout
+            // pass. Should one be missing, leave its row blank and keep the
+            // rows after it in step.
+            let Some(line_item) = state.display_map.line(buffer_line) else {
+                lines.push(LineLayout::new());
+                run_offset += line_text.len() + 1;
+                continue;
+            };
 
             debug_assert_eq!(line_item.len(), line_text.len());
 
@@ -2937,8 +2942,9 @@ impl<M: InputModeKind> TextElement<M> {
             }
 
             // Flush the contiguous range
-            let start_line = range_start.take().unwrap();
-            flush_range(start_line, line, false, &mut styles);
+            if let Some(start_line) = range_start.take() {
+                flush_range(start_line, line, false, &mut styles);
+            }
         }
 
         let diagnostic_styles: Vec<_> = diagnostics

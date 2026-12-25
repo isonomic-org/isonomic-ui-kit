@@ -198,6 +198,10 @@ impl From<&dyn PanelView> for AnyView {
     }
 }
 
+/// # Panics
+///
+/// Panics when the panel is not a `T`. Use `view().downcast::<T>()` when the
+/// type is not known for sure.
 impl<T: Panel> From<&dyn PanelView> for Entity<T> {
     fn from(value: &dyn PanelView) -> Self {
         value.view().downcast::<T>().unwrap()
