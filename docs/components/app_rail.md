@@ -7,7 +7,7 @@ the top, and the person's picture or a settings tab at the foot.
 
 ```rust
 use isonomic_ui::component::{
-    IconName,
+    IconName, Sizable as _,
     app_rail::{AppRail, AppRailTab},
     avatar::Avatar,
 };
