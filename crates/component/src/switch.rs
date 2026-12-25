@@ -603,6 +603,24 @@ mod tests {
         cx
     }
 
+    /// Like the web's `:focus-visible`: a switch focused by a click shows no
+    /// ring until the keyboard is used.
+    #[gpui::test]
+    fn a_click_that_focuses_the_switch_shows_no_ring(cx: &mut TestAppContext) {
+        let cx = focus_ring_harness(cx, false, true);
+        let bar = cx.debug_bounds("switch-bar").unwrap();
+        cx.simulate_click(bar.center(), gpui::Modifiers::default());
+        cx.update(|window, cx| {
+            assert!(window.focused(cx).is_some(), "the click focuses the switch");
+            window.draw(cx).clear(cx);
+        });
+        assert!(cx.debug_bounds("focus-ring").is_none());
+
+        cx.simulate_keystrokes("a");
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(cx.debug_bounds("focus-ring").is_some());
+    }
+
     #[gpui::test]
     fn focus_ring_hugs_the_track_when_the_switch_is_focused(cx: &mut TestAppContext) {
         let cx = focus_ring_harness(cx, false, true);
@@ -611,6 +629,8 @@ mod tests {
             "an unfocused switch draws no ring"
         );
 
+        // The ring shows for keyboard use only, so put the window in it.
+        cx.simulate_keystrokes("a");
         cx.update(|window, cx| window.focus_next(cx));
         cx.update(|window, cx| {
             assert!(window.focused(cx).is_some());
