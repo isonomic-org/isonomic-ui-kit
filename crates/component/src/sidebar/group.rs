@@ -191,15 +191,21 @@ impl<E: SidebarItem> SidebarItem for SidebarGroup<E> {
                         .id(SharedString::from(format!("{id}-group-label")))
                         .flex_row_dir(cx)
                         .flex_shrink_0()
-                        .px_2()
-                        .rounded(cx.theme().radius)
+                        .map(|this| {
+                            if heading {
+                                // Same inset and corners as the items.
+                                this.px(px(6.)).rounded(cx.theme().radius * (4. / 3.))
+                            } else {
+                                this.px_2().rounded(cx.theme().radius)
+                            }
+                        })
                         .map(|this| {
                             if heading {
                                 // A section heading: the icon, the label in full
                                 // medium ink and the count, on a row as tall as
                                 // the items under it.
                                 this.w_full()
-                                    .h(px(28.))
+                                    .h(px(30.))
                                     .gap_2()
                                     .text_body()
                                     .font_medium()

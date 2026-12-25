@@ -366,11 +366,16 @@ impl SidebarItem for SidebarMenuItem {
                     .aria_selected(is_active)
                     .overflow_x_hidden()
                     .flex_shrink_0()
+                    // A clear 2 px border at rest that the focus ring tints, so
+                    // focusing a row moves nothing; the padding makes up the rest
+                    // of the 6 px inset (8 px when collapsed).
+                    .border_2()
+                    .border_color(gpui::transparent_black())
                     .map(|this| {
                         if is_collapsed {
-                            this.p_2()
+                            this.p(px(6.))
                         } else {
-                            this.px(px(6.))
+                            this.px(px(4.))
                         }
                     })
                     .gap_x_2()
@@ -386,7 +391,7 @@ impl SidebarItem for SidebarMenuItem {
                         // The arrows walk the Tab order, which in a sidebar
                         // is the rows in the order they are shown.
                         this.tab_index(0)
-                            .focus_visible(move |style| style.border_2().border_color(ring))
+                            .focus_visible(move |style| style.border_color(ring))
                             .on_key_down(arrow_keys_move_focus)
                     })
                     .when(is_hoverable, |this| {
