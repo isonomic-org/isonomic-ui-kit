@@ -4,7 +4,8 @@
 //! Gallery story for the background tasks pill.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
+use isonomic_ui::assets::IconName;
+use isonomic_ui::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window, div, px,
@@ -43,7 +44,7 @@ impl BackgroundTasksPillStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             tasks: tasks(),
-            open: true,
+            open: false,
             picked: None,
         })
     }
@@ -80,8 +81,25 @@ impl Render for BackgroundTasksPillStory {
                     .gap_2()
                     .px_3()
                     .py_2()
-                    .border_b_1()
+                    .rounded(theme.radius_lg)
+                    .bg(theme.background)
+                    .border_1()
                     .border_color(line)
+                    .shadow_xs()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(18.))
+                            .rounded(px(5.))
+                            .bg(theme.foreground)
+                            .text_color(theme.background)
+                            .child(Icon::new(IconName::Cube).xsmall()),
+                    )
+                    .child(div().text_color(quiet).child("Northwind"))
+                    .child(div().text_color(quiet).child("/"))
                     .child(div().flex_1().font_medium().child("Bookkeeping"))
                     .child(
                         BackgroundTasksPill::new("header-tasks", self.tasks.clone())
