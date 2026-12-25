@@ -4433,6 +4433,7 @@ dependencies = [
  "instant",
  "isonomic-ui-assets",
  "isonomic-ui-base",
+ "isonomic-ui-component",
  "isonomic-ui-macros",
  "itertools 0.13.0",
  "log",

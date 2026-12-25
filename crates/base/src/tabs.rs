@@ -580,6 +580,20 @@ mod tests {
         (cx, clicks)
     }
 
+    #[test]
+    fn a_position_counts_from_one_as_it_is_read_out() {
+        // AccessKit counts from zero and the platform layers add the one,
+        // so the second of five is stored as 1.
+        let tab = gpui::div()
+            .id("tab")
+            .aria_position_in_set(2)
+            .aria_size_of_set(5);
+        let mut node = accesskit::Node::new(Role::Tab);
+        gpui::Element::write_a11y_info(&tab, &mut node);
+        assert_eq!(node.position_in_set(), Some(1));
+        assert_eq!(node.size_of_set(), Some(5));
+    }
+
     #[gpui::test]
     fn pointer_activation_and_disabled_gating_match_tabs(cx: &mut gpui::TestAppContext) {
         let (cx, clicks) = harness(cx, false);

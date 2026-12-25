@@ -305,6 +305,10 @@ windows = { workspace = true, features = [
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 gpui-fast = { workspace = true, features = ["test-support"] }
+# The unit tests use the test support of this crate and of the base crate,
+# so `cargo test -p isonomic-ui-component` builds without other crates
+# turning it on.
+isonomic-ui-component = { path = ".", features = ["test-support"] }
 indoc = "2"
 
 [lints]
