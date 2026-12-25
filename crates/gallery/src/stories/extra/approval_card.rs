@@ -6,10 +6,11 @@
 use std::time::Duration;
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, IconName, button::Button, v_flex};
+use isonomic_ui::component::avatar::{Avatar, AvatarGroup};
+use isonomic_ui::component::{ActiveTheme as _, IconName, Sizable as _, button::Button, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window, div,
+    Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::approval_card::{ApprovalCard, ApprovalRisk, DenyReason};
 
@@ -63,6 +64,26 @@ impl Render for ApprovalCardStory {
                     .description("Overdue invoices, second reminder")
                     .icon(IconName::Inbox)
                     .risk(ApprovalRisk::Medium)
+                    .preview(
+                        h_flex()
+                            .gap_2()
+                            .mb_1()
+                            .child(
+                                AvatarGroup::new()
+                                    .with_size(px(20.))
+                                    .limit(4)
+                                    .children(
+                                        ["A", "J", "S", "R"]
+                                            .map(|name| Avatar::new().name(name)),
+                                    ),
+                            )
+                            .child("Ada, Jon, Sara, Rui")
+                            .child(
+                                div()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("+10 more"),
+                            ),
+                    )
                     .detail("To", "14 customers")
                     .detail("Total", "18,420.00 outstanding")
                     .detail("Send", "Today, 09:00")
