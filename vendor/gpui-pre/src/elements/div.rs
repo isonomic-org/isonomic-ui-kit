@@ -1506,7 +1506,8 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
-    /// Set the position in set of this element.
+    /// Set the one-based position of this element in its set, as ARIA's
+    /// `aria-posinset` counts: the first item is 1.
     fn aria_position_in_set(mut self, position: usize) -> Self {
         self.interactivity().aria.position_in_set = Some(position);
         self
@@ -3092,6 +3093,14 @@ impl Interactivity {
                                 let is_activation_key = (stroke.key.eq("enter")
                                     || stroke.key.eq("space"))
                                     && !stroke.modifiers.modified();
+                                // A held key repeats. A repeat neither starts
+                                // nor cancels a press, so a key that went down
+                                // somewhere else (in a menu that then closed
+                                // and gave focus back here) does not click
+                                // this element when it is released.
+                                if is_activation_key && event.is_held {
+                                    return;
+                                }
                                 *pending_keyboard_down.borrow_mut() =
                                     is_activation_key.then_some(window.focus_generation);
                             }
@@ -3635,7 +3644,9 @@ impl Interactivity {
             node.set_level(level);
         }
         if let Some(position) = self.aria.position_in_set {
-            node.set_position_in_set(position);
+            // AccessKit counts from zero and its platform adapters add the
+            // one, so a one-based position would be read out one too high.
+            node.set_position_in_set(position.saturating_sub(1));
         }
         if let Some(size) = self.aria.size_of_set {
             node.set_size_of_set(size);

@@ -366,6 +366,12 @@ impl RenderOnce for Popover {
             .on_action({
                 let state = state.clone();
                 move |_: &Confirm, window, cx| {
+                    // A held key repeats. Only its first press opens or
+                    // closes, so a key held after choosing in the popup,
+                    // which gave focus back here, does not open it again.
+                    if window.key_down_is_held() {
+                        return;
+                    }
                     state.update(cx, |state, cx| state.toggle_open(window, cx));
                     cx.notify(parent_view_id);
                 }

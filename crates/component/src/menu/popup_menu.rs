@@ -977,6 +977,12 @@ impl PopupMenu {
     }
 
     fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        // A held Enter repeats: only the first press chooses, so holding it on
+        // an item that opens a submenu does not also choose in the submenu.
+        if window.key_down_is_held() {
+            cx.stop_propagation();
+            return;
+        }
         self.activate(&ClickEvent::default(), window, cx);
     }
 

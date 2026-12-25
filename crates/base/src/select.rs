@@ -293,6 +293,11 @@ impl RenderOnce for Select {
                         cx.propagate();
                         return;
                     }
+                    // A held key repeats. Only its first press chooses or
+                    // opens, so holding it does not choose and open again.
+                    if window.key_down_is_held() {
+                        return;
+                    }
 
                     if open {
                         if let Some(handler) = on_confirm.as_ref() {
