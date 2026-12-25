@@ -12,10 +12,8 @@ use std::rc::Rc;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _,
-    ThemeStyled as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex,
+    v_flex,
 };
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
@@ -337,12 +335,14 @@ impl RenderOnce for AutonomyLevelControl {
                             .py_1()
                             .rounded(radius)
                             .cursor_pointer()
-                            .when(option != level, |this| this.press_tint(cx))
                             .map(|this| {
                                 if option == level {
-                                    this.bg(fill).font_medium().shadow(resting_shadow(cx))
+                                    this.press_tint_on(fill, cx)
+                                        .bg(fill)
+                                        .font_medium()
+                                        .shadow(resting_shadow(cx))
                                 } else {
-                                    this.text_color(quiet)
+                                    this.press_tint(cx).text_color(quiet)
                                 }
                             })
                             .on_click({
@@ -366,14 +366,16 @@ impl RenderOnce for AutonomyLevelControl {
                     }),
             );
 
-        let row = |action: &AgentAction, is_locked: bool| {
+        let mut row = |action: &AgentAction, is_locked: bool| {
             let tag = match action.risk {
                 ActionRisk::Safe => None,
                 ActionRisk::Risky => Some(("Risky", warning, IconName::TriangleAlert)),
                 ActionRisk::Destructive => Some(("Destructive", danger, IconName::CircleAlert)),
             };
             let id = action.id.clone();
+            let row_group: SharedString = format!("autonomy-row-{}", action.id).into();
             h_flex()
+                .group(row_group.clone())
                 .gap_2p5()
                 .min_h(px(34.))
                 .px_2()
@@ -407,35 +409,80 @@ impl RenderOnce for AutonomyLevelControl {
                         .child(word)
                 }))
                 .child(div().flex_1())
-                .child(
-                    Button::new(child_id(format!("lock-{id}")))
-                        .ghost()
-                        .xsmall()
-                        .label(if is_locked { "Locked" } else { "Lock" })
-                        .selected(is_locked)
-                        .accessibility_label(format!("Stop every time before: {}", action.label))
-                        .on_click({
-                            let state = state.clone();
-                            let locked = locked.clone();
-                            let on_locked_change = self.on_locked_change.clone();
-                            move |_, window, cx| {
-                                let mut next = locked.clone();
-                                match next.iter().position(|other| *other == id) {
-                                    Some(ix) => {
-                                        next.remove(ix);
-                                    }
-                                    None => next.push(id.clone()),
+                .child({
+                    let lock_focus = window
+                        .use_keyed_state(child_id(format!("lock-focus-{id}")), cx, |_, cx| {
+                            cx.focus_handle().tab_stop(true)
+                        })
+                        .read(cx)
+                        .clone();
+                    let ring = lock_focus.is_focused(window) && window.last_input_was_keyboard();
+                    let toggle: Rc<dyn Fn(&mut Window, &mut App)> = {
+                        let state = state.clone();
+                        let locked = locked.clone();
+                        let on_locked_change = self.on_locked_change.clone();
+                        Rc::new(move |window, cx| {
+                            let mut next = locked.clone();
+                            match next.iter().position(|other| *other == id) {
+                                Some(ix) => {
+                                    next.remove(ix);
                                 }
-                                state.update(cx, |state, cx| {
-                                    state.locked = next.clone();
-                                    cx.notify();
-                                });
-                                if let Some(handler) = &on_locked_change {
-                                    handler(&next, window, cx);
-                                }
+                                None => next.push(id.clone()),
                             }
-                        }),
-                )
+                            state.update(cx, |state, cx| {
+                                state.locked = next.clone();
+                                cx.notify();
+                            });
+                            if let Some(handler) = &on_locked_change {
+                                handler(&next, window, cx);
+                            }
+                        })
+                    };
+                    let on_key = toggle.clone();
+                    let key_focus = lock_focus.clone();
+                    // A padlock that shows while locked, and under the
+                    // pointer or keyboard focus otherwise.
+                    div()
+                        .id(child_id(format!("lock-{}", action.id)))
+                        .track_focus(&lock_focus)
+                        .role(Role::Button)
+                        .aria_label(format!("Stop every time before: {}", action.label))
+                        .aria_selected(is_locked)
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(26.))
+                        .rounded(radius)
+                        .cursor_pointer()
+                        .press_tint(cx)
+                        .text_color(if is_locked { ink } else { quiet })
+                        .when(ring, |this| this.focus_ring_style(window, cx))
+                        .on_key_down(move |event, window, cx| {
+                            if key_focus.is_focused(window)
+                                && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                            {
+                                on_key(window, cx);
+                                cx.stop_propagation();
+                            }
+                        })
+                        .on_click(move |_, window, cx| toggle(window, cx))
+                        .child(
+                            div()
+                                .when(!is_locked && !ring, |this| {
+                                    this.opacity(0.)
+                                        .group_hover(row_group.clone(), |this| this.opacity(1.))
+                                })
+                                .child(
+                                    Icon::new(if is_locked {
+                                        isonomic_ui::assets::IconName::Locked
+                                    } else {
+                                        isonomic_ui::assets::IconName::Unlocked
+                                    })
+                                    .small(),
+                                ),
+                        )
+                })
         };
         let mut runs = Vec::new();
         let mut asks = Vec::new();
