@@ -761,6 +761,7 @@ impl RenderOnce for AgentTiming {
             .absolute()
             .inset_0();
 
+        let live = self.now.is_some_and(|now| now < total - 1e-9);
         let names =
             v_flex()
                 .w(px(gutter))
@@ -782,10 +783,20 @@ impl RenderOnce for AgentTiming {
                             SignalState::Thinking => "thinking".to_string(),
                         })
                         .next();
-                    let mark = div().flex_none().size(px(12.)).flex().flex_wrap().children(
-                        bits.into_iter()
-                            .map(move |on| div().size(px(4.)).when(on, |this| this.bg(color))),
-                    );
+                    let mark = v_flex()
+                        .flex_none()
+                        .size(px(12.))
+                        .justify_center()
+                        .gap(px(1.))
+                        .children(bits.chunks(3).map(|row| {
+                            h_flex().justify_center().gap(px(1.)).children(row.iter().map(|on| {
+                                div()
+                                    .flex_none()
+                                    .size(px(3.))
+                                    .rounded(px(0.75))
+                                    .bg(if *on { color } else { color.opacity(0.18) })
+                            }))
+                        }));
                     v_flex()
                         .h(px(ROW))
                         .justify_end()
@@ -802,22 +813,30 @@ impl RenderOnce for AgentTiming {
                             )
                         }))
                         .when(!narrow, |this| {
+                            let busy = doing.is_some();
+                            let doing = doing.or_else(|| live.then(|| "Idle".to_string()));
                             this.children(doing.map(|d| {
                                 div()
                                     .pl(px(20.))
                                     .truncate()
                                     .text_caption()
-                                    .text_color(quiet)
+                                    .text_color(if busy { color } else { quiet.opacity(0.7) })
                                     .child(d)
                             }))
                         })
                 }));
 
         let tick = tick_step(total, plot_w);
+        let live_now = self.now.filter(|now| *now < total - 1e-9);
         let ticks: Vec<AnyElement> = {
             let mut out = Vec::new();
             let mut t = 0.;
             while t <= total + 1e-9 {
+                // A tick under the now chip gives way to it.
+                if live_now.is_some_and(|now| (x(now) - x(t)).abs() < 36.) {
+                    t += tick;
+                    continue;
+                }
                 out.push(
                     div()
                         .absolute()
@@ -831,6 +850,27 @@ impl RenderOnce for AgentTiming {
                         .into_any_element(),
                 );
                 t += tick;
+            }
+            if let Some(now) = live_now {
+                out.push(
+                    div()
+                        .absolute()
+                        .left(px(x(now) - 24.))
+                        .w(px(48.))
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .px_1()
+                                .rounded(px(4.))
+                                .bg(theme.blue.opacity(0.12))
+                                .text_eyebrow()
+                                .font_medium()
+                                .text_color(theme.blue)
+                                .child(format_clock(now, total)),
+                        )
+                        .into_any_element(),
+                );
             }
             out
         };
