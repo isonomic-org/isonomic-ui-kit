@@ -249,12 +249,12 @@ impl RenderOnce for AttemptComparisonList {
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let line = theme.border;
+        let clear = theme.transparent;
         let chip = theme.muted;
         let accent = theme.info;
         let success = theme.success;
         let danger = theme.danger;
         let radius = theme.radius;
-        let radius_lg = theme.radius_lg;
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ListState {
             picked: None,
@@ -290,8 +290,9 @@ impl RenderOnce for AttemptComparisonList {
             let is_used = in_use == Some(ix);
             let is_best = best == Some(ix);
             let steps_back = in_use.is_some() && !is_used && hovered != Some(ix);
+            let fade = if steps_back { 0.6 } else { 1. };
             let (bar_color, under, under_color) = match attempt.state {
-                AttemptState::Running => (accent, attempt.step.clone(), quiet),
+                AttemptState::Running => (accent, attempt.step.clone(), accent),
                 AttemptState::Done => (success, attempt.note.clone(), quiet),
                 AttemptState::Failed => (danger, attempt.note.clone(), danger),
             };
@@ -314,10 +315,12 @@ impl RenderOnce for AttemptComparisonList {
                 .px_3()
                 .py_2p5()
                 .rounded(radius)
+                .bg(fill)
+                .shadow(resting_shadow(cx))
                 .border_1()
-                .border_color(if is_used { success.opacity(0.45) } else { line })
-                .when(is_used, |this| this.bg(success.opacity(0.07)))
-                .when(steps_back, |this| this.opacity(0.6))
+                .border_color(if is_used { success.opacity(0.45) } else { clear })
+                // Opaque fills, so the shadow never shows through the row.
+                .when(is_used, |this| this.bg(fill.blend(success.opacity(0.07))))
                 .on_hover({
                     let state = state.clone();
                     move |hovered, _, cx| {
@@ -334,6 +337,7 @@ impl RenderOnce for AttemptComparisonList {
                 })
                 .child(
                     div()
+                        .opacity(fade)
                         .flex()
                         .flex_none()
                         .items_center()
@@ -352,6 +356,7 @@ impl RenderOnce for AttemptComparisonList {
                 )
                 .child(
                     v_flex()
+                        .opacity(fade)
                         .flex_1()
                         .min_w_0()
                         .gap_1()
@@ -373,19 +378,28 @@ impl RenderOnce for AttemptComparisonList {
                                 .text_caption()
                                 .text_color(under_color)
                                 .child(under.unwrap_or_default()),
-                        )
+                        ),
+                )
+                .child(
+                    div()
+                        .opacity(fade)
+                        .flex_1()
+                        .min_w(px(80.))
+                        .max_w(px(240.))
+                        .h(px(6.))
+                        .rounded(px(3.))
+                        .bg(chip)
                         .child(
-                            div().w_full().h(px(4.)).rounded(px(2.)).bg(chip).child(
-                                div()
-                                    .h_full()
-                                    .w(relative(bar_share))
-                                    .rounded(px(2.))
-                                    .bg(bar_color.opacity(0.7)),
-                            ),
+                            div()
+                                .h_full()
+                                .w(relative(bar_share))
+                                .rounded(px(3.))
+                                .bg(bar_color.opacity(0.7)),
                         ),
                 )
                 .child(
                     v_flex()
+                        .opacity(fade)
                         .flex_none()
                         .w(px(112.))
                         .items_end()
@@ -410,10 +424,16 @@ impl RenderOnce for AttemptComparisonList {
                                     (AttemptState::Done, Some(score)) => this.child(
                                         div().text_lg().font_medium().child(score.to_string()),
                                     ),
+                                    (AttemptState::Running, _) => this.child(
+                                        div().text_color(quiet).child(format!(
+                                            "{}%",
+                                            (attempt.progress * 100.).round() as u32
+                                        )),
+                                    ),
                                     _ => this.child(div().text_color(quiet).child("\u{2013}")),
                                 }),
                         )
-                        .child(
+                        .child(h_flex().gap_2().child(
                             div()
                                 .text_caption()
                                 .text_color(quiet)
@@ -450,7 +470,7 @@ impl RenderOnce for AttemptComparisonList {
                             } else {
                                 this
                             }
-                        }),
+                        })),
                 )
         });
         let rows: Vec<_> = rows.collect();
@@ -487,15 +507,7 @@ impl RenderOnce for AttemptComparisonList {
                             .child((self.format_cost)(spent)),
                     ),
             )
-            .child(
-                v_flex()
-                    .gap_2()
-                    .p_2()
-                    .rounded(radius_lg)
-                    .bg(fill)
-                    .shadow(resting_shadow(cx))
-                    .children(rows),
-            )
+            .child(v_flex().gap_2().children(rows))
             .refine_style(&self.style)
     }
 }
