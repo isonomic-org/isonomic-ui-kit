@@ -138,15 +138,14 @@ impl SpeechRecognizer for PlatformRecognizer {
         );
         session.completed_token = Some(
             continuous
-                .Completed(&TypedEventHandler::new({
-                    let messages = messages.clone();
+                .Completed(&TypedEventHandler::new(
                     move |_, args: &Option<SpeechContinuousRecognitionCompletedEventArgs>| {
                         if let Some(args) = args {
                             _ = messages.try_send(Message::Completed(args.Status()?));
                         }
                         Ok(())
-                    }
-                }))
+                    },
+                ))
                 .map_err(speech_error)?,
         );
 

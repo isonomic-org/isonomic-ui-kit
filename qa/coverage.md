@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 380 (14 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **380 of 380 (100%)**
+- Components and pieces: 383 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **383 of 383 (100%)**
 - With their own script (C4, C5): 65
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -20,6 +20,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | accordion | base-accordion | C1–C12 |
 | alert | base-alert | C1–C12 |
 | app_bar | base-appbar | C1–C12 |
+| app_rail | base-app-rail | C1–C12 |
 | aspect_ratio | base-aspect-ratio | C1–C12 |
 | attachment | base-attachment | C1–C12 |
 | audio_player | base-audio-player | C1–C12 |
@@ -126,6 +127,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | progress/progress (bar) | base-progress | C1–C12 |
 | progress/progress_circle (ring) | base-progress | C1–C12 |
 | progress/segmented_bar (segmented bar) | base-progress | C1–C12 |
+| qr_code | base-qr-code | C1–C12 |
 | questionnaire | base-questionnaire | C1–C12 |
 | radio | base-radio | C1–C12 |
 | rating | base-rating | C1–C12 |
@@ -195,6 +197,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | typeahead | base-select | C1–C12 |
 | video_player | base-video-player | C1–C12 |
 | virtual_list | base-virtuallist | C1–C12 |
+| wallet | base-wallet | C1–C12 |
 | window_border | base-introduction | C1–C12 |
 
 ## crates/extra

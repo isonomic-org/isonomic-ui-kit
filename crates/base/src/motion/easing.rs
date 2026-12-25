@@ -158,8 +158,9 @@ impl Easing {
             let Some(next) = ((anchor + 1)..=last).find(|&ix| stops[ix].input.is_some()) else {
                 return Err(EasingError::InvalidLinearStops);
             };
-            let from = stops[anchor].input.unwrap();
-            let to = stops[next].input.unwrap();
+            let (Some(from), Some(to)) = (stops[anchor].input, stops[next].input) else {
+                return Err(EasingError::InvalidLinearStops);
+            };
             if !(0.0..=1.0).contains(&from) || !(0.0..=1.0).contains(&to) || to < from {
                 return Err(EasingError::InvalidLinearStops);
             }
@@ -170,12 +171,13 @@ impl Easing {
             anchor = next;
         }
 
-        Ok(Self::LinearStops(
-            stops
-                .into_iter()
-                .map(|stop| (stop.input.unwrap(), stop.output))
-                .collect(),
-        ))
+        // Every stop has an input by now; one without would be a gap above.
+        stops
+            .into_iter()
+            .map(|stop| Some((stop.input?, stop.output)))
+            .collect::<Option<_>>()
+            .map(Self::LinearStops)
+            .ok_or(EasingError::InvalidLinearStops)
     }
 
     /// Map elapsed `progress`, clamped to `0..=1`, through the curve.

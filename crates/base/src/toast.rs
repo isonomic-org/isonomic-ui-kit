@@ -263,8 +263,8 @@ impl<I: Clone + Eq, T> ToastManager<I, T> {
         while index < self.entries.len() {
             if self.entries[index].status == ToastTransitionStatus::Ending
                 && self.entries[index].transition_elapsed >= self.exit_duration
+                && let Some(entry) = self.entries.remove(index)
             {
-                let entry = self.entries.remove(index).expect("toast index is valid");
                 removed.push((entry.id, entry.value));
                 changed = true;
             } else {

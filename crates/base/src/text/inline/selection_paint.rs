@@ -72,7 +72,11 @@ pub(super) fn visit(
                 rows,
             }));
         }
-        let rows = &cache.as_ref().unwrap().rows;
+        // Filled just above when it was stale.
+        let Some(cached) = cache.as_ref() else {
+            return;
+        };
+        let rows = &cached.rows;
         for (row, data) in rows.iter().enumerate().take(limit).skip(first) {
             let glyphs = &data.glyphs;
             let (Some(head), Some(tail)) = (glyphs.first(), glyphs.last()) else {

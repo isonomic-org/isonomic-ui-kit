@@ -8,6 +8,7 @@ mod accordion_story;
 mod alert_dialog_story;
 mod alert_story;
 mod app_bar_story;
+mod app_rail_story;
 mod aspect_ratio_story;
 mod attachment_story;
 mod audio_player_story;
@@ -77,6 +78,7 @@ mod pointer_input_story;
 mod pointing_popover_story;
 mod popover_story;
 mod progress_story;
+mod qr_code_story;
 mod questionnaire_story;
 mod radio_story;
 mod rating_story;
@@ -114,6 +116,7 @@ mod tree_story;
 mod typography_story;
 mod video_player_story;
 mod virtual_list_story;
+mod wallet_story;
 mod welcome_story;
 
 // One page per duplicate set of the duplicates list, its members side by side.
@@ -128,6 +131,7 @@ pub use accordion_story::AccordionStory;
 pub use alert_dialog_story::AlertDialogStory;
 pub use alert_story::AlertStory;
 pub use app_bar_story::AppBarStory;
+pub use app_rail_story::AppRailStory;
 pub use aspect_ratio_story::AspectRatioStory;
 pub use attachment_story::AttachmentStory;
 pub use audio_player_story::AudioPlayerStory;
@@ -194,6 +198,7 @@ pub use pointer_input_story::PointerInputStory;
 pub use pointing_popover_story::PointingPopoverStory;
 pub use popover_story::PopoverStory;
 pub use progress_story::ProgressStory;
+pub use qr_code_story::QrCodeStory;
 pub use questionnaire_story::QuestionnaireStory;
 pub use radio_story::RadioStory;
 pub use rating_story::RatingStory;
@@ -230,6 +235,7 @@ pub use tree_story::TreeStory;
 pub use typography_story::TypographyStory;
 pub use video_player_story::VideoPlayerStory;
 pub use virtual_list_story::VirtualListStory;
+pub use wallet_story::WalletStory;
 
 pub use welcome_story::WelcomeStory;
 

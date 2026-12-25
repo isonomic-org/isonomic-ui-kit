@@ -241,6 +241,11 @@ pub(crate) fn focus_style<T: Styled + ParentElement>(
     window: &Window,
     cx: &App,
 ) -> T {
+    // Like the web's `:focus-visible`: a click that focuses a control shows no
+    // ring; the ring appears once the keyboard is in use.
+    if !window.last_input_was_keyboard() {
+        return element;
+    }
     let theme = cx.theme();
     if theme.focus_ring {
         return focus_ring(

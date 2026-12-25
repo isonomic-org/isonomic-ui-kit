@@ -204,6 +204,12 @@ impl Root {
             .find_map(|entry| entry.view.clone().downcast::<V>().ok())
     }
 
+    /// The window's Base Root.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the window's root view is not a Base Root. Every window
+    /// the kit opens has one; use [`Self::try_read`] for a window it didn't.
     pub fn read<'a>(window: &'a Window, cx: &'a App) -> &'a Self {
         window
             .root::<Self>()
@@ -211,6 +217,16 @@ impl Root {
             .expect("window must have a Base Root")
             .read(cx)
     }
+    /// The window's Base Root, or `None` when its root view is something else.
+    pub fn try_read<'a>(window: &'a Window, cx: &'a App) -> Option<&'a Self> {
+        Some(window.root::<Self>().flatten()?.read(cx))
+    }
+    /// Update the window's Base Root.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the window's root view is not a Base Root; see
+    /// [`Self::read`]. Use [`Self::try_update`] for a window the kit didn't open.
     pub fn update<R>(
         window: &mut Window,
         cx: &mut App,
@@ -221,6 +237,16 @@ impl Root {
             .flatten()
             .expect("window must have a Base Root");
         root.update(cx, |root, cx| f(root, window, cx))
+    }
+    /// Update the window's Base Root, or return `None` when its root view is
+    /// something else.
+    pub fn try_update<R>(
+        window: &mut Window,
+        cx: &mut App,
+        f: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) -> R,
+    ) -> Option<R> {
+        let root = window.root::<Self>().flatten()?;
+        Some(root.update(cx, |root, cx| f(root, window, cx)))
     }
     fn on_action_tab(&mut self, _: &Tab, window: &mut Window, cx: &mut Context<Self>) {
         advance_focus(window, cx, Window::focus_next);

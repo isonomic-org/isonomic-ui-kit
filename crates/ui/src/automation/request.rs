@@ -162,6 +162,7 @@ pub(crate) fn error(id: Value, error: impl Into<String>) -> Value {
 }
 
 /// The answer to a request line longer than the port reads.
+#[cfg(unix)]
 pub(crate) fn too_long() -> Value {
     error(
         Value::Null,

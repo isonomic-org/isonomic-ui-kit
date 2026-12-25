@@ -70,16 +70,11 @@ impl InlineTokenSpan {
     }
     fn shifted(&self, delta: isize) -> Self {
         Self {
-            range: self
-                .range
-                .start
-                .checked_add_signed(delta)
-                .expect("valid token start")
-                ..self
-                    .range
-                    .end
-                    .checked_add_signed(delta)
-                    .expect("valid token end"),
+            // Callers shift tokens within the text, which never takes an
+            // offset below zero or past `usize::MAX`; saturate rather than
+            // fail should one try.
+            range: self.range.start.saturating_add_signed(delta)
+                ..self.range.end.saturating_add_signed(delta),
             token: self.token.clone(),
         }
     }

@@ -40,6 +40,7 @@ pub(crate) mod actions {
 pub mod accordion;
 pub mod alert;
 pub mod app_bar;
+pub mod app_rail;
 pub mod aspect_ratio;
 pub mod attachment;
 pub mod audio_player;
@@ -95,6 +96,7 @@ pub mod plot;
 pub mod pointing_popover;
 pub mod popover;
 pub mod progress;
+pub mod qr_code;
 pub mod questionnaire;
 pub mod radio;
 pub mod rating;
@@ -127,6 +129,7 @@ pub mod tour;
 pub mod tree;
 pub mod typeahead;
 pub mod video_player;
+pub mod wallet;
 
 pub use crate::Disableable;
 pub use element_ext::*;

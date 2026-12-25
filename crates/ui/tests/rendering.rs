@@ -597,6 +597,9 @@ mod rendering {
                     // Tab only reaches Root's binding once something inside
                     // it holds focus, so the first stop is what Tab does.
                     if window.focused(cx).is_none() {
+                        // Rings show for keyboard use only, so press a key
+                        // that moves nothing first.
+                        window.press("escape", cx);
                         window.focus_next(cx);
                     } else {
                         window.press("tab", cx);

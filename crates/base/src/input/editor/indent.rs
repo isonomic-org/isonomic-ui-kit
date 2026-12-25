@@ -165,8 +165,7 @@ impl<M: InputModeKind> TextElement<M> {
         }
 
         builder.translate(bounds.origin);
-        let path = builder.build().unwrap();
-        Some(path)
+        builder.build().ok()
     }
 }
 

@@ -16,12 +16,12 @@
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, ThemeStyled as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
     KeyDownEvent, ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    Styled as _, TestSupportExt as _, Window, div, prelude::FluentBuilder as _, px,
 };
 
 /// The code after `incoming` is typed or pasted: digits only, at most `len` of them.
@@ -55,6 +55,7 @@ pub enum CodeEvent {
 /// Boxes for a one-time code.
 pub struct VerificationCodeField {
     focus: FocusHandle,
+    resend_focus: FocusHandle,
     code: String,
     len: usize,
     groups: Vec<usize>,
@@ -81,6 +82,7 @@ impl VerificationCodeField {
         let len = len.max(1);
         Self {
             focus: cx.focus_handle().tab_stop(true),
+            resend_focus: cx.focus_handle().tab_stop(true),
             code: String::new(),
             len,
             groups: vec![len],
@@ -223,6 +225,7 @@ impl Render for VerificationCodeField {
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let link = theme.link;
+        let radius = theme.radius;
         let focused = self.focus.is_focused(window);
         let digits: Vec<char> = self.code.chars().collect();
         let active = digits.len().min(self.len - 1);
@@ -270,16 +273,29 @@ impl Render for VerificationCodeField {
         let resend = self.resend_in.map(|seconds| {
             let label = resend_label(seconds);
             if seconds == 0 {
+                // Tab reaches the link and Enter or Space sends a new code,
+                // so a sign-in can be finished without a pointer.
                 div()
                     .id("resend")
+                    .test_support()
+                    .track_focus(&self.resend_focus)
+                    .tab_stop(true)
+                    .role(Role::Link)
                     .text_body()
                     .text_color(link)
                     .cursor_pointer()
+                    .rounded(radius * 0.5)
                     .hover(|this| this.underline())
                     .active(|this| this.opacity(0.7))
+                    .when(self.resend_focus.is_focused(window), |this| {
+                        this.focus_ring_style(window, cx)
+                    })
                     .child(label)
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(cx.listener(|this, _, window, cx| {
                         this.code.clear();
+                        // The link turns into a countdown, so keep focus on
+                        // the boxes, where the new code is typed next.
+                        window.focus(&this.focus, cx);
                         cx.emit(CodeEvent::Resend);
                         cx.notify();
                     }))
@@ -299,6 +315,7 @@ impl Render for VerificationCodeField {
             .child(
                 h_flex()
                     .id("code-boxes")
+                    .test_support()
                     .track_focus(&self.focus)
                     .gap_1()
                     .cursor_text()

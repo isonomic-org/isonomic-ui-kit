@@ -195,7 +195,6 @@ role 4 extra/src/trace_timeline.rs::render
 role 2 extra/src/usage_meter.rs::render
 role 1 extra/src/usage_meter/summary.rs::render
 role 2 extra/src/variant_comparison_card.rs::render
-role 1 extra/src/verification_code_field.rs::render
 role 1 extra/src/voice_call_monitor.rs::render
 role 2 extra/src/writing_assistant_card.rs::render
 name 1 base/src/alert_dialog.rs::render

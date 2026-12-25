@@ -173,17 +173,24 @@ pub enum CalendarEvent {
 }
 
 /// The first and last day of a month, `offset` months after `year`-`month`.
-fn month_span(year: i32, month: u32, offset: i64) -> (NaiveDate, NaiveDate) {
-    let total = year as i64 * 12 + month as i64 - 1 + offset;
-    let (y, m) = (total.div_euclid(12) as i32, total.rem_euclid(12) as u32 + 1);
-    let first = NaiveDate::from_ymd_opt(y, m, 1).expect("valid month");
+///
+/// `None` when the month lies outside the dates `chrono` can hold.
+fn month_span(year: i32, month: u32, offset: i64) -> Option<(NaiveDate, NaiveDate)> {
+    let total = (year as i64 * 12 + month as i64 - 1).checked_add(offset)?;
+    let y = i32::try_from(total.div_euclid(12)).ok()?;
+    let m = total.rem_euclid(12) as u32 + 1;
+    let first = NaiveDate::from_ymd_opt(y, m, 1)?;
     let next = if m == 12 {
-        NaiveDate::from_ymd_opt(y + 1, 1, 1)
+        NaiveDate::from_ymd_opt(y.checked_add(1)?, 1, 1)
     } else {
         NaiveDate::from_ymd_opt(y, m + 1, 1)
-    }
-    .expect("valid month");
-    (first, next.pred_opt().expect("a day before the next month"))
+    };
+    // The last month `chrono` holds has no next month: end it on the
+    // last day `chrono` holds.
+    let last = next
+        .and_then(|next| next.pred_opt())
+        .unwrap_or(NaiveDate::MAX);
+    Some((first, last))
 }
 
 /// Whether any day from `first` to `last` lies between `min` and `max`.
@@ -265,10 +272,13 @@ impl CalendarState {
     pub fn set_bounds(&mut self, min: Option<NaiveDate>, max: Option<NaiveDate>) {
         self.min_date = min;
         self.max_date = max;
-        let (first, last) = month_span(self.current_year, self.current_month as u32, 0);
-        let target = match (min, max) {
-            (Some(min), _) if last < min => Some(min),
-            (_, Some(max)) if first > max => Some(max),
+        let span = month_span(self.current_year, self.current_month as u32, 0);
+        // A shown month `chrono` can't hold lies outside any limit too.
+        let target = match (span, min, max) {
+            (None, Some(min), _) => Some(min),
+            (None, None, Some(max)) => Some(max),
+            (Some((_, last)), Some(min), _) if last < min => Some(min),
+            (Some((first, _)), _, Some(max)) if first > max => Some(max),
             _ => None,
         };
         if let Some(target) = target {
@@ -293,27 +303,38 @@ impl CalendarState {
     }
     /// Whether paging back a month still shows a day that can be picked.
     pub fn has_prev_month(&self) -> bool {
-        let (first, last) = month_span(self.current_year, self.current_month as u32, -1);
+        let Some((first, last)) = month_span(self.current_year, self.current_month as u32, -1)
+        else {
+            return false;
+        };
         span_overlaps(first, last, self.min_date, None)
     }
     /// Whether paging on a month still shows a day that can be picked.
     pub fn has_next_month(&self) -> bool {
-        let (first, last) = month_span(
+        let Some((first, last)) = month_span(
             self.current_year,
             self.current_month as u32,
             self.number_of_months.max(1) as i64,
-        );
+        ) else {
+            return false;
+        };
         span_overlaps(first, last, None, self.max_date)
     }
     /// Whether any day of `month` in the shown year is inside the limits.
     pub fn month_in_bounds(&self, month: u8) -> bool {
-        let (first, last) = month_span(self.current_year, month as u32, 0);
+        let Some((first, last)) = month_span(self.current_year, month as u32, 0) else {
+            return false;
+        };
         span_overlaps(first, last, self.min_date, self.max_date)
     }
     /// Whether any day of `year` is inside the limits.
     pub fn year_in_bounds(&self, year: i32) -> bool {
-        let first = NaiveDate::from_ymd_opt(year, 1, 1).expect("valid year");
-        let last = NaiveDate::from_ymd_opt(year, 12, 31).expect("valid year");
+        let (Some(first), Some(last)) = (
+            NaiveDate::from_ymd_opt(year, 1, 1),
+            NaiveDate::from_ymd_opt(year, 12, 31),
+        ) else {
+            return false;
+        };
         span_overlaps(first, last, self.min_date, self.max_date)
     }
     pub fn set_date(&mut self, date: impl Into<Date>, _: &mut Window, cx: &mut Context<Self>) {
@@ -975,14 +996,12 @@ impl RenderOnce for Calendar {
 }
 
 fn days_in_month(year: i32, month: u32, first_day: Weekday) -> Vec<Vec<NaiveDate>> {
-    let total = year as i64 * 12 + month as i64 - 1;
-    let year = total.div_euclid(12) as i32;
-    let month = total.rem_euclid(12) as u32 + 1;
-    let first = NaiveDate::from_ymd_opt(year, month, 1).unwrap();
-    let next = if month == 12 {
-        NaiveDate::from_ymd_opt(year + 1, 1, 1).unwrap()
-    } else {
-        NaiveDate::from_ymd_opt(year, month + 1, 1).unwrap()
+    // A month outside the dates `chrono` can hold shows no days.
+    let Some((first, last)) = month_span(year, month, 0) else {
+        return Vec::new();
+    };
+    let Some(next) = last.succ_opt() else {
+        return Vec::new();
     };
     let offset =
         (first.weekday().num_days_from_sunday() + 7 - first_day.num_days_from_sunday()) % 7;
@@ -1012,10 +1031,18 @@ mod tests {
     fn month_spans_cross_years_and_know_their_last_day() {
         assert_eq!(
             month_span(2026, 1, -1),
-            (ymd(2025, 12, 1), ymd(2025, 12, 31))
+            Some((ymd(2025, 12, 1), ymd(2025, 12, 31)))
         );
-        assert_eq!(month_span(2028, 2, 0), (ymd(2028, 2, 1), ymd(2028, 2, 29)));
-        assert_eq!(month_span(2026, 11, 2), (ymd(2027, 1, 1), ymd(2027, 1, 31)));
+        assert_eq!(
+            month_span(2028, 2, 0),
+            Some((ymd(2028, 2, 1), ymd(2028, 2, 29)))
+        );
+        assert_eq!(
+            month_span(2026, 11, 2),
+            Some((ymd(2027, 1, 1), ymd(2027, 1, 31)))
+        );
+        assert_eq!(month_span(i32::MAX, 1, 0), None);
+        assert!(days_in_month(i32::MAX, 1, Weekday::Sun).is_empty());
         assert!(span_overlaps(
             ymd(2026, 3, 1),
             ymd(2026, 3, 31),

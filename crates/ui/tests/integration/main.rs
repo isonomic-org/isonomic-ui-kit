@@ -69,6 +69,8 @@ mod overlays;
 mod painted_text;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod pressable_cursor;
+#[cfg(all(feature = "test-support", feature = "component"))]
+mod qr_code;
 #[cfg(feature = "test-support")]
 mod query_helpers;
 #[cfg(all(feature = "test-support", feature = "component"))]
@@ -84,5 +86,7 @@ mod test_macro;
 mod text_selection;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod touch_selection;
+#[cfg(all(feature = "test-support", feature = "component"))]
+mod wallet_parts;
 #[cfg(feature = "test-support")]
 mod window;
