@@ -13,7 +13,7 @@ mod amount_field;
 mod biometric_prompt;
 mod signing_sheet;
 
-pub use address_chip::{AddressChip, shorten_address};
+pub use address_chip::{AddressChip, group_address, shorten_address};
 pub use amount_field::{AmountError, AmountField, format_amount, parse_amount};
 pub use biometric_prompt::{BiometricPrompt, BiometricState};
 pub use signing_sheet::SigningSheet;

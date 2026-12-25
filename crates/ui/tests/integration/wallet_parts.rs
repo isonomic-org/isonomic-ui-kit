@@ -51,6 +51,7 @@ fn an_address_is_named_by_its_ending_and_copies_whole(cx: &mut TestAppContext) {
         let chip = window.find("address");
         assert_eq!(chip.role(), Some(Role::Group));
         assert_eq!(chip.label(), Some("Address ending in C2E0"));
+        assert_eq!(chip.description(), Some(ADDRESS));
         let mut chip = window.within("address");
         assert_eq!(chip.find("copy").label(), Some("Copy address"));
         chip.click("copy", cx);
@@ -84,7 +85,7 @@ fn amount_page(
         view.update(cx, |page, cx| {
             page.0 = Box::new(move || {
                 let max = max.clone();
-                AmountField::new(&field)
+                AmountField::new("amount", &field)
                     .unit("ETH")
                     .available("0.42 ETH")
                     .error(error)
@@ -104,10 +105,13 @@ fn an_amount_shows_what_is_available_and_fills_the_most(cx: &mut TestAppContext)
     let cx = open(cx, || div().into_any_element());
     amount_page(cx, None, &log);
     cx.update(|window, cx| {
-        let line = window.find("amount-available");
+        let line = window.within("amount").find("amount-available");
         assert!(line.visible());
         assert!(window.try_find("amount-error").is_none());
-        assert_eq!(window.find("amount-input").label(), Some("Amount"));
+        assert_eq!(
+            window.within("amount").find("amount-input").label(),
+            Some("Amount")
+        );
         window.click("amount-max", cx);
     });
     assert_eq!(*log.borrow(), ["max"]);
@@ -180,7 +184,7 @@ fn sheet(log: &Log, busy: bool) -> AnyElement {
         .requester("Ledgerly")
         .title("Send 0.25 ETH")
         .description("To the account ending in 0E71.")
-        .row("To", AddressChip::new("to", ADDRESS))
+        .row("To", AddressChip::new("to", ADDRESS).full(true))
         .fee("Paid by the network")
         .prompt(BiometricPrompt::new("touch"))
         .busy(busy)

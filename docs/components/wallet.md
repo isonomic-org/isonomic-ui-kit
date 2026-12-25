@@ -16,12 +16,17 @@ fn address(address: SharedString) -> impl IntoElement {
 }
 ```
 
-- Shortened in the middle, "0x7c41…c2e0", with the whole address in a
-  tooltip. `keep(head, tail)` keeps more of each end; `full(true)` shows all
-  of it. `shorten_address` gives the same text for a label of your own.
+- Shortened in the middle, "0x7c41e9…a4c2e0", with the whole address in a
+  tooltip. `keep(head, tail)` sets how much of each end stays.
+  `shorten_address` gives the same text for a label of your own.
+- `full(true)` shows all of it in groups of four, "0x7c41 e9a2 d05b …", which
+  can wrap. Use it wherever a person checks where money goes, such as the
+  signing sheet: someone can make an address that shares a few characters at
+  each end with another.
 - The copy button copies the whole address. `copyable(false)` hides it and
   `on_copied` is called once it is on the clipboard.
-- A screen reader hears "Address ending in C2E0" and "Copy address".
+- A screen reader hears "Address ending in C2E0", with the whole address as
+  its description, and "Copy address".
 
 ## Amount
 
@@ -30,7 +35,7 @@ use isonomic_ui::component::{input::InputState, wallet::AmountField};
 use isonomic_ui::*;
 
 fn amount(state: &Entity<InputState>, error: Option<SharedString>) -> impl IntoElement {
-    AmountField::new(state)
+    AmountField::new("amount", state)
         .unit("ETH")
         .available("0.4182 ETH")
         .error(error)
@@ -39,9 +44,12 @@ fn amount(state: &Entity<InputState>, error: Option<SharedString>) -> impl IntoE
 ```
 
 - Read the text with `parse_amount(text, decimals)`: a whole number of the
-  smallest unit, never rounded. It refuses an empty field, anything that is
-  not a plain number, more places than the unit has, and more than 128 bits.
-  `format_amount` writes one back.
+  smallest unit, never rounded. The point is the decimal mark; commas or
+  spaces may only group the whole part in threes, so "0,25" is refused, not
+  read as 25. Turn a decimal comma into a point first where people write one.
+  It also refuses an empty field, anything that is not a plain number, more
+  places than the unit has, and more than 128 bits. `format_amount` writes
+  one back.
 - `error` puts the field in the danger colour and replaces "Available: …"
   with the text, read out as an alert.
 
@@ -77,7 +85,7 @@ fn sheet(to: SharedString, busy: bool) -> impl IntoElement {
         .requester("Ledgerly")
         .title("Send 0.25 ETH")
         .description("To the account ending in 0E71, on the test network.")
-        .row("To", AddressChip::new("to", to))
+        .row("To", AddressChip::new("to", to).full(true))
         .fee("Paid by the network")
         .prompt(BiometricPrompt::new("touch").method("Touch ID"))
         .approve_label("Send")

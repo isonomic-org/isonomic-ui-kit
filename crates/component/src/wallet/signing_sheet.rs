@@ -35,7 +35,7 @@ type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 ///     .requester("Studio")
 ///     .title("Send 0.25 ETH")
 ///     .description("To the account ending in C2E0, on Isonomic test network.")
-///     .row("To", AddressChip::new("to", to))
+///     .row("To", AddressChip::new("to", to).full(true))
 ///     .fee("Paid by the network")
 ///     .prompt(BiometricPrompt::new("touch").method("Touch ID"))
 ///     .on_cancel(|window, cx| { /* refuse */ })

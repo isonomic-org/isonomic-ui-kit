@@ -12,7 +12,8 @@ use rust_i18n::t;
 use crate::{ActiveTheme as _, StyledExt as _, copy_button::CopyButton, h_flex, tooltip::Tooltip};
 
 /// Shortens an address in the middle, keeping `head` characters after any
-/// `0x` and the last `tail`: `0x3f9a61c2…` becomes "0x3f9a…c2e0". An
+/// `0x` and the last `tail`: with 4 and 4, `0x3f9a61c2…` becomes
+/// "0x3f9a…c2e0". An
 /// address already that short is returned whole.
 pub fn shorten_address(address: &str, head: usize, tail: usize) -> String {
     let (prefix, body) = match address.strip_prefix("0x") {
@@ -28,12 +29,27 @@ pub fn shorten_address(address: &str, head: usize, tail: usize) -> String {
     format!("{prefix}{start}…{end}")
 }
 
+/// Writes an address in groups of four after any `0x`, so a person can
+/// check it piece by piece: "0x7c41 e9a2 d05b …".
+pub fn group_address(address: &str) -> String {
+    let (prefix, body) = match address.strip_prefix("0x") {
+        Some(body) => ("0x", body),
+        None => ("", address),
+    };
+    let chars: Vec<char> = body.chars().collect();
+    let groups: Vec<String> = chars
+        .chunks(4)
+        .map(|group| group.iter().collect())
+        .collect();
+    format!("{prefix}{}", groups.join(" "))
+}
+
 /// An account or wallet address, shortened in the middle, with a button
 /// that copies the whole of it.
 ///
 /// The full address shows in a tooltip. A screen reader hears "Address
-/// ending in C2E0", which is what a person checks by ear, and the button is
-/// "Copy address".
+/// ending in C2E0" with the whole address as its description, and the
+/// button is "Copy address".
 ///
 /// ```
 /// # mod isonomic_ui { pub extern crate isonomic_ui_component as component; }
@@ -59,8 +75,8 @@ impl AddressChip {
         Self {
             id: id.into(),
             address: address.into(),
-            head: 4,
-            tail: 4,
+            head: 6,
+            tail: 6,
             full: false,
             copyable: true,
             on_copied: None,
@@ -68,15 +84,20 @@ impl AddressChip {
         }
     }
 
-    /// How many characters to keep at each end. Defaults to 4 and 4.
+    /// How many characters to keep at each end. Defaults to 6 and 6.
+    ///
+    /// Someone can make an address that shares a few characters at each end
+    /// with another, so where a person checks where money goes, such as on
+    /// a signing sheet, show it [`full`](Self::full).
     pub fn keep(mut self, head: usize, tail: usize) -> Self {
         self.head = head;
         self.tail = tail;
         self
     }
 
-    /// Show the whole address, such as on a page whose one job is to show
-    /// it. Give the chip room for it: an address has no spaces to wrap at.
+    /// Show the whole address in groups of four, "0x7c41 e9a2 d05b …", so it
+    /// can be checked and can wrap. The button still copies it without the
+    /// spaces.
     pub fn full(mut self, full: bool) -> Self {
         self.full = full;
         self
@@ -109,7 +130,7 @@ impl RenderOnce for AddressChip {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let address = self.address.clone();
         let shown: SharedString = if self.full {
-            address.clone()
+            group_address(&address).into()
         } else {
             shorten_address(&address, self.head, self.tail).into()
         };
@@ -127,6 +148,7 @@ impl RenderOnce for AddressChip {
             .id(self.id)
             .role(Role::Group)
             .aria_label(name)
+            .aria_description(address.clone())
             .test_support()
             .flex_none()
             .max_w_full()
@@ -174,7 +196,14 @@ impl RenderOnce for AddressChip {
 
 #[cfg(test)]
 mod tests {
-    use super::shorten_address;
+    use super::{group_address, shorten_address};
+
+    #[test]
+    fn groups_in_fours() {
+        assert_eq!(group_address("0x7c41e9a2d05b"), "0x7c41 e9a2 d05b");
+        assert_eq!(group_address("abcdefghij"), "abcd efgh ij");
+        assert_eq!(group_address(""), "");
+    }
 
     #[test]
     fn shortens_in_the_middle() {

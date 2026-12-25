@@ -73,9 +73,9 @@ impl Render for WalletStory {
                         .gap_2()
                         .items_start()
                         .child(AddressChip::new("address", ADDRESS))
-                        .child(AddressChip::new("kept", ADDRESS).keep(6, 6))
+                        .child(AddressChip::new("kept", ADDRESS).keep(4, 4))
                         .child(AddressChip::new("plain", OTHER).copyable(false))
-                        .child(AddressChip::new("full", ADDRESS).full(true)),
+                        .child(AddressChip::new("full", ADDRESS).full(true).max_w(px(280.))),
                 ),
             )
             .child(
@@ -86,7 +86,7 @@ impl Render for WalletStory {
                             .gap_3()
                             .w(px(320.))
                             .child(
-                                AmountField::new(&self.amount)
+                                AmountField::new("amount", &self.amount)
                                     .unit("ETH")
                                     .available(available.clone())
                                     .error(error)
@@ -98,7 +98,7 @@ impl Render for WalletStory {
                                     }),
                             )
                             .child(
-                                AmountField::new(&self.too_much)
+                                AmountField::new("too-much", &self.too_much)
                                     .unit("ETH")
                                     .available(available)
                                     .error(too_much),
@@ -146,7 +146,7 @@ impl Render for WalletStory {
                                         "To the account ending in 0E71, on the test network.",
                                     )
                                     .row("From", AddressChip::new("from", ADDRESS))
-                                    .row("To", AddressChip::new("to", OTHER))
+                                    .row("To", AddressChip::new("to", OTHER).full(true))
                                     .row("Amount", div().font_medium().child("0.25 ETH"))
                                     .fee("Paid by the network")
                                     .prompt(BiometricPrompt::new("touch").method("Touch ID"))

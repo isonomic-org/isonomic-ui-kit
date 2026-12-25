@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    App, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _,
 };
 use isonomic_ui_base::TestSupportExt as _;
@@ -38,21 +38,22 @@ pub enum AmountError {
 /// Reads typed text as a whole number of the smallest unit, with no
 /// rounding: `parse_amount("0.25", 18)` is 250000000000000000.
 ///
-/// A comma or space between groups of digits is allowed ("1,000.5"), and
-/// so is a point with nothing before it (".5"). A sign is not.
+/// The point is the decimal mark. Commas or spaces may group the whole part
+/// in threes ("1,000.5", "12 500"), and only there: "0,25" is refused
+/// rather than read as 25. A point with nothing before it (".5") is fine; a
+/// sign is not. An owner whose people write a decimal comma turns it into a
+/// point before calling this.
 pub fn parse_amount(text: &str, decimals: u32) -> Result<u128, AmountError> {
-    let text: String = text
-        .trim()
-        .chars()
-        .filter(|c| *c != ',' && *c != ' ' && *c != '\u{a0}')
-        .collect();
+    let text = text.trim();
     if text.is_empty() {
         return Err(AmountError::Empty);
     }
     let (whole, fraction) = match text.split_once('.') {
         Some((whole, fraction)) => (whole, fraction),
-        None => (text.as_str(), ""),
+        None => (text, ""),
     };
+    let whole = ungroup(whole).ok_or(AmountError::NotANumber)?;
+    let whole = whole.as_str();
     let digits = |part: &str| part.chars().all(|c| c.is_ascii_digit());
     if (whole.is_empty() && fraction.is_empty()) || !digits(whole) || !digits(fraction) {
         return Err(AmountError::NotANumber);
@@ -79,6 +80,18 @@ pub fn parse_amount(text: &str, decimals: u32) -> Result<u128, AmountError> {
         .ok_or(AmountError::TooLarge)
 }
 
+/// The digits of a whole part, without its group marks, or `None` when a
+/// mark is anywhere but between groups of three.
+fn ungroup(whole: &str) -> Option<String> {
+    let groups: Vec<&str> = whole.split([',', ' ', '\u{a0}', '\u{202f}']).collect();
+    if groups.len() == 1 {
+        return Some(whole.to_string());
+    }
+    let first_ok = (1..=3).contains(&groups[0].len());
+    let rest_ok = groups[1..].iter().all(|group| group.len() == 3);
+    (first_ok && rest_ok).then(|| groups.concat())
+}
+
 /// Writes a whole number of the smallest unit as a decimal, without
 /// trailing zeros: `format_amount(250000000000000000, 18)` is "0.25".
 pub fn format_amount(value: u128, decimals: u32) -> String {
@@ -101,13 +114,14 @@ pub fn format_amount(value: u128, decimals: u32) -> String {
 /// [`parse_amount`], which never rounds.
 ///
 /// ```ignore
-/// AmountField::new(&state)
+/// AmountField::new("amount", &state)
 ///     .unit("ETH")
 ///     .available("0.42 ETH")
 ///     .on_max(|window, cx| { /* fill in the most that can be sent */ })
 /// ```
 #[derive(IntoElement)]
 pub struct AmountField {
+    id: ElementId,
     state: Entity<InputState>,
     unit: Option<SharedString>,
     available: Option<SharedString>,
@@ -120,8 +134,9 @@ pub struct AmountField {
 
 impl AmountField {
     /// A field that edits `state`.
-    pub fn new(state: &Entity<InputState>) -> Self {
+    pub fn new(id: impl Into<ElementId>, state: &Entity<InputState>) -> Self {
         Self {
+            id: id.into(),
             state: state.clone(),
             unit: None,
             available: None,
@@ -225,6 +240,7 @@ impl RenderOnce for AmountField {
             (None, None) => None,
         };
         v_flex()
+            .id(self.id)
             .gap_1()
             .refine_style(&self.style)
             .child(
@@ -250,6 +266,8 @@ mod tests {
         assert_eq!(parse_amount(".5", 6), Ok(500_000));
         assert_eq!(parse_amount("7.", 2), Ok(700));
         assert_eq!(parse_amount(" 12 ", 0), Ok(12));
+        assert_eq!(parse_amount("12 500", 0), Ok(12_500));
+        assert_eq!(parse_amount("1,234,567.25", 2), Ok(123_456_725));
         assert_eq!(parse_amount("1.2300", 2), Ok(123));
     }
 
@@ -260,6 +278,12 @@ mod tests {
         assert_eq!(parse_amount("-1", 18), Err(AmountError::NotANumber));
         assert_eq!(parse_amount("1e3", 18), Err(AmountError::NotANumber));
         assert_eq!(parse_amount("1.2.3", 18), Err(AmountError::NotANumber));
+        // A comma is a group mark between threes, never a decimal one.
+        assert_eq!(parse_amount("0,25", 18), Err(AmountError::NotANumber));
+        assert_eq!(parse_amount("1.5,5", 18), Err(AmountError::NotANumber));
+        assert_eq!(parse_amount("1,00", 2), Err(AmountError::NotANumber));
+        assert_eq!(parse_amount(",100", 2), Err(AmountError::NotANumber));
+        assert_eq!(parse_amount("1234,567", 2), Err(AmountError::NotANumber));
         assert_eq!(
             parse_amount("0.001", 2),
             Err(AmountError::TooManyDecimals { decimals: 2 })
