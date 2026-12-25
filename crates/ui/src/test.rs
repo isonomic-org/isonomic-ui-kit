@@ -532,10 +532,16 @@ fn require_scope_focus(window: &Window, scope: &[ElementId]) {
 }
 
 fn press_key(window: &mut Window, key: Keystroke, cx: &mut App) {
+    let key = key_down(window, key, cx);
+    key_up(window, key, cx);
+}
+
+/// The first half of a press; [`key_up`] takes the key it answers.
+pub(crate) fn key_down(window: &mut Window, key: Keystroke, cx: &mut App) -> Keystroke {
     // GPUI's simulated IME supplies text for Enter and Tab. Native control
     // keys should only dispatch their bindings: an intentionally propagated
     // submit/completion action must not insert an extra newline afterward.
-    let key = if matches!(key.key.as_str(), "enter" | "tab") {
+    if matches!(key.key.as_str(), "enter" | "tab") {
         window.dispatch_event(
             KeyDownEvent {
                 keystroke: key.clone(),
@@ -550,10 +556,22 @@ fn press_key(window: &mut Window, key: Keystroke, cx: &mut App) {
         let key = key.with_simulated_ime();
         window.dispatch_keystroke(key.clone(), cx);
         key
-    };
-    // Buttons activate on key-up, so every press must complete the pair even
-    // if its key-down handler consumed the event or changed focus.
+    }
+}
+
+/// Buttons activate on key-up, so every press must complete the pair even if
+/// its key-down handler consumed the event or changed focus.
+pub(crate) fn key_up(window: &mut Window, key: Keystroke, cx: &mut App) {
     window.dispatch_event(KeyUpEvent { keystroke: key }.to_platform_input(), cx);
+}
+
+/// The keystroke that types `character`.
+pub(crate) fn character(character: char, cx: &App) -> Keystroke {
+    let text = character.to_string();
+    let mut key = Keystroke::parse_with_os(&text, cx.platform_info().os)
+        .expect("a Unicode character is a valid GPUI keystroke");
+    key.key_char = Some(text);
+    key
 }
 
 fn input_text(window: &mut Window, text: &str, scope: Option<&[ElementId]>, cx: &mut App) {
@@ -562,11 +580,7 @@ fn input_text(window: &mut Window, text: &str, scope: Option<&[ElementId]>, cx: 
         if let Some(scope) = scope {
             require_scope_focus(window, scope);
         }
-        let text = character.to_string();
-        let mut key = Keystroke::parse_with_os(&text, cx.platform_info().os)
-            .expect("a Unicode character is a valid GPUI keystroke");
-        key.key_char = Some(text);
-        window.dispatch_keystroke(key, cx);
+        window.dispatch_keystroke(self::character(character, cx), cx);
         window.render_frame(cx);
     }
 }

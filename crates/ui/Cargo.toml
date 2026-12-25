@@ -117,6 +117,10 @@ name = "automation"
 required-features = ["automation"]
 
 [[test]]
+name = "automation_typing"
+required-features = ["automation"]
+
+[[test]]
 name = "automation_app"
 required-features = ["automation"]
 
