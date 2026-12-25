@@ -3,8 +3,8 @@
 `ReviewQueueWorkspace` is a place to sign off what assistants propose, one
 proposal at a time with the riskiest first. The queue runs down the left,
 sorted by risk and then by age. The current proposal fills the right: who
-proposed it, why, and every field it would change from its old value to
-its new one. Approve, Reject and Skip sit on single keys, so a reviewer
+proposed it, why, and every field or file it would change, before and
+after. Filters above the queue show only what is high risk or skipped. Approve, Reject and Skip sit on single keys, so a reviewer
 can clear the whole queue without touching the mouse.
 
 ## When to use
@@ -174,6 +174,7 @@ fn record(proposals: &mut [Proposal], id: &str, decision: Option<ReviewDecision>
 | `current` | `Option<SharedString>` | the first open one | The proposal being reviewed. |
 | `on_select` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs when a proposal is picked from the queue or reached with `J` and `K`. |
 | `on_decide` | `Fn(&SharedString, Option<ReviewDecision>, &mut Window, &mut App)` | none | Runs with a decision, or `None` when one is reopened. |
+| `on_edit` | `Fn(&SharedString, &mut Window, &mut App)` | none | Shows an Edit button, and runs when it or `E` is pressed. |
 | `Styled` methods | `StyleRefinement` | none | Size and place the workspace like any other element. |
 
 ### Proposal
@@ -184,6 +185,10 @@ fn record(proposals: &mut [Proposal], id: &str, decision: Option<ReviewDecision>
 | `reason` | `impl Into<SharedString>` | empty | Why, in a sentence or two. |
 | `from` | `(source, age, order: u32)` | empty, `0` | Who proposed it and how long ago, as written; `order` ranks proposals of the same risk, lower first. |
 | `change` | `ProposedChange` | none | Adds a field it would change. |
+| `kind` | `impl Into<SharedString>` | empty | What sort of change it is, such as "Payment". |
+| `file` | `ProposedFile` | none | Adds a file it would change, with its lines. |
+| `note` | `impl Into<SharedString>` | none | Something its assistant wants the reviewer to know. |
+| `based_on` | `(IconName, name)` | none | Adds something it is based on. |
 | `decision` | `Option<ReviewDecision>` | `None` | What was decided, if anything. |
 
 ### Values and helpers
@@ -191,6 +196,8 @@ fn record(proposals: &mut [Proposal], id: &str, decision: Option<ReviewDecision>
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `ProposedChange::new` | `(label, before: Option<&str>, after)` | none | One field and its old and new values. |
+| `ProposedFile::new` | `(path, Vec<FileLine>)` | none | A file and the lines to show; `counts` sets how many go in and out when only part of it is shown. |
+| `FileLine` | `Same`, `Removed`, `Added` | none | One line with its number. |
 | `ProposalRisk` | `Low`, `Medium`, `High` | none | Easy to undo, worth a careful look, or moves money and cannot be undone. |
 | `ReviewDecision` | `Approve`, `Reject`, `Skip` | none | Go ahead, do not, or leave it for later. |
 | `queue_order` | `fn(&[Proposal]) -> Vec<usize>` | none | The queue's order: riskiest first, then oldest. |
@@ -202,10 +209,11 @@ fn record(proposals: &mut [Proposal], id: &str, decision: Option<ReviewDecision>
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Focuses the workspace; the keys below work from there |
+| `Tab` | Focuses the workspace, where the keys below work, then the filters and the buttons |
 | `A` | Approves the current proposal |
 | `R` | Rejects it |
 | `S` | Skips it for now |
+| `E` | Edits it first, when `on_edit` is set and it is still undecided |
 | `U` | Reopens a decided proposal |
 | `J` / `K` | Next and previous proposal in the queue; `Down` and `Up` work too |
 

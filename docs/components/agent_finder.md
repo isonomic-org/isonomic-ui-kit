@@ -184,6 +184,7 @@ fn as_list(agents: Vec<FinderAgent>, cx: &mut App) -> Entity<AgentFinder> {
 | `AgentFinder::new` | `(impl Into<SharedString>, Vec<FinderAgent>, &mut Context<Self>)` | none | The top folder's name and what it holds. |
 | `subtitle` | `impl Into<SharedString>` | none | A line under the title, such as when the run began. |
 | `view` | `FinderView` | `FinderView::Icons` | Start with big icons or with rows. |
+| `set_query` | `(impl Into<SharedString>, &mut Context<Self>)` | empty | Fills the search field; everything in the run whose name matches is listed. |
 | `set_agents` | `(Vec<FinderAgent>, &mut Context<Self>)` | none | Replace the run, keeping the open folder when it still exists. |
 | `selected` | `Option<&FinderItem>` | `None` | The item currently selected. |
 | `FinderAgent::new` | `(id, name)` | none | One agent's folder. |
@@ -216,6 +217,8 @@ Source: [`agent_finder.rs`](https://github.com/isonomic-org/isonomic-ui-kit/blob
   whether it is selected, and folders in the tree report whether they are open
 - Arrow keys move between items; in the icon view Up and Down jump a whole
   row, while Home jumps to the first item and End to the last
+- A search field in the header finds agents and documents anywhere in the
+  run, and a panel on the right describes what is selected, or the whole run
 - Enter steps into a folder or opens a document, Space shows or hides the quick look,
   Backspace steps up a level and Escape closes the quick look
 - In the list, Right opens a folder in place and Left closes it again

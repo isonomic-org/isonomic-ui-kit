@@ -155,7 +155,7 @@ use isonomic_ui_extra::agent_org_chart::{AgentOrgChart, OrgNode};
 
 fn narrow_chart(cx: &mut App) -> Entity<AgentOrgChart> {
     let cards = vec![
-        OrgNode::person("eva", "Eva Lind").role("Support lead"),
+        OrgNode::person("eva", "Eva Lind").role("Help desk lead"),
         OrgNode::agent("faq", "Answers bot").parent("eva"),
         OrgNode::agent("tags", "Ticket tagger").parent("eva"),
     ];

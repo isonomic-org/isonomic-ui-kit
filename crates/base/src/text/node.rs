@@ -3980,6 +3980,17 @@ impl BlockNode {
     }
 }
 
+/// A list marker as it is drawn: read right to left, a number's full stop
+/// stands at its left (".1"). The marker is plain text laid out left to
+/// right (a number or a Latin letter, with no right-to-left base), so it is
+/// written in the order it is drawn.
+fn drawn_marker(marker: &str, rtl: bool) -> String {
+    match marker.strip_suffix('.') {
+        Some(label) if rtl => format!(".{label}"),
+        _ => marker.to_string(),
+    }
+}
+
 /// The direction a block's content starts in: that of its first
 /// paragraph, else the application's.
 fn start_direction(children: &[BlockNode], cx: &App) -> crate::LayoutDirection {
@@ -4038,16 +4049,16 @@ impl BlockNode {
                         })
                         .text_color(style.muted_foreground())
                         .refine_style(&style.list_style_for(options.ordered))
-                        .child(
+                        .child(drawn_marker(
                             list_item_prefix(
                                 ix,
                                 options.list_start,
                                 options.ordered,
                                 options.depth,
                             )
-                            .trim_end()
-                            .to_string(),
-                        ),
+                            .trim_end(),
+                            rtl,
+                        )),
                 )
             })
             .when_some(checked, |this, checked| {
@@ -4933,6 +4944,15 @@ impl BlockNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_right_to_left_list_number_has_its_full_stop_at_the_left() {
+        assert_eq!(drawn_marker("1.", true), ".1");
+        assert_eq!(drawn_marker("12.", true), ".12");
+        assert_eq!(drawn_marker("B.", true), ".B");
+        assert_eq!(drawn_marker("1.", false), "1.");
+        assert_eq!(drawn_marker("•", true), "•");
+    }
 
     #[test]
     fn paragraph_highlights_preserve_overlaps_and_utf8_boundaries() {

@@ -41,14 +41,14 @@ impl Render for TokenFlowStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let sources = [
-            TokenSource::new("system", "System prompt").kind(SourceKind::System),
+            TokenSource::new("system", "Instructions").kind(SourceKind::System),
             TokenSource::new("user", "Customer messages").kind(SourceKind::User),
-            TokenSource::new("tools", "Tool results")
+            TokenSource::new("tools", "Lookup data")
                 .kind(SourceKind::Tool)
                 .apps(["Orders", "Refunds", "Tickets"])
                 .total(6),
             TokenSource::new("memory", "Past cases").kind(SourceKind::Memory),
-            TokenSource::new("policy", "Refund policy").kind(SourceKind::File),
+            TokenSource::new("policy", "Return rules").kind(SourceKind::File),
         ];
         let models = [
             TokenModel::new("large", "Large reasoning")
@@ -60,32 +60,32 @@ impl Render for TokenFlowStory {
             TokenModel::new("small", "Small fast").price(0.4),
         ];
         let outcomes = [
-            TokenOutcome::new("done", "Answer delivered"),
+            TokenOutcome::new("done", "Reply sent"),
             TokenOutcome::new("retry", "Retried").tone(OutcomeTone::Retried),
             TokenOutcome::new("cancel", "Cancelled").tone(OutcomeTone::Wasted),
         ];
         let links = [
-            TokenLink::new("system", "large", 9_000.),
-            TokenLink::new("system", "medium", 9_000.),
-            TokenLink::new("user", "large", 14_000.),
-            TokenLink::new("tools", "large", 104_000.),
-            TokenLink::new("tools", "medium", 46_000.),
-            TokenLink::new("tools", "small", 32_000.),
-            TokenLink::new("memory", "medium", 21_000.),
-            TokenLink::new("policy", "large", 12_000.),
-            TokenLink::new("policy", "small", 6_000.),
-            TokenLink::new("large", "done", 112_000.),
-            TokenLink::new("large", "retry", 27_000.),
-            TokenLink::new("medium", "done", 61_000.),
-            TokenLink::new("medium", "cancel", 15_000.),
-            TokenLink::new("small", "done", 30_000.),
-            TokenLink::new("small", "retry", 8_000.),
+            TokenLink::new("system", "large", 7_200.),
+            TokenLink::new("system", "medium", 7_200.),
+            TokenLink::new("user", "large", 11_200.),
+            TokenLink::new("tools", "large", 83_200.),
+            TokenLink::new("tools", "medium", 36_800.),
+            TokenLink::new("tools", "small", 25_600.),
+            TokenLink::new("memory", "medium", 16_800.),
+            TokenLink::new("policy", "large", 9_600.),
+            TokenLink::new("policy", "small", 4_800.),
+            TokenLink::new("large", "done", 89_600.),
+            TokenLink::new("large", "retry", 21_600.),
+            TokenLink::new("medium", "done", 48_800.),
+            TokenLink::new("medium", "cancel", 12_000.),
+            TokenLink::new("small", "done", 24_000.),
+            TokenLink::new("small", "retry", 6_400.),
         ];
 
         let live = TokenFlow::new(
             "token-flow-live",
             [
-                TokenSource::new("sys", "System prompt"),
+                TokenSource::new("sys", "Instructions"),
                 TokenSource::new("ask", "Question").kind(SourceKind::User),
             ],
             [TokenModel::new("one", "Small fast").price(0.4)],
@@ -105,8 +105,8 @@ impl Render for TokenFlowStory {
             .gap_6()
             .child(
                 TokenFlow::new("token-flow", sources, models, outcomes, links)
-                    .title("Answer a refund question")
-                    .previous(Some(290_000.), Some(1.12)),
+                    .title("Answer a return question")
+                    .previous(Some(232_000.), Some(0.90)),
             )
             .child(live)
     }

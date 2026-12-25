@@ -48,7 +48,7 @@ fn team() -> Vec<Identity> {
         Identity::agent("Payables").presence(Presence::Online),
         Identity::person("Ana Ruiz"),
         Identity::agent("Report writer"),
-        Identity::person("Dev Patel").presence(Presence::Online),
+        Identity::person("Raj Mehta").presence(Presence::Online),
     ]
 }
 
@@ -146,7 +146,7 @@ impl Render for IdentityAvatarStory {
             Identity::agent("Reconciler").working(true),
             Identity::person("Tom Brandt").presence(Presence::Away),
             Identity::person("Ana Ruiz"),
-            Identity::person("Dev Patel"),
+            Identity::person("Raj Mehta"),
             Identity::person("Lena Fisher"),
         ];
         v_flex()

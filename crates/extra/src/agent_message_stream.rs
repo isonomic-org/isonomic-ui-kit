@@ -9,23 +9,24 @@
 //! at the foot sends a note into the stream; typing @ opens a picker of
 //! participants, and Up, Down and Enter choose one.
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{InputEvent, Textarea, TextareaState},
-    v_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
-    HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Window,
-    div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    Focusable, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, Subscription,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
 
 /// Who a participant is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +76,12 @@ pub struct StreamMessage {
     pub text: SharedString,
     /// When, as written.
     pub when: SharedString,
+    /// The message it answers.
+    pub reply_to: Option<SharedString>,
+    /// Tools it used, as written, such as "web_search x6".
+    pub tools: Vec<SharedString>,
+    /// Files it made or attached.
+    pub files: Vec<SharedString>,
 }
 
 impl StreamMessage {
@@ -90,6 +97,9 @@ impl StreamMessage {
             to: None,
             text: text.into(),
             when: SharedString::default(),
+            reply_to: None,
+            tools: Vec::new(),
+            files: Vec::new(),
         }
     }
 
@@ -101,7 +111,28 @@ impl StreamMessage {
             to: None,
             text: text.into(),
             when: SharedString::default(),
+            reply_to: None,
+            tools: Vec::new(),
+            files: Vec::new(),
         }
+    }
+
+    /// Quote the message it answers above its text.
+    pub fn reply_to(mut self, id: impl Into<SharedString>) -> Self {
+        self.reply_to = Some(id.into());
+        self
+    }
+
+    /// Name a tool it used.
+    pub fn tool(mut self, tool: impl Into<SharedString>) -> Self {
+        self.tools.push(tool.into());
+        self
+    }
+
+    /// Name a file it made or attached.
+    pub fn file(mut self, file: impl Into<SharedString>) -> Self {
+        self.files.push(file.into());
+        self
     }
 
     /// Say who it was for.
@@ -188,6 +219,8 @@ pub struct AgentMessageStream {
     people: Vec<Participant>,
     messages: Vec<StreamMessage>,
     filter: Option<SharedString>,
+    me: Option<SharedString>,
+    live: bool,
     field: Entity<TextareaState>,
     picked: usize,
     _field_events: Subscription,
@@ -228,6 +261,8 @@ impl AgentMessageStream {
             people,
             messages: Vec::new(),
             filter: None,
+            me: None,
+            live: false,
             field,
             picked: 0,
             _field_events: field_events,
@@ -243,6 +278,19 @@ impl AgentMessageStream {
     /// Add one message at the end.
     pub fn push(&mut self, message: StreamMessage, cx: &mut Context<Self>) {
         self.messages.push(message);
+        cx.notify();
+    }
+
+    /// Say which participant is the reader. Their messages stand on the right
+    /// and are named "You".
+    pub fn set_me(&mut self, me: Option<SharedString>, cx: &mut Context<Self>) {
+        self.me = me;
+        cx.notify();
+    }
+
+    /// Say whether the run is still going, with a light at the top.
+    pub fn set_live(&mut self, live: bool, cx: &mut Context<Self>) {
+        self.live = live;
         cx.notify();
     }
 
@@ -308,6 +356,36 @@ impl AgentMessageStream {
         cx.notify();
     }
 
+    /// A participant's name as the reader sees it.
+    fn name(&self, id: &SharedString) -> SharedString {
+        if self.me.as_ref() == Some(id) {
+            "You".into()
+        } else {
+            self.handle(id)
+        }
+    }
+
+    /// A participant's mark: an agent's pixels, or a person's icon.
+    fn mark(&self, spot: &str, id: &SharedString, cell: f32, cx: &App) -> AnyElement {
+        let at = self.people.iter().position(|p| &p.id == id);
+        let person = at.map(|at| &self.people[at]);
+        if person.is_some_and(|p| p.kind == ParticipantKind::Person) {
+            return Icon::new(IconName::User)
+                .xsmall()
+                .text_color(cx.theme().muted_foreground)
+                .into_any_element();
+        }
+        let palette = look::data_palette(cx);
+        pixel_mark(
+            ElementId::Name(format!("mark-{spot}-{id}").into()),
+            &self.handle(id),
+            palette[at.unwrap_or(0) % palette.len()],
+            false,
+            true,
+            cell,
+        )
+    }
+
     fn handle(&self, id: &SharedString) -> SharedString {
         self.people
             .iter()
@@ -323,8 +401,8 @@ impl Render for AgentMessageStream {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
-        let chip = theme.muted;
+        let line = look::ink::hairline(cx);
+        let chip = fill.blend(look::ink::wash_strong(cx));
         let accent = theme.primary;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
@@ -348,20 +426,20 @@ impl Render for AgentMessageStream {
                 let active = self.filter == id;
                 let label: SharedString = person
                     .as_ref()
-                    .map(|p| p.handle.clone())
+                    .map(|p| self.name(&p.id))
                     .unwrap_or_else(|| "Everyone".into());
                 h_flex()
                     .id(ElementId::Name(format!("filter-{label}").into()))
-                    .gap_1()
-                    .h(px(24.))
+                    .gap_1p5()
+                    .h(px(26.))
                     .px_2()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if active { ink } else { line })
-                    .when(active, |this| this.bg(chip))
+                    .rounded(px(6.))
+                    .when(active, |this| this.bg(chip).text_color(ink))
+                    .when(!active, |this| this.text_color(quiet))
                     .cursor_pointer()
-                    .when(!active, |this| this.press_tint(cx))
-                    .text_caption()
+                    .press_tint_on(if active { chip } else { fill }, cx)
+                    .key_stop(cx)
+                    .text_label_small()
                     .aria_selected(active)
                     .role(Role::Tab)
                     .aria_label(format!("Show {label}"))
@@ -370,15 +448,7 @@ impl Render for AgentMessageStream {
                         cx.emit(MessageStreamEvent::Filter(id.clone()));
                         cx.notify();
                     }))
-                    .children(person.map(|p| {
-                        Icon::new(if p.kind == ParticipantKind::Agent {
-                            IconName::Bot
-                        } else {
-                            IconName::User
-                        })
-                        .xsmall()
-                        .text_color(quiet)
-                    }))
+                    .children(person.map(|p| self.mark("filter", &p.id, 3., cx)))
                     .child(label)
             })
             .collect();
@@ -403,69 +473,117 @@ impl Render for AgentMessageStream {
                         .collect::<Vec<_>>(),
                 );
                 match &message.from {
-                    None => h_flex()
-                        .gap_2()
+                    None => div()
+                        .pl(px(34.))
                         .py_1()
                         .text_caption()
                         .text_color(quiet)
-                        .child(div().flex_1().h(px(1.)).bg(line))
-                        .child(div().flex_none().child(message.text.clone()))
-                        .child(div().flex_1().h(px(1.)).bg(line))
+                        .child(message.text.clone())
                         .into_any_element(),
                     Some(from) => {
-                        let kind = self.people.iter().find(|p| &p.id == from).map(|p| p.kind);
+                        let mine = self.me.as_ref() == Some(from);
+                        let quoted = message
+                            .reply_to
+                            .as_ref()
+                            .and_then(|id| self.messages.iter().find(|m| &m.id == id));
+                        let addressed = |id: &SharedString| {
+                            h_flex()
+                                .gap_1p5()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child("to")
+                                .child(self.mark(&message.id, id, 2.5, cx))
+                                .child(div().text_color(ink.opacity(0.8)).child(self.name(id)))
+                        };
+                        let extras: Vec<_> = message
+                            .tools
+                            .iter()
+                            .map(|tool| (Icon::new(CatalogIcon::Code), tool))
+                            .chain(
+                                message
+                                    .files
+                                    .iter()
+                                    .map(|file| (Icon::new(IconName::File), file)),
+                            )
+                            .map(|(icon, words)| {
+                                h_flex()
+                                    .gap_1()
+                                    .h(px(22.))
+                                    .px_1p5()
+                                    .rounded(px(5.))
+                                    .bg(chip)
+                                    .text_caption()
+                                    .child(icon.xsmall().text_color(quiet))
+                                    .child(words.clone())
+                            })
+                            .collect();
+                        let card = v_flex()
+                            .min_w_0()
+                            .max_w(relative(0.86))
+                            .gap_1()
+                            .px_3()
+                            .py_2()
+                            .rounded(radius_lg)
+                            .map(|this| {
+                                if mine {
+                                    this.bg(chip)
+                                } else {
+                                    this.bg(fill).shadow(look::surface::resting(cx))
+                                }
+                            })
+                            .child(
+                                h_flex()
+                                    .gap_4()
+                                    .justify_between()
+                                    .child(div().text_label_small().child(self.name(from)))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .text_caption()
+                                            .text_color(quiet)
+                                            .child(message.when.clone()),
+                                    ),
+                            )
+                            .map(|this| match (quoted, &message.to) {
+                                (Some(quoted), to) => {
+                                    let whose = to.clone().or_else(|| quoted.from.clone());
+                                    this.child(
+                                        v_flex()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded(radius)
+                                            .bg(chip)
+                                            .text_caption()
+                                            .text_color(quiet)
+                                            .children(whose.as_ref().map(addressed))
+                                            .child(div().line_clamp(2).child(quoted.text.clone())),
+                                    )
+                                }
+                                (None, Some(to)) => this.child(addressed(to)),
+                                (None, None) => this,
+                            })
+                            .child(div().line_height(relative(1.45)).child(text))
+                            .when(!extras.is_empty(), |this| {
+                                this.child(h_flex().flex_wrap().gap_1p5().pt_0p5().children(extras))
+                            });
                         h_flex()
                             .items_start()
                             .gap_2()
                             .py_1p5()
-                            .child(
-                                div()
-                                    .size(px(24.))
-                                    .flex_none()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(if kind == Some(ParticipantKind::Person) {
-                                        px(12.)
-                                    } else {
-                                        px(6.)
-                                    })
-                                    .bg(chip)
-                                    .child(
-                                        Icon::new(if kind == Some(ParticipantKind::Person) {
-                                            IconName::User
-                                        } else {
-                                            IconName::Bot
-                                        })
-                                        .xsmall()
-                                        .text_color(quiet),
-                                    ),
-                            )
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(
-                                        h_flex()
-                                            .gap_1p5()
-                                            .text_caption()
-                                            .child(
-                                                div()
-                                                    .font_medium()
-                                                    .text_color(ink)
-                                                    .child(self.handle(from)),
-                                            )
-                                            .children(message.to.as_ref().map(|to| {
-                                                div()
-                                                    .text_color(quiet)
-                                                    .child(format!("\u{2192} {}", self.handle(to)))
-                                            }))
-                                            .child(
-                                                div().text_color(quiet).child(message.when.clone()),
-                                            ),
-                                    )
-                                    .child(div().line_height(relative(1.45)).child(text)),
-                            )
+                            .when(mine, |this| this.justify_end())
+                            .when(!mine, |this| {
+                                this.child(
+                                    div()
+                                        .size(px(26.))
+                                        .pt_2()
+                                        .flex_none()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(self.mark("row", from, 4., cx)),
+                                )
+                            })
+                            .child(card)
                             .into_any_element()
                     }
                 }
@@ -521,20 +639,38 @@ impl Render for AgentMessageStream {
             .shadow(resting_shadow(cx))
             .child(
                 h_flex()
-                    .gap_1p5()
-                    .flex_wrap()
-                    .px_3()
+                    .gap_2()
+                    .px_2()
                     .py_2()
                     .border_b_1()
                     .border_color(line)
-                    .children(chips),
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_wrap()
+                            .gap_0p5()
+                            .children(chips),
+                    )
+                    .when(self.live, |this| {
+                        this.child(
+                            h_flex()
+                                .flex_none()
+                                .gap_1p5()
+                                .pr_1()
+                                .text_caption()
+                                .text_color(theme.info)
+                                .child(div().size(px(6.)).rounded_full().bg(theme.info))
+                                .child("Live"),
+                        )
+                    }),
             )
             .child(
                 v_flex()
                     .id("stream-log")
                     .px_3()
                     .py_1()
-                    .max_h(px(360.))
+                    .max_h(px(440.))
                     .overflow_y_scroll()
                     .children(rows)
                     .when(shown.is_empty(), |this| {

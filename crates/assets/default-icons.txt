@@ -66,6 +66,7 @@ icons/minimize.svg
 icons/minus.svg
 icons/moon.svg
 icons/network.svg
+icons/no-image.svg
 icons/palette.svg
 icons/panel-bottom-open.svg
 icons/panel-bottom.svg
@@ -81,6 +82,7 @@ icons/plus.svg
 icons/redo-2.svg
 icons/redo.svg
 icons/refresh-cw.svg
+icons/repeat.svg
 icons/replace.svg
 icons/resize-corner.svg
 icons/rotate-cw.svg
@@ -102,7 +104,13 @@ icons/triangle-alert.svg
 icons/undo-2.svg
 icons/undo.svg
 icons/user.svg
+icons/volume-mute.svg
+icons/volume-up.svg
+icons/warning-alt.svg
 icons/window-close.svg
 icons/window-maximize.svg
 icons/window-minimize.svg
 icons/window-restore.svg
+icons/zoom-fit.svg
+icons/zoom-in.svg
+icons/zoom-out.svg

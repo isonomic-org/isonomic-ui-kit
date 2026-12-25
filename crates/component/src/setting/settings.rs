@@ -494,6 +494,17 @@ impl RenderOnce for Settings {
         let selection = state.read(cx).selection.clone();
         let pages = &self.pages;
         selection.update(cx, |selection, _| selection.resolve(pages));
+        // A row asked for from code is shown even if the search would hide it.
+        if let Some((page_ix, group_ix, item_ix)) = selection.read(cx).target_item() {
+            let query = search_input.read(cx).value();
+            let hidden = pages
+                .get(page_ix)
+                .and_then(|page| page.groups.get(group_ix)?.items.get(item_ix))
+                .is_some_and(|item| !item.is_match(&query, cx));
+            if hidden {
+                search_input.update(cx, |input, cx| input.set_value("", window, cx));
+            }
+        }
         let query = search_input.read(cx).value();
         let filter = SettingsFilter::new(&self.pages, &query, cx);
         let previous = selection.read(cx).index();
@@ -505,6 +516,7 @@ impl RenderOnce for Settings {
                 }
                 selection.index = selected;
                 selection.scroll_to_group = None;
+                selection.scroll_to_item = None;
             });
         }
         let options = RenderOptions::new()

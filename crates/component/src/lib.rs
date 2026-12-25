@@ -15,6 +15,13 @@ mod icon;
 mod index_path;
 #[cfg(any(feature = "inspector", debug_assertions))]
 mod inspector;
+mod now_playing;
+#[cfg(all(
+    any(feature = "audio", all(feature = "video", target_os = "macos")),
+    not(target_family = "wasm")
+))]
+mod output_device;
+mod picture;
 mod press_tint;
 mod root;
 mod sizing;
@@ -35,6 +42,7 @@ pub mod alert;
 pub mod app_bar;
 pub mod aspect_ratio;
 pub mod attachment;
+pub mod audio_player;
 pub mod avatar;
 pub mod badge;
 pub mod breadcrumb;
@@ -45,6 +53,7 @@ pub mod chart;
 pub mod checkbox;
 pub mod collapsible;
 pub mod color_picker;
+pub mod color_swatches;
 pub mod combobox;
 pub mod command;
 pub mod copy_button;
@@ -61,7 +70,10 @@ pub mod group_box;
 pub mod highlighter;
 pub mod history;
 pub mod hover_card;
+pub mod image_compare;
 pub mod image_grid;
+pub mod image_viewer;
+pub mod image_wall;
 pub mod inline_edit;
 pub mod input;
 pub mod key_hint;
@@ -77,8 +89,10 @@ pub mod message_scroller;
 pub mod meter;
 pub mod native_menu;
 pub mod notification;
+pub mod overlay_caption;
 pub mod pagination;
 pub mod plot;
+pub mod pointing_popover;
 pub mod popover;
 pub mod progress;
 pub mod questionnaire;
@@ -86,6 +100,7 @@ pub mod radio;
 pub mod rating;
 pub mod resizable;
 pub mod rolling_number;
+pub mod scale_bar;
 pub mod scroll;
 pub mod searchable_list;
 pub mod select;
@@ -111,6 +126,7 @@ pub mod tooltip;
 pub mod tour;
 pub mod tree;
 pub mod typeahead;
+pub mod video_player;
 
 pub use crate::Disableable;
 pub use element_ext::*;
@@ -152,6 +168,8 @@ pub fn init(cx: &mut App) {
     #[cfg(any(feature = "inspector", debug_assertions))]
     inspector::init(cx);
     root::init(cx);
+    audio_player::init(cx);
+    video_player::init(cx);
     isonomic_ui_base::init(cx);
     input::init(cx);
     diff::init(cx);
@@ -162,6 +180,8 @@ pub fn init(cx: &mut App) {
     list::init(cx);
     command::init(cx);
     carousel::init(cx);
+    image_viewer::init(cx);
+    image_wall::init(cx);
     notification::init(cx);
     popover::init(cx);
     questionnaire::init(cx);

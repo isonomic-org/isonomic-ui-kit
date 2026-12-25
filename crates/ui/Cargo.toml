@@ -30,6 +30,10 @@ automation = ["test-support", "component", "dep:isonomic-ui-automation-guard", "
 profiler = ["gpui/profiler", "gpui-fast?/profiler"]
 inspector = ["gpui/inspector", "isonomic-ui-base/inspector", "isonomic-ui-component?/inspector", "gpui-fast?/inspector"]
 decimal = ["component", "isonomic-ui-component/decimal"]
+# Sound playback: decoding the common formats and the system's sound output.
+audio = ["component", "isonomic-ui-component/audio"]
+# Video playback with the system's own player. macOS only so far.
+video = ["component", "isonomic-ui-component/video"]
 # Speech input: microphone capture and the system speech recognizer.
 speech = ["component", "isonomic-ui-component/speech"]
 # Syntax highlighting from a tree-sitter syntax tree, which also drives folding

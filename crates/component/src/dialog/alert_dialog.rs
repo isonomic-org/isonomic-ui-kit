@@ -168,6 +168,13 @@ impl AlertDialog {
         self
     }
 
+    /// Sets the name a screen reader gives the dialog when it opens. A dialog
+    /// whose title is plain text is named after it.
+    pub fn accessibility_label(mut self, label: impl Into<gpui::SharedString>) -> Self {
+        self.base = self.base.accessibility_label(label);
+        self
+    }
+
     /// Sets the title of the alert dialog.
     #[track_caller]
     pub fn title(mut self, title: impl IntoElement) -> Self {
@@ -324,13 +331,14 @@ impl AlertDialog {
     }
 
     /// Build the styled dialog surface around the Base alert-dialog host.
-    pub(crate) fn build_surface(self, window: &mut Window, cx: &mut App) -> Dialog {
+    pub(crate) fn build_surface(mut self, window: &mut Window, cx: &mut App) -> Dialog {
         let button_props = self.base.button_props.clone();
         let has_title = self.icon.is_some() || self.title.is_some();
         let has_header = has_title || self.description.is_some();
         let has_footer = self.base.footer.is_some();
 
         self.base
+            .named_after(self.title.as_mut())
             .when(has_header, |this| {
                 this.header(
                     DialogHeader::new().child(

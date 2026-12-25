@@ -16,17 +16,17 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
+    h_flex, look,
     spinner::Spinner,
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Bounds, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{pixel_mark, resting_shadow, round_corners, wire_stroke};
 
 /// The height of one contender's slot.
 const SLOT: f32 = 34.;
@@ -340,6 +340,29 @@ impl RenderOnce for EliminationBracket {
                 })
             }
         };
+        let palette = look::data_palette(cx);
+        // Who made the answer: its icon, or the pixels its name gives.
+        let mark = |contender: &Contender, spot: usize| -> AnyElement {
+            if let Some(icon) = contender.icon.clone() {
+                return Icon::new(icon)
+                    .xsmall()
+                    .text_color(quiet)
+                    .into_any_element();
+            }
+            let at = self
+                .contenders
+                .iter()
+                .position(|other| other.id == contender.id)
+                .unwrap_or(0);
+            pixel_mark(
+                ElementId::Name(format!("mark-{spot}-{}", contender.id).into()),
+                &contender.name,
+                palette[at % palette.len()],
+                false,
+                true,
+                3.,
+            )
+        };
         let contender_row = |slot: Option<usize>, side: Side, key: MatchKey| {
             let verdict = self.verdicts.get(&key);
             let lost = verdict.is_some_and(|verdict| verdict.winner != side);
@@ -358,12 +381,7 @@ impl RenderOnce for EliminationBracket {
                 .when(lost, |this| this.opacity(0.45))
                 .map(|this| match contender {
                     Some(contender) => this
-                        .children(
-                            contender
-                                .icon
-                                .clone()
-                                .map(|icon| Icon::new(icon).xsmall().text_color(quiet)),
-                        )
+                        .child(mark(contender, key.0))
                         .child(
                             div()
                                 .flex_1()
@@ -386,6 +404,60 @@ impl RenderOnce for EliminationBracket {
                 })
         };
 
+        // Each pair of matches runs into the one it feeds. Matches are spread
+        // evenly down a column, so a pair's middle is the next one's middle.
+        let feeds = |round: usize| {
+            let count = slots[round].len() / 2;
+            let decided: Vec<bool> = (0..count)
+                .map(|position| self.verdicts.contains_key(&(round, position)))
+                .collect();
+            let firm = ink.opacity(0.35);
+            v_flex()
+                .w(px(28.))
+                .flex_none()
+                .gap_2()
+                .child(div().text_caption().child("\u{a0}"))
+                .child(
+                    div().flex_1().child(
+                        canvas(
+                            |_, _, _| {},
+                            move |bounds: Bounds<Pixels>, _, window, _| {
+                                let left = bounds.left().to_f64() as f32;
+                                let right = bounds.right().to_f64() as f32;
+                                let top = bounds.top().to_f64() as f32;
+                                let pitch =
+                                    (bounds.size.height.to_f64() as f32 + 8.) / count as f32;
+                                let middle =
+                                    |position: usize| top + pitch * (position as f32 + 0.5) - 4.;
+                                let turn = (left + right) / 2.;
+                                for firm_pass in [false, true] {
+                                    for (position, done) in decided.iter().enumerate() {
+                                        if *done != firm_pass {
+                                            continue;
+                                        }
+                                        let color = if *done { firm } else { line };
+                                        let y = middle(position);
+                                        let points = if count == 1 {
+                                            vec![(left, y), (right, y)]
+                                        } else {
+                                            let into =
+                                                (middle(position & !1) + middle(position | 1)) / 2.;
+                                            vec![(left, y), (turn, y), (turn, into), (right, into)]
+                                        };
+                                        wire_stroke(
+                                            &round_corners(&points, 5.),
+                                            1.25,
+                                            color,
+                                            window,
+                                        );
+                                    }
+                                }
+                            },
+                        )
+                        .size_full(),
+                    ),
+                )
+        };
         let columns = (0..rounds).map(|round| {
             let matches = slots[round].len() / 2;
             let column = (0..matches).map(|position| {
@@ -403,6 +475,9 @@ impl RenderOnce for EliminationBracket {
                     .rounded(radius)
                     .border_1()
                     .border_color(if is_shown { accent } else { line })
+                    .when(upper.is_none() && lower.is_none(), |this| {
+                        this.border_dashed()
+                    })
                     .bg(fill)
                     .cursor_pointer()
                     .press_tint_on(fill, cx)
@@ -414,11 +489,8 @@ impl RenderOnce for EliminationBracket {
                         this.child(
                             div()
                                 .absolute()
-                                .top(px(-6.))
-                                .right(px(-6.))
-                                .p_0p5()
-                                .rounded_full_style(cx)
-                                .bg(fill)
+                                .top(px(10.))
+                                .right(px(9.))
                                 .child(Spinner::new().xsmall().color(accent)),
                         )
                     })
@@ -435,7 +507,14 @@ impl RenderOnce for EliminationBracket {
                 )
                 .child(v_flex().flex_1().justify_around().gap_2().children(column))
         });
-        let columns: Vec<_> = columns.collect();
+        let has_winner = champion.is_some();
+        let columns: Vec<_> = columns
+            .enumerate()
+            .flat_map(|(round, column)| {
+                let wire = (round + 1 < rounds || has_winner).then(|| feeds(round));
+                std::iter::once(column).chain(wire)
+            })
+            .collect();
         let winner_column = champion
             .and_then(|ix| self.contenders.get(ix))
             .map(|winner| {
@@ -505,7 +584,6 @@ impl RenderOnce for EliminationBracket {
                 }
             })
             .items_stretch()
-            .gap_4()
             .p_1()
             .rounded(radius)
             .when(is_focused, |this| this.focus_ring_style(window, cx))
@@ -552,6 +630,7 @@ impl RenderOnce for EliminationBracket {
                             .child(
                                 h_flex()
                                     .gap_2()
+                                    .child(mark(contender, 100))
                                     .child(
                                         div()
                                             .flex_1()

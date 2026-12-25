@@ -51,13 +51,13 @@ fn segments(running: bool) -> Vec<TimingSegment> {
     let mut out = vec![
         TimingSegment::new("lead", SignalState::Thinking, 0.5)
             .end(4.)
-            .label("Planning the fix"),
+            .label("Plotting a patch"),
         TimingSegment::new("lead", SignalState::Tool, 4.)
             .end(8.)
             .label("search_code"),
         TimingSegment::new("coder", SignalState::Thinking, 9.)
             .end(11.5)
-            .label("Reading cart.ts"),
+            .label("Reading filter.ts"),
         TimingSegment::new("coder", SignalState::Tool, 11.5)
             .end(17.)
             .label("edit_file"),
@@ -87,9 +87,9 @@ fn segments(running: bool) -> Vec<TimingSegment> {
 
 fn handoffs() -> [TimingHandoff; 5] {
     [
-        TimingHandoff::new("you", "lead", 0.2).label("Fix the cart total bug"),
-        TimingHandoff::new("lead", "coder", 8.6).label("Fix rounding in cart.ts"),
-        TimingHandoff::new("coder", "tester", 17.4).label("Run the cart tests"),
+        TimingHandoff::new("you", "lead", 0.2).label("Fix the date filter bug"),
+        TimingHandoff::new("lead", "coder", 8.6).label("Fix zones in filter.ts"),
+        TimingHandoff::new("coder", "tester", 17.4).label("Run filter tests"),
         TimingHandoff::new("tester", "lead", 24.2).label("All green"),
         TimingHandoff::new("lead", "you", 26.2).label("Ready to merge?"),
     ]
@@ -102,14 +102,14 @@ impl Render for AgentTimingStory {
             .gap_6()
             .child(
                 AgentTiming::new("agent-timing-live", participants(), segments(true))
-                    .title("Fix the cart total")
+                    .title("Fix the date filter")
                     .handoffs(handoffs())
                     .now(31.)
                     .duration(40.),
             )
             .child(
                 AgentTiming::new("agent-timing-done", participants(), segments(false))
-                    .title("Fix the cart total, finished")
+                    .title("Fix the date filter, finished")
                     .handoffs(handoffs()),
             )
     }

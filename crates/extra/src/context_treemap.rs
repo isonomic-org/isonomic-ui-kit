@@ -13,14 +13,14 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, PressTintExt as _, StyledExt as _, h_flex, v_flex};
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, resting_shadow};
 
 /// One item in the context.
 #[derive(Debug, Clone, PartialEq)]
@@ -228,6 +228,8 @@ impl RenderOnce for ContextTreemap {
                             .on_hover(block_hover)
                             .when(shrank, |this| this.border_dashed().border_color(color))
                             .cursor_pointer()
+                            .active(|style| style.bg(color.opacity(0.62)))
+                            .key_stop_inside(cx)
                             .role(Role::Button)
                             .aria_label(format!(
                                 "{}, {} tokens{}",
@@ -273,11 +275,14 @@ impl RenderOnce for ContextTreemap {
                 .py_0p5()
                 .rounded(px(5.))
                 .cursor_pointer()
+                .key_stop(cx)
+                .role(Role::Tab)
+                .aria_label(label)
                 .text_caption()
                 .when(active, |this| {
                     this.bg(fill).shadow(resting_shadow(cx)).font_medium()
                 })
-                .when(!active, |this| this.text_color(quiet))
+                .when(!active, |this| this.text_color(quiet).press_tint(cx))
                 .aria_selected(active)
                 .on_click(move |_, window, cx| {
                     if let Some(on_view) = &on_view {
@@ -382,6 +387,9 @@ impl RenderOnce for ContextTreemap {
                                 .justify_center()
                                 .text_caption()
                                 .text_color(quiet)
+                                .cursor_pointer()
+                                .press_tint(cx)
+                                .key_stop_inside(cx)
                                 .role(Role::Button)
                                 .aria_label(format!("Free, {} tokens", tokens_words(free)))
                                 .on_click(move |_, window, cx| {

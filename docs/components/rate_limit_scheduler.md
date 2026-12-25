@@ -91,7 +91,7 @@ fn model_queue() -> impl IntoElement {
     let calls = vec![
         QueuedCall::new("m1", "Tag new tickets", "asks").retry(6, 20, 2),
         QueuedCall::new("m2", "Write the weekly digest", "ktok").cost(24),
-        QueuedCall::new("m3", "Answer a refund question", "asks").source("Inbox"),
+        QueuedCall::new("m3", "Answer a return question", "asks").source("Inbox"),
     ];
     RateLimitScheduler::new("model-queue", limits, calls)
         .title("Model calls")

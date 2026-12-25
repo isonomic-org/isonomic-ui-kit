@@ -218,6 +218,7 @@ pub(crate) struct DialogProps {
     pub(crate) overlay_visible: bool,
     keyboard: bool,
     entrance: DialogEntrance,
+    accessibility_label: Option<SharedString>,
 }
 
 impl Default for DialogProps {
@@ -233,6 +234,7 @@ impl Default for DialogProps {
             close_button: true,
             overlay_closable: true,
             entrance: DialogEntrance::default(),
+            accessibility_label: None,
         }
     }
 }
@@ -254,6 +256,9 @@ macro_rules! map_base_root {
 }
 
 impl BaseDialogRoot {
+    fn accessibility_label(self, label: SharedString) -> Self {
+        map_base_root!(self, accessibility_label(label))
+    }
     fn layer(self, index: usize, topmost: bool) -> Self {
         map_base_root!(self, layer(index, topmost))
     }
@@ -374,6 +379,15 @@ pub(crate) fn dialog_shadow(delta: f32) -> Vec<BoxShadow> {
     ]
 }
 
+/// The words of an element that is nothing but a string.
+fn plain_text(element: &mut AnyElement) -> Option<SharedString> {
+    let text = match element.downcast_mut::<SharedString>() {
+        Some(text) => text.clone(),
+        None => SharedString::from(*element.downcast_mut::<&'static str>()?),
+    };
+    (!text.trim().is_empty()).then_some(text)
+}
+
 impl Dialog {
     /// Create a new dialog.
     pub fn new(cx: &mut App) -> Self {
@@ -411,6 +425,25 @@ impl Dialog {
         F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
     {
         self.content_builder = Some(Rc::new(builder));
+        self
+    }
+
+    /// Sets the name a screen reader gives the dialog when it opens.
+    ///
+    /// A dialog whose title is plain text is named after it. Set this when
+    /// the title is an element of its own, when the dialog is built with
+    /// [`Self::content`], or when it has no title.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.props.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Names the dialog after `title` when that is plain text and no name
+    /// was set.
+    pub(super) fn named_after(mut self, title: Option<&mut AnyElement>) -> Self {
+        if self.props.accessibility_label.is_none() {
+            self.props.accessibility_label = title.and_then(plain_text);
+        }
         self
     }
 
@@ -662,6 +695,9 @@ impl RenderOnce for Dialog {
         if let Some(trigger) = self.trigger.take() {
             return self.render_trigger(trigger, window, cx);
         }
+        let mut title = self.title.take();
+        self = self.named_after(title.as_mut());
+        self.title = title;
 
         let layer_ix = self.layer_ix;
         let selection_scope = self.selection_scope;
@@ -756,6 +792,9 @@ impl RenderOnce for Dialog {
                             .expect("Dialog base host is always present")
                             .layer(self.id, is_topmost)
                             .focus_handle(self.focus_handle.clone())
+                            .when_some(self.props.accessibility_label.clone(), |this, label| {
+                                this.accessibility_label(label)
+                            })
                             .close_on_escape(self.props.keyboard && !closing)
                             .close_on_backdrop_press(self.props.overlay_closable && !closing)
                             .dismiss_below_y(TITLE_BAR_HEIGHT)
@@ -1212,6 +1251,61 @@ pub(crate) mod tests {
             assert!(!window.has_active_dialog(cx));
         });
         assert!(cx.debug_bounds("dialog-0").is_none());
+    }
+
+    /// What a screen reader calls each open dialog, in no particular order.
+    fn spoken_names(cx: &mut VisualTestContext) -> Vec<Option<String>> {
+        cx.update(|window, _| {
+            isonomic_ui_base::test_support::snapshots(window)
+                .into_iter()
+                .filter(|node| {
+                    matches!(
+                        node.role(),
+                        Some(gpui::Role::Dialog | gpui::Role::AlertDialog)
+                    )
+                })
+                .map(|node| node.label().map(str::to_string))
+                .collect()
+        })
+    }
+
+    #[gpui::test]
+    fn a_dialog_is_named_after_its_text_title(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        open(cx, |dialog, _, _| dialog.title("Rename chat").child("body"));
+        assert_eq!(spoken_names(cx), [Some("Rename chat".to_string())]);
+        open(cx, |dialog, _, _| {
+            dialog
+                .title(String::from("Members"))
+                .accessibility_label("Members of Design")
+        });
+        let mut names = spoken_names(cx);
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                Some("Members of Design".to_string()),
+                Some("Rename chat".to_string())
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_title_that_is_an_element_needs_a_name(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        open(cx, |dialog, _, _| dialog.title(div().child("Drawn")));
+        assert_eq!(spoken_names(cx), [None]);
+    }
+
+    #[gpui::test]
+    fn an_alert_is_named_after_its_text_title(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|window, cx| {
+            window.open_alert_dialog(cx, |alert, _, _| alert.title("Delete the file?"))
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(spoken_names(cx), [Some("Delete the file?".to_string())]);
     }
 
     #[gpui::test]

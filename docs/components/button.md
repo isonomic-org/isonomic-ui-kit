@@ -363,6 +363,41 @@ fn text_style(bold: bool, italic: bool) -> impl IntoElement {
 }
 ```
 
+### Plain buttons
+
+A group is read out as on/off switches. Call `plain` for buttons that each do
+something, such as zoom in and zoom out, and give each its own `on_click`.
+`layout` stands them one above the other, and `floating` puts them on a raised
+surface that reads over a map or a picture.
+
+```rust
+use isonomic_ui::component::IconName;
+use isonomic_ui::component::button::{Button, ButtonGroup, ButtonVariants as _};
+use isonomic_ui::*;
+
+fn zoom() -> impl IntoElement {
+    ButtonGroup::new("zoom")
+        .plain()
+        .floating()
+        .layout(Axis::Vertical)
+        .accessibility_label("Zoom")
+        .child(
+            Button::new("zoom-in")
+                .ghost()
+                .icon(IconName::Plus)
+                .tooltip("Zoom in")
+                .on_click(|_, _, _| println!("closer")),
+        )
+        .child(
+            Button::new("zoom-out")
+                .ghost()
+                .icon(IconName::Minus)
+                .tooltip("Zoom out")
+                .on_click(|_, _, _| println!("farther")),
+        )
+}
+```
+
 ## Custom variant
 
 A custom style fills the button with its `color`, like the tinted danger,

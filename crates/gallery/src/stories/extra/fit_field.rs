@@ -17,7 +17,7 @@ fn candidates() -> Vec<Candidate> {
         ("ana", "Ana Ruiz", 0, [92., 84., 78., 88.]),
         ("ben", "Ben Okafor", 0, [74., 90., 66., 70.]),
         ("chloe", "Chloe Martin", 0, [58., 62., 70., 55.]),
-        ("dev", "Dev Patel", 0, [40., 52., 61., 48.]),
+        ("dev", "Raj Mehta", 0, [40., 52., 61., 48.]),
         ("eli", "Eli Novak", 1, [88., 72., 91., 80.]),
         ("fay", "Fay Lindqvist", 1, [81., 86., 84., 79.]),
         ("gus", "Gus Tanaka", 1, [64., 58., 72., 69.]),

@@ -21,6 +21,8 @@ mod common;
 mod a11y_names;
 mod assets;
 #[cfg(all(feature = "test-support", feature = "component"))]
+mod board_parts;
+#[cfg(all(feature = "test-support", feature = "component"))]
 mod collection_steps;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod collections;
@@ -55,6 +57,8 @@ mod input_focus;
 mod interactions;
 #[cfg(feature = "test-support")]
 mod lifecycle;
+#[cfg(all(feature = "test-support", feature = "component"))]
+mod map_parts;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod menu;
 #[cfg(all(feature = "test-support", feature = "component"))]

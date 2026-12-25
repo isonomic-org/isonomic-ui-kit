@@ -8,7 +8,9 @@ use isonomic_ui::component::{
     command::{Command, CommandGroup, CommandItem, CommandState},
 };
 use isonomic_ui::test::{TestSupportExt, TestWindowExt};
-use isonomic_ui::{AppContext, Context, Entity, TestAppContext, Window, div, prelude::*, px, size};
+use isonomic_ui::{
+    AppContext, Context, Entity, Focusable, TestAppContext, Window, div, prelude::*, px, size,
+};
 
 isonomic_ui::actions!(search_test, [Save]);
 
@@ -40,6 +42,7 @@ impl Render for Palette {
                             .item(
                                 CommandItem::new()
                                     .label("Save")
+                                    .description("Keeps your changes")
                                     .keywords(["persist", "保存"])
                                     .action(Box::new(Save)),
                             ),
@@ -131,6 +134,28 @@ fn command_rows_are_named_after_their_items(cx: &mut TestAppContext) {
             assert_eq!(row.role(), Some(isonomic_ui::Role::ListBoxOption));
             assert_eq!(row.label(), Some(name));
         }
+    })
+    .unwrap();
+}
+
+/// The field says it opens a list, and a row's note is read after its name.
+#[isonomic_ui::test]
+fn command_field_is_a_combo_box_and_rows_carry_their_notes(cx: &mut TestAppContext) {
+    let (handle, view) = palette(cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        let field = view.read(cx).state.read(cx).focus_handle(cx);
+        assert!(field.is_focused(window));
+        let field = isonomic_ui::base::test_support::semantic_snapshots(window)
+            .into_iter()
+            .find(|node| node.role() == Some(isonomic_ui::Role::EditableComboBox))
+            .expect("the search field");
+        assert_eq!(field.focused(), Some(true));
+        let save = window.find(IndexPath::new(2));
+        assert!(
+            save.description()
+                .unwrap()
+                .starts_with("Keeps your changes")
+        );
     })
     .unwrap();
 }

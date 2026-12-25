@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 371 (11 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **371 of 371 (100%)**
+- Components and pieces: 380 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **380 of 380 (100%)**
 - With their own script (C4, C5): 65
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -22,6 +22,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | app_bar | base-appbar | C1–C12 |
 | aspect_ratio | base-aspect-ratio | C1–C12 |
 | attachment | base-attachment | C1–C12 |
+| audio_player | base-audio-player | C1–C12 |
 | avatar | base-avatar | C1–C12 |
 | avatar/avatar (image, initials and fallback) | base-avatar | C1–C12 |
 | avatar/avatar_group (stacked avatars and the overflow count) | base-avatar | C1–C12 |
@@ -48,6 +49,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | checkbox | base-checkbox | C1–C12 |
 | collapsible | base-collapsible | C1–C12 |
 | color_picker | base-colorpicker | C1–C12 |
+| color_swatches | base-color-swatches | C1–C12 |
 | combobox | base-combobox | C1–C12 |
 | command | base-command | C1–C12 |
 | command/command (the palette, filtering) | base-command | C1–C12 |
@@ -78,7 +80,10 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | highlighter | base-editor, code-block, tool-call-card | C1–C12 S |
 | hover_card | base-hovercard | C1–C12 |
 | icon | base-icon | C1–C12 |
+| image_compare | base-image-compare | C1–C12 |
 | image_grid | base-image-grid | C1–C12 |
+| image_viewer | base-image-viewer | C1–C12 |
+| image_wall | base-image-wall | C1–C12 |
 | inline_edit | base-inline-edit | C1–C12 |
 | input | base-input | C1–C12 |
 | input/input (text field, caret, selection, disabled) | base-input | C1–C12 |
@@ -112,8 +117,10 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | meter | base-meter | C1–C12 |
 | native_menu | base-nativemenu | C1–C12 |
 | notification | base-notification | C1–C12 |
+| overlay_caption | base-overlay-caption | C1–C12 |
 | pagination | base-pagination | C1–C12 |
 | plot | base-chart | C1–C12 |
+| pointing_popover | base-pointing-popover | C1–C12 |
 | popover | base-popover | C1–C12 |
 | progress | base-progress | C1–C12 |
 | progress/progress (bar) | base-progress | C1–C12 |
@@ -125,6 +132,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | resizable | base-resizable | C1–C12 |
 | rolling_number | base-rolling-number | C1–C12 |
 | root | base-notification, base-dialog, base-drawer | C1–C12 |
+| scale_bar | base-scale-bar | C1–C12 |
 | scroll | base-chart, base-scrollbar, base-theme-colors … | C1–C12 |
 | searchable_list | base-combobox, base-toolbar | C1–C12 |
 | select | base-select | C1–C12 |
@@ -185,6 +193,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | tour | base-product-tour | C1–C12 |
 | tree | base-tree | C1–C12 |
 | typeahead | base-select | C1–C12 |
+| video_player | base-video-player | C1–C12 |
 | virtual_list | base-virtuallist | C1–C12 |
 | window_border | base-introduction | C1–C12 |
 
@@ -414,6 +423,9 @@ Each component's story has its name, with `-` for `_`.
 | index_path | row and section index type; nothing to draw |
 | inspector | developer inspector hooks, off in release builds |
 | look | surface, elevation and hover-fade tokens; checked through every component that uses them |
+| now_playing | lets one player sound at a time; draws nothing itself |
+| output_device | tells whether the sound's device is still there; draws nothing itself |
+| picture | loads pictures for the parts that show large ones; draws nothing itself |
 | press_tint | the hover and press wash; C12 checks it on every part that uses it |
 | sizing | size tokens; nothing to draw |
 | styled | style helper traits; nothing to draw |

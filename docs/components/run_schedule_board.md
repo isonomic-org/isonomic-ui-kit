@@ -176,10 +176,14 @@ fn fits_at_ten(sessions: &[ScheduledSession], id: &str, hours: u32) -> bool {
 | `on_auto` | `Fn(&mut Window, &mut App)` | none | The Auto and Manual switch was pressed. |
 | `ScheduledSession::new` | `(id, label, hours: u32)` | required | A session still to place, and how many hours it takes. |
 | `ScheduledSession::at` | `(day: usize, hour: u32)` | unplaced | Places it on a day at a start hour. |
+| `ScheduledSession::icon` | `IconName` | none | An icon before its name. |
+| `ScheduledSession::agent` / `detail` | `impl Into<SharedString>` | none | Who runs it and what it does, on the line under its name. |
+| `ScheduledSession::count` | `(IconName, count)` | none | Something it covers, such as 38 receipts; call once for each. |
+| `ScheduledSession::share` | `u32` | none | How much of the allowance it takes, in percent. |
 | `auto_place` | `fn(&mut [ScheduledSession], usize, (u32, u32), u32)` | | Fits every waiting session into the first free slot under the cap. |
 | `day_load` / `clashes` | `fn` | | Hours booked on a day; whether a slot would overlap another session. |
 
-The board also takes `Styled` methods for its outer box.
+The header shows a mark for each agent with work this week. The board also takes `Styled` methods for its outer box.
 
 ## Keyboard interactions
 
@@ -210,7 +214,8 @@ Sessions are moved with the pointer.
 ## Responsive behavior
 
 - Every hour row keeps the same height, and a session block spans as many
-  rows as it has hours.
+  rows as it has hours. A one hour block shows its name, two hours add the
+  line under it and three hours add its counts.
 - The "To schedule" column keeps 220 pixels and grows down with the
   waiting sessions; the week keeps a minimum width and scrolls sideways
   inside the board when space runs short.

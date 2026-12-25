@@ -102,6 +102,8 @@ impl Render for OptionTreeStory {
             "The March ledger is locked. What should happen to 201 card matches?",
             options(),
         )
+        .asked_by("Reconciler", Some("Medium model"))
+        .detail("Posting stopped at 1:55 pm. Card payouts of $18,240 are waiting.")
         .chosen(self.chosen.clone())
         .on_pick(move |id, _, cx| {
             pick.update(cx, |this, cx| {

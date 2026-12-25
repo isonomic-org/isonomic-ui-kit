@@ -81,7 +81,7 @@ fn fleet() -> Vec<FleetAgent> {
             ),
         FleetAgent::new(
             "support",
-            "Support lead",
+            "Help desk lead",
             "Answer the 48 open tickets in the queue",
         )
         .model("Large model")

@@ -104,6 +104,15 @@ impl MemoryManagerPanelStory {
                             item.scope = scope.clone();
                         }
                     }
+                    MemoryEvent::Added { text, scope } => {
+                        let id = format!("new-{}", this.items.len() + this.removed.len());
+                        let item = MemoryItem::new(id, text.clone(), "Added by you")
+                            .updated("just now")
+                            .scope(scope.clone().unwrap_or("Business".into()))
+                            .fresh(true);
+                        this.items.push(item);
+                    }
+                    MemoryEvent::Used(_) => {}
                     MemoryEvent::ForgotScope { ids, .. } => {
                         this.items.retain(|i| !ids.contains(&i.id));
                     }

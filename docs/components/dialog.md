@@ -377,6 +377,7 @@ fn tray(cx: &App) -> DialogFooter {
 | `trigger(element)` | The element that opens it. |
 | `content(builder)` | Fills a `DialogContent` with header, body and footer. |
 | `title(element)` / `footer(element)` | A plain title and a footer row. |
+| `accessibility_label(text)` | The name a screen reader gives the dialog. A title that is plain text already names it; set this for a title of your own elements, for `content`, or for no title. |
 | `w(px)` / `width(px)` / `max_w(px)` | Width (480 px by default) and maximum width. |
 | `margin_top(px)` / `centered()` | Top offset (a tenth of the window), or vertical centring. |
 | `entrance(DialogEntrance)` | How it appears; `SlideDown` by default. |

@@ -35,7 +35,14 @@ fn people() -> Vec<Participant> {
 
 fn history() -> Vec<StreamMessage> {
     vec![
-        StreamMessage::status("s1", "Run started at 1:02 pm"),
+        StreamMessage::new(
+            "m0",
+            "maya",
+            "Close March today, and tell me before anything posts to April.",
+        )
+        .to("lead")
+        .when("1:01 pm"),
+        StreamMessage::status("s1", "Coordinator started Reconciler"),
         StreamMessage::new(
             "m1",
             "lead",
@@ -49,13 +56,18 @@ fn history() -> Vec<StreamMessage> {
             "On it. Handing the card payouts to @CardMatcher.",
         )
         .to("lead")
+        .reply_to("m1")
         .when("1:03 pm"),
+        StreamMessage::status("s3", "Reconciler started CardMatcher"),
         StreamMessage::new(
             "m3",
             "cards",
             "201 of 214 matched. Posting failed: the March period is locked.",
         )
         .to("recon")
+        .reply_to("m2")
+        .tool("match_lines \u{00d7}14")
+        .file("unmatched.csv")
         .when("1:55 pm"),
         StreamMessage::new(
             "m4",
@@ -82,6 +94,8 @@ impl AgentMessageStreamStory {
             let stream = cx.new(|cx| {
                 let mut stream = AgentMessageStream::new(people(), window, cx);
                 stream.set_messages(history(), cx);
+                stream.set_me(Some("maya".into()), cx);
+                stream.set_live(true, cx);
                 stream
             });
             let events = cx.subscribe(&stream, |this: &mut Self, stream, event, cx| {

@@ -1,21 +1,32 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod fit;
+
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
+    Anchor, AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use smallvec::SmallVec;
+use std::sync::Arc;
 
 use isonomic_ui_base::{
     LogicalStyledExt as _, Toolbar as BaseToolbar, ToolbarGroup as BaseToolbarGroup,
 };
 
-use crate::{Sizable, Size, StyleSized as _, StyledExt as _};
+use rust_i18n::t;
+
+use crate::{
+    IconName, Sizable, Size, StyleSized as _, StyledExt as _, button::Button, popover::Popover,
+    separator::Separator,
+};
+
+use self::fit::{Fit, FitState, MORE};
 
 enum ToolbarItem {
     Sized(Box<dyn FnOnce(Size) -> AnyElement>),
     Content(AnyElement),
+    Separator,
 }
 
 impl ToolbarItem {
@@ -40,6 +51,10 @@ impl ToolbarItem {
                 .child(item(size))
                 .into_any_element(),
             Self::Content(content) => content,
+            Self::Separator => div()
+                .px_1()
+                .child(Separator::vertical().h(px(16.)))
+                .into_any_element(),
         }
     }
 }
@@ -165,6 +180,7 @@ pub struct Toolbar {
     style: StyleRefinement,
     size: Size,
     disabled: bool,
+    overflow: bool,
     items: SmallVec<[ToolbarItem; 4]>,
 }
 
@@ -176,6 +192,7 @@ impl Toolbar {
             style: StyleRefinement::default(),
             size: Size::Small,
             disabled: false,
+            overflow: false,
             items: SmallVec::new(),
         }
     }
@@ -184,6 +201,27 @@ impl Toolbar {
     /// Hosted controls must be disabled by their owner.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Move what does not fit into a popover behind a "More actions" button at
+    /// the end of the bar, instead of running past its edge.
+    ///
+    /// Items leave from the end, each group as a whole, and come back when
+    /// there is room. Without this, a bar that is too long can wrap onto more
+    /// rows with `flex_wrap`.
+    ///
+    /// Every item keeps its own width, so a spacer that grows does nothing in
+    /// such a bar.
+    pub fn overflow_menu(mut self) -> Self {
+        self.overflow = true;
+        self
+    }
+
+    /// Append a line between groups. With [`overflow_menu`](Self::overflow_menu)
+    /// a line that would end the bar is left out.
+    pub fn separator(mut self) -> Self {
+        self.items.push(ToolbarItem::Separator);
         self
     }
 
@@ -245,8 +283,12 @@ impl Sizable for Toolbar {
 }
 
 impl RenderOnce for Toolbar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let size = self.size;
+        let fit = self.overflow.then(|| {
+            let items = std::mem::take(&mut self.items);
+            render_fit(&self.id, items, size, self.disabled, window, cx)
+        });
         let items = self.items.into_iter().map(|item| item.into_element(size));
 
         BaseToolbar::new(self.id)
@@ -259,9 +301,79 @@ impl RenderOnce for Toolbar {
                 Size::Small => this.min_h_8().p_1().gap_1().text_sm(),
                 _ => this.min_h_12().p_2().gap_2().text_sm(),
             })
+            .when(fit.is_some(), |this| this.flex_shrink(1.).min_w_0())
             .refine_style(&self.style)
             .children(items)
+            .children(fit)
     }
+}
+
+/// The items there is room for, and the rest behind a button.
+fn render_fit(
+    id: &ElementId,
+    items: SmallVec<[ToolbarItem; 4]>,
+    size: Size,
+    disabled: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Fit {
+    let part = |name: &'static str| ElementId::NamedChild(Arc::new(id.clone()), name.into());
+    let separators = items
+        .iter()
+        .map(|item| matches!(item, ToolbarItem::Separator))
+        .collect();
+    let gap = match size {
+        Size::XSmall | Size::Small => window.rem_size() * 0.25,
+        _ => window.rem_size() * 0.5,
+    };
+    let state = window.use_keyed_state(part("fit"), cx, |_, _| FitState::default());
+    let (held, open, widest) = state.update(cx, |state, _| {
+        let held = state.prepare(separators, gap);
+        (held, state.open, state.widest_rest())
+    });
+    let mut items = items.into_iter();
+    let fitting = items
+        .by_ref()
+        .take(held)
+        .map(|item| item.into_element(size))
+        .collect();
+    let rest: Vec<_> = items
+        .filter(|item| !matches!(item, ToolbarItem::Separator))
+        .map(|item| item.into_element(size))
+        .collect();
+    let opened = state.clone();
+    let more = Popover::new(part("more"))
+        .anchor(Anchor::TopRight)
+        .p_1()
+        .open(open)
+        .on_open_change(move |open, _, cx| {
+            opened.update(cx, |state, cx| {
+                state.open = *open;
+                cx.notify();
+            });
+        })
+        .trigger(
+            Button::new("toolbar-more")
+                .icon(IconName::Ellipsis)
+                .tooltip(t!("AppBar.more"))
+                .prepare_for_toolbar()
+                .with_size(size)
+                .w(MORE),
+        )
+        // The arrow keys move between these too.
+        .child(
+            BaseToolbar::new(part("rest"))
+                .disabled(disabled)
+                .flex_wrap()
+                .flex_row_dir(cx)
+                .items_center()
+                .gap_1()
+                // Groups wrap, but none is wider than its row.
+                .max_w(widest.max(px(260.)))
+                .children(rest),
+        )
+        .into_any_element();
+    Fit::new(fitting, more, state)
 }
 
 #[cfg(test)]

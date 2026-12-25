@@ -90,7 +90,7 @@ impl Render for Workspace {
 | `set_empty_text` | `(impl Into<SharedString>, cx)` | `"No commands match."` | Text when nothing matches. |
 | `set_width` | `(Pixels, cx)` | `520 px` | The widest the palette grows. |
 | `set_input_size` | `(Size, cx)` | `Size::Medium` | The size of the search field. |
-| `set_row_height` | `(Pixels, cx)` | `32 px` | The height of each row. |
+| `set_row_height` | `(Pixels, cx)` | `40 px` | The height of each row. |
 | `set_keep_groups` | `(bool, cx)` | `false` | Keep matches under their group headings while typing. |
 | `set_select_first` | `(bool, cx)` | `true` | Select the first row as soon as the palette shows. |
 | `set_escape_hint` | `(bool, cx)` | `false` | Show an Esc key at the end of the field. |
@@ -103,6 +103,7 @@ impl Render for Workspace {
 | `PaletteCommand::icon` | `impl IconNamed` | none | An icon before the name, from the component set or the full catalog. |
 | `PaletteCommand::keys` | `&'static str` | none | The shortcut shown on the row, such as `"cmd-shift-p"`. |
 | `PaletteCommand::meta` | `impl Into<SharedString>` | none | A quiet note at the end of the row, such as a date. |
+| `PaletteCommand::detail` | `impl Into<SharedString>` | none | A few quiet words after the name, such as what it acts on. |
 | `PaletteCommand::unavailable` | `impl Into<SharedString>` | none | Greys the row out and says why it cannot run now. |
 
 [`CommandPalette`]: https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/extra/src/command_palette.rs
@@ -127,6 +128,7 @@ impl Render for Workspace {
 ## Motion
 
 - The highlight moves to the active row at once, with no slide
+- The list scrolls just far enough to keep the highlighted row in view
 - A command that cannot run keeps its place in the list, greyed, so the
   layout does not shift when it becomes available
 

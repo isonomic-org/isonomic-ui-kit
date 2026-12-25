@@ -48,15 +48,15 @@ fn tools(cx: &App) -> Vec<WorkbenchTool> {
         WorkbenchTool::new("mail", "Mail", AssetIcon::Email)
             .color(theme.danger)
             .scope("Read & send · priya@northwind.test")
-            .last("Sent the weekly digest", "2 h ago")
+            .last("Mailed the Monday summary", "2 h ago")
             .detail("Account", "priya@northwind.test")
             .detail("May", "Read and send"),
         WorkbenchTool::new("calendar", "Calendar", AssetIcon::Calendar)
             .color(theme.info)
-            .scope("Read & book · Work")
+            .scope("View & post · Team")
             .last("Booked the design sync", "Yesterday")
-            .detail("Calendar", "Work")
-            .detail("May", "Read and book"),
+            .detail("Calendar", "Team")
+            .detail("May", "View and post"),
         WorkbenchTool::new("drive", "Shared drive", AssetIcon::FolderShared)
             .color(theme.success)
             .scope("Read & share · Product")
@@ -77,7 +77,7 @@ fn files(cx: &App) -> Vec<WorkbenchFile> {
             .icon(AssetIcon::Document, theme.info)
             .meta("3 pages")
             .detail("Added", "Today, 09:12"),
-        WorkbenchFile::new("numbers", "q3-metrics.csv")
+        WorkbenchFile::new("numbers", "may-figures.csv")
             .icon(AssetIcon::Csv, theme.success)
             .meta("24 KB")
             .detail("Added", "Today, 09:13"),

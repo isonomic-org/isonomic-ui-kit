@@ -24,8 +24,8 @@ use isonomic_ui::*;
 
 fn author() -> impl IntoElement {
     Avatar::new()
-        .name("Priya Raman")
-        .src("https://images.example.org/team/priya.png")
+        .name("Asha Rowan")
+        .src("https://images.example.org/team/asha.png")
 }
 ```
 
@@ -170,7 +170,7 @@ fn with_more_mark() -> impl IntoElement {
         .ellipsis()
         .child(Avatar::new().name("Olu Bello"))
         .child(Avatar::new().name("Camille Roy"))
-        .child(Avatar::new().name("Dev Patel"))
+        .child(Avatar::new().name("Raj Mehta"))
         .child(Avatar::new().name("Nora Haddad"))
         .child(Avatar::new().name("Pablo Ruiz"))
 }
@@ -262,9 +262,9 @@ fn profile_header(cx: &App) -> impl IntoElement {
     h_flex()
         .gap_3()
         .items_center()
-        .child(Avatar::new().name("Mei Tanaka").large())
+        .child(Avatar::new().name("Yuki Mori").large())
         .child(
-            v_flex().child("Mei Tanaka").child(
+            v_flex().child("Yuki Mori").child(
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)

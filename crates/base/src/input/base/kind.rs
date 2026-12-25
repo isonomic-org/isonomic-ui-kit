@@ -14,7 +14,7 @@
 //!
 //! A method that only makes sense for one mode lives in that mode's `impl`
 //! block, so it does not exist on the others: `InputState` has no `auto_grow`
-//! or `soft_wrap`, `TextareaState` has no `masked` or `line_number`, and only
+//! or `soft_wrap`, `TextareaState` has no `pattern` or `line_number`, and only
 //! `EditorState` performs code actions. Methods shared by the two multi-line
 //! modes go on [`MultiLineMode`]. Reaching for the wrong one is a compile
 //! error rather than a debug assertion.

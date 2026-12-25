@@ -50,7 +50,7 @@ impl Render for AgentTimeSplitStory {
                 TimeSlice::new("idle", "Idle", 2. * HOUR + 12. * MINUTE),
             ],
         )
-        .title("Support agent this week")
+        .title("Help desk bot, past week")
         .live(true)
         .on_action("Open", |_, _| {});
 

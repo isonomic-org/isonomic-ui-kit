@@ -391,6 +391,10 @@ impl SliderState {
     ) {
         self.dragging = true;
         let bounds = self.bounds;
+        // A slider with no room has no places to choose from.
+        if bounds.size.along(axis) <= px(0.) {
+            return;
+        }
         let step = self.step;
 
         let inner_pos = self.offset_along(axis, position, cx);
@@ -625,6 +629,7 @@ pub struct Slider {
     axis: Axis,
     disabled: bool,
     accessibility_label: Option<SharedString>,
+    accessibility_value: Option<SharedString>,
     focus: Option<FocusHandle>,
     base: Div,
     children: Vec<AnyElement>,
@@ -637,6 +642,7 @@ impl Slider {
             axis: Axis::Horizontal,
             disabled: false,
             accessibility_label: None,
+            accessibility_value: None,
             focus: None,
             base: div(),
             children: Vec::new(),
@@ -666,6 +672,13 @@ impl Slider {
     /// Sets the label exposed to accessibility clients.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Sets how the value is said to accessibility clients, where the bare
+    /// number would not say enough, such as "10 of 90 seconds".
+    pub fn accessibility_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.accessibility_value = Some(value.into());
         self
     }
 
@@ -706,6 +719,9 @@ impl RenderOnce for Slider {
             .role(Role::Slider)
             .when_some(self.accessibility_label, |this, label| {
                 this.aria_label(label)
+            })
+            .when_some(self.accessibility_value, |this, value| {
+                this.aria_value(value)
             })
             .aria_numeric_value(state.value().end() as f64)
             .aria_min_numeric_value(state.min_value() as f64)
@@ -1143,6 +1159,24 @@ mod tests {
             .default_value(10.);
         let percentage = state.percentage().end;
         assert!((percentage - (1. / 3.)).abs() < 0.0001);
+    }
+
+    #[gpui::test]
+    fn a_track_without_room_keeps_the_value(cx: &mut gpui::TestAppContext) {
+        let cx = cx.add_empty_window();
+        let state = cx.new(|_| SliderState::new().step(0.).default_value(40.));
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                state.update_value_by_position(
+                    Axis::Horizontal,
+                    gpui::point(px(0.), px(0.)),
+                    false,
+                    window,
+                    cx,
+                );
+                assert_eq!(state.value(), SliderValue::Single(40.));
+            });
+        });
     }
 
     #[gpui::test]

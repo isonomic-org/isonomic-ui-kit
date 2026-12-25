@@ -11,19 +11,23 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{
+    KeyStopExt as _, Tone, pixel_mark, resting_shadow, round_corners, wire_stroke,
+};
 
 /// How worrying a branch is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -103,6 +107,7 @@ impl Branch {
     }
 }
 
+type StepHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type PickHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// A decision and the branches open from it.
@@ -113,7 +118,11 @@ pub struct OptionTree {
     question: SharedString,
     options: Vec<Branch>,
     chosen: Option<SharedString>,
+    asked_by: Option<(SharedString, Option<SharedString>)>,
+    detail: Option<SharedString>,
+    place: Option<(usize, usize)>,
     on_pick: Option<PickHandler>,
+    on_step: Option<StepHandler>,
 }
 
 impl OptionTree {
@@ -129,13 +138,46 @@ impl OptionTree {
             question: question.into(),
             options,
             chosen: None,
+            asked_by: None,
+            detail: None,
+            place: None,
             on_pick: None,
+            on_step: None,
         }
     }
 
     /// The option picked, if any.
     pub fn chosen(mut self, id: Option<SharedString>) -> Self {
         self.chosen = id;
+        self
+    }
+
+    /// Name the assistant asking, and the model it runs on.
+    pub fn asked_by(
+        mut self,
+        name: impl Into<SharedString>,
+        model: Option<impl Into<SharedString>>,
+    ) -> Self {
+        self.asked_by = Some((name.into(), model.map(Into::into)));
+        self
+    }
+
+    /// Say more about what has to be decided, under the question.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    /// Say which of several waiting decisions this is, counted from one.
+    pub fn place(mut self, at: usize, of: usize) -> Self {
+        self.place = Some((at, of));
+        self
+    }
+
+    /// Run when the person asks for the next decision (`true`) or the one
+    /// before.
+    pub fn on_step(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_step = Some(Rc::new(handler));
         self
     }
 
@@ -155,6 +197,13 @@ impl Styled for OptionTree {
     }
 }
 
+/// How far down a card its line comes in.
+const ANCHOR: f32 = 20.;
+/// How wide the lines between columns are.
+const WIRE: f32 = 36.;
+/// The space under each branch.
+const GAP: f32 = 10.;
+
 struct Paint {
     ink: Hsla,
     quiet: Hsla,
@@ -165,156 +214,225 @@ struct Paint {
     danger: Hsla,
 }
 
-fn node(tree: &OptionTree, paint: &Paint, branch: &Branch, top: bool, cx: &mut App) -> AnyElement {
+/// The lines into one branch: off the trunk with a round turn, and the trunk
+/// on down to the branches after it.
+fn wire(ix: usize, count: usize, own: Hsla, trunk: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds: Bounds<Pixels>, _, window, _| {
+            let (left, right) = (
+                bounds.left().to_f64() as f32,
+                bounds.right().to_f64() as f32,
+            );
+            let (top, bottom) = (
+                bounds.top().to_f64() as f32,
+                bounds.bottom().to_f64() as f32,
+            );
+            let (turn, y) = (left + (right - left) / 2., top + ANCHOR);
+            if ix + 1 < count {
+                let from = if ix == 0 { y + 6. } else { top };
+                wire_stroke(&[(turn, from), (turn, bottom)], 1.25, trunk, window);
+            }
+            let points = if ix == 0 {
+                vec![(left, y), (right, y)]
+            } else {
+                vec![(turn, top), (turn, y), (right, y)]
+            };
+            wire_stroke(&round_corners(&points, 8.), 1.25, own, window);
+            if ix == 0 && count > 1 {
+                let bend = [(turn - 6., y), (turn, y), (turn, y + 6.)];
+                wire_stroke(&round_corners(&bend, 6.), 1.25, trunk, window);
+            }
+        },
+    )
+    .flex_none()
+    .self_stretch()
+    .w(px(WIRE))
+}
+
+/// The branches out of a card, one under the other, each with its line.
+fn fan(cards: Vec<(AnyElement, bool, bool)>, paint: &Paint) -> impl IntoElement {
+    let count = cards.len();
+    let trunk = paint.line;
+    let accent = paint.accent;
+    v_flex().children(
+        cards
+            .into_iter()
+            .enumerate()
+            .map(move |(ix, (card, lit, faint))| {
+                let own = if lit { accent } else { trunk };
+                h_flex()
+                    .items_start()
+                    .when(faint, |this| this.opacity(0.5))
+                    .child(wire(ix, count, own, trunk))
+                    .child(div().pb(px(GAP)).child(card))
+            }),
+    )
+}
+
+fn describe(branch: &Branch) -> String {
+    format!(
+        "{}. {}{}{}",
+        branch.label,
+        branch.detail,
+        branch
+            .risk_note
+            .as_ref()
+            .map(|n| format!(". Risk: {n}"))
+            .unwrap_or_default(),
+        if branch.recommended {
+            ". Recommended"
+        } else {
+            ""
+        }
+    )
+}
+
+fn node(
+    tree: &OptionTree,
+    paint: &Paint,
+    branch: &Branch,
+    number: Option<usize>,
+    cx: &App,
+) -> AnyElement {
     let chosen = tree.chosen.as_ref() == Some(&branch.id);
+    let top = number.is_some();
     let flag = match branch.risk {
         BranchRisk::None => None,
         BranchRisk::Some => Some(paint.warning),
         BranchRisk::High => Some(paint.danger),
     };
-    let card = v_flex()
-        .id(ElementId::NamedChild(
-            tree.id.clone().into(),
-            format!("branch-{}", branch.id).into(),
-        ))
-        .w(px(210.))
-        .flex_none()
-        .gap_1()
-        .p_2p5()
-        .rounded(px(8.))
-        .border_1()
-        .border_color(if chosen {
-            paint.accent
-        } else if branch.recommended {
-            paint.accent.opacity(0.5)
-        } else {
-            paint.line
-        })
-        .when(chosen, |this| this.border_2())
-        .bg(paint.fill)
-        .shadow(resting_shadow(cx))
-        .role(Role::Group)
-        .aria_label(format!(
-            "{}. {}{}{}",
-            branch.label,
-            branch.detail,
-            branch
-                .risk_note
-                .as_ref()
-                .map(|n| format!(". Risk: {n}"))
-                .unwrap_or_default(),
-            if branch.recommended {
-                ". Recommended"
-            } else {
-                ""
-            }
-        ))
-        .aria_selected(chosen)
+    let words = v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap_0p5()
         .child(
-            h_flex()
-                .gap_1p5()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .font_medium()
-                        .line_height(relative(1.3))
-                        .child(branch.label.clone()),
-                )
-                .when(branch.recommended, |this| {
-                    this.child(Icon::new(IconName::Star).xsmall().text_color(paint.accent))
-                }),
+            div()
+                .text_label()
+                .line_height(px(20.))
+                .child(branch.label.clone()),
         )
+        .when(top && branch.recommended, |this| {
+            this.child(
+                div()
+                    .text_caption()
+                    .text_color(paint.accent)
+                    .child("Agent\u{2019}s pick"),
+            )
+        })
         .child(
             div()
                 .text_caption()
                 .text_color(paint.quiet)
-                .line_height(relative(1.4))
+                .line_height(px(17.))
                 .child(branch.detail.clone()),
         )
         .children(branch.risk_note.clone().zip(flag).map(|(note, color)| {
-            h_flex()
-                .gap_1()
-                .text_caption()
-                .text_color(color)
-                .child(Icon::new(IconName::TriangleAlert).xsmall())
-                .child(div().min_w_0().child(note))
+            div().flex().pt_0p5().child(
+                div()
+                    .min_w_0()
+                    .px_1p5()
+                    .rounded(px(4.))
+                    .bg(color.opacity(0.13))
+                    .text_caption()
+                    .line_height(px(18.))
+                    .text_color(color)
+                    .child(note),
+            )
+        }));
+    let card = h_flex()
+        .id(ElementId::NamedChild(
+            tree.id.clone().into(),
+            format!("{}-{}", if top { "pick" } else { "branch" }, branch.id).into(),
+        ))
+        .w(px(if top { 236. } else { 220. }))
+        .flex_none()
+        .items_start()
+        .gap_2p5()
+        .px_3()
+        .py(px(10.))
+        .rounded(px(10.))
+        .aria_label(describe(branch))
+        .children(number.map(|n| {
+            div()
+                .flex_none()
+                .mt_px()
+                .size(px(18.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(5.))
+                .map(|this| {
+                    if chosen {
+                        this.bg(paint.accent)
+                            .child(Icon::new(IconName::Check).xsmall().text_color(paint.fill))
+                    } else {
+                        this.bg(look::ink::wash_strong(cx))
+                            .text_label_small()
+                            .text_color(paint.quiet)
+                            .child((n + 1).to_string())
+                    }
+                })
         }))
-        .when(top, |this| {
+        .child(words)
+        .map(|this| {
+            if !top {
+                return this
+                    .role(Role::Group)
+                    .bg(look::ink::wash(cx))
+                    .into_any_element();
+            }
             let pick = tree.on_pick.clone();
             let id = branch.id.clone();
-            this.child(
-                div().pt_1().child(
-                    Button::new(ElementId::NamedChild(
-                        tree.id.clone().into(),
-                        format!("pick-{}", branch.id).into(),
-                    ))
-                    .xsmall()
-                    .map(|b| if chosen { b.primary() } else { b.outline() })
-                    .label(if chosen { "Picked" } else { "Pick this" })
-                    .accessibility_label(format!("Pick {}", branch.label))
-                    .on_click(move |_, window, cx| {
-                        if let Some(pick) = &pick {
-                            pick(&id, window, cx);
-                        }
-                    }),
-                ),
-            )
+            this.role(Role::Button)
+                .aria_selected(chosen)
+                .bg(paint.fill)
+                .shadow(resting_shadow(cx))
+                .when(chosen, |this| {
+                    this.border_1()
+                        .border_color(paint.accent)
+                        .px(px(11.))
+                        .py(px(9.))
+                })
+                .cursor_pointer()
+                .press_tint_on(paint.fill, cx)
+                .key_stop(cx)
+                .on_click(move |_, window, cx| {
+                    if let Some(pick) = &pick {
+                        pick(&id, window, cx);
+                    }
+                })
+                .into_any_element()
         });
-
     if branch.children.is_empty() {
-        return card.into_any_element();
+        return card;
     }
-    let count = branch.children.len();
-    let children: Vec<_> = branch
+    let children = branch
         .children
         .iter()
-        .enumerate()
-        .map(|(ix, child)| {
-            let stroke = if child.recommended {
-                paint.accent
-            } else {
-                paint.line
-            };
-            h_flex()
-                .items_start()
-                .child(
-                    v_flex()
-                        .w(px(16.))
-                        .flex_none()
-                        .self_stretch()
-                        .child(
-                            div()
-                                .h(px(22.))
-                                .w_full()
-                                .border_b_1()
-                                .border_color(stroke)
-                                .when(ix > 0, |this| this.border_l_1().border_color(paint.line)),
-                        )
-                        .child(div().flex_1().when(ix + 1 < count, |this| {
-                            this.border_l_1().border_color(paint.line)
-                        })),
-                )
-                .child(div().pb_2().child(node(tree, paint, child, false, cx)))
+        .map(|child| {
+            (
+                node(tree, paint, child, None, cx),
+                child.recommended || chosen,
+                false,
+            )
         })
         .collect();
     h_flex()
         .items_start()
         .child(card)
-        .child(
-            div()
-                .w(px(12.))
-                .h(px(22.))
-                .flex_none()
-                .border_b_1()
-                .border_color(if branch.children.iter().any(|c| c.recommended) {
-                    paint.accent
-                } else {
-                    paint.line
-                }),
-        )
-        .child(v_flex().children(children))
+        .child(fan(children, paint))
         .into_any_element()
+}
+
+/// A key as it is drawn in a hint.
+fn key_cap(words: impl Into<SharedString>, cx: &App) -> impl IntoElement {
+    div()
+        .px_1()
+        .rounded(px(4.))
+        .bg(look::ink::wash_strong(cx))
+        .text_label_small()
+        .child(words.into())
 }
 
 impl RenderOnce for OptionTree {
@@ -324,25 +442,175 @@ impl RenderOnce for OptionTree {
             ink: theme.foreground,
             quiet: theme.muted_foreground,
             fill: theme.background,
-            line: theme.border,
-            accent: theme.primary,
+            line: theme.foreground.opacity(0.2),
+            accent: theme.info,
             warning: Tone::Warning.color(cx),
             danger: Tone::Danger.color(cx),
         };
-        let radius_lg = cx.theme().radius_lg;
+        let radius_lg = theme.radius_lg;
+        let hairline = look::ink::hairline(cx);
         let flagged = self
             .options
             .iter()
             .filter(|o| o.worst_risk() == BranchRisk::High)
             .count();
-        let options: Vec<_> = self
+        let count = self.options.len();
+        let options = self
             .options
             .iter()
-            .map(|option| div().pb_3().child(node(&self, &paint, option, true, cx)))
+            .enumerate()
+            .map(|(ix, option)| {
+                let chosen = self.chosen.as_ref() == Some(&option.id);
+                (
+                    node(&self, &paint, option, Some(ix), cx),
+                    chosen || (self.chosen.is_none() && option.recommended),
+                    self.chosen.is_some() && !chosen,
+                )
+            })
             .collect();
+
+        let source = v_flex()
+            .w(px(224.))
+            .flex_none()
+            .gap_2()
+            .p_3()
+            .rounded(radius_lg)
+            .bg(paint.fill)
+            .shadow(resting_shadow(cx))
+            .children(self.asked_by.clone().map(|(name, model)| {
+                h_flex()
+                    .gap_2p5()
+                    .child(pixel_mark(
+                        ElementId::NamedChild(self.id.clone().into(), "asker".into()),
+                        &name,
+                        paint.accent,
+                        false,
+                        true,
+                        4.,
+                    ))
+                    .child(
+                        v_flex()
+                            .min_w_0()
+                            .child(div().truncate().text_label_small().child(name))
+                            .children(model.map(|model| {
+                                div()
+                                    .truncate()
+                                    .text_caption()
+                                    .text_color(paint.quiet)
+                                    .child(model)
+                            })),
+                    )
+            }))
+            .child(
+                div()
+                    .text_title()
+                    .line_height(px(21.))
+                    .child(self.question.clone()),
+            )
+            .children(self.detail.clone().map(|detail| {
+                div()
+                    .text_caption()
+                    .line_height(px(17.))
+                    .text_color(paint.quiet)
+                    .child(detail)
+            }))
+            .when(flagged > 0, |this| {
+                this.child(
+                    div().flex().child(
+                        div()
+                            .px_1p5()
+                            .rounded(px(4.))
+                            .bg(paint.danger.opacity(0.12))
+                            .text_caption()
+                            .line_height(px(18.))
+                            .text_color(paint.danger)
+                            .child(match flagged {
+                                1 => "High risk on 1 way".to_string(),
+                                n => format!("High risk on {n} ways"),
+                            }),
+                    ),
+                )
+            });
+
+        let pager = self.place.map(|(at, of)| {
+            let step = |id: &'static str, icon: IconName, label: &'static str, next: bool| {
+                let handler = self.on_step.clone();
+                Button::new((self.id.clone(), id))
+                    .ghost()
+                    .xsmall()
+                    .icon(icon)
+                    .accessibility_label(label)
+                    .disabled(handler.is_none() || if next { at >= of } else { at <= 1 })
+                    .on_click(move |_, window, cx| {
+                        if let Some(handler) = &handler {
+                            handler(next, window, cx);
+                        }
+                    })
+            };
+            h_flex()
+                .flex_none()
+                .gap_1()
+                .text_caption()
+                .text_color(paint.quiet)
+                .children((1..=of.min(8)).map(|n| {
+                    div().size(px(5.)).rounded_full().bg(if n == at.min(8) {
+                        paint.ink
+                    } else {
+                        paint.ink.opacity(0.2)
+                    })
+                }))
+                .child(div().px_1().child(format!("{at} of {of}")))
+                .child(step(
+                    "before",
+                    IconName::ChevronLeft,
+                    "Previous decision",
+                    false,
+                ))
+                .child(step("after", IconName::ChevronRight, "Next decision", true))
+        });
+
+        let keys = {
+            let ids: Vec<SharedString> = self.options.iter().map(|o| o.id.clone()).collect();
+            let pick = self.on_pick.clone();
+            let step = self.on_step.clone();
+            let place = self.place;
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let key = event.keystroke.key.as_str();
+                if let (Some(step), Some((at, of))) = (&step, place) {
+                    match key {
+                        "right" if at < of => {
+                            step(true, window, cx);
+                            cx.stop_propagation();
+                            return;
+                        }
+                        "left" if at > 1 => {
+                            step(false, window, cx);
+                            cx.stop_propagation();
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                let picked = key
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| n.checked_sub(1))
+                    .and_then(|ix| ids.get(ix));
+                if let (Some(id), Some(pick)) = (picked, &pick) {
+                    pick(id, window, cx);
+                    cx.stop_propagation();
+                }
+            }
+        };
 
         v_flex()
             .id(self.id.clone())
+            .role(Role::Group)
+            .aria_label(self.question.clone())
+            .on_key_down(keys)
             .w_full()
             .rounded(radius_lg)
             .bg(paint.fill)
@@ -350,22 +618,27 @@ impl RenderOnce for OptionTree {
             .text_body()
             .shadow(resting_shadow(cx))
             .child(
-                v_flex()
-                    .gap_0p5()
-                    .px_4()
-                    .py_3()
+                h_flex()
+                    .gap_2()
+                    .pl_4()
+                    .pr_2()
+                    .h(px(44.))
                     .border_b_1()
-                    .border_color(paint.line)
-                    .child(div().font_medium().child(self.question.clone()))
-                    .child(div().text_caption().text_color(paint.quiet).child(format!(
-                        "{} options{}",
-                        self.options.len(),
-                        if flagged > 0 {
-                            format!(", {flagged} with a high risk on the way")
-                        } else {
-                            String::new()
-                        }
-                    ))),
+                    .border_color(hairline)
+                    .child(
+                        Icon::new(CatalogIcon::Branch)
+                            .small()
+                            .text_color(paint.accent),
+                    )
+                    .child(div().text_label().child("Decision"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_caption()
+                            .text_color(paint.quiet)
+                            .child(format!("{count} options")),
+                    )
+                    .children(pager),
             )
             .child(
                 div()
@@ -374,7 +647,33 @@ impl RenderOnce for OptionTree {
                         "scroll".into(),
                     ))
                     .overflow_x_scroll()
-                    .child(v_flex().p_4().children(options)),
+                    .child(
+                        h_flex()
+                            .items_start()
+                            .px_4()
+                            .pt_5()
+                            .pb_2()
+                            .child(source)
+                            .child(fan(options, &paint)),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .gap_1p5()
+                    .px_4()
+                    .pb_3()
+                    .text_caption()
+                    .text_color(paint.quiet)
+                    .child("Pick a branch")
+                    .child(key_cap("1", cx))
+                    .when(count > 1, |this| {
+                        this.child("\u{2013}")
+                            .child(key_cap(count.min(9).to_string(), cx))
+                    })
+                    .when(
+                        self.on_step.is_some() && self.place.is_some_and(|(at, of)| at < of),
+                        |this| this.child("\u{b7} next").child(key_cap("\u{2192}", cx)),
+                    ),
             )
             .refine_style(&self.style)
     }

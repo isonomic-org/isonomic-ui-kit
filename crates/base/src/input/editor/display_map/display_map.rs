@@ -256,6 +256,15 @@ impl DisplayMap {
         }
     }
 
+    /// Set whether the text is drawn masked. Returns whether it changed.
+    pub(crate) fn set_masked(&mut self, masked: bool, cx: &mut App) -> bool {
+        let changed = self.wrap_map.set_masked(masked, cx);
+        if changed {
+            self.rebuild_fold_projection();
+        }
+        changed
+    }
+
     /// Set font parameters
     pub fn set_font(&mut self, font: Font, font_size: Pixels, cx: &mut App) {
         self.wrap_map.set_font(font, font_size, cx);

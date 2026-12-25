@@ -1,8 +1,8 @@
 # Agent network graph
 
 A live map of a multi-agent system. Assistants, people and tools are the
-nodes, and the lines between them grow thicker the more messages pass
-along them. Lines carrying traffic right now are drawn in the accent
+nodes, and each line between them carries the number of messages that
+passed along it. Lines carrying traffic right now are drawn in the accent
 colour, and nodes in trouble or waiting on someone take a warning or danger
 tone.
 
@@ -241,9 +241,9 @@ fn pinned_layout() -> impl IntoElement {
 | `height` | `f32` | `340.` | Height of the drawing in pixels, never less than 160. |
 | `on_select` | `Fn(Option<&SharedString>, &mut Window, &mut App)` | none | Runs with the node that was clicked or stepped to, or `None` when the selection is cleared. |
 | `NetworkNode::new` | `(id, label, NetworkNodeKind)` | none | One node: `Agent`, `Person` or `Tool`. Each kind has its own icon, and tools get square corners. |
-| `NetworkNode::tone` | `Tone` | `Tone::Neutral` | The node's state, shown in its icon and ring colour. |
+| `NetworkNode::tone` | `Tone` | `Tone::Neutral` | The node's state, shown as a dot at its corner. |
 | `NetworkNode::at` | `(f32, f32)` | ring layout | Pins the node at a spot from 0 to 1 across and down. |
-| `NetworkLink::new` | `(from, to, u32)` | none | A line between two node ids with its message count. The busiest line is the thickest. |
+| `NetworkLink::new` | `(from, to, u32)` | none | A line between two node ids with its message count, drawn on the line. |
 | `NetworkLink::live` | none | not live | Marks the line as in use now, drawn in the accent colour. |
 
 The graph implements `Styled`, so width, margins and other layout styles
@@ -277,8 +277,8 @@ and describe their links.
 - Picking a node fades the unrelated nodes, lines and message counts so
   its neighbourhood stands out.
 - Nodes darken briefly while pressed.
-- Lines in use are shown by colour rather than by moving pulses, so the
-  graph stays calm on screen.
+- A light moves along the lines in use, in the direction of the messages.
+  With reduced motion on it stays still.
 
 ## Responsive behavior
 

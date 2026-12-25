@@ -14,13 +14,15 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     key_hint::KeyHint,
-    v_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
@@ -28,7 +30,7 @@ use isonomic_ui::{
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
 
 /// How much could go wrong if a proposal is approved by mistake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -88,6 +90,55 @@ impl ProposedChange {
     }
 }
 
+/// One line of a changed file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FileLine {
+    /// Unchanged, with its number.
+    Same(u32, SharedString),
+    /// Taken out, with its old number.
+    Removed(u32, SharedString),
+    /// Put in, with its new number.
+    Added(u32, SharedString),
+}
+
+/// A file a proposal would change.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProposedFile {
+    /// Where it is.
+    pub path: SharedString,
+    /// The lines to show; none lists the file with its counts alone.
+    pub lines: Vec<FileLine>,
+    /// How many lines go in and how many come out.
+    pub counts: (usize, usize),
+}
+
+impl ProposedFile {
+    /// Create a file, counting its lines.
+    pub fn new(path: impl Into<SharedString>, lines: Vec<FileLine>) -> Self {
+        let count = |added: bool| {
+            lines
+                .iter()
+                .filter(|line| match line {
+                    FileLine::Same(..) => false,
+                    FileLine::Added(..) => added,
+                    FileLine::Removed(..) => !added,
+                })
+                .count()
+        };
+        Self {
+            path: path.into(),
+            counts: (count(true), count(false)),
+            lines,
+        }
+    }
+
+    /// Set the counts, when only part of the file is shown.
+    pub fn counts(mut self, added: usize, removed: usize) -> Self {
+        self.counts = (added, removed);
+        self
+    }
+}
+
 /// One thing an assistant wants to do.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
@@ -107,6 +158,14 @@ pub struct Proposal {
     pub risk: ProposalRisk,
     /// The fields it would change.
     pub changes: Vec<ProposedChange>,
+    /// What sort of change it is, such as "Payment".
+    pub kind: SharedString,
+    /// The files it would change.
+    pub files: Vec<ProposedFile>,
+    /// Something its assistant wants the reviewer to know.
+    pub note: Option<SharedString>,
+    /// Where it comes from, each with an icon.
+    pub sources: Vec<(IconName, SharedString)>,
     /// What was decided, if anything.
     pub decision: Option<ReviewDecision>,
 }
@@ -127,6 +186,10 @@ impl Proposal {
             order: 0,
             risk,
             changes: Vec::new(),
+            kind: SharedString::default(),
+            files: Vec::new(),
+            note: None,
+            sources: Vec::new(),
             decision: None,
         }
     }
@@ -153,6 +216,30 @@ impl Proposal {
     /// Add a field it would change.
     pub fn change(mut self, change: ProposedChange) -> Self {
         self.changes.push(change);
+        self
+    }
+
+    /// Say what sort of change it is.
+    pub fn kind(mut self, kind: impl Into<SharedString>) -> Self {
+        self.kind = kind.into();
+        self
+    }
+
+    /// Add a file it would change.
+    pub fn file(mut self, file: ProposedFile) -> Self {
+        self.files.push(file);
+        self
+    }
+
+    /// Pass on something its assistant wants the reviewer to know.
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+
+    /// Add something it is based on.
+    pub fn based_on(mut self, icon: IconName, name: impl Into<SharedString>) -> Self {
+        self.sources.push((icon, name.into()));
         self
     }
 
@@ -195,6 +282,25 @@ pub fn next_open(proposals: &[Proposal], from: Option<&str>) -> Option<SharedStr
     walk(false).or_else(|| walk(true))
 }
 
+/// Which proposals the queue lists.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum QueueFilter {
+    #[default]
+    All,
+    High,
+    Skipped,
+}
+
+impl QueueFilter {
+    fn keeps(self, proposal: &Proposal) -> bool {
+        match self {
+            Self::All => true,
+            Self::High => proposal.risk == ProposalRisk::High,
+            Self::Skipped => proposal.decision == Some(ReviewDecision::Skip),
+        }
+    }
+}
+
 type SelectHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type DecideHandler = Rc<dyn Fn(&SharedString, Option<ReviewDecision>, &mut Window, &mut App)>;
 
@@ -208,6 +314,7 @@ pub struct ReviewQueueWorkspace {
     current: Option<SharedString>,
     on_select: Option<SelectHandler>,
     on_decide: Option<DecideHandler>,
+    on_edit: Option<SelectHandler>,
 }
 
 impl ReviewQueueWorkspace {
@@ -221,6 +328,7 @@ impl ReviewQueueWorkspace {
             current: None,
             on_select: None,
             on_decide: None,
+            on_edit: None,
         }
     }
 
@@ -254,6 +362,16 @@ impl ReviewQueueWorkspace {
         self.on_decide = Some(Rc::new(handler));
         self
     }
+
+    /// Offer to change a proposal before deciding on it, and run this when
+    /// that is asked for.
+    pub fn on_edit(
+        mut self,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_edit = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl Styled for ReviewQueueWorkspace {
@@ -271,18 +389,128 @@ fn risk_color(risk: ProposalRisk, cx: &App) -> Hsla {
     }
 }
 
+/// The files a proposal would change: each with its counts, and the lines
+/// that go out and come in.
+fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    let (quiet, success, danger) = (theme.muted_foreground, theme.success, theme.danger);
+    let line = look::ink::hairline(cx);
+    let mono = theme.mono_font_family.clone();
+    v_flex()
+        .rounded(theme.radius)
+        .border_1()
+        .border_color(line)
+        .overflow_hidden()
+        .children(proposal.files.iter().enumerate().map(|(ix, file)| {
+            let (folder, name) = match file.path.rsplit_once('/') {
+                Some((folder, name)) => (format!("{folder}/"), name.to_string()),
+                None => (String::new(), file.path.to_string()),
+            };
+            v_flex()
+                .when(ix > 0, |this| this.border_t_1().border_color(line))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .px_3()
+                        .h(px(32.))
+                        .text_caption()
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().text_color(quiet).child(folder))
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .text_color(success)
+                                .child(format!("+{}", file.counts.0)),
+                        )
+                        .child(
+                            div()
+                                .text_color(danger)
+                                .child(format!("\u{2212}{}", file.counts.1)),
+                        ),
+                )
+                .when(!file.lines.is_empty(), |this| {
+                    this.child(
+                        v_flex()
+                            .py_1()
+                            .border_t_1()
+                            .border_color(line)
+                            .font_family(mono.clone())
+                            .text_caption()
+                            .line_height(px(19.))
+                            .children(file.lines.iter().map(|entry| {
+                                let (at, sign, tone, words) = match entry {
+                                    FileLine::Same(at, words) => (at, "", None, words),
+                                    FileLine::Removed(at, words) => {
+                                        (at, "\u{2212}", Some(danger), words)
+                                    }
+                                    FileLine::Added(at, words) => (at, "+", Some(success), words),
+                                };
+                                h_flex()
+                                    .items_start()
+                                    .gap_2()
+                                    .pl_2()
+                                    .pr_3()
+                                    .when_some(tone, |this, tone| this.bg(tone.opacity(0.08)))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(px(10.))
+                                            .text_color(tone.unwrap_or(quiet))
+                                            .child(sign),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(px(22.))
+                                            .text_right()
+                                            .text_color(tone.unwrap_or(quiet).opacity(0.7))
+                                            .child(at.to_string()),
+                                    )
+                                    .child(div().flex_1().min_w_0().child(words.clone()))
+                            })),
+                    )
+                })
+        }))
+}
+
+/// A note from the assistant that made the proposal.
+fn note_view(from: &SharedString, note: SharedString, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    v_flex()
+        .gap_1()
+        .px_3()
+        .py_2p5()
+        .rounded(theme.radius)
+        .bg(theme.warning.opacity(0.08))
+        .child(
+            h_flex()
+                .gap_1p5()
+                .text_label_small()
+                .text_color(theme.warning)
+                .child(Icon::new(IconName::TriangleAlert).xsmall())
+                .child(format!("Note from {from}")),
+        )
+        .child(div().line_height(px(18.)).child(note))
+}
+
 fn key(text: &'static str) -> Option<KeyHint> {
     Keystroke::parse(text).ok().map(KeyHint::new)
 }
 
 impl RenderOnce for ReviewQueueWorkspace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme();
+        let theme = cx.theme().clone();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
-        let chip = theme.muted;
+        let line = look::ink::hairline(cx);
+        let chip = look::ink::wash_strong(cx);
+        let warning = theme.warning;
+        let accent = theme.info;
         let success = theme.success;
         let danger = theme.danger;
         let radius = theme.radius;
@@ -295,6 +523,11 @@ impl RenderOnce for ReviewQueueWorkspace {
             .read(cx)
             .clone();
         let is_focused = focus.is_focused(window);
+
+        let filter = window.use_keyed_state((self.id.clone(), "filter"), cx, |_, _| {
+            QueueFilter::default()
+        });
+        let shown = *filter.read(cx);
 
         let order = queue_order(&self.proposals);
         let current = self
@@ -325,22 +558,18 @@ impl RenderOnce for ReviewQueueWorkspace {
             count(ReviewDecision::Reject),
             count(ReviewDecision::Skip),
         );
-        let high_open = self
-            .proposals
-            .iter()
-            .filter(|p| p.risk == ProposalRisk::High && p.decision.is_none())
-            .count();
-
         let key_down = {
             let proposals = self.proposals.clone();
             let current = current.clone();
             let select = self.on_select.clone();
             let decide = self.on_decide.clone();
+            let edit = self.on_edit.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let order = queue_order(&proposals);
+                let mut order = queue_order(&proposals);
+                order.retain(|ix| shown.keeps(&proposals[*ix]));
                 let at = current
                     .as_ref()
                     .and_then(|id| order.iter().position(|ix| &proposals[*ix].id == id));
@@ -349,6 +578,17 @@ impl RenderOnce for ReviewQueueWorkspace {
                     "r" => Some(Some(ReviewDecision::Reject)),
                     "s" => Some(Some(ReviewDecision::Skip)),
                     "u" => Some(None),
+                    "e" => {
+                        // A decided one is reopened first.
+                        let open = proposals
+                            .iter()
+                            .any(|p| Some(&p.id) == current.as_ref() && p.decision.is_none());
+                        if let (true, Some(id), Some(edit)) = (open, &current, &edit) {
+                            edit(id, window, cx);
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
                     "j" | "down" | "k" | "up" => {
                         let down = matches!(event.keystroke.key.as_str(), "j" | "down");
                         let next = match at {
@@ -371,8 +611,35 @@ impl RenderOnce for ReviewQueueWorkspace {
             }
         };
 
+        // The mark of whoever proposed it, the same for all they propose.
+        let palette = look::data_palette(cx);
+        let mut askers: Vec<SharedString> = Vec::new();
+        for proposal in &self.proposals {
+            if !askers.contains(&proposal.source) {
+                askers.push(proposal.source.clone());
+            }
+        }
+        let asker = |proposal: &Proposal, cell: f32| {
+            let at = askers
+                .iter()
+                .position(|a| a == &proposal.source)
+                .unwrap_or(0);
+            pixel_mark(
+                ElementId::NamedChild(
+                    self.id.clone().into(),
+                    format!("mark-{}-{cell}", proposal.id).into(),
+                ),
+                &proposal.source,
+                palette[at % palette.len()],
+                false,
+                true,
+                cell,
+            )
+        };
+
         let rows: Vec<_> = order
             .iter()
+            .filter(|ix| shown.keeps(&self.proposals[**ix]))
             .map(|ix| {
                 let proposal = &self.proposals[*ix];
                 let is_current = current.as_ref() == Some(&proposal.id);
@@ -405,16 +672,17 @@ impl RenderOnce for ReviewQueueWorkspace {
                         self.id.clone().into(),
                         format!("row-{}", proposal.id).into(),
                     ))
-                    .gap_2()
-                    .h(px(36.))
+                    .gap_2p5()
                     .px_2()
+                    .py(px(7.))
                     .rounded(radius)
                     .cursor_pointer()
-                    .when(is_current, |this| this.bg(chip))
+                    .when(is_current, |this| this.bg(fill).shadow(resting_shadow(cx)))
                     .when(!is_current, |this| {
-                        this.bg(crate::common::faded(chip.opacity(0.5), hover_fade))
+                        this.bg(crate::common::faded(chip, hover_fade))
                             .on_hover(hover_on_hover)
                     })
+                    .active(|this| this.bg(chip))
                     .role(Role::ListItem)
                     .aria_label(format!(
                         "{}, {}{}",
@@ -435,26 +703,54 @@ impl RenderOnce for ReviewQueueWorkspace {
                     })
                     .child(
                         div()
+                            .relative()
                             .flex_none()
-                            .size(px(8.))
-                            .rounded_full()
-                            .bg(risk_color(proposal.risk, cx)),
+                            .child(asker(proposal, 4.))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .right(px(-4.))
+                                    .bottom(px(-4.))
+                                    .size(px(8.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(fill)
+                                    .bg(risk_color(proposal.risk, cx)),
+                            ),
                     )
                     .child(
-                        div()
+                        v_flex()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .when(decided, |this| this.text_color(quiet))
-                            .when(is_current, |this| this.font_medium())
-                            .child(proposal.title.clone()),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_label()
+                                    .line_height(px(18.))
+                                    .when(decided, |this| this.text_color(quiet))
+                                    .child(proposal.title.clone()),
+                            )
+                            .when(!proposal.kind.is_empty(), |this| {
+                                this.child(
+                                    div()
+                                        .truncate()
+                                        .text_caption()
+                                        .line_height(px(15.))
+                                        .text_color(quiet)
+                                        .child(proposal.kind.clone()),
+                                )
+                            }),
                     )
                     .children(mark)
                     .child(
                         div()
                             .flex_none()
                             .text_caption()
-                            .text_color(quiet)
+                            .text_color(if proposal.risk == ProposalRisk::High && !decided {
+                                warning
+                            } else {
+                                quiet
+                            })
                             .child(proposal.age.clone()),
                     )
             })
@@ -503,44 +799,81 @@ impl RenderOnce for ReviewQueueWorkspace {
                 Some(ReviewDecision::Skip) => Some(("Skipped for now", quiet)),
                 None => None,
             };
-            v_flex()
+            let edit = self.on_edit.clone().map(|edit| {
+                let id = proposal.id.clone();
+                Button::new(ElementId::NamedChild(self.id.clone().into(), "edit".into()))
+                    .small()
+                    .outline()
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .child(Icon::new(CatalogIcon::Edit).xsmall())
+                            .child("Edit")
+                            .children(key("e").map(|hint| hint.appearance(false))),
+                    )
+                    .accessibility_label(format!("Edit {}", proposal.title))
+                    .on_click(move |_, window, cx| edit(&id, window, cx))
+            });
+            let actions = h_flex()
+                .flex_wrap()
+                .gap_2()
+                .px_4()
+                .py_2p5()
+                .border_t_1()
+                .border_color(line)
+                .map(|this| match state {
+                    Some((word, color)) => this
+                        .child(div().text_color(color).font_medium().child(word))
+                        .child(div().flex_1())
+                        .child(button("Reopen", "u", None, false)),
+                    None => this
+                        .child(button("Approve", "a", Some(ReviewDecision::Approve), true))
+                        .children(edit)
+                        .child(button("Reject", "r", Some(ReviewDecision::Reject), false))
+                        .child(button("Skip", "s", Some(ReviewDecision::Skip), false)),
+                });
+            let body = v_flex()
                 .flex_1()
-                .min_w(px(260.))
                 .gap_3()
                 .p_4()
                 .child(
-                    h_flex()
-                        .gap_2()
-                        .child(
-                            h_flex()
-                                .flex_none()
-                                .gap_1()
-                                .px_1p5()
-                                .rounded(px(5.))
-                                .bg(risk_color(proposal.risk, cx).opacity(0.14))
-                                .text_label_small()
-                                .child(
-                                    div()
-                                        .size(px(6.))
-                                        .rounded_full()
-                                        .bg(risk_color(proposal.risk, cx)),
-                                )
-                                .child(proposal.risk.word()),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_caption()
-                                .text_color(quiet)
-                                .child(format!("{} \u{b7} {} ago", proposal.source, proposal.age)),
-                        ),
+                    h_flex().gap_2p5().child(asker(&proposal, 5.)).child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_label()
+                                            .child(proposal.source.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .px_1p5()
+                                            .rounded(px(5.))
+                                            .bg(risk_color(proposal.risk, cx).opacity(0.13))
+                                            .text_color(risk_color(proposal.risk, cx))
+                                            .text_label_small()
+                                            .child(proposal.risk.word()),
+                                    ),
+                            )
+                            .child(div().truncate().text_caption().text_color(quiet).child(
+                                if proposal.kind.is_empty() {
+                                    format!("{} ago", proposal.age)
+                                } else {
+                                    format!("{} \u{b7} {} ago", proposal.kind, proposal.age)
+                                },
+                            )),
+                    ),
                 )
                 .child(
                     div()
-                        .text_base()
-                        .font_medium()
+                        .text_title()
                         .line_height(relative(1.3))
                         .child(proposal.title.clone()),
                 )
@@ -594,20 +927,83 @@ impl RenderOnce for ReviewQueueWorkspace {
                             })),
                     )
                 })
-                .child(h_flex().flex_wrap().gap_2().pt_1().map(|this| {
-                    match state {
-                        Some((word, color)) => this
-                            .child(div().text_color(color).font_medium().child(word))
-                            .child(button("Reopen", "u", None, false)),
-                        None => this
-                            .child(button("Approve", "a", Some(ReviewDecision::Approve), true))
-                            .child(button("Reject", "r", Some(ReviewDecision::Reject), false))
-                            .child(button("Skip", "s", Some(ReviewDecision::Skip), false)),
-                    }
-                }))
+                .when(!proposal.files.is_empty(), |this| {
+                    this.child(files_view(&proposal, cx))
+                })
+                .children(
+                    proposal
+                        .note
+                        .clone()
+                        .map(|note| note_view(&proposal.source, note, cx)),
+                )
+                .when(!proposal.sources.is_empty(), |this| {
+                    this.child(
+                        h_flex()
+                            .flex_wrap()
+                            .gap_3()
+                            .children(proposal.sources.iter().map(|(icon, name)| {
+                                h_flex()
+                                    .gap_1p5()
+                                    .text_caption()
+                                    .text_color(quiet)
+                                    .child(Icon::new(icon.clone()).xsmall())
+                                    .child(name.clone())
+                            })),
+                    )
+                });
+            v_flex().size_full().child(body).child(actions)
         });
 
         let done = total > 0 && decided == total;
+        let oldest = self
+            .proposals
+            .iter()
+            .filter(|p| p.decision.is_none())
+            .min_by_key(|p| p.order)
+            .map(|p| p.age.clone())
+            .filter(|age| !age.is_empty());
+        let tabs: Vec<_> = [
+            (QueueFilter::All, "All"),
+            (QueueFilter::High, "High risk"),
+            (QueueFilter::Skipped, "Skipped"),
+        ]
+        .into_iter()
+        .map(|(which, words)| {
+            let count = self.proposals.iter().filter(|p| which.keeps(p)).count();
+            let on = shown == which;
+            let filter = filter.clone();
+            h_flex()
+                .id(ElementId::NamedChild(
+                    self.id.clone().into(),
+                    format!("filter-{words}").into(),
+                ))
+                .role(Role::Tab)
+                .aria_label(format!("{words}, {count}"))
+                .aria_selected(on)
+                .gap_1p5()
+                .h(px(26.))
+                .px_2()
+                .rounded(radius)
+                .cursor_pointer()
+                .text_label_small()
+                .when(on, |this| this.bg(fill).shadow(resting_shadow(cx)))
+                .when(!on, |this| this.press_tint(cx).text_color(quiet))
+                .key_stop(cx)
+                .child(words)
+                .child(
+                    div()
+                        .text_color(quiet)
+                        .font_weight(isonomic_ui::FontWeight::NORMAL)
+                        .child(count.to_string()),
+                )
+                .on_click(move |_, _, cx| {
+                    filter.update(cx, |filter, cx| {
+                        *filter = which;
+                        cx.notify();
+                    })
+                })
+        })
+        .collect();
         let progress = if total == 0 {
             0.
         } else {
@@ -630,53 +1026,86 @@ impl RenderOnce for ReviewQueueWorkspace {
             .shadow(resting_shadow(cx))
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .child(
-                v_flex()
-                    .gap_2()
+                h_flex()
+                    .flex_wrap()
+                    .gap_x_3()
+                    .gap_y_1()
                     .px_4()
-                    .pt_3()
-                    .pb_2()
+                    .py_3()
                     .border_b_1()
                     .border_color(line)
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(Icon::new(IconName::Inbox).small().text_color(quiet))
-                            .child(div().flex_1().font_medium().child(self.title))
-                            .child(div().text_caption().text_color(quiet).child(if done {
-                                format!("All {total} reviewed")
-                            } else if high_open > 0 {
-                                format!("{} to go, {high_open} high risk", total - decided)
-                            } else {
-                                format!("{} to go", total - decided)
-                            })),
+                            .child(
+                                Icon::new(CatalogIcon::CheckmarkOutline)
+                                    .small()
+                                    .text_color(accent),
+                            )
+                            .child(div().text_label().child(self.title)),
                     )
                     .child(
-                        div().h(px(4.)).rounded_full().bg(chip).child(
+                        div().w(px(72.)).h(px(5.)).rounded_full().bg(chip).child(
                             div()
                                 .h_full()
                                 .rounded_full()
-                                .bg(success)
+                                .bg(accent)
                                 .w(relative(progress)),
                         ),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(format!("{decided} of {total} reviewed"))
+                            .children(oldest.map(|age| {
+                                h_flex()
+                                    .gap_1()
+                                    .child("\u{b7} oldest")
+                                    .child(div().text_color(warning).child(age))
+                            })),
                     ),
             )
             .child(
                 h_flex()
-                    .items_start()
+                    .items_stretch()
                     .flex_wrap()
                     .child(
                         v_flex()
-                            .w(px(280.))
+                            .w(px(260.))
                             .flex_grow(1.)
                             .max_w_full()
-                            .gap_0p5()
-                            .p_2()
-                            .children(rows),
+                            .bg(look::ink::tray(cx))
+                            .child(
+                                h_flex()
+                                    .gap_1()
+                                    .px_2()
+                                    .py_2()
+                                    .border_b_1()
+                                    .border_color(line)
+                                    .children(tabs),
+                            )
+                            .child(v_flex().gap_0p5().p_2().map(|this| {
+                                if rows.is_empty() {
+                                    this.child(
+                                        div()
+                                            .px_2()
+                                            .py_3()
+                                            .text_caption()
+                                            .text_color(quiet)
+                                            .child("Nothing here"),
+                                    )
+                                } else {
+                                    this.children(rows)
+                                }
+                            })),
                     )
                     .child(
                         div()
+                            .w(px(440.))
                             .flex_grow(2.)
-                            .min_w(px(260.))
+                            .max_w_full()
                             .border_l_1()
                             .border_color(line)
                             .map(|this| match detail {

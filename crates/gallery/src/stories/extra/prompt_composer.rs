@@ -51,7 +51,7 @@ const COMMANDS: [(&str, &str, &str); 4] = [
 /// People offered after "@".
 const PEOPLE: [(&str, &str); 3] = [
     ("dana", "Dana Reyes"),
-    ("omar", "Omar Haddad"),
+    ("omar", "Sami Nasser"),
     ("li", "Li Chen"),
 ];
 

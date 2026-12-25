@@ -42,7 +42,7 @@ impl Invites {
                     .note("Design")
                     .checked(true),
                 ChecklistItem::new("tomas", "Tomas Berg").note("Support"),
-                ChecklistItem::new("lena", "Lena Hart")
+                ChecklistItem::new("nora", "Nora Finch")
                     .note("Owner")
                     .checked(true)
                     .locked(),

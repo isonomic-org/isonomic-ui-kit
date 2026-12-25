@@ -20,6 +20,35 @@ tree-sitter = ["dep:tree-sitter", "dep:tree-sitter-json"]
 # tree: no structural folding and no syntax-aware editing. When both are
 # enabled, `tree-sitter` is used.
 syntect = ["dep:syntect", "dep:two-face"]
+# Sound playback: decoding the common formats and the system's sound output.
+audio = ["dep:cpal", "dep:symphonia"]
+# Video playback with the system's own player. macOS only so far.
+video = [
+    "dep:block2",
+    "dep:cpal",
+    "dep:objc2-av-foundation",
+    "dep:objc2-core-foundation",
+    "dep:objc2-core-media",
+    "dep:objc2-core-video",
+    "objc2/exception",
+    "objc2-av-foundation/AVAsset",
+    "objc2-av-foundation/AVAssetTrack",
+    "objc2-av-foundation/AVMediaFormat",
+    "objc2-av-foundation/AVPlayer",
+    "objc2-av-foundation/AVPlayerItem",
+    "objc2-av-foundation/AVPlayerItemOutput",
+    "objc2-av-foundation/AVVideoComposition",
+    "objc2-av-foundation/AVVideoSettings",
+    "objc2-av-foundation/block2",
+    "objc2-av-foundation/objc2-core-foundation",
+    "objc2-av-foundation/objc2-core-media",
+    "objc2-av-foundation/objc2-core-video",
+    "objc2-foundation/NSArray",
+    "objc2-foundation/NSDictionary",
+    "objc2-foundation/NSError",
+    "objc2-foundation/NSURL",
+    "objc2-foundation/NSValue",
+]
 # Speech input: microphone capture and the system speech recognizer.
 speech = [
     "dep:cpal",
@@ -138,6 +167,9 @@ markdown = { version = "1.0.0", features = ["serde"] }
 
 enum-iterator = "2.1.0"
 itertools = "0.13.0"
+# GPUI already decodes with it; here it only names the frame type a smaller copy
+# of a picture is stored in.
+image = { version = "0.25", default-features = false }
 once_cell = "1.19.0"
 paste = "1"
 uuid = "1.10"
@@ -161,6 +193,9 @@ instant.workspace = true
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 smol.workspace = true
 cpal = { version = "0.15.3", optional = true }
+symphonia = { version = "0.6.1", optional = true, default-features = false, features = [
+    "aac", "adpcm", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav",
+] }
 tree-sitter = { version = "0.26.13", optional = true }
 tree-sitter-astro-next = { version="0.1.1", optional = true }
 tree-sitter-bash = { version = "0.23.3", optional = true }
@@ -218,6 +253,20 @@ objc2-av-foundation = { version = "0.3", default-features = false, features = [
     "std",
     "AVCaptureDevice",
     "AVMediaFormat",
+], optional = true }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "CFCGTypes",
+], optional = true }
+objc2-core-media = { version = "0.3", default-features = false, features = [
+    "std",
+    "CMTime",
+], optional = true }
+objc2-core-video = { version = "0.3", default-features = false, features = [
+    "std",
+    "CVBuffer",
+    "CVImageBuffer",
+    "CVPixelBuffer",
 ], optional = true }
 objc2-avf-audio = { version = "0.3", default-features = false, features = [
     "std",

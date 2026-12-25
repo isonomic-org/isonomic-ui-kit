@@ -142,6 +142,11 @@ impl WrapMap {
         self.wrapper.set_tab_size(tab_size, cx)
     }
 
+    /// Set whether the text is drawn masked. Returns whether it changed.
+    pub(super) fn set_masked(&mut self, masked: bool, cx: &mut App) -> bool {
+        self.wrapper.set_masked(masked, cx)
+    }
+
     /// Set font parameters
     pub(super) fn set_font(&mut self, font: Font, font_size: Pixels, cx: &mut App) {
         self.wrapper.set_font(font, font_size, cx);

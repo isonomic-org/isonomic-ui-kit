@@ -31,12 +31,15 @@ icon. A long title ends in an ellipsis.
 | Method | What it does |
 |---|---|
 | `media` | The icon or picture at the start. |
+| `icon` | Any icon at the start: one from the catalog (`isonomic_ui::assets::IconName`) or from the component set. |
 | `secondary` | A quieter line under the title. |
 | `trailing` | A control at the end, such as a remove button or a badge. |
 | `picked` | Marks it as the picked row. |
 | `disabled` | Turns it off. |
 | `compact` | Uses the dense layout. |
 | `on_click` | Runs when the row is clicked, or Enter or Space is pressed on it. |
+
+Tests find a row by the id given to `new`.
 
 ## Accessibility
 

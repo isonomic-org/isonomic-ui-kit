@@ -8,8 +8,8 @@ the old words struck through beside the new ones.
 ## Overview
 
 Assistants editing a document next to you, shown the way a multiplayer
-editor shows teammates. The document is laid out word by word; a side
-panel lists everyone present with where they are, and every open
+editor shows teammates. The document is laid out word by word; the
+header shows everyone present, and a side panel lists every open
 suggestion with Accept and Reject buttons.
 
 ## When to use
@@ -178,7 +178,7 @@ struct Review {
 impl Render for Review {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
-        LiveCursorsOverlay::new("review", "Quarterly letter", self.paragraphs.clone())
+        LiveCursorsOverlay::new("review", "Annual newsletter", self.paragraphs.clone())
             .people(vec![Collaborator::agent("copy", "Copy editor")], Vec::new())
             .suggestions(self.open.clone())
             .on_resolve(move |id, accepted, _window, cx| {
@@ -205,6 +205,8 @@ impl Render for Review {
 | `new` | `(impl Into<ElementId>, impl Into<SharedString>, Vec<SharedString>)` | required | The id, the document's title and its paragraphs. |
 | `people` | `(Vec<Collaborator>, Vec<Presence>)` | empty | Everyone in the document and where each of them is; someone with no presence is listed as away. |
 | `suggestions` | `Vec<WordSuggestion>` | empty | Changes waiting for a decision. |
+| `place` | `impl Into<SharedString>` | none | Where the document lives, before its title. |
+| `table` | `Vec<Vec<SharedString>>` | none | Rows for a Table tab beside the document; the first row is the header. |
 | `on_resolve` | `Fn(&SharedString, bool, &mut Window, &mut App)` | none | Called with a suggestion's id and whether it was accepted. |
 
 ### Collaborator
@@ -212,8 +214,10 @@ impl Render for Review {
 | Field | Type | Description |
 | --- | --- | --- |
 | `id` | `SharedString` | Identifies them in presences and suggestions. |
-| `name` | `SharedString` | Shown on their cursor flag and in the side list. |
+| `name` | `SharedString` | Shown on their cursor flag and on their mark. |
 | `agent` | `bool` | An assistant gets a bot icon, a person a user icon. |
+| `doing` | `Option<SharedString>` | What they are doing, in the bubble at their cursor. |
+| `cost` | `Option<SharedString>` | What they have spent, beside their name. |
 
 `Collaborator::person(id, name)` and `Collaborator::agent(id, name)` build
 one of each.
@@ -248,15 +252,15 @@ draws, and is handy in tests.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the Reject and Accept buttons of each suggestion |
+| `Tab` | Moves through the Doc and Table tabs, Accept all, and the Reject and Accept buttons of each suggestion |
 | `Enter` or `Space` | Presses the focused button |
 
 ## Accessibility
 
 - The document is real text; cursors, flags and selection tints are
   drawn decoration around the words.
-- The side list spells out who is present and where, such as "selecting
-  3 words in paragraph 1", so the information does not rest on colour.
+- Every cursor carries its owner's name, so who is where does not rest on
+  colour.
 - Each suggestion shows its author's name, the old words and the new ones
   as text, with labelled Accept and Reject buttons.
 

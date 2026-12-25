@@ -14,6 +14,7 @@ use isonomic_ui::{
     test::TestWindowExt as _,
 };
 use isonomic_ui_extra::command_palette::{CommandPalette, PaletteCommand};
+use isonomic_ui_extra::media_list_row::MediaListRow;
 use isonomic_ui_extra::model_picker::{self, ModelOption, ModelPicker};
 
 struct Harness {
@@ -168,4 +169,92 @@ fn rows_are_found_by_their_own_ids(cx: &mut TestAppContext) {
         assert!(window.try_find("menu-rename").is_some());
     })
     .unwrap();
+}
+
+struct Rows;
+
+impl Render for Rows {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            MediaListRow::new("snippet-7", "Sign-off")
+                .icon(isonomic_ui::assets::IconName::Mic)
+                .secondary("Best, Sam")
+                .picked(true),
+        )
+    }
+}
+
+#[isonomic_ui::test]
+fn list_rows_are_found_by_id(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let window = cx.update(|cx| {
+        isonomic_ui::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Rows))
+            .expect("open test window")
+            .0
+    });
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let row = window.find("snippet-7");
+        assert_eq!(row.role(), Some(Role::ListItem));
+        assert_eq!(row.label(), Some("Sign-off, Best, Sam, picked"));
+        assert_eq!(row.selected(), Some(true));
+    })
+    .unwrap();
+}
+
+struct LongPalette(Entity<CommandPalette>);
+
+impl Render for LongPalette {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(self.0.clone())
+    }
+}
+
+#[isonomic_ui::test]
+fn arrow_keys_keep_the_selected_command_in_view(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let window = cx.update(|cx| {
+        isonomic_ui::open_window(WindowOptions::default(), cx, |window, cx| {
+            let palette = cx.new(|cx| {
+                let commands = (0..40)
+                    .map(|ix| {
+                        PaletteCommand::new(format!("c{ix}"), "Actions", format!("Command {ix}"))
+                    })
+                    .collect();
+                CommandPalette::new(commands, window, cx)
+            });
+            isonomic_ui::Focusable::focus_handle(palette.read(cx), cx).focus(window, cx);
+            cx.new(|_| LongPalette(palette))
+        })
+        .expect("open test window")
+        .0
+    });
+    cx.run_until_parked();
+    let in_view = |id: &'static str, cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let list = window.find("palette-list").bounds();
+            let row = window.find(ElementId::Name(id.into())).bounds();
+            row.top() >= list.top() && row.bottom() <= list.bottom()
+        })
+        .unwrap()
+    };
+    let press = |key: &'static str, times: usize, cx: &mut TestAppContext| {
+        for _ in 0..times {
+            cx.update_window(window, |_, window, cx| window.press(key, cx))
+                .unwrap();
+            cx.run_until_parked();
+        }
+    };
+
+    assert!(!in_view("command-c20", cx));
+    press("down", 20, cx);
+    assert!(in_view("command-c20", cx));
+    // Up from the first row wraps to the last, and down comes back.
+    press("up", 21, cx);
+    assert!(in_view("command-c39", cx));
+    press("down", 1, cx);
+    assert!(in_view("command-c0", cx));
 }

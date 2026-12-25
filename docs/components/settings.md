@@ -322,7 +322,8 @@ fn telemetry() -> SettingItem {
 
 ### Disabled
 
-A disabled row is dimmed and its built-in field stops responding. A row
+A disabled row is dimmed and its built-in field stops responding. Its
+description keeps its full strength, so use it to say why. A row
 drawn with `render` is dimmed too; read `options.is_disabled()` to turn its
 own controls off.
 
@@ -595,6 +596,40 @@ fn engine(models: Vec<SettingItem>, limits: Vec<SettingItem>) -> SettingPage {
 }
 ```
 
+### Rows in a search of your own
+
+`SettingPage::rows` lists every row of a page, so a search elsewhere in the
+application can offer "Reduce motion" and not only "Appearance". Give each row
+an `id`, and open the one that is picked with
+`SettingsSelection::select_item_id`: it shows the row's page, on its tab,
+scrolled to the row, and clears a query in the settings' own search box that
+would hide it. `select_item` does the same by position. Rows of sub-pages are
+not listed.
+
+```rust
+use isonomic_ui::component::command::CommandItem;
+use isonomic_ui::component::setting::{SettingPage, SettingsSelection};
+use isonomic_ui::*;
+
+fn setting_commands(pages: &[SettingPage]) -> Vec<(ElementId, CommandItem)> {
+    pages
+        .iter()
+        .flat_map(|page| page.rows())
+        .filter_map(|row| {
+            let command = CommandItem::new()
+                .label(row.item.title()?.clone())
+                .description(row.page_title.clone())
+                .keywords(row.item.search_keywords().to_vec());
+            Some((row.item.element_id()?.clone(), command))
+        })
+        .collect()
+}
+
+fn open_setting(selection: &Entity<SettingsSelection>, id: ElementId, cx: &mut App) {
+    selection.update(cx, |selection, cx| selection.select_item_id(id, cx));
+}
+```
+
 ### Dialogs and other blocks
 
 A row opens a dialog the same way it opens a sub-page: its closure calls
@@ -623,7 +658,12 @@ fn delete_row() -> SettingItem {
 - `SelectIndex`: a page index and an optional group index
 - `SettingsSelection`: the page, tabs and sub-pages on display, held by the
   app through `Settings::selection`: `select_page`, `select_page_key`,
-  `select_group`, `select_tab`, `open_sub_page` and `back`
+  `select_group`, `select_item`, `select_item_id`, `select_tab`,
+  `open_sub_page` and `back`
+- `SettingRow`: a row listed by `SettingPage::rows`, with `page_title`,
+  `group_title`, `group_ix`, `item_ix` and the `item` itself
+- `SettingItem` can be read back with `title`, `description_text`,
+  `search_keywords` and `element_id`
 - `SettingPage` also takes `key`, `section`, `tabs` and `sub_page`;
   `SettingGroup` takes `tab`; `SettingItem::link` makes a row that leads
   somewhere

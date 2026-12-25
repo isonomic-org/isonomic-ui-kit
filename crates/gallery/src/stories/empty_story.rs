@@ -255,14 +255,14 @@ impl Render for EmptyStory {
                                     .media(
                                         EmptyMedia::new().child(
                                             Avatar::new()
-                                                .name("Alex Morgan")
+                                                .name("Robin Ellis")
                                                 .src("https://github.com/identicons/aster.png"),
                                         ),
                                     )
-                                    .title(EmptyTitle::new().child("Alex is offline"))
+                                    .title(EmptyTitle::new().child("Robin is offline"))
                                     .description(
                                         EmptyDescription::new().child(
-                                            "You can leave a message for Alex to read when they're back.",
+                                            "You can leave a message for Robin to read when they're back.",
                                         ),
                                     ),
                             )
@@ -273,7 +273,7 @@ impl Render for EmptyStory {
                                         .label("Leave a message…")
                                         .on_click(|_, window, cx| {
                                             window.open_dialog(cx, |dialog, _, _| {
-                                                dialog.title("Message Alex").child(
+                                                dialog.title("Message Robin").child(
                                                     "Your message composer can open here while the empty state stays in the background.",
                                                 )
                                             });
@@ -292,9 +292,9 @@ impl Render for EmptyStory {
                                     .media(
                                         EmptyMedia::new().child(
                                             AvatarGroup::new()
-                                                .child(Avatar::new().name("Alex Morgan").src("https://github.com/identicons/aster.png"))
-                                                .child(Avatar::new().name("Taylor Lee").src("https://github.com/identicons/birch.png"))
-                                                .child(Avatar::new().name("Sam Chen").src("https://github.com/identicons/cedar.png")),
+                                                .child(Avatar::new().name("Robin Ellis").src("https://github.com/identicons/aster.png"))
+                                                .child(Avatar::new().name("Casey Ward").src("https://github.com/identicons/birch.png"))
+                                                .child(Avatar::new().name("Jo Park").src("https://github.com/identicons/cedar.png")),
                                         ),
                                     )
                                     .title(EmptyTitle::new().child("No team members"))

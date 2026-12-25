@@ -153,6 +153,8 @@ fn overnight(now: u32) -> impl IntoElement {
 | `tasks` | `Vec<LaneTask>` | empty | The blocks, each placed on the lane its `lane` field names. |
 | `handoffs` | `Vec<LaneHandoff>` | empty | Arrows between lanes. |
 | `decisions` | `Vec<LaneDecision>` | empty | Square marks on a lane. |
+| `title` | `impl Into<SharedString>` | none | A heading, with how many agents are running or need someone beside it. |
+| `model` | `(lane id, model)` | none | The model a lane's agent runs on, under its name. |
 | `selected` | `Option<SharedString>` | `None` | The id of the selected task or decision. |
 | `on_select` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the id of the block or mark that was pressed. |
 | `Styled` methods | | | Refine the outer frame, for example its width. |
@@ -164,6 +166,7 @@ fn overnight(now: u32) -> impl IntoElement {
 | `LaneTask::new` | id, lane id, `u32` start, `u32` end, label | none | A finished task, in seconds from the same origin as `now`. |
 | `running` | | | Clears the end so the block reaches now, and tints it as info. |
 | `tone` | `Tone` | `Tone::Success` | How the task went. |
+| `icon` | `IconName` | none | An icon before the label. |
 
 ### LaneHandoff and LaneDecision
 
@@ -179,6 +182,8 @@ fn overnight(now: u32) -> impl IntoElement {
 
 | Key | Action |
 | --- | --- |
+| `Tab` | Moves through the task blocks and the decision marks |
+| `Enter` / `Space` | Selects the focused one |
 | Click | Selects a task block or a decision mark and names it in the footer |
 
 ## Accessibility

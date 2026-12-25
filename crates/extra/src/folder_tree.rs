@@ -12,13 +12,15 @@ use std::collections::HashSet;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, look, press_fills, v_flex,
 };
 use isonomic_ui::{
     App, Context, ElementId, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
+
+use crate::common::focus_ring_shadow;
 
 /// A folder or a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,7 +158,7 @@ impl FolderTree {
             open: HashSet::new(),
             picked: None,
             label: label.into(),
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
         }
     }
 
@@ -241,7 +243,8 @@ impl Render for FolderTree {
         let quiet = theme.muted_foreground;
         let line = theme.border;
         let picked_bg = theme.accent;
-        let hover = theme.muted.opacity(0.6);
+        let hover = look::ink::wash_strong(cx);
+        let (_, held) = press_fills(isonomic_ui::transparent_black(), cx);
         let ring = theme.ring;
         let focused = self.focus.is_focused(window);
         let rows = visible_rows(&self.nodes, &self.open);
@@ -274,7 +277,10 @@ impl Render for FolderTree {
                 .cursor_pointer()
                 .when(picked, |this| this.bg(picked_bg))
                 .when(picked && focused, |this| this.border_1().border_color(ring))
-                .when(!picked, |this| this.bg(crate::common::faded(hover, fade)))
+                .when(!picked, |this| {
+                    this.bg(crate::common::faded(hover, fade))
+                        .active(move |style| style.bg(held))
+                })
                 .on_hover(on_hover)
                 .role(Role::TreeItem)
                 .aria_level(row.depth + 1)
@@ -355,6 +361,12 @@ impl Render for FolderTree {
         v_flex()
             .id("folder-tree")
             .track_focus(&self.focus)
+            // Until a row is picked the ring is the tree's own.
+            .when(self.picked.is_none(), |this| {
+                let ring = focus_ring_shadow(true, cx);
+                this.rounded(px(6.))
+                    .focus_visible(move |style| style.shadow(vec![ring]))
+            })
             .gap_px()
             .role(Role::Tree)
             .aria_label(self.label.clone())

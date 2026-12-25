@@ -10,9 +10,8 @@ use std::{rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, button::Button, h_flex,
+    v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
@@ -21,7 +20,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::{figure_beside, shell, shell_header};
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -161,6 +160,7 @@ pub struct ToolActivity {
     tools: Vec<ActivityTool>,
     days: Vec<ActivityDay>,
     unit: SharedString,
+    names: bool,
     action_label: SharedString,
     on_action: Option<ActionHandler>,
 }
@@ -178,6 +178,7 @@ impl ToolActivity {
             tools: tools.into_iter().collect(),
             days: days.into_iter().collect(),
             unit: "calls".into(),
+            names: false,
             action_label: "Open".into(),
             on_action: None,
         }
@@ -191,6 +192,13 @@ impl ToolActivity {
     /// What a count is: "calls" by default.
     pub fn unit(mut self, unit: impl Into<SharedString>) -> Self {
         self.unit = unit.into();
+        self
+    }
+
+    /// Name every tool with its total beside its row of dots. Off by default:
+    /// the card stays small and the dot under the pointer names its tool.
+    pub fn names(mut self, names: bool) -> Self {
+        self.names = names;
         self
     }
 
@@ -262,8 +270,9 @@ impl RenderOnce for ToolActivity {
         let quiet = theme.muted_foreground;
         let off = theme.foreground.opacity(0.07);
 
-        // Every other day is labelled, counted back from today.
-        let labelled = |day: usize| (days - 1 - day) % 2 == 0;
+        // A day in four is labelled, or in two for a short run, counted back from today.
+        let every = if days > 8 { 4 } else { 2 };
+        let labelled = |day: usize| (days - 1 - day).is_multiple_of(every);
         // The oldest days fade out at the left edge.
         let edge = |day: usize| [0.35_f32, 0.7].get(day).copied().unwrap_or(1.);
         // Picking a dot steps back everything off its day and its tool.
@@ -289,84 +298,93 @@ impl RenderOnce for ToolActivity {
             })
             .collect();
         let picked_dot = picked;
+        let pointed = picked_state.clone();
         let field = div().id(part("field".into())).with_animation(
             part("wave".into()),
             Animation::new(Duration::from_millis(560)).with_easing(|t| 1. - (1. - t).powi(2)),
             move |this, wave| {
                 this.child(
-                    v_flex()
-                        .gap(px(6.))
-                        .children(field_rows.iter().enumerate().map(|(row, dots)| {
-                            h_flex()
-                                .h(px(20.))
-                                .items_center()
-                                .justify_between()
-                                .children(dots.iter().enumerate().map(
-                                    |(day, (color, strength, order))| {
-                                        let shown = ((wave * 1.4 - order) / 0.4).clamp(0., 1.);
-                                        let size = DOT * shown;
-                                        let here = picked_dot == Some((row, day));
-                                        div()
-                                            .flex_none()
-                                            .size(px(DOT + 4.))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .rounded_full()
-                                            .when(here, |this| this.border_1().border_color(ink))
-                                            .child(
-                                                div()
-                                                    .size(px(size))
-                                                    .rounded_full()
-                                                    .bg(*color)
-                                                    .opacity(*strength),
-                                            )
-                                    },
-                                ))
-                        })),
+                    v_flex().children(field_rows.iter().enumerate().map(|(row, dots)| {
+                        h_flex()
+                            .h(px(DOT + 6.))
+                            .items_center()
+                            .justify_between()
+                            .children(dots.iter().enumerate().map(
+                                |(day, (color, strength, order))| {
+                                    let shown = ((wave * 1.4 - order) / 0.4).clamp(0., 1.);
+                                    let size = DOT * shown;
+                                    let here = picked_dot == Some((row, day));
+                                    let pointed = pointed.clone();
+                                    div()
+                                        .id(("dot", row * 1000 + day))
+                                        .on_hover(move |over, _, cx| {
+                                            pointed.update(cx, |picked, cx| {
+                                                if *over {
+                                                    *picked = Some((row, day));
+                                                } else if *picked == Some((row, day)) {
+                                                    *picked = None;
+                                                }
+                                                cx.notify();
+                                            })
+                                        })
+                                        .flex_none()
+                                        .size(px(DOT + 6.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded_full()
+                                        .when(here, |this| this.border_1().border_color(ink))
+                                        .child(
+                                            div()
+                                                .size(px(size))
+                                                .rounded_full()
+                                                .bg(*color)
+                                                .opacity(*strength),
+                                        )
+                                },
+                            ))
+                    })),
                 )
             },
         );
 
-        let names = v_flex()
-            .gap(px(6.))
-            .children(self.tools.iter().enumerate().map(|(row, tool)| {
-                let tool_total: u64 = calls[row].iter().sum();
-                h_flex()
-                    .h(px(20.))
-                    .gap_2()
-                    .opacity(match picked {
-                        Some((at, _)) if at != row => 1. - 0.7 * fade,
-                        _ => 1.,
-                    })
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(8.))
-                            .rounded_full()
-                            .bg(colors[row]),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_body()
-                            .text_color(ink)
-                            .child(tool.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(compact(tool_total)),
-                    )
-            }));
+        let names = v_flex().children(self.tools.iter().enumerate().map(|(row, tool)| {
+            let tool_total: u64 = calls[row].iter().sum();
+            h_flex()
+                .h(px(DOT + 6.))
+                .gap_2()
+                .opacity(match picked {
+                    Some((at, _)) if at != row => 1. - 0.7 * fade,
+                    _ => 1.,
+                })
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(8.))
+                        .rounded_full()
+                        .bg(colors[row]),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_body()
+                        .text_color(ink)
+                        .child(tool.name.clone()),
+                )
+                .child(
+                    div()
+                        .text_caption()
+                        .text_color(quiet)
+                        .child(compact(tool_total)),
+                )
+        }));
 
         let day_labels = h_flex().justify_between().children((0..days).map(|day| {
             div()
                 .flex_none()
-                .w(px(DOT + 4.))
+                .w(px(DOT + 6.))
                 .flex()
                 .justify_center()
                 .text_caption()
@@ -388,9 +406,20 @@ impl RenderOnce for ToolActivity {
             compact(total),
             compact(today)
         );
-        let line = match picked {
-            Some((row, day)) => describe(row, day),
-            None => format!("{} {unit} in all, {} today", compact(total), compact(today)),
+        // The figure beside the dots is the dot picked, else the whole run.
+        let (tag, tag_value, value, note) = match picked {
+            Some((row, day)) => (
+                self.days[day].label.to_uppercase(),
+                Some((self.tools[row].name.clone(), colors[row])),
+                format!("{} {unit}", compact(calls[row][day])),
+                format!("{} in all", compact(calls[row].iter().sum())),
+            ),
+            None => (
+                "TODAY".to_string(),
+                Some((compact(today).into(), theme.magenta)),
+                format!("{} {unit}", compact(total)),
+                format!("{days} days \u{b7} {rows} tools"),
+            ),
         };
 
         let chart = {
@@ -419,7 +448,7 @@ impl RenderOnce for ToolActivity {
                         cx.stop_propagation();
                     }
                 })
-                .child(names.w(px(132.)).flex_none())
+                .when(self.names, |this| this.child(names.w(px(132.)).flex_none()))
                 .child(
                     v_flex()
                         .flex_1()
@@ -432,9 +461,10 @@ impl RenderOnce for ToolActivity {
 
         let action = self.on_action.clone().map(|handler| {
             Button::new(part("action".into()))
-                .ghost()
+                .outline()
                 .small()
                 .label(self.action_label.clone())
+                .child(Icon::new(CatalogIcon::ArrowRight).size(px(14.)))
                 .on_click(move |_, window, cx| handler(window, cx))
                 .into_any_element()
         });
@@ -445,11 +475,11 @@ impl RenderOnce for ToolActivity {
             .child(shell_header(
                 Some(Icon::new(CatalogIcon::Flash)),
                 self.title.clone(),
-                Some(div().child(line).into_any_element()),
+                None,
                 action,
                 cx,
             ))
-            .child(panel(cx).p_4().child(chart))
+            .child(figure_beside(tag, tag_value, value, note, chart, cx))
             .refine_style(&self.style)
     }
 }

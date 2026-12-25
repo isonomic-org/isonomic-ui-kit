@@ -1526,7 +1526,7 @@ impl ButtonVariant {
 /// The opacity of a button's whole body. Disabled, it keeps its look and
 /// fades to 40%; loading, it stays at full strength, the spinner says it is
 /// busy.
-fn body_opacity(disabled: bool, _loading: bool) -> f32 {
+pub(super) fn body_opacity(disabled: bool, _loading: bool) -> f32 {
     if disabled { 0.4 } else { 1. }
 }
 
@@ -2271,8 +2271,8 @@ mod tests {
             let theme = cx.theme();
             let clear = gpui::transparent_black();
             assert_eq!(theme.button_danger, theme.red.mix_oklab(clear, 0.08));
-            assert_eq!(theme.button_danger_hover, theme.red.mix_oklab(clear, 0.12));
-            assert_eq!(theme.button_danger_active, theme.red.mix_oklab(clear, 0.12));
+            assert_eq!(theme.button_danger_hover, theme.red.mix_oklab(clear, 0.16));
+            assert_eq!(theme.button_danger_active, theme.red.mix_oklab(clear, 0.22));
             assert_eq!(theme.button_danger_foreground, theme.danger);
         });
     }

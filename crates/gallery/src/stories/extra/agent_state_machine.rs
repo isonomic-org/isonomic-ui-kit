@@ -49,31 +49,31 @@ impl Render for AgentStateMachineStory {
                 .color(theme.magenta)
                 .tools(["Tracker"])
                 .visits(3)
-                .time(6_000.)
+                .time(7_000.)
                 .description("Works out what to look up next"),
-            MachineState::new("tool", "Calling tool")
+            MachineState::new("tool", "Using a tool")
                 .color(theme.cyan)
                 .tools(["Repo", "Search", "Docs", "Sheets"])
                 .visits(4)
-                .time(19_000.),
-            MachineState::new("ask", "Waiting for you")
+                .time(23_000.),
+            MachineState::new("ask", "Holding for you")
                 .kind(StateKind::Waiting)
                 .visits(1)
-                .time(42_000.)
-                .description("Wants to open a pull request on the shop repo"),
+                .time(36_000.)
+                .description("Wants to open a change request on the app repo"),
             MachineState::new("write", "Writing answer")
                 .visits(1)
-                .time(8_000.),
+                .time(9_000.),
             MachineState::new("fail", "Gave up").kind(StateKind::Error),
             MachineState::new("done", "Done").kind(StateKind::Final),
         ];
         let transitions = [
-            MachineTransition::new("plan", "tool", "needs data").count(3),
-            MachineTransition::new("tool", "tool", "timeout, retry")
+            MachineTransition::new("plan", "tool", "lacks facts").count(3),
+            MachineTransition::new("tool", "tool", "slow, try again")
                 .count(1)
-                .detail("The search tool timed out after 30s"),
-            MachineTransition::new("tool", "plan", "not enough").count(2),
-            MachineTransition::new("plan", "ask", "needs approval").count(1),
+                .detail("The search tool gave no reply in 45s"),
+            MachineTransition::new("tool", "plan", "too little").count(2),
+            MachineTransition::new("plan", "ask", "asks to act").count(1),
             MachineTransition::new("ask", "tool", "approved"),
             MachineTransition::new("tool", "write", "has enough").count(1),
             MachineTransition::new("write", "done", "answered"),
@@ -85,7 +85,7 @@ impl Render for AgentStateMachineStory {
 
         v_flex().items_start().gap_6().child(
             AgentStateMachine::new("agent-state-machine", "Atlas", states, transitions)
-                .title("Research agent")
+                .title("Study assistant")
                 .model("Large reasoning")
                 .current(current)
                 .on_approve(move |_, _, cx| {

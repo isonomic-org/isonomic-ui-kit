@@ -40,7 +40,7 @@ const PANEL_HEIGHT: f32 = 640.;
 fn team() -> Vec<Identity> {
     vec![
         Identity::agent("Leafline assistant").presence(Presence::Online),
-        Identity::person("Priya Nair").presence(Presence::Online),
+        Identity::person("Asha Menon").presence(Presence::Online),
         Identity::person("Sam Okoro").presence(Presence::Away),
     ]
 }
@@ -58,7 +58,7 @@ impl SupportWidgetScreenStory {
         cx.new(|cx| {
             let fresh = cx.new(|cx| PromptComposer::new("Ask a question\u{2026}", window, cx));
             fresh.update(cx, |composer, cx| composer.set_dictation(false, cx));
-            let handed = cx.new(|cx| PromptComposer::new("Write to Priya\u{2026}", window, cx));
+            let handed = cx.new(|cx| PromptComposer::new("Write to Asha\u{2026}", window, cx));
             handed.update(cx, |composer, cx| {
                 composer.set_dictation(false, cx);
                 composer.set_attachments(
@@ -88,7 +88,7 @@ impl SupportWidgetScreenStory {
             .child(if handed {
                 IdentityAvatar::new(
                     (id, 0usize),
-                    Identity::person("Priya Nair").presence(Presence::Online),
+                    Identity::person("Asha Menon").presence(Presence::Online),
                 )
                 .size(32.)
                 .into_any_element()
@@ -102,7 +102,7 @@ impl SupportWidgetScreenStory {
                     .flex_1()
                     .min_w_0()
                     .child(div().text_sm().font_medium().child(if handed {
-                        "Priya, plant care team"
+                        "Asha, plant care team"
                     } else {
                         "Leafline help"
                     }))
@@ -218,7 +218,7 @@ impl SupportWidgetScreenStory {
                     .child(
                         IdentityAvatar::new(
                             "handoff-person",
-                            Identity::person("Priya Nair").presence(Presence::Online),
+                            Identity::person("Asha Menon").presence(Presence::Online),
                         )
                         .size(24.),
                     )
@@ -227,7 +227,7 @@ impl SupportWidgetScreenStory {
                             .flex_1()
                             .text_sm()
                             .font_medium()
-                            .child("Handing you to Priya"),
+                            .child("Handing you to Asha"),
                     )
                     .child(
                         StatusBadge::new("handoff-wait", "In line")
@@ -269,7 +269,7 @@ impl SupportWidgetScreenStory {
             ThreadMessage::new(
                 "handoff",
                 Speaker::Assistant,
-                "Handing you to Priya",
+                "Handing you to Asha",
                 NOW - MINUTE,
             )
             .content(handoff),

@@ -95,6 +95,7 @@ pub struct TextareaStory {
     textarea_no_wrap: Entity<TextareaState>,
     textarea_auto_grow_no_wrap: Entity<TextareaState>,
     textarea_invalid: Entity<TextareaState>,
+    textarea_masked: Entity<TextareaState>,
     chat_input: Entity<TextareaState>,
     chat_messages: Vec<String>,
     composer: Entity<TextareaState>,
@@ -198,6 +199,14 @@ impl TextareaStory {
                 .default_value("Teh release notes: search reslts now load fastr.")
         });
 
+        let textarea_masked = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(3, 8)
+                .masked(true)
+                .default_value(
+                    "maple river stone cloud amber field\nwinter paper lantern ocean quiet harbor",
+                )
+        });
         let textarea_invalid = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 4)
@@ -243,6 +252,7 @@ impl TextareaStory {
             textarea_no_wrap,
             textarea_auto_grow_no_wrap,
             textarea_invalid,
+            textarea_masked,
             chat_input,
             chat_messages: Vec::new(),
             composer,
@@ -348,6 +358,25 @@ impl Render for TextareaStory {
                 section("Auto Grow with No Wrap")
                     .w(px(560.))
                     .child(Textarea::new(&self.textarea_auto_grow_no_wrap).with_size(self.size)),
+            )
+            .child(
+                section("Masked").w(px(560.)).child(
+                    v_flex()
+                        .w_full()
+                        .gap_2()
+                        .child(
+                            Textarea::new(&self.textarea_masked)
+                                .accessibility_label("Recovery phrase"),
+                        )
+                        .child(
+                            Button::new("textarea-reveal")
+                                .label("Show or hide")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.textarea_masked
+                                        .update(cx, |state, cx| state.toggle_masked(window, cx));
+                                })),
+                        ),
+                ),
             )
             .child(
                 section("Invalid")

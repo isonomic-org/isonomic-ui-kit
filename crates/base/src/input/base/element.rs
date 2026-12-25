@@ -21,7 +21,11 @@ use std::{collections::BTreeSet, ops::Range, rc::Rc};
 
 use crate::{
     Scrollbar,
-    input::{RopeExt as _, blink_cursor::CURSOR_WIDTH, display_map::LineLayout},
+    input::{
+        RopeExt as _,
+        blink_cursor::CURSOR_WIDTH,
+        display_map::{LineLayout, mask_line},
+    },
 };
 
 use super::{
@@ -239,6 +243,7 @@ pub(super) struct LongestLineKey {
     document_revision: u64,
     row: usize,
     len: usize,
+    masked: bool,
     font: gpui::Font,
     text_size: Pixels,
     wrap_width: Option<Pixels>,
@@ -1007,7 +1012,7 @@ impl<M: InputModeKind> TextElement<M> {
                     return line_origin + pos;
                 }
             }
-            if state.masked {
+            if state.masks_by_char() {
                 return line_origin;
             }
             point(
@@ -1044,7 +1049,7 @@ impl<M: InputModeKind> TextElement<M> {
 
             let sel_start_row = state.text.offset_to_point(selected_range.start).row;
             let sel_end_row = state.text.offset_to_point(selected_range.end).row;
-            if state.masked {
+            if state.masks_by_char() {
                 selected_range.start = masked_display_offset(&state.text, selected_range.start);
                 selected_range.end = masked_display_offset(&state.text, selected_range.end);
                 cursor = masked_display_offset(&state.text, cursor);
@@ -1313,7 +1318,8 @@ impl<M: InputModeKind> TextElement<M> {
         cx: &mut App,
     ) -> Vec<(Path<Pixels>, bool)> {
         let state = self.state.read(cx);
-        if !state.search_session.is_active() {
+        // Matches would show where a masked value holds the query.
+        if state.masked || !state.search_session.is_active() {
             return vec![];
         }
         let ranges = state.search_session.matcher.matched_ranges();
@@ -1401,7 +1407,7 @@ impl<M: InputModeKind> TextElement<M> {
                 continue;
             }
 
-            if state.masked {
+            if state.masks_by_char() {
                 selected_range.start = masked_display_offset(&state.text, selected_range.start);
                 selected_range.end = masked_display_offset(&state.text, selected_range.end);
             }
@@ -2755,7 +2761,10 @@ impl<M: InputModeKind> TextElement<M> {
         let mut run_offset = 0;
 
         for (vi, &buffer_line) in last_layout.visible_buffer_lines.iter().enumerate() {
-            let line_text: String = display_text.slice_line(buffer_line).into();
+            let mut line_text: String = display_text.slice_line(buffer_line).into();
+            if state.masks_by_byte() {
+                line_text = mask_line(&line_text);
+            }
             let line_item = state
                 .display_map
                 .line(buffer_line)
@@ -3259,6 +3268,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
             state.display_map.set_font(font, text_size, cx);
             let tab_size = state.mode.tab_size().tab_size;
             state.display_map.set_tab_size(tab_size, cx);
+            state.sync_mask(cx);
             state.display_map.ensure_text_prepared(&state.text, cx);
             if cx.reduce_motion() {
                 state.overscroll.reset();
@@ -3283,7 +3293,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
                 &Rope::from(placeholder.as_str()),
                 dim(state.editor_style.placeholder),
             )
-        } else if state.masked {
+        } else if state.masks_by_char() {
             (
                 &Rope::from(MASK_CHAR.to_string().repeat(text.chars().count())),
                 fg,
@@ -3356,7 +3366,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
 
         // For password input (masked: true), convert byte offsets to masked display byte offsets so that
         // layout_match_range and position_for_index work in the correct coordinate space.
-        let (visible_line_byte_offsets, visible_range_offset) = if state.masked {
+        let (visible_line_byte_offsets, visible_range_offset) = if state.masks_by_char() {
             let offsets = visible_line_byte_offsets
                 .iter()
                 .map(|&o| masked_display_offset(&text, o))
@@ -3413,7 +3423,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
         let ime_marked_range = ime_marked_display_range(
             &text,
             state.ime_marked_range.as_ref().map(|m| m.start..m.end),
-            state.masked,
+            state.masks_by_char(),
         );
 
         let runs = if let (false, Some(highlight_styles)) = (is_empty, highlight_styles) {
@@ -3488,6 +3498,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
                 document_revision: state.document_revision,
                 row: longest_row,
                 len: longest_line.len(),
+                masked: state.masked,
                 font: style.font(),
                 text_size,
                 wrap_width,
@@ -3500,7 +3511,11 @@ impl<M: InputModeKind> Element for TextElement<M> {
             longest_line_width = match cached {
                 Some((_, width)) => width.max(widest_laid_out_line),
                 None => {
-                    let longest_line: SharedString = longest_line.to_string().into();
+                    let mut longest_line = longest_line.to_string();
+                    if state.masks_by_byte() {
+                        longest_line = mask_line(&longest_line);
+                    }
+                    let longest_line: SharedString = longest_line.into();
                     let tab_stop =
                         tab_stop_width(window.text_system(), &key.font, text_size, key.tab_size);
                     let shaped = window.text_system().shape_line(

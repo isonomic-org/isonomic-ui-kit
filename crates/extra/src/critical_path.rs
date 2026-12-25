@@ -22,7 +22,7 @@ use isonomic_ui::{
     Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{pixel_mark, resting_shadow, round_corners, stretch, wire_port, wire_stroke};
 
 type DurationFormat = Rc<dyn Fn(f64) -> String>;
 type ChangeHandler = Rc<dyn Fn(&WhatIf, &mut Window, &mut App)>;
@@ -519,6 +519,7 @@ impl RenderOnce for CriticalPath {
                     .unwrap_or(quiet)
             })
             .collect();
+        let ticks = axis_times(scale);
         let on_path: Vec<bool> = (0..count).map(|ix| now.critical.contains(&ix)).collect();
         let format = self.format.clone();
 
@@ -624,20 +625,16 @@ impl RenderOnce for CriticalPath {
                         for &dep in deps {
                             let from = point(x(placed[dep].0 + placed[dep].1), y(rows[dep]));
                             let to = point(x(placed[ix].0), y(rows[ix]));
-                            let mut path = PathBuilder::stroke(px(1.));
-                            path.move_to(from);
-                            let bend = from.x + px(6.);
-                            path.line_to(point(bend, from.y));
-                            path.line_to(point(bend, to.y));
-                            path.line_to(to);
-                            let color = if on_path[ix] && on_path[dep] {
-                                ink.opacity(0.55)
-                            } else {
-                                ink.opacity(0.18)
-                            };
-                            if let Ok(path) = path.build() {
-                                window.paint_path(path, color);
-                            }
+                            let main = on_path[ix] && on_path[dep];
+                            let color = ink.opacity(if main { 0.6 } else { 0.28 });
+                            paint_link(
+                                (from.x.to_f64() as f32, from.y.to_f64() as f32),
+                                (to.x.to_f64() as f32, to.y.to_f64() as f32),
+                                color,
+                                background,
+                                !main,
+                                window,
+                            );
                         }
                     }
                 },
@@ -676,7 +673,15 @@ impl RenderOnce for CriticalPath {
                         .h(px(1.))
                         .bg(line)
                 }))
-                .child(arrows)
+                .children(ticks.iter().map(|at| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(isonomic_ui::relative((*at / scale) as f32))
+                        .w(px(1.))
+                        .bg(line.opacity(0.7))
+                }))
                 .child(
                     div().absolute().inset_0().with_animation(
                         part("grow".into()),
@@ -699,8 +704,11 @@ impl RenderOnce for CriticalPath {
                                     let (fill, edge, dim) = span_paint(colors[ix], on_path[ix]);
                                     let ring = ring_color;
                                     let ui = ui.clone();
+                                    let pick = ui.clone();
                                     div()
                                         .id(("span", ix))
+                                        .role(Role::Button)
+                                        .aria_label(spans[ix].name.clone())
                                         .absolute()
                                         .top(px(LANE * row as f32 + 7.))
                                         .h(px(LANE - 14.))
@@ -713,7 +721,17 @@ impl RenderOnce for CriticalPath {
                                         .border_color(edge)
                                         // Off the path a span is faint until pointed at.
                                         .opacity(dim)
-                                        .hover(|this| this.opacity(1.))
+                                        .cursor_pointer()
+                                        .hover(|this| this.opacity(1.).bg(colors[ix].opacity(0.22)))
+                                        .active(|this| this.bg(colors[ix].opacity(0.3)))
+                                        .on_click(move |_, _, cx| {
+                                            pick.update(cx, |ui, cx| {
+                                                let again = ui.focused == Some(ix) && ui.open;
+                                                ui.focused = Some(ix);
+                                                ui.open = !again;
+                                                cx.notify();
+                                            })
+                                        })
                                         // Focus is a 2px ring outside the span.
                                         .when(here, |this| {
                                             this.shadow(vec![isonomic_ui::BoxShadow {
@@ -767,14 +785,24 @@ impl RenderOnce for CriticalPath {
                         },
                     ),
                 )
+                .child(arrows)
                 .child(
                     div()
                         .absolute()
-                        .top_0()
+                        .top(px(-4.))
                         .bottom_0()
                         .left(isonomic_ui::relative(end_at))
                         .w(px(1.5))
-                        .bg(ink.opacity(0.6)),
+                        .bg(ink.opacity(0.6))
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(-3.))
+                                .left(px(-2.25))
+                                .size(px(6.))
+                                .rounded_full()
+                                .bg(ink),
+                        ),
                 )
                 .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
                     let Some((ix, from_x, from)) = ui_move.read(cx).drag else {
@@ -807,16 +835,22 @@ impl RenderOnce for CriticalPath {
                     .map(|lane| (lane.name.clone(), lane.model.clone()))
                     .unwrap_or_else(|| ("Other".into(), None));
                 let mark = lane_marks.get(row).copied().unwrap_or(quiet);
-                v_flex()
+                h_flex()
                     .h(px(LANE))
-                    .justify_center()
+                    .gap_2()
                     .pl(px(16.))
                     .pr(px(10.))
+                    .child(pixel_mark(
+                        part(format!("mark-{row}")),
+                        &name,
+                        mark,
+                        false,
+                        true,
+                        4.,
+                    ))
                     .child(
-                        h_flex()
-                            .gap_2()
+                        v_flex()
                             .min_w_0()
-                            .child(div().flex_none().size(px(16.)).rounded(px(4.)).bg(mark))
                             .child(
                                 div()
                                     .truncate()
@@ -824,17 +858,18 @@ impl RenderOnce for CriticalPath {
                                     .line_height(px(16.))
                                     .text_color(ink)
                                     .child(name),
-                            ),
+                            )
+                            .when_some(model, |this, model| {
+                                this.child(
+                                    div()
+                                        .truncate()
+                                        .text_caption()
+                                        .line_height(px(14.))
+                                        .text_color(quiet)
+                                        .child(model),
+                                )
+                            }),
                     )
-                    .when_some(model, |this, model| {
-                        this.child(
-                            div()
-                                .truncate()
-                                .text_caption()
-                                .text_color(quiet)
-                                .child(model),
-                        )
-                    })
             }));
 
         let card = focused.filter(|_| open).map(|ix| {
@@ -980,12 +1015,32 @@ impl RenderOnce for CriticalPath {
                     ),
             )
             .child(reset);
-        let eyebrow = div()
-            .w(px(NAMES))
-            .pl(px(16.))
-            .text_eyebrow()
+        let eyebrow = h_flex()
+            .pr_4()
             .text_color(quiet)
-            .child("AGENT");
+            .child(
+                div()
+                    .w(px(NAMES))
+                    .flex_none()
+                    .pl(px(16.))
+                    .text_eyebrow()
+                    .child("AGENT"),
+            )
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .h(px(16.))
+                    .text_caption()
+                    .children(ticks.iter().map(|at| {
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(isonomic_ui::relative((*at / scale) as f32))
+                            .whitespace_nowrap()
+                            .child(format(*at))
+                    })),
+            );
 
         v_flex()
             .id(self.id.clone())
@@ -1012,6 +1067,93 @@ impl RenderOnce for CriticalPath {
             )
             .refine_style(&self.style)
     }
+}
+
+/// Even times along the axis, about five of them, at tidy values.
+fn axis_times(end: f64) -> Vec<f64> {
+    let rough = (end / 5.).max(1.);
+    let unit = 10f64.powf(rough.log10().floor());
+    let step = [1., 2., 5., 10.]
+        .into_iter()
+        .map(|n| n * unit)
+        .find(|step| *step >= rough)
+        .unwrap_or(10. * unit);
+    (0..)
+        .map(|n| n as f64 * step)
+        .take_while(|at| *at < end)
+        .collect()
+}
+
+/// Draw a link from the end of one span to the start of the next: a port
+/// where it leaves, a rounded turn, and an arrowhead where it lands. Links
+/// off the path are dashed.
+fn paint_link(
+    from: (f32, f32),
+    to: (f32, f32),
+    color: Hsla,
+    paper: Hsla,
+    dashed: bool,
+    window: &mut Window,
+) {
+    const REACH: f32 = 8.;
+    // On half pixels, so a thin line stays crisp.
+    let crisp = |(x, y): (f32, f32)| (x.floor() + 0.5, y.floor() + 0.5);
+    let (from, to) = (crisp(from), crisp(to));
+    let tip = (to.0 - 1., to.1);
+    let points = if (from.1 - to.1).abs() < 1. {
+        if tip.0 - from.0 < REACH {
+            return;
+        }
+        vec![from, tip]
+    } else {
+        // Down the gap before the next span, or in from above when there
+        // is no gap to turn in.
+        let bend = from.0 + REACH;
+        if tip.0 - bend >= 5. {
+            vec![from, (bend, from.1), (bend, tip.1), tip]
+        } else {
+            let edge = if to.1 > from.1 { -1. } else { 1. };
+            let land = (to.0 + 7., to.1 + edge * (LANE / 2. - 7.));
+            let bend = land.0.max(from.0 + REACH);
+            vec![from, (bend, from.1), (bend, land.1)]
+        }
+    };
+    let line = round_corners(&points, 5.);
+    if dashed {
+        let length: f32 = line
+            .windows(2)
+            .map(|pair| (pair[1].0 - pair[0].0).hypot(pair[1].1 - pair[0].1))
+            .sum();
+        let mut at = 0.;
+        while at < length {
+            let dash = stretch(&line, at / length, ((at + 3.) / length).min(1.));
+            wire_stroke(&dash, 1., color, window);
+            at += 6.;
+        }
+    } else {
+        wire_stroke(&line, 1.25, color, window);
+    }
+    let (Some(&end), Some(&before)) = (points.last(), points.get(points.len() - 2)) else {
+        return;
+    };
+    let (dx, dy) = (end.0 - before.0, end.1 - before.1);
+    let far = dx.hypot(dy).max(0.01);
+    let (ux, uy) = (dx / far, dy / far);
+    let at = |along: f32, across: f32| {
+        point(
+            px(end.0 + ux * along - uy * across),
+            px(end.1 + uy * along + ux * across),
+        )
+    };
+    let mut head = PathBuilder::fill();
+    head.move_to(at(0., 0.));
+    head.line_to(at(-5., 3.));
+    head.line_to(at(-5., -3.));
+    head.close();
+    if let Ok(head) = head.build() {
+        window.paint_path(head, color);
+    }
+    wire_port(from, paper, color, window);
 }
 
 /// A card's corners: 4px rounder than the theme's large radius.

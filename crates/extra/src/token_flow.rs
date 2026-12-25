@@ -966,7 +966,7 @@ impl RenderOnce for TokenFlow {
             } else {
                 0.
             };
-            let share_words = format!("{}% of all", (fraction * 100.).round());
+            let share_words = format!("{}%", (fraction * 100.).round());
             let mark: AnyElement = match info.icon {
                 // A bare glyph in the kind's colour.
                 Some(icon) => div()
@@ -1419,6 +1419,7 @@ impl RenderOnce for TokenFlow {
         v_flex()
             .id(self.id.clone())
             .debug_selector(|| "token-flow-card".into())
+            .w_full()
             .gap_3()
             .px_4()
             .py(px(14.))

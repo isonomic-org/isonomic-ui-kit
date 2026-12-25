@@ -17,7 +17,7 @@ use isonomic_ui::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
-    v_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
@@ -654,6 +654,8 @@ impl Render for RunSteeringPanel {
                 .id(("steer-step", ix))
                 .role(Role::ListItem)
                 .aria_label(step_words)
+                .rounded(px(6.))
+                .hover(|this| this.bg(look::ink::wash_strong(cx)))
                 .items_stretch()
                 .gap_2p5()
                 .child(

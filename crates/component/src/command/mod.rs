@@ -6,6 +6,7 @@
 //!
 //! [`Command`] owns the entries and rendering policy; [`CommandState`] holds
 //! interaction state such as the query, focus, selection, and scrolling.
+mod a11y;
 #[allow(clippy::module_inception)]
 mod command;
 mod item;

@@ -7,7 +7,9 @@ use gpui::{
     ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Window, accesskit::Toggled, prelude::FluentBuilder as _, px,
 };
-use isonomic_ui_base::{LogicalStyledExt as _, PressableExt as _, TestSupportExt as _};
+use isonomic_ui_base::{
+    A11yDisabledExt as _, LogicalStyledExt as _, PressableExt as _, TestSupportExt as _,
+};
 use smallvec::SmallVec;
 
 #[derive(IntoElement)]
@@ -16,6 +18,7 @@ pub(crate) struct MenuItemElement {
     aria_label: Option<SharedString>,
     style: StyleRefinement,
     disabled: bool,
+    separator: bool,
     selected: bool,
     checked: Option<bool>,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
@@ -32,6 +35,7 @@ impl MenuItemElement {
             aria_label: None,
             style: StyleRefinement::default(),
             disabled: false,
+            separator: false,
             selected: false,
             checked: None,
             on_click: None,
@@ -51,6 +55,12 @@ impl MenuItemElement {
     /// drawn by the menu.
     pub(crate) fn checked(mut self, checked: Option<bool>) -> Self {
         self.checked = checked;
+        self
+    }
+
+    /// Tell assistive technology this is a line between items, not an item.
+    pub(crate) fn separator(mut self) -> Self {
+        self.separator = true;
         self
     }
 
@@ -108,9 +118,13 @@ impl RenderOnce for MenuItemElement {
             .flex_row_dir(cx)
             .id(self.id)
             .test_support()
-            .role(Role::MenuItem)
+            .role(if self.separator {
+                Role::Splitter
+            } else {
+                Role::MenuItem
+            })
             .when_some(self.aria_label, |this, label| this.aria_label(label))
-            .aria_selected(self.selected)
+            .when(!self.separator, |this| this.aria_selected(self.selected))
             .when_some(self.checked, |this, checked| {
                 this.aria_toggled(if checked {
                     Toggled::True
@@ -156,6 +170,7 @@ impl RenderOnce for MenuItemElement {
                 this.text_color(cx.theme().muted_foreground)
             })
             .children(self.children)
+            .a11y_disabled(self.disabled && !self.separator)
     }
 }
 

@@ -58,13 +58,13 @@ async-channel = "2.3.1"
 raw-window-handle.workspace = true
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["block2", "NSAccessibility", "NSApplication", "NSEvent", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }
-objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSString"] }
+objc2-app-kit = { version = "0.3", features = ["block2", "NSAccessibility", "NSApplication", "NSEvent", "NSPasteboard", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSGeometry", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # The reduced-motion preference (SystemParametersInfoW), and the pen
-# information of pointer messages.
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_Input_Pointer", "Win32_UI_WindowsAndMessaging"] }
+# information of pointer messages. The clipboard's HTML format.
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading", "Win32_UI_Input_Pointer", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The reduced-motion preference, through the XDG desktop portal's Settings

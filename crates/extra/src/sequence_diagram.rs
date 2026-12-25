@@ -11,10 +11,11 @@
 //! Clicking a message selects it.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, look, v_flex};
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString,
@@ -22,7 +23,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
 
 /// One message on the diagram.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +36,8 @@ pub struct SequenceMessage {
     pub label: SharedString,
     /// Whether it answers an earlier message.
     pub reply: bool,
+    /// When it was sent, counted from the start.
+    pub at: Option<Duration>,
 }
 
 impl SequenceMessage {
@@ -49,7 +52,14 @@ impl SequenceMessage {
             to: to.into(),
             label: label.into(),
             reply: false,
+            at: None,
         }
+    }
+
+    /// Say when it was sent, counted from the start.
+    pub fn at(mut self, at: Duration) -> Self {
+        self.at = Some(at);
+        self
     }
 
     /// Mark it as a reply.
@@ -77,6 +87,8 @@ pub struct SequenceDiagram {
     style: StyleRefinement,
     participants: Vec<(SharedString, SharedString)>,
     messages: Vec<SequenceMessage>,
+    title: Option<SharedString>,
+    running: bool,
     selected: Option<usize>,
     on_select: Option<SelectHandler>,
 }
@@ -93,9 +105,24 @@ impl SequenceDiagram {
             style: StyleRefinement::default(),
             participants,
             messages,
+            title: None,
+            running: false,
             selected: None,
             on_select: None,
         }
+    }
+
+    /// Name what the participants are working on.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Whether more messages are still coming. Whoever holds the work then
+    /// shows as busy.
+    pub fn running(mut self, running: bool) -> Self {
+        self.running = running;
+        self
     }
 
     /// The selected message, by its place in the list.
@@ -117,8 +144,50 @@ impl Styled for SequenceDiagram {
     }
 }
 
-const HEAD: f32 = 40.;
-const ROW: f32 = 40.;
+const HEAD: f32 = 44.;
+const ROW: f32 = 46.;
+/// Where a row's arrow sits below the row's top.
+const ARROW: f32 = 34.;
+/// The gutter the times stand in.
+const TIMES: f32 = 44.;
+
+/// A stretch of work on a lifeline: who holds it, the row it started on and
+/// the row it ended on, if it has.
+#[derive(Debug, Clone, PartialEq)]
+struct Work {
+    who: usize,
+    from: usize,
+    to: Option<usize>,
+}
+
+/// Work starts when a request lands and ends with the reply to it.
+fn work(people: &[(SharedString, SharedString)], messages: &[SequenceMessage]) -> Vec<Work> {
+    let find = |id: &SharedString| people.iter().position(|(own, _)| own == id);
+    let mut all: Vec<Work> = Vec::new();
+    for (row, message) in messages.iter().enumerate() {
+        let (Some(from), Some(to)) = (find(&message.from), find(&message.to)) else {
+            continue;
+        };
+        if message.reply {
+            if let Some(open) = all.iter_mut().rfind(|w| w.who == from && w.to.is_none()) {
+                open.to = Some(row);
+            }
+        } else if from != to && !all.iter().any(|w| w.who == to && w.to.is_none()) {
+            all.push(Work {
+                who: to,
+                from: row,
+                to: None,
+            });
+        }
+    }
+    all
+}
+
+/// A time on the clock: "0:07", "12:30".
+fn clock(at: Duration) -> String {
+    let seconds = at.as_secs();
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
 
 struct Arrow {
     from: f32,
@@ -140,12 +209,15 @@ fn arrowhead(tip: Point<Pixels>, left: bool) -> PathBuilder {
 
 impl RenderOnce for SequenceDiagram {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let still = cx.reduce_motion();
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
+        let line = look::ink::hairline(cx);
         let accent = theme.primary;
+        let palette = look::data_palette(cx);
+        let tint = move |ix: usize| palette[ix % palette.len()];
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
 
@@ -174,6 +246,56 @@ impl RenderOnce for SequenceDiagram {
                 })
             })
             .collect();
+        let works = work(&self.participants, &self.messages);
+        let busy = |ix: usize| self.running && works.iter().any(|w| w.who == ix && w.to.is_none());
+        let working = (0..count).filter(|ix| busy(*ix)).count();
+        let timed = self.messages.iter().any(|m| m.at.is_some());
+        let bars: Vec<_> = works
+            .iter()
+            .map(|w| {
+                let top = HEAD + ROW * w.from as f32 + ARROW - 4.;
+                let bottom = match w.to {
+                    Some(row) => HEAD + ROW * row as f32 + ARROW + 4.,
+                    None => HEAD + ROW * self.messages.len() as f32 + 6.,
+                };
+                let color = tint(w.who);
+                div()
+                    .absolute()
+                    .top(px(top))
+                    .h(px(bottom - top))
+                    .left(relative(lifeline_at(w.who, count)))
+                    .ml(px(-4.))
+                    .w(px(8.))
+                    .rounded(px(3.))
+                    .bg(fill)
+                    .child(
+                        div()
+                            .size_full()
+                            .rounded(px(3.))
+                            .border_1()
+                            .border_color(color.opacity(0.55))
+                            .bg(color.opacity(0.28)),
+                    )
+            })
+            .collect();
+        let times: Vec<_> = self
+            .messages
+            .iter()
+            .enumerate()
+            .filter_map(|(row, m)| {
+                let at = clock(m.at?);
+                Some(
+                    div()
+                        .absolute()
+                        .top(px(HEAD + ROW * row as f32 + ARROW - 8.))
+                        .left_0()
+                        .text_caption()
+                        .line_height(px(16.))
+                        .text_color(quiet)
+                        .child(at),
+                )
+            })
+            .collect();
         let lifelines: Vec<f32> = (0..count).map(|ix| lifeline_at(ix, count)).collect();
 
         let heads: Vec<_> = self
@@ -185,22 +307,39 @@ impl RenderOnce for SequenceDiagram {
                     .absolute()
                     .top_0()
                     .left(relative(lifeline_at(ix, count)))
-                    .ml(px(-60.))
-                    .w(px(120.))
-                    .h(px(28.))
+                    .ml(px(-65.))
+                    .w(px(130.))
                     .flex()
-                    .items_center()
                     .justify_center()
-                    .px_2()
-                    .rounded(radius)
-                    .border_1()
-                    .border_color(line)
-                    .bg(fill)
-                    .text_label_small()
-                    .child(div().truncate().child(name.clone()))
+                    .child(
+                        h_flex()
+                            .max_w_full()
+                            .h(px(28.))
+                            .gap_2()
+                            .px_2p5()
+                            .rounded(radius)
+                            .shadow(look::surface::resting(cx))
+                            .bg(fill)
+                            .text_label_small()
+                            .child(pixel_mark(
+                                ElementId::NamedChild(
+                                    self.id.clone().into(),
+                                    format!("mark-{ix}").into(),
+                                ),
+                                name,
+                                tint(ix),
+                                busy(ix),
+                                still,
+                                3.,
+                            ))
+                            .child(div().truncate().child(name.clone())),
+                    )
             })
             .collect();
 
+        // Labels sit on the lifelines, so their fill is solid.
+        let chip = fill.blend(look::ink::wash_strong(cx));
+        let chip_picked = fill.blend(ink.opacity(0.14));
         let labels: Vec<_> = self
             .messages
             .iter()
@@ -221,15 +360,17 @@ impl RenderOnce for SequenceDiagram {
                         format!("msg-{row}").into(),
                     ))
                     .absolute()
-                    .top(px(HEAD + ROW * row as f32 + 4.))
+                    .top(px(HEAD + ROW * row as f32 + 8.))
                     .left(relative(mid))
                     .ml(px(-90.))
                     .w(px(180.))
                     .flex()
                     .justify_center()
                     .cursor_pointer()
-                    .rounded(px(4.))
+                    .group("message")
                     .press_tint(cx)
+                    .rounded(px(6.))
+                    .key_stop(cx)
                     .role(Role::Button)
                     .aria_label(format!("{} to {}: {}", m.from, m.to, m.label))
                     .aria_selected(is_selected)
@@ -241,17 +382,17 @@ impl RenderOnce for SequenceDiagram {
                     .child(
                         div()
                             .px_1p5()
-                            .rounded(px(4.))
-                            .bg(if is_selected {
-                                accent.opacity(0.12)
-                            } else {
-                                fill.opacity(0.9)
-                            })
+                            .py_px()
+                            .rounded(px(5.))
+                            .border_1()
+                            .border_color(if is_selected { accent } else { line })
+                            .bg(if is_selected { chip_picked } else { chip })
+                            .group_hover("message", |this| this.bg(chip_picked).text_color(ink))
                             .truncate()
                             .text_caption()
                             .text_color(if is_new || is_selected { ink } else { quiet })
                             .when(is_new, |this| this.font_medium())
-                            .child(format!("{}. {}", row + 1, m.label)),
+                            .child(m.label.clone()),
                     );
                 Some(if is_new {
                     label
@@ -260,7 +401,7 @@ impl RenderOnce for SequenceDiagram {
                                 self.id.clone().into(),
                                 format!("arrive-{row}").into(),
                             ),
-                            Animation::new(std::time::Duration::from_millis(400)),
+                            Animation::new(Duration::from_millis(400)),
                             |el, delta| el.opacity(delta),
                         )
                         .into_any_element()
@@ -286,18 +427,38 @@ impl RenderOnce for SequenceDiagram {
             ))
             .child(
                 h_flex()
+                    .gap_3()
                     .px_4()
-                    .py_2()
+                    .h(px(44.))
                     .border_b_1()
                     .border_color(line)
-                    .text_caption()
-                    .text_color(quiet)
                     .child(
                         div()
                             .flex_1()
-                            .child(format!("{} messages", self.messages.len())),
+                            .min_w_0()
+                            .truncate()
+                            .text_label()
+                            .children(self.title.clone()),
                     )
-                    .child("Dashed arrows are replies"),
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .gap_3()
+                            .text_caption()
+                            .text_color(quiet)
+                            .when(working > 0, |this| {
+                                this.child(
+                                    div()
+                                        .text_color(theme.blue)
+                                        .child(format!("{working} working")),
+                                )
+                            })
+                            .child(match self.messages.len() {
+                                1 => "1 message".to_string(),
+                                many => format!("{many} messages"),
+                            })
+                            .children(self.messages.iter().rev().find_map(|m| m.at).map(clock)),
+                    ),
             )
             .child(
                 div()
@@ -309,73 +470,89 @@ impl RenderOnce for SequenceDiagram {
                     .child(
                         div()
                             .relative()
-                            .min_w(px(140. * count as f32))
-                            .mx_2()
+                            .min_w(px(140. * count as f32 + if timed { TIMES } else { 0. }))
+                            .mx_4()
                             .my_3()
                             .h(px(height))
+                            .children(times)
                             .child(
-                                canvas(
-                                    |_, _, _| {},
-                                    move |bounds, _, window, _| {
-                                        let x = |share: f32| {
-                                            bounds.origin.x + bounds.size.width * share
-                                        };
-                                        let top = bounds.origin.y + px(28.);
-                                        let bottom = bounds.origin.y + bounds.size.height;
-                                        for share in &lifelines {
-                                            let mut path = PathBuilder::stroke(px(1.))
-                                                .dash_array(&[px(4.), px(4.)]);
-                                            path.move_to(point(x(*share), top));
-                                            path.line_to(point(x(*share), bottom));
-                                            if let Ok(path) = path.build() {
-                                                window.paint_path(path, line);
-                                            }
-                                        }
-                                        for arrow in &arrows {
-                                            let y = bounds.origin.y
-                                                + px(HEAD + ROW * arrow.row as f32 + 26.);
-                                            let mut path = PathBuilder::stroke(px(1.5));
-                                            if arrow.reply {
-                                                path = path.dash_array(&[px(5.), px(3.)]);
-                                            }
-                                            let (a, b) = (x(arrow.from), x(arrow.to));
-                                            if (arrow.from - arrow.to).abs() < f32::EPSILON {
-                                                let out = a + px(28.);
-                                                path.move_to(point(a, y - px(6.)));
-                                                path.line_to(point(out, y - px(6.)));
-                                                path.line_to(point(out, y + px(6.)));
-                                                path.line_to(point(a + px(2.), y + px(6.)));
-                                                if let Ok(path) = path.build() {
-                                                    window.paint_path(path, arrow.color);
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .when(timed, |this| this.left(px(TIMES)))
+                                    .child(
+                                        canvas(
+                                            |_, _, _| {},
+                                            move |bounds, _, window, _| {
+                                                let x = |share: f32| {
+                                                    bounds.origin.x + bounds.size.width * share
+                                                };
+                                                let top = bounds.origin.y + px(28.);
+                                                let bottom = bounds.origin.y + bounds.size.height;
+                                                for share in &lifelines {
+                                                    let mut path = PathBuilder::stroke(px(1.))
+                                                        .dash_array(&[px(4.), px(4.)]);
+                                                    path.move_to(point(x(*share), top));
+                                                    path.line_to(point(x(*share), bottom));
+                                                    if let Ok(path) = path.build() {
+                                                        window.paint_path(path, line);
+                                                    }
                                                 }
-                                                if let Ok(head) =
-                                                    arrowhead(point(a + px(1.), y + px(6.)), true)
+                                                for arrow in &arrows {
+                                                    let y = bounds.origin.y
+                                                        + px(HEAD + ROW * arrow.row as f32 + ARROW);
+                                                    let mut path = PathBuilder::stroke(px(1.25));
+                                                    if arrow.reply {
+                                                        path = path.dash_array(&[px(5.), px(3.)]);
+                                                    }
+                                                    let (a, b) = (x(arrow.from), x(arrow.to));
+                                                    if (arrow.from - arrow.to).abs() < f32::EPSILON
+                                                    {
+                                                        let out = a + px(28.);
+                                                        path.move_to(point(a, y - px(6.)));
+                                                        path.line_to(point(out, y - px(6.)));
+                                                        path.line_to(point(out, y + px(6.)));
+                                                        path.line_to(point(a + px(2.), y + px(6.)));
+                                                        if let Ok(path) = path.build() {
+                                                            window.paint_path(path, arrow.color);
+                                                        }
+                                                        if let Ok(head) = arrowhead(
+                                                            point(a + px(1.), y + px(6.)),
+                                                            true,
+                                                        )
                                                         .build()
-                                                {
-                                                    window.paint_path(head, arrow.color);
+                                                        {
+                                                            window.paint_path(head, arrow.color);
+                                                        }
+                                                        continue;
+                                                    }
+                                                    let reach = px(5.);
+                                                    let (a, tip) = if b > a {
+                                                        (a + reach, b - reach)
+                                                    } else {
+                                                        (a - reach, b + reach)
+                                                    };
+                                                    path.move_to(point(a, y));
+                                                    path.line_to(point(tip, y));
+                                                    if let Ok(path) = path.build() {
+                                                        window.paint_path(path, arrow.color);
+                                                    }
+                                                    if let Ok(head) =
+                                                        arrowhead(point(tip, y), b < a).build()
+                                                    {
+                                                        window.paint_path(head, arrow.color);
+                                                    }
                                                 }
-                                                continue;
-                                            }
-                                            let tip = if b > a { b - px(1.) } else { b + px(1.) };
-                                            path.move_to(point(a, y));
-                                            path.line_to(point(tip, y));
-                                            if let Ok(path) = path.build() {
-                                                window.paint_path(path, arrow.color);
-                                            }
-                                            if let Ok(head) =
-                                                arrowhead(point(tip, y), b < a).build()
-                                            {
-                                                window.paint_path(head, arrow.color);
-                                            }
-                                        }
-                                    },
-                                )
-                                .absolute()
-                                .inset_0()
-                                .size_full(),
-                            )
-                            .children(heads)
-                            .children(labels),
+                                            },
+                                        )
+                                        .absolute()
+                                        .inset_0()
+                                        .size_full(),
+                                    )
+                                    .children(bars)
+                                    .children(heads)
+                                    .children(labels),
+                            ),
                     ),
             )
             .when(self.messages.is_empty(), |this| {
@@ -400,5 +577,31 @@ mod tests {
         assert_eq!(lifeline_at(0, 1), 0.5);
         assert_eq!(lifeline_at(0, 4), 0.125);
         assert_eq!(lifeline_at(3, 4), 0.875);
+    }
+
+    #[test]
+    fn work_runs_from_a_request_to_its_reply() {
+        let people: Vec<(SharedString, SharedString)> =
+            ["a", "b", "c"].map(|id| (id.into(), id.into())).to_vec();
+        let messages = [
+            SequenceMessage::new("a", "b", "do it"),
+            SequenceMessage::new("b", "c", "check"),
+            SequenceMessage::new("c", "b", "fine").reply(),
+        ];
+        assert_eq!(
+            work(&people, &messages),
+            [
+                Work {
+                    who: 1,
+                    from: 0,
+                    to: None
+                },
+                Work {
+                    who: 2,
+                    from: 1,
+                    to: Some(2)
+                },
+            ]
+        );
     }
 }

@@ -8,7 +8,9 @@
 //! themselves, so the whole library reads as one system. The values are the
 //! ones `docs/design-language.md` records.
 
-use gpui::{App, BoxShadow, ElementId, FontWeight, Hsla, Styled, Window, hsla, point, px};
+use gpui::{
+    App, Background, BoxShadow, ElementId, FontWeight, Hsla, Styled, Window, hsla, point, px,
+};
 use isonomic_ui_base::{
     Easing,
     motion::{Transition, transition},
@@ -368,7 +370,7 @@ pub mod surface {
 
     /// A text field's box under the pointer.
     pub fn field_hover(cx: &App) -> Vec<BoxShadow> {
-        field_with(cx, 0.13, 0.20, 0.5)
+        field_with(cx, 0.22, 0.32, 0.5)
     }
 
     /// A text field's box with the caret in it: the ring firms to a full
@@ -442,7 +444,7 @@ pub mod surface {
         } else if invalid && active {
             field_invalid_focus(cx)
         } else if invalid {
-            field_invalid(cx)
+            mix_shadows(&field_invalid(cx), &field_invalid_focus(cx), hover)
         } else if active {
             field_focus(cx)
         } else {
@@ -535,6 +537,16 @@ pub fn tracked_hover(
         window.refresh();
     };
     (fade, Box::new(listener))
+}
+
+/// A fill eased toward its hover fill. A gradient cannot be mixed, so it
+/// switches halfway.
+pub(crate) fn mix_fills(from: Background, to: Background, t: f32) -> Background {
+    match (from.as_solid(), to.as_solid()) {
+        (Some(from), Some(to)) => mix(from, to, t).into(),
+        _ if t >= 0.5 => to,
+        _ => from,
+    }
 }
 
 /// Mixes two colours for a fade.

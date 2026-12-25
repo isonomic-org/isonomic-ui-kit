@@ -1,8 +1,8 @@
 # Option tree
 
 `OptionTree` lays out a decision an agent should not make alone. The
-question sits on the left, each option branches to the right, and what an
-option leads to branches on from it. Every card says what would happen,
+question sits on the left with who asks it, each option branches to the
+right, and what an option leads to branches on from it. Every card says what would happen,
 risky branches carry a flag with a short note, the agent's recommended
 path is traced in the accent colour, and a person picks the way forward.
 
@@ -28,8 +28,9 @@ path is traced in the accent colour, and a person picks the way forward.
 ## Usage
 
 Give the tree an id, the question and its options as `Branch` values. Add
-consequences to an option with `child`. Only the top-level options get a
-"Pick this" button; `on_pick` receives the id of the option chosen.
+consequences to an option with `child`. Only the top-level options can be
+picked, by pressing the card or its number; `on_pick` receives the id of the
+option chosen.
 
 ```rust
 use isonomic_ui::*;
@@ -151,7 +152,7 @@ fn refund() -> impl IntoElement {
 ### Drive it from outside
 
 Keep the chosen option in your own view and pass it back with `chosen`: its
-card gets a strong accent border and its button reads "Picked". Clearing it
+card gets an accent border and a check, and the others fade. Clearing it
 with `None` lets the person choose again.
 
 ```rust
@@ -192,8 +193,12 @@ impl Render for Escalation {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `new` | `(id, question, Vec<Branch>)` | none | A tree for one decision and its options. |
-| `chosen` | `Option<SharedString>` | `None` | The id of the option picked; its card and button change to show it. |
-| `on_pick` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the option's id when its "Pick this" button is pressed. |
+| `chosen` | `Option<SharedString>` | `None` | The id of the option picked; its card shows a check and the others fade. |
+| `on_pick` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the option's id when its card or its number is pressed. |
+| `asked_by` | `(name, Option<model>)` | none | Who asks, and the model it runs on. |
+| `detail` | `impl Into<SharedString>` | none | More about what has to be decided, under the question. |
+| `place` | `(usize, usize)` | none | Which of several waiting decisions this is, counted from one. |
+| `on_step` | `Fn(bool, &mut Window, &mut App)` | none | Runs with `true` when the next decision is asked for, `false` for the one before. |
 | `Styled` methods | `StyleRefinement` | none | Size and place the card like any other element. |
 
 ## More props
@@ -204,7 +209,7 @@ impl Render for Escalation {
 | --- | --- | --- | --- |
 | `new` | `(id, label, detail)` | none | An option or a consequence: what it is, and what it leads to in a sentence. |
 | `risk` | `(BranchRisk, impl Into<SharedString>)` | `None`, no note | Flags the branch, with the risk in a few words. |
-| `recommended` | `()` | `false` | Puts the branch on the agent's recommended path, with a star and an accent line. |
+| `recommended` | `()` | `false` | Puts the branch on the agent's recommended path, with a line saying so and an accent wire. |
 | `child` | `Branch` | none | Adds what follows from it; call once per consequence. |
 | `worst_risk` | `fn(&self) -> BranchRisk` | none | The highest risk anywhere in this branch. |
 
@@ -218,27 +223,27 @@ the danger colour.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the "Pick this" buttons in order |
+| `Tab` | Moves through the options in order |
 | `Enter` / `Space` | Picks the focused option |
+| `1` to `9` | Picks that option |
+| `Left` / `Right` | With `place` and `on_step`, moves to the decision before or after |
 
 ## Accessibility
 
-- Every card is a group named by its label, its detail, its risk note and
+- Every card is named by its label, its detail, its risk note and
   whether it is recommended
-- Each pick button is named "Pick" followed by the option, and the chosen
-  card is marked as selected
-- Risks show a warning icon and words as well as a colour
-- The connecting lines are borders with nothing to announce
+- Each option is a button, and the chosen one is marked as selected
+- Risks are written in words as well as shown by a colour
+- The connecting lines are drawn, with nothing to announce
 
 ## Motion
 
-- The tree has no animation: picking an option changes its border and its
-  button at once
+- The tree has no animation: picking an option changes its border and
+  fades the others at once
 
 ## Responsive behavior
 
-- The tree runs left to right: question, options, consequences, each card
-  210 pixels wide
+- The tree runs left to right: question, options, consequences
 - When the branches are wider than the container, the tree scrolls sideways
   inside its card
 - Colors come from the active theme, so light and dark themes work without

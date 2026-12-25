@@ -620,7 +620,7 @@ pub struct InputBaseState<M: InputModeKind> {
 /// does not create a focus handle or register another text Tab stop. The engine
 /// supplies the live value and guards accessibility actions against its current
 /// disabled, read-only and masked state.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct InputAccessibility {
     role: Option<gpui::Role>,
     label: Option<SharedString>,
@@ -628,6 +628,25 @@ pub struct InputAccessibility {
     accessibility_id: Option<SharedString>,
     description: Option<SharedString>,
     value_exposed: bool,
+    node: Option<Rc<InputNodeBuilder>>,
+}
+
+/// Finishes the accessibility node of an input; see
+/// [`InputAccessibility::with_node`].
+pub type InputNodeBuilder = dyn Fn(&mut gpui::A11ySubtreeBuilder);
+
+impl std::fmt::Debug for InputAccessibility {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InputAccessibility")
+            .field("role", &self.role)
+            .field("label", &self.label)
+            .field("placeholder", &self.placeholder)
+            .field("accessibility_id", &self.accessibility_id)
+            .field("description", &self.description)
+            .field("value_exposed", &self.value_exposed)
+            .field("node", &self.node.is_some())
+            .finish()
+    }
 }
 
 impl InputAccessibility {
@@ -639,7 +658,16 @@ impl InputAccessibility {
             accessibility_id: None,
             description: None,
             value_exposed: true,
+            node: None,
         }
+    }
+
+    /// Finish the field's node each time the accessibility tree is built, for
+    /// what this projection has no words for: that a combo box controls a
+    /// list, say, and which of its rows is the active one.
+    pub fn with_node(mut self, node: Option<Rc<InputNodeBuilder>>) -> Self {
+        self.node = node;
+        self
     }
 
     /// Extra words read after the name: a hint, or what is wrong with the
@@ -828,6 +856,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.display_map.set_font(font, font_size, cx);
         self.display_map
             .set_tab_size(self.mode.tab_size().tab_size, cx);
+        self.sync_mask(cx);
         self.display_map
             .on_layout_changed(self.soft_wrap.then_some(wrap_width), cx);
         self.display_map
@@ -916,12 +945,44 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// Flip the password mask.
     ///
-    /// Setting the mask is a single-line method, but flipping it stays here:
-    /// the reveal button is rendered from the generic path, and it can only be
-    /// switched on through [`crate::input::InputState`] anyway.
+    /// This stays on the generic path because the reveal button is rendered
+    /// from it. Only [`crate::input::InputState`] and
+    /// [`crate::input::TextareaState`] can start out masked.
     pub fn toggle_masked(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.masked = !self.masked;
+        self.apply_mask(!self.masked, cx);
+    }
+
+    /// Hide or show the value. Hiding it ends a search, whose matches would
+    /// tell what it says.
+    fn apply_mask(&mut self, masked: bool, cx: &mut Context<Self>) {
+        self.masked = masked;
+        if masked {
+            self.search_session.close();
+        }
+        self.sync_search_matcher();
+        self.sync_mask(cx);
         cx.notify();
+    }
+
+    /// Whether the mask draws one bullet for each character, as a single-line
+    /// input does. Offsets in the mask then differ from offsets in the text.
+    #[inline]
+    pub(super) fn masks_by_char(&self) -> bool {
+        self.masked && self.is_single_line()
+    }
+
+    /// Whether the mask draws line by line with the offsets of the text, as a
+    /// multi-line input does.
+    #[inline]
+    pub(super) fn masks_by_byte(&self) -> bool {
+        self.masked && self.is_multi_line()
+    }
+
+    /// Wrap a multi-line input as its mask is drawn, or as its text is.
+    pub(super) fn sync_mask(&mut self, cx: &mut App) {
+        if self.display_map.set_masked(self.masks_by_byte(), cx) {
+            self.mode.update_auto_grow(&self.display_map);
+        }
     }
 
     pub fn on_context_menu(
@@ -1596,8 +1657,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Empty rows reserved below the last line of content ("scroll
-    /// beyond last line"), code-editor mode only. Mirrors VSCode's
-    /// `editor.scrollBeyondLastLine` / Zed's `scroll_beyond_last_line`.
+    /// beyond last line"), code-editor mode only.
     ///
     /// - `None` (default): half the viewport, floored at
     ///   [`BOTTOM_MARGIN_ROWS`] line-heights.
@@ -1624,8 +1684,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Minimum number of lines the cursor is kept clear of the viewport's
-    /// top/bottom edge before auto-scroll engages. Mirrors VSCode's
-    /// `editor.cursorSurroundingLines` / Zed's `vertical_scroll_margin`.
+    /// top/bottom edge before auto-scroll engages.
     /// Orthogonal to [`Self::scroll_beyond_last_line`], which sizes the
     /// empty region; this controls the cursor's resting distance from the
     /// edge.
@@ -3865,8 +3924,11 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// Map a display byte index back to a text offset, undoing the mask expansion when the input
     /// is masked.
     fn resolve_index(&self, index: usize) -> usize {
-        if self.masked {
+        if self.masks_by_char() {
             self.text.char_index_to_offset(index / MASK_CHAR.len_utf8())
+        } else if self.masks_by_byte() {
+            // The mask has a glyph for each byte of a character.
+            self.text.clip_offset(index, Bias::Left)
         } else {
             index.min(self.text.len())
         }
@@ -5285,9 +5347,20 @@ impl<M: InputModeKind> Render for InputBaseState<M> {
                             && (window.is_a11y_active() || cfg!(feature = "test-support")),
                         |this| this.aria_value(self.text.to_string()),
                     )
-                    .when_some(text_runs, |this, runs| {
-                        this.a11y_synthetic_children(move |builder| runs.push(builder))
-                    })
+                    .when(
+                        text_runs.is_some() || accessibility.node.is_some(),
+                        |this| {
+                            let node = accessibility.node.clone();
+                            this.a11y_synthetic_children(move |builder| {
+                                if let Some(runs) = text_runs {
+                                    runs.push(builder);
+                                }
+                                if let Some(node) = node {
+                                    node(builder);
+                                }
+                            })
+                        },
+                    )
                     .on_a11y_action(gpui::AccessibleAction::Focus, {
                         let entity = entity.clone();
                         move |_, window, cx| {
@@ -8669,6 +8742,149 @@ mod tests {
                     cx.read_from_clipboard().and_then(|item| item.text()),
                     Some("hunter2".to_string())
                 );
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn test_masked_textarea_keeps_its_offsets_and_wraps_as_drawn(cx: &mut TestAppContext) {
+        let secret = "iiii iiii iiii iiii 中文🎉 iiii iiii iiii iiii iiii iiii\nsecond line";
+        let input_view = InputView::build_textarea(cx, |state| state.masked(true));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+        cx.simulate_resize(gpui::size(px(180.), px(400.)));
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_value(secret, window, cx));
+            window.draw(cx).clear(cx);
+        });
+
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| {
+                assert!(state.display_map().wrap_row_count() > 2);
+                for row in 0..2 {
+                    let line = state.text.slice_line(row).to_string();
+                    let start = state.text.line_start_offset(row);
+                    let item = state.display_map().line(row).unwrap();
+                    assert_eq!(item.len(), line.len());
+                    for range in &item.wrapped_lines {
+                        assert!(line.is_char_boundary(range.start));
+                        assert!(line.is_char_boundary(range.end));
+                    }
+                    // Every place a click can land is between two characters.
+                    let layout = state.last_layout.as_ref().unwrap();
+                    let bounds = state.last_bounds.unwrap();
+                    let rows = item.lines_len();
+                    for y in 0..rows {
+                        for x in 0..60 {
+                            let at = bounds.origin
+                                + point(px(x as f32 * 3.), layout.line_height * (y as f32 + 0.5));
+                            let (offset, ..) = state.index_for_mouse_position(at);
+                            assert!(state.text.is_char_boundary(offset), "{offset} from {start}");
+                        }
+                    }
+                }
+
+                // Moving by rows lands between characters too.
+                for offset in 0..secret.len() {
+                    if secret.is_char_boundary(offset) {
+                        for lines in [-1, 1] {
+                            let (target, _) = state.vertical_target(offset, None, false, lines);
+                            assert!(secret.is_char_boundary(target));
+                        }
+                    }
+                }
+
+                // It keeps the value to itself, as a single-line one does.
+                state.select_all(window, cx);
+                cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into()));
+                state.copy(&Copy, window, cx);
+                state.cut(&Cut, window, cx);
+                assert_eq!(state.value(), secret);
+                assert_eq!(
+                    cx.read_from_clipboard().and_then(|item| item.text()),
+                    Some("sentinel".to_string())
+                );
+
+                // Shown, it wraps as text again.
+                let masked_rows = state.display_map().line(0).unwrap().wrapped_lines.clone();
+                state.toggle_masked(window, cx);
+                assert_ne!(
+                    state.display_map().line(0).unwrap().wrapped_lines,
+                    masked_rows
+                );
+                state.replace_text_in_range(None, "new\nvalue", window, cx);
+                assert_eq!(state.value(), "new\nvalue");
+            });
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    /// Widths measured for tokens and rows cut without an indent must not cut
+    /// a masked line inside a character.
+    #[gpui::test]
+    fn test_masking_a_wrapped_textarea_with_token_widths(cx: &mut TestAppContext) {
+        let input_view = InputView::build_textarea(cx, |state| {
+            state.wrapping_indent(crate::input::WrappingIndent::None)
+        });
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        cx.simulate_resize(gpui::size(px(120.), px(400.)));
+        let value = format!("@Ada {}", "中文🎉".repeat(20));
+        cx.update(|window, cx| {
+            input_view
+                .input
+                .update(cx, |state, cx| state.set_value(value.clone(), window, cx));
+            window.draw(cx).clear(cx);
+            input_view.input.update(cx, |state, cx| {
+                state
+                    .display_map
+                    .set_inline_metrics(Rc::from([(0..4, px(30.))]), cx);
+                state.toggle_masked(window, cx);
+                let line = state.display_map().line(0).unwrap();
+                assert!(line.lines_len() > 1);
+                assert!(line.wrapped_lines.iter().all(|row| {
+                    value.is_char_boundary(row.start) && value.is_char_boundary(row.end)
+                }));
+            });
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    /// Nothing that reads the text on a person's behalf tells what a masked
+    /// value says.
+    #[gpui::test]
+    fn test_masked_textarea_answers_no_search_or_spelling(cx: &mut TestAppContext) {
+        struct KnowsNothing;
+        impl crate::input::SpellChecker for KnowsNothing {
+            fn is_known(&self, _: &str) -> bool {
+                false
+            }
+            fn suggestions(&self, _: &str) -> Vec<SharedString> {
+                Vec::new()
+            }
+            fn learn(&self, _: &str) {}
+        }
+        let input_view = InputView::build_textarea(cx, |state| state.searchable(true));
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        cx.update(|window, cx| {
+            input_view.input.update(cx, |state, cx| {
+                state.set_value("maple river\nmaple stone", window, cx);
+                state.set_spell_checker(Some(Rc::new(KnowsNothing)), cx);
+                state.open_search(false, cx);
+                state.set_search_query("maple", true, cx);
+                assert_eq!(state.search_session().matcher.len(), 2);
+                assert!(state.misspelled_word_at(2).is_some());
+
+                state.set_masked(true, window, cx);
+                assert!(!state.search_session().open);
+                assert_eq!(state.search_session().matcher.len(), 0);
+                state.set_search_query("river", true, cx);
+                assert_eq!(state.search_session().matcher.len(), 0);
+                assert_eq!(state.next_search_match(cx), None);
+                assert!(state.misspelled_word_at(2).is_none());
+
+                state.set_masked(false, window, cx);
+                state.set_search_query("river", true, cx);
+                assert_eq!(state.search_session().matcher.len(), 1);
             });
         });
     }
@@ -13157,8 +13373,7 @@ impl InputBaseState<crate::input::InputMode> {
 
     /// Set the password masked state of the input field.
     pub fn set_masked(&mut self, masked: bool, _: &mut Window, cx: &mut Context<Self>) {
-        self.masked = masked;
-        cx.notify();
+        self.apply_mask(masked, cx);
     }
 
     /// Set the regular expression pattern of the input field.
@@ -13356,6 +13571,23 @@ impl InputBaseState<crate::input::TextareaMode> {
     /// default plain-text layout needs no adjustment here.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::new_in_mode(window, cx)
+    }
+
+    /// Hide the value, such as a private key or a recovery phrase, behind
+    /// asterisks. Line breaks still show, and a character outside ASCII takes
+    /// more than one asterisk.
+    ///
+    /// As in a single-line input, a masked value can't be copied, a double
+    /// click selects all of it, and screen readers aren't told what it is.
+    /// [`Self::toggle_masked`] shows and hides it.
+    pub fn masked(mut self, masked: bool) -> Self {
+        self.masked = masked;
+        self
+    }
+
+    /// Hide or show the value; see [`Self::masked`].
+    pub fn set_masked(&mut self, masked: bool, _: &mut Window, cx: &mut Context<Self>) {
+        self.apply_mask(masked, cx);
     }
 
     pub fn set_auto_grow(&mut self, min_rows: usize, max_rows: usize, cx: &mut Context<Self>) {

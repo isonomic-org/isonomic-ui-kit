@@ -4,6 +4,7 @@
 //! Gallery story for the run schedule board.
 
 use crate::Story;
+use isonomic_ui::assets::IconName;
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, Render, SharedString, Window,
 };
@@ -24,13 +25,48 @@ impl RunScheduleBoardStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             sessions: vec![
-                ScheduledSession::new("recon", "Reconcile last week", 2).at(0, 9),
-                ScheduledSession::new("pay", "Build the supplier run", 2).at(3, 10),
-                ScheduledSession::new("payroll", "Payroll check", 1).at(4, 9),
-                ScheduledSession::new("chase", "Chase overdue invoices", 1),
-                ScheduledSession::new("receipts", "File receipts", 2),
-                ScheduledSession::new("close", "Draft the month-end close", 3),
-                ScheduledSession::new("vendors", "Refresh vendor balances", 1),
+                ScheduledSession::new("recon", "Reconcile last week", 2)
+                    .icon(IconName::Wallet)
+                    .agent("Reconciler")
+                    .detail("Bank and cards")
+                    .count(IconName::Receipt, "214")
+                    .share(30)
+                    .at(0, 9),
+                ScheduledSession::new("pay", "Build the supplier run", 3)
+                    .icon(IconName::Send)
+                    .agent("Payables")
+                    .detail("Friday's payments")
+                    .count(IconName::Receipt, "31")
+                    .share(45)
+                    .at(3, 10),
+                ScheduledSession::new("payroll", "Payroll check", 1)
+                    .icon(IconName::User)
+                    .at(4, 9),
+                ScheduledSession::new("chase", "Chase overdue invoices", 1)
+                    .icon(IconName::Email)
+                    .agent("Collections")
+                    .detail("Friendly reminders")
+                    .count(IconName::Email, "12")
+                    .share(15),
+                ScheduledSession::new("receipts", "File receipts", 2)
+                    .icon(IconName::Receipt)
+                    .agent("Reconciler")
+                    .detail("Everything since Monday")
+                    .count(IconName::Receipt, "86")
+                    .share(35),
+                ScheduledSession::new("close", "Draft the month-end close", 3)
+                    .icon(IconName::Document)
+                    .agent("Controller")
+                    .detail("Note for the board")
+                    .count(IconName::Document, "4")
+                    .count(IconName::Checkmark, "18")
+                    .share(60),
+                ScheduledSession::new("vendors", "Refresh vendor balances", 1)
+                    .icon(IconName::DataBase)
+                    .agent("Payables")
+                    .detail("All 48 vendors")
+                    .count(IconName::User, "48")
+                    .share(10),
             ],
         })
     }

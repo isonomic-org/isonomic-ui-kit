@@ -964,11 +964,11 @@ impl ThemeColor {
         apply_color!(button_danger_foreground, fallback = self.danger);
         apply_background_color!(
             button_danger_hover,
-            fallback = self.red.mix_oklab(transparent, 0.12)
+            fallback = self.red.mix_oklab(transparent, 0.16)
         );
         apply_background_color!(
             button_danger_active,
-            fallback = self.red.mix_oklab(transparent, 0.12)
+            fallback = self.red.mix_oklab(transparent, 0.22)
         );
         apply_background_color!(
             description_list_label,

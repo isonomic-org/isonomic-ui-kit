@@ -17,8 +17,8 @@ use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex,
-    v_flex,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _, h_flex, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, BoxShadow, Context, ElementId, Hsla, InteractiveElement as _,
@@ -552,6 +552,7 @@ impl RenderOnce for AssignmentBoard {
                             .border_color(if is_selected { accent } else { line })
                             .bg(fill)
                             .cursor_grab()
+                            .press_tint_on(fill, cx)
                             .when(is_selected && is_focused, |this| {
                                 this.shadow(vec![
                                     BoxShadow::new(px(0.), px(0.), accent.opacity(0.3))

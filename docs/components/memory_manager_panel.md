@@ -142,7 +142,7 @@ impl SyncedMemory {
 ### Scopes, pins and new items
 
 Give items a scope and tabs appear above the list, one per scope with its
-count. Editing then offers to move an item to another scope, and a chosen
+count, and the rows sit under a heading for each scope. Editing then offers to move an item to another scope, and a chosen
 scope can be forgotten as a whole after a confirm step.
 
 ```rust
@@ -184,6 +184,7 @@ fn apply_scope_events(items: &mut Vec<MemoryItem>, event: &MemoryEvent) {
 | `MemoryManagerPanel::new` | `(Vec<MemoryItem>, &mut Window, &mut Context<Self>)` | none | A panel showing these items. |
 | `set_items` | `(Vec<MemoryItem>, &mut Context<Self>)` | none | Shows a new list; rows that left fold away, new rows grow in. |
 | `set_scope` | `(Option<SharedString>, &mut Context<Self>)` | `None` | Filters to one scope, or `None` for every item. |
+| `set_in_use` | `(bool, &mut Context<Self>)` | `true` | Whether the assistant uses its memory at all; the switch in the header shows it and the list dims when it is off. |
 | events | `MemoryEvent` | none | Subscribe with `cx.subscribe` to hear every change. |
 
 ### MemoryItem
@@ -192,10 +193,10 @@ fn apply_scope_events(items: &mut Vec<MemoryItem>, event: &MemoryEvent) {
 | --- | --- | --- | --- |
 | `MemoryItem::new` | `(id, text, source)` | none | An item in use; the source is shown as given, such as a conversation's name. |
 | `updated` | `impl Into<SharedString>` | empty | When it last changed, written the way you want it shown. |
-| `paused` | `bool` | `false` | Kept but not used; the text dims and a Paused pill shows. |
+| `paused` | `bool` | `false` | Kept but not used; the text dims and a Paused tag shows. |
 | `scope` | `impl Into<SharedString>` | empty | Who or what it applies to; any scope turns on the tabs. |
-| `pinned` | `bool` | `false` | Shows a pin by its scope. |
-| `fresh` | `bool` | `false` | Added in this session; shows a New pill. |
+| `pinned` | `bool` | `false` | Shows a pin under its text. |
+| `fresh` | `bool` | `false` | Added in this session; shows a New tag. |
 
 ### MemoryEvent
 
@@ -205,6 +206,8 @@ fn apply_scope_events(items: &mut Vec<MemoryItem>, event: &MemoryEvent) {
 | `Paused` | `id`, `paused` | An item was paused or put back in use. |
 | `Removed` | id | An item was forgotten; Undo is offered for `UNDO_WINDOW`. |
 | `Undo` | id | The last removal was taken back. |
+| `Added` | `text`, `scope` | Something was written in the New memory row; the scope is the one being shown, if any. |
+| `Used` | `bool` | The memory was switched on or off as a whole. |
 | `Rescoped` | `id`, `scope` | An item was moved to another scope while editing. |
 | `ForgotScope` | `scope`, `ids` | A whole scope was forgotten after the confirm step. |
 
@@ -227,7 +230,7 @@ fn apply_scope_events(items: &mut Vec<MemoryItem>, event: &MemoryEvent) {
 | `Tab` | Search, the scope tabs, then each item's Edit, Pause and Forget, and Undo when it shows |
 | Left or Right | Moves between scope tabs |
 | `Enter` | Saves an edit; with Shift it starts a new line |
-| `Escape` | Cancels the edit; leaving the edit box cancels it too |
+| `Escape` | Cancels the edit; leaving the edit box cancels it too. Closes the field for a new memory |
 
 ## Accessibility
 
@@ -252,9 +255,9 @@ fn apply_scope_events(items: &mut Vec<MemoryItem>, event: &MemoryEvent) {
 ## Responsive behavior
 
 - Fills its container up to 512 px wide
-- The search box and the scope tabs share a row and wrap onto two lines when
+- The scope tabs and the search box share a row and wrap onto two lines when
   there is no room
-- The list scrolls past 380 px tall
+- The list scrolls past 400 px tall
 - Light and dark follow the active theme
 
 ## Implementation notes

@@ -174,6 +174,13 @@ impl RenderOnce for ScoreRating {
                 .clone()
         });
         let focused = focus.as_ref().is_some_and(|f| f.is_focused(window));
+        // The score under the pointer, shown in place of the real one.
+        let preview = window.use_keyed_state(
+            ElementId::NamedChild(self.id.clone().into(), "preview".into()),
+            cx,
+            |_, _| None::<f32>,
+        );
+        let pointed = preview.read(cx).filter(|_| self.on_change.is_some());
         let theme = cx.theme();
         let ring = theme.ring;
         let lit = theme.warning;
@@ -182,11 +189,13 @@ impl RenderOnce for ScoreRating {
         let score = snap_score(self.score, self.max, self.half_steps);
         let size = if self.large { px(24.) } else { px(16.) };
         let interactive = self.on_change.is_some();
+        let shown = pointed.unwrap_or(score);
 
         let stars = (0..usize::from(self.max)).map(|ix| {
-            let fill = star_fill(score, ix);
+            let fill = star_fill(shown, ix);
             let zone = |part: &str, value: f32, left: bool| {
                 let change = self.on_change.clone();
+                let preview = preview.clone();
                 let next = if self.clearable && (value - score).abs() < f32::EPSILON {
                     0.0
                 } else {
@@ -204,7 +213,19 @@ impl RenderOnce for ScoreRating {
                     .when(left, |this| this.left_0())
                     .when(!left, |this| this.right_0())
                     .cursor_pointer()
-                    .hover(|this| this.opacity(0.85))
+                    .rounded(px(3.))
+                    .hover(|this| this.bg(lit.opacity(0.14)))
+                    .active(|this| this.bg(lit.opacity(0.28)))
+                    .on_hover(move |over, _, cx| {
+                        preview.update(cx, |preview, cx| {
+                            // Leaving one star may be heard after entering the next.
+                            let next = if *over { Some(value) } else { None };
+                            if *over || *preview == Some(value) {
+                                *preview = next;
+                                cx.notify();
+                            }
+                        });
+                    })
                     .role(Role::RadioButton)
                     .aria_label(format!("Rate {}", spoken_score(value, self.max)))
                     .on_click(move |_, window, cx| {

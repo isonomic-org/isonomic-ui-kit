@@ -11,18 +11,22 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder,
+    App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
+    Window, canvas, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{
+    KeyStopExt as _, Tone, pixel_mark, resting_shadow, round_corners, stretch, wire_port,
+    wire_stroke,
+};
 
 /// One task on a lane.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +43,8 @@ pub struct LaneTask {
     pub label: SharedString,
     /// How it went.
     pub tone: Tone,
+    /// What it worked on, as an icon before its label.
+    pub icon: Option<CatalogIcon>,
 }
 
 impl LaneTask {
@@ -57,7 +63,14 @@ impl LaneTask {
             end: Some(end.max(start)),
             label: label.into(),
             tone: Tone::Success,
+            icon: None,
         }
+    }
+
+    /// Show what it worked on as an icon.
+    pub fn icon(mut self, icon: CatalogIcon) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     /// Mark it as still running.
@@ -119,6 +132,8 @@ type SelectHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 pub struct AgentTimelineLanes {
     id: ElementId,
     style: StyleRefinement,
+    title: SharedString,
+    models: Vec<(SharedString, SharedString)>,
     lanes: Vec<(SharedString, SharedString)>,
     tasks: Vec<LaneTask>,
     handoffs: Vec<LaneHandoff>,
@@ -138,6 +153,8 @@ impl AgentTimelineLanes {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
+            title: "Agents".into(),
+            models: Vec::new(),
             lanes,
             tasks: Vec::new(),
             handoffs: Vec::new(),
@@ -146,6 +163,18 @@ impl AgentTimelineLanes {
             selected: None,
             on_select: None,
         }
+    }
+
+    /// Name the timeline.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Say which model a lane's assistant runs on.
+    pub fn model(mut self, lane: impl Into<SharedString>, model: impl Into<SharedString>) -> Self {
+        self.models.push((lane.into(), model.into()));
+        self
     }
 
     /// Set the tasks.
@@ -188,8 +217,30 @@ impl Styled for AgentTimelineLanes {
     }
 }
 
-const LANE: f32 = 44.;
-const NAME: f32 = 130.;
+const LANE: f32 = 52.;
+const NAME: f32 = 184.;
+/// How tall a task is on its lane.
+const BAR: f32 = 28.;
+
+/// Where a handoff runs, in shares of the width: from the end of the work
+/// it leaves, or straight off a task still going, to the work it starts.
+fn handoff_ends(tasks: &[LaneTask], handoff: &LaneHandoff) -> (Option<u32>, Option<u32>) {
+    let left = tasks
+        .iter()
+        .filter(|t| t.lane == handoff.from)
+        .filter_map(|t| t.end)
+        .filter(|end| *end <= handoff.at)
+        .max();
+    let still_going = tasks.iter().any(|t| {
+        t.lane == handoff.from && t.start < handoff.at && t.end.is_none_or(|end| end > handoff.at)
+    });
+    let right = tasks
+        .iter()
+        .filter(|t| t.lane == handoff.to && t.start >= handoff.at)
+        .map(|t| t.start)
+        .min();
+    (left.filter(|_| !still_going), right)
+}
 
 fn clock(secs: u32) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
@@ -230,16 +281,56 @@ pub fn handoff_words(
         .join("; ")
 }
 
+/// A small word beside a lane's name.
+fn lane_tag(words: &'static str, color: Hsla, fill: Hsla) -> Div {
+    div()
+        .flex_none()
+        .px_1()
+        .rounded(px(4.))
+        .bg(fill)
+        .text_color(color)
+        .text_eyebrow()
+        .child(words)
+}
+
+/// How many lanes are in a state, with a dot.
+fn count_line(words: String, dot: Hsla, ink: Hsla) -> Div {
+    h_flex()
+        .gap_1p5()
+        .text_caption()
+        .text_color(ink)
+        .child(div().size(px(6.)).rounded_full().bg(dot))
+        .child(words)
+}
+
+/// Draw a line in short dashes.
+fn dashed(line: &[(f32, f32)], color: Hsla, window: &mut Window) {
+    let length: f32 = line
+        .windows(2)
+        .map(|pair| (pair[1].0 - pair[0].0).hypot(pair[1].1 - pair[0].1))
+        .sum();
+    let mut at = 0.;
+    while at < length {
+        let dash = stretch(line, at / length, ((at + 3.) / length).min(1.));
+        wire_stroke(&dash, 1.25, color, window);
+        at += 6.;
+    }
+}
+
 impl RenderOnce for AgentTimelineLanes {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
-        let chip = theme.muted;
+        let line = look::ink::hairline(cx);
         let accent = theme.primary;
+        let still = cx.reduce_motion();
+        let palette = look::data_palette(cx);
         let radius_lg = theme.radius_lg;
+
+        let warn = Tone::Warning.color(cx);
+        let live = Tone::Info.color(cx);
 
         let (start, end) = timeline_span(&self.tasks, &self.decisions, self.now);
         let span = (end - start) as f32;
@@ -257,16 +348,38 @@ impl RenderOnce for AgentTimelineLanes {
             .filter(|t| *t >= start && *t <= end)
             .collect();
 
-        let arrows: Vec<(f32, usize, usize)> = self
+        let arrows: Vec<(f32, usize, usize, Option<f32>, Option<f32>)> = self
             .handoffs
             .iter()
-            .filter_map(|h| Some((share(h.at), lane_ix(&h.from)?, lane_ix(&h.to)?)))
+            .filter_map(|h| {
+                let (left, right) = handoff_ends(&self.tasks, h);
+                Some((
+                    share(h.at),
+                    lane_ix(&h.from)?,
+                    lane_ix(&h.to)?,
+                    left.map(share),
+                    right.map(share),
+                ))
+            })
             .collect();
+        let waiting = |lane: &SharedString| {
+            self.tasks
+                .iter()
+                .any(|t| &t.lane == lane && t.end.is_none() && t.tone == Tone::Warning)
+        };
+        let working = |lane: &SharedString| {
+            self.tasks
+                .iter()
+                .any(|t| &t.lane == lane && t.end.is_none() && t.tone != Tone::Warning)
+        };
+        let running = self.lanes.iter().filter(|(id, _)| working(id)).count();
+        let need_you = self.lanes.iter().filter(|(id, _)| waiting(id)).count();
 
         let lanes: Vec<_> = self
             .lanes
             .iter()
-            .map(|(lane_id, name)| {
+            .enumerate()
+            .map(|(lane_no, (lane_id, name))| {
                 let blocks: Vec<_> = self
                     .tasks
                     .iter()
@@ -275,6 +388,15 @@ impl RenderOnce for AgentTimelineLanes {
                         let to = task.end.unwrap_or(self.now);
                         let color = task.tone.color(cx);
                         let is_selected = self.selected.as_ref() == Some(&task.id);
+                        // Finished work sits back; what is going on now, or
+                        // went wrong, carries its colour.
+                        let quiet_bar = task.end.is_some() && task.tone == Tone::Success;
+                        let bar = if quiet_bar {
+                            fill.blend(ink.opacity(if is_selected { 0.12 } else { 0.06 }))
+                        } else {
+                            fill.blend(color.opacity(if is_selected { 0.24 } else { 0.13 }))
+                        };
+                        let words = if quiet_bar { ink.opacity(0.75) } else { color };
                         let select = self.on_select.clone();
                         let id = task.id.clone();
                         div()
@@ -283,23 +405,34 @@ impl RenderOnce for AgentTimelineLanes {
                                 format!("task-{}", task.id).into(),
                             ))
                             .absolute()
-                            .top(px(8.))
-                            .h(px(LANE - 16.))
+                            .top(px((LANE - BAR) / 2.))
+                            .h(px(BAR))
                             .left(relative(share(task.start)))
                             .w(relative(((to - task.start) as f32 / span).max(0.01)))
-                            .px_1p5()
+                            .px_2()
                             .flex()
                             .items_center()
-                            .overflow_hidden()
-                            .rounded(px(5.))
-                            .bg(color.opacity(if is_selected { 0.4 } else { 0.18 }))
-                            .border_1()
-                            .border_color(color.opacity(0.6))
+                            .gap_1p5()
+                            .rounded(px(6.))
+                            .bg(bar)
+                            .when(is_selected, |this| {
+                                this.border_1().border_color(color.opacity(0.7))
+                            })
                             .when(task.end.is_none(), |this| {
-                                this.border_r_2().border_color(color)
+                                this.rounded_r(px(2.)).child(
+                                    div()
+                                        .absolute()
+                                        .top_0()
+                                        .bottom_0()
+                                        .right_0()
+                                        .w(px(2.))
+                                        .rounded(px(1.))
+                                        .bg(color),
+                                )
                             })
                             .cursor_pointer()
-                            .press_tint_on(color.opacity(if is_selected { 0.4 } else { 0.18 }), cx)
+                            .press_tint_on(bar, cx)
+                            .key_stop(cx)
                             .role(Role::Button)
                             .aria_label(format!(
                                 "{}, {} to {}",
@@ -313,11 +446,17 @@ impl RenderOnce for AgentTimelineLanes {
                                     select(&id, window, cx);
                                 }
                             })
+                            .children(task.icon.map(|icon| {
+                                div()
+                                    .flex_none()
+                                    .child(Icon::new(icon).xsmall().text_color(words))
+                            }))
                             .child(
                                 div()
+                                    .min_w_0()
                                     .truncate()
-                                    .text_caption()
-                                    .text_color(ink)
+                                    .text_label_small()
+                                    .text_color(words)
                                     .child(task.label.clone()),
                             )
                     })
@@ -336,13 +475,14 @@ impl RenderOnce for AgentTimelineLanes {
                                 format!("decision-{}", decision.id).into(),
                             ))
                             .absolute()
-                            .top(px(LANE / 2. - 7.))
+                            .top(px((LANE - BAR) / 2. - 7.))
                             .left(relative(share(decision.at)))
                             .ml(px(-7.))
                             .size(px(14.))
                             .cursor_pointer()
                             .rounded(px(3.))
                             .press_tint(cx)
+                            .key_stop(cx)
                             .role(Role::Button)
                             .aria_label(format!(
                                 "Decision at {}: {}",
@@ -357,9 +497,9 @@ impl RenderOnce for AgentTimelineLanes {
                             })
                             .child(
                                 div()
-                                    .size(px(12.))
-                                    .m(px(1.))
-                                    .rounded(px(3.))
+                                    .size(px(8.))
+                                    .m(px(3.))
+                                    .rounded_full()
                                     .bg(if is_selected { accent } else { fill })
                                     .border_2()
                                     .border_color(accent),
@@ -375,21 +515,63 @@ impl RenderOnce for AgentTimelineLanes {
                     .aria_label(name.clone())
                     .aria_description(handoff_words(&self.lanes, &self.handoffs, lane_id))
                     .h(px(LANE))
-                    .border_b_1()
-                    .border_color(line)
                     .child(
                         h_flex()
                             .w(px(NAME))
                             .flex_none()
-                            .gap_1p5()
-                            .px_3()
-                            .child(Icon::new(IconName::Bot).xsmall().text_color(quiet))
+                            .gap_2p5()
+                            .pl_4()
+                            .pr_3()
+                            .child(pixel_mark(
+                                ElementId::NamedChild(
+                                    self.id.clone().into(),
+                                    format!("mark-{lane_id}").into(),
+                                ),
+                                name,
+                                palette[lane_no % palette.len()],
+                                working(lane_id),
+                                still,
+                                4.,
+                            ))
                             .child(
-                                div()
-                                    .truncate()
-                                    .text_caption()
-                                    .font_medium()
-                                    .child(name.clone()),
+                                v_flex()
+                                    .min_w_0()
+                                    .child(
+                                        h_flex()
+                                            .gap_1p5()
+                                            .child(
+                                                div()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .text_label_small()
+                                                    .child(name.clone()),
+                                            )
+                                            .when(waiting(lane_id), |this| {
+                                                this.child(lane_tag(
+                                                    "Needs you",
+                                                    warn,
+                                                    warn.opacity(0.13),
+                                                ))
+                                            })
+                                            .when(!waiting(lane_id) && !working(lane_id), |this| {
+                                                this.child(lane_tag(
+                                                    "Idle",
+                                                    quiet,
+                                                    look::ink::wash_strong(cx),
+                                                ))
+                                            }),
+                                    )
+                                    .children(
+                                        self.models.iter().find(|(id, _)| id == lane_id).map(
+                                            |(_, model)| {
+                                                div()
+                                                    .truncate()
+                                                    .text_caption()
+                                                    .text_color(quiet)
+                                                    .child(model.clone())
+                                            },
+                                        ),
+                                    ),
                             ),
                     )
                     .child(
@@ -397,7 +579,7 @@ impl RenderOnce for AgentTimelineLanes {
                             .relative()
                             .flex_1()
                             .h_full()
-                            .mr_3()
+                            .mr_4()
                             .children(blocks)
                             .children(diamonds),
                     )
@@ -459,77 +641,156 @@ impl RenderOnce for AgentTimelineLanes {
             .shadow(resting_shadow(cx))
             .child(
                 h_flex()
-                    .h(px(28.))
+                    .gap_3()
+                    .px_4()
+                    .h(px(44.))
                     .border_b_1()
                     .border_color(line)
-                    .child(div().w(px(NAME)).flex_none())
-                    .child(div().relative().flex_1().h_full().mr_3().children(
-                        ticks.into_iter().map(|t| {
-                            div()
-                                .absolute()
-                                .top(px(7.))
-                                .left(relative(share(t)))
-                                .text_caption()
-                                .text_color(quiet)
-                                .child(clock(t))
-                        }),
-                    )),
+                    .child(div().text_label().child(self.title.clone()))
+                    .when(running > 0, |this| {
+                        this.child(count_line(format!("{running} running"), live, quiet))
+                    })
+                    .when(need_you > 0, |this| {
+                        let words = if need_you == 1 {
+                            "1 needs you".to_string()
+                        } else {
+                            format!("{need_you} need you")
+                        };
+                        this.child(count_line(words, warn, warn))
+                    })
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .px_2()
+                            .py_0p5()
+                            .rounded(px(6.))
+                            .bg(look::ink::wash_strong(cx))
+                            .text_caption()
+                            .child(format!("Last {}", clock(end - start))),
+                    ),
             )
             .child(
-                div().relative().children(lanes).child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .left(px(NAME))
-                        .right(px(12.))
-                        .child(
-                            canvas(
-                                |_, _, _| {},
-                                move |bounds, _, window, _| {
-                                    for (at, from, to) in &arrows {
-                                        if from == to {
-                                            continue;
-                                        }
-                                        let x = bounds.origin.x + bounds.size.width * *at;
-                                        let y = |lane: usize| {
-                                            bounds.origin.y + px(LANE * lane as f32 + LANE / 2.)
-                                        };
-                                        let (a, b) = (y(*from), y(*to));
-                                        let down = b > a;
-                                        let tip = if down { b - px(10.) } else { b + px(10.) };
-                                        let mut path = PathBuilder::stroke(px(1.5));
-                                        path.move_to(point(x, a));
-                                        path.line_to(point(x, tip));
-                                        if let Ok(path) = path.build() {
-                                            window.paint_path(path, accent);
-                                        }
-                                        let dir = if down { -1. } else { 1. };
-                                        let mut head = PathBuilder::fill();
-                                        head.move_to(point(x, tip));
-                                        head.line_to(point(x - px(4.), tip + px(6. * dir)));
-                                        head.line_to(point(x + px(4.), tip + px(6. * dir)));
-                                        head.close();
-                                        if let Ok(head) = head.build() {
-                                            window.paint_path(head, accent);
-                                        }
-                                    }
-                                },
-                            )
+                h_flex()
+                    .h(px(28.))
+                    .mt_1()
+                    .child(div().w(px(NAME)).flex_none())
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .h_full()
+                            .mr_4()
+                            .children(ticks.iter().copied().filter(|t| share(*t) < 0.94).map(|t| {
+                                div()
+                                    .absolute()
+                                    .top(px(7.))
+                                    .left(relative(share(t)))
+                                    .text_caption()
+                                    .text_color(quiet)
+                                    .child(clock(t))
+                            }))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(6.))
+                                    .right(relative(1. - now_share))
+                                    .mr(px(-8.))
+                                    .px_1p5()
+                                    .rounded(px(5.))
+                                    .bg(live.opacity(0.12))
+                                    .text_color(live)
+                                    .text_caption()
+                                    .child("now"),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .relative()
+                    .pb_2()
+                    .child(
+                        div()
                             .absolute()
-                            .inset_0()
-                            .size_full(),
-                        )
-                        .child(
-                            div()
+                            .top_0()
+                            .bottom_0()
+                            .left(px(NAME))
+                            .right_4()
+                            .children(ticks.iter().map(|t| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left(relative(share(*t)))
+                                    .w(px(1.))
+                                    .bg(line)
+                            })),
+                    )
+                    .children(lanes)
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left(px(NAME))
+                            .right_4()
+                            .child(
+                                canvas(
+                                    |_, _, _| {},
+                                    move |bounds, _, window, _| {
+                                        for (at, from, to, left, right) in &arrows {
+                                            if from == to {
+                                                continue;
+                                            }
+                                            let across = |share: f32| {
+                                                (bounds.origin.x + bounds.size.width * share)
+                                                    .to_f64()
+                                                    as f32
+                                            };
+                                            let down = |lane: usize| {
+                                                bounds.origin.y.to_f64() as f32
+                                                    + LANE * lane as f32
+                                                    + LANE / 2.
+                                            };
+                                            let way = if to > from { 1. } else { -1. };
+                                            let (x, a, b) = (across(*at), down(*from), down(*to));
+                                            let half = BAR / 2. + 2.;
+                                            let mut points = match left {
+                                                Some(left) => vec![(across(*left) + 2., a), (x, a)],
+                                                None => vec![(x, a + way * half)],
+                                            };
+                                            match right {
+                                                Some(right) => points
+                                                    .extend([(x, b), (across(*right) - 2., b)]),
+                                                None => points.push((x, b - way * half)),
+                                            }
+                                            points.dedup_by(|a, b| {
+                                                (a.0 - b.0).abs() < 0.5 && (a.1 - b.1).abs() < 0.5
+                                            });
+                                            let route = round_corners(&points, 6.);
+                                            dashed(&route, quiet.opacity(0.8), window);
+                                            if let Some(first) = points.first() {
+                                                wire_port(*first, fill, quiet, window);
+                                            }
+                                            if let Some(last) = points.last() {
+                                                wire_port(*last, quiet, fill, window);
+                                            }
+                                        }
+                                    },
+                                )
                                 .absolute()
-                                .top_0()
-                                .h(px(LANE * lanes_count as f32))
-                                .left(relative(now_share))
-                                .w(px(1.))
-                                .bg(Tone::Danger.color(cx).opacity(0.7)),
-                        ),
-                ),
+                                .inset_0()
+                                .size_full(),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .h(px(LANE * lanes_count as f32))
+                                    .left(relative(now_share))
+                                    .w(px(1.))
+                                    .bg(live.opacity(0.6)),
+                            ),
+                    ),
             )
             .child(
                 h_flex()
@@ -538,7 +799,8 @@ impl RenderOnce for AgentTimelineLanes {
                     .py_2()
                     .text_caption()
                     .text_color(quiet)
-                    .bg(chip.opacity(0.3))
+                    .border_t_1()
+                    .border_color(line)
                     .child(div().flex_1().min_w_0().truncate().child(detail))
                     .child(format!("now {}", clock(self.now))),
             )
@@ -589,5 +851,24 @@ mod tests {
         }];
         assert_eq!(timeline_span(&tasks, &decisions, 150), (30, 200));
         assert_eq!(timeline_span(&tasks, &[], 150), (30, 150));
+    }
+
+    #[test]
+    fn a_handoff_leaves_finished_work_and_meets_the_next() {
+        let tasks = vec![
+            LaneTask::new("a", "x", 0, 70, "A"),
+            LaneTask::new("b", "y", 80, 0, "B").running(),
+            LaneTask::new("c", "z", 120, 200, "C"),
+        ];
+        let go = |at, from: &str, to: &str| LaneHandoff {
+            at,
+            from: from.to_string().into(),
+            to: to.to_string().into(),
+        };
+        assert_eq!(
+            handoff_ends(&tasks, &go(75, "x", "y")),
+            (Some(70), Some(80))
+        );
+        assert_eq!(handoff_ends(&tasks, &go(115, "y", "z")), (None, Some(120)));
     }
 }

@@ -414,6 +414,30 @@ Command:
     zh-HK: 未找到結果。
     zh-TW: 未找到結果。
     it: Nessun risultato trovato.
+  one_result:
+    en: 1 result
+    pt-BR: "1 resultado"
+    ru: "Результатов: 1"
+    zh-CN: 1 个结果
+    zh-HK: 1 個結果
+    zh-TW: 1 個結果
+    it: 1 risultato
+  results:
+    en: "%{count} results"
+    pt-BR: "%{count} resultados"
+    ru: "Результатов: %{count}"
+    zh-CN: "%{count} 个结果"
+    zh-HK: "%{count} 個結果"
+    zh-TW: "%{count} 個結果"
+    it: "%{count} risultati"
+  place:
+    en: "%{position} of %{total}"
+    pt-BR: "%{position} de %{total}"
+    ru: "%{position} из %{total}"
+    zh-CN: "第 %{position} 项，共 %{total} 项"
+    zh-HK: "第 %{position} 項，共 %{total} 項"
+    zh-TW: "第 %{position} 項，共 %{total} 項"
+    it: "%{position} di %{total}"
 List:
   search_placeholder:
     en: Search...
@@ -983,3 +1007,198 @@ Rating:
     zh-CN: "%{value} / %{max}"
     zh-HK: "%{value} / %{max}"
     zh-TW: "%{value} / %{max}"
+AudioPlayer:
+  label:
+    en: "Audio player"
+    pt-BR: "Reprodutor de áudio"
+    ru: "Аудиоплеер"
+    zh-CN: "音频播放器"
+    zh-HK: "音訊播放器"
+    zh-TW: "音訊播放器"
+  play:
+    en: "Play"
+    pt-BR: "Reproduzir"
+    ru: "Воспроизвести"
+    zh-CN: "播放"
+    zh-HK: "播放"
+    zh-TW: "播放"
+  pause:
+    en: "Pause"
+    pt-BR: "Pausar"
+    ru: "Пауза"
+    zh-CN: "暂停"
+    zh-HK: "暫停"
+    zh-TW: "暫停"
+  mute:
+    en: "Mute"
+    pt-BR: "Silenciar"
+    ru: "Выключить звук"
+    zh-CN: "静音"
+    zh-HK: "靜音"
+    zh-TW: "靜音"
+  unmute:
+    en: "Unmute"
+    pt-BR: "Ativar som"
+    ru: "Включить звук"
+    zh-CN: "取消静音"
+    zh-HK: "取消靜音"
+    zh-TW: "取消靜音"
+  volume:
+    en: "Volume"
+    pt-BR: "Volume"
+    ru: "Громкость"
+    zh-CN: "音量"
+    zh-HK: "音量"
+    zh-TW: "音量"
+  failed:
+    en: "This sound can't be played"
+    pt-BR: "Não é possível reproduzir este som"
+    ru: "Не удаётся воспроизвести этот звук"
+    zh-CN: "无法播放此声音"
+    zh-HK: "無法播放此聲音"
+    zh-TW: "無法播放此聲音"
+  retry:
+    en: "Try again"
+    pt-BR: "Tentar novamente"
+    ru: "Повторить"
+    zh-CN: "重试"
+    zh-HK: "重試"
+    zh-TW: "重試"
+  seconds:
+    en: "%{position} of %{duration} seconds"
+    pt-BR: "%{position} de %{duration} segundos"
+    ru: "%{position} из %{duration} с"
+    zh-CN: "第 %{position} 秒，共 %{duration} 秒"
+    zh-HK: "第 %{position} 秒，共 %{duration} 秒"
+    zh-TW: "第 %{position} 秒，共 %{duration} 秒"
+  time:
+    en: "%{position} of %{duration}"
+    pt-BR: "%{position} de %{duration}"
+    ru: "%{position} из %{duration}"
+    zh-CN: "%{position}，共 %{duration}"
+    zh-HK: "%{position}，共 %{duration}"
+    zh-TW: "%{position}，共 %{duration}"
+ImageCompare:
+  label:
+    en: "%{before} compared with %{after}"
+    pt-BR: "%{before} em comparação com %{after}"
+    ru: "Сравнение: %{before} и %{after}"
+    zh-CN: "%{before}与%{after}对比"
+    zh-HK: "%{before}與%{after}對比"
+    zh-TW: "%{before}與%{after}對比"
+ImageViewer:
+  label:
+    en: "Picture viewer"
+    pt-BR: "Visualizador de imagens"
+    ru: "Просмотр изображений"
+    zh-CN: "图片查看器"
+    zh-HK: "圖片檢視器"
+    zh-TW: "圖片檢視器"
+  previous:
+    en: "Previous picture"
+    pt-BR: "Imagem anterior"
+    ru: "Предыдущее изображение"
+    zh-CN: "上一张图片"
+    zh-HK: "上一張圖片"
+    zh-TW: "上一張圖片"
+  next:
+    en: "Next picture"
+    pt-BR: "Próxima imagem"
+    ru: "Следующее изображение"
+    zh-CN: "下一张图片"
+    zh-HK: "下一張圖片"
+    zh-TW: "下一張圖片"
+  zoom_in:
+    en: "Zoom in"
+    pt-BR: "Aumentar zoom"
+    ru: "Увеличить"
+    zh-CN: "放大"
+    zh-HK: "放大"
+    zh-TW: "放大"
+  zoom_out:
+    en: "Zoom out"
+    pt-BR: "Diminuir zoom"
+    ru: "Уменьшить"
+    zh-CN: "缩小"
+    zh-HK: "縮小"
+    zh-TW: "縮小"
+  fit:
+    en: "Fit to window"
+    pt-BR: "Ajustar à janela"
+    ru: "По размеру окна"
+    zh-CN: "适应窗口"
+    zh-HK: "符合視窗大小"
+    zh-TW: "符合視窗大小"
+  actual_size:
+    en: "Actual size, now %{percent}%"
+    pt-BR: "Tamanho real, agora %{percent}%"
+    ru: "Фактический размер, сейчас %{percent}%"
+    zh-CN: "实际大小，当前 %{percent}%"
+    zh-HK: "實際大小，目前 %{percent}%"
+    zh-TW: "實際大小，目前 %{percent}%"
+  position:
+    en: "%{current} of %{total}"
+    pt-BR: "%{current} de %{total}"
+    ru: "%{current} из %{total}"
+    zh-CN: "%{current} / %{total}"
+    zh-HK: "%{current} / %{total}"
+    zh-TW: "%{current} / %{total}"
+  close:
+    en: "Close"
+    pt-BR: "Fechar"
+    ru: "Закрыть"
+    zh-CN: "关闭"
+    zh-HK: "關閉"
+    zh-TW: "關閉"
+  failed:
+    en: "This picture could not be opened"
+    pt-BR: "Não foi possível abrir esta imagem"
+    ru: "Не удалось открыть изображение"
+    zh-CN: "无法打开此图片"
+    zh-HK: "無法開啟此圖片"
+    zh-TW: "無法開啟此圖片"
+  retry:
+    en: "Try again"
+    pt-BR: "Tentar novamente"
+    ru: "Повторить"
+    zh-CN: "重试"
+    zh-HK: "重試"
+    zh-TW: "重試"
+PointingPopover:
+  close:
+    en: "Close"
+    pt-BR: "Fechar"
+    ru: "Закрыть"
+    zh-CN: "关闭"
+    zh-HK: "關閉"
+    zh-TW: "關閉"
+ScaleBar:
+  label:
+    en: "Scale: %{distance}"
+    pt-BR: "Escala: %{distance}"
+    ru: "Масштаб: %{distance}"
+    zh-CN: "比例尺：%{distance}"
+    zh-HK: "比例尺：%{distance}"
+    zh-TW: "比例尺：%{distance}"
+VideoPlayer:
+  label:
+    en: "Video player"
+    pt-BR: "Reprodutor de vídeo"
+    ru: "Видеоплеер"
+    zh-CN: "视频播放器"
+    zh-HK: "影片播放器"
+    zh-TW: "影片播放器"
+  failed:
+    en: "This video can't be played"
+    pt-BR: "Não é possível reproduzir este vídeo"
+    ru: "Не удаётся воспроизвести это видео"
+    zh-CN: "无法播放此视频"
+    zh-HK: "無法播放此影片"
+    zh-TW: "無法播放此影片"
+  loop:
+    en: "Repeat"
+    pt-BR: "Repetir"
+    ru: "Повтор"
+    zh-CN: "循环播放"
+    zh-HK: "重複播放"
+    zh-TW: "重複播放"

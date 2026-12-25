@@ -37,14 +37,14 @@ use isonomic_ui_extra::entity_preview_card::{EntityKind, EntityPreview, EntityPr
 
 fn handoff_note() -> impl IntoElement {
     let teammate = EntityPreviewCard::new(
-        "owner-priya",
-        "Priya",
-        EntityPreview::new(EntityKind::Person, "Priya Raman", "Support lead, Lisbon")
+        "owner-asha",
+        "Asha",
+        EntityPreview::new(EntityKind::Person, "Asha Rowan", "Help desk lead, Lisbon")
             .status("On call", Tone::Success)
             .fact("Queue", "14 open tickets")
             .fact("Local time", "16:40"),
     )
-    .on_open(|_window, _cx| println!("open Priya's profile"));
+    .on_open(|_window, _cx| println!("open Asha's profile"));
 
     h_flex()
         .flex_wrap()
@@ -89,7 +89,7 @@ closes 0.3 seconds after it leaves both the name and the card; the kit's
 ## Accessibility
 
 - The name is a link named by its text, and its description reads out the
-  whole preview, such as "Priya Raman, Support lead, Lisbon, On call.
+  whole preview, such as "Asha Rowan, Help desk lead, Lisbon, On call.
   Queue: 14 open tickets; Local time: 16:40". Keyboard and screen reader
   users get the facts without the card opening.
 - Inside the card, the content is a named group and the Open button names

@@ -42,7 +42,7 @@ use std::{
 
 use syn::{Expr, visit::Visit};
 
-const CRATES: &[&str] = &["base", "component", "extra"];
+const CRATES: &[&str] = &["base", "component", "extra", "overlay"];
 const BASELINE: &str = "tests/named_controls_baseline.txt";
 
 const PRESSABLE_ROLES: &[&str] = &[
@@ -82,7 +82,15 @@ const FIELD_ROLES: &[&str] = &[
 ];
 /// Library controls that set their own pressable role and take their id first.
 const PRESSABLE_TYPES: &[&str] = &[
-    "Button", "Checkbox", "Switch", "Radio", "Toggle", "Link", "Tab", "MenuItem",
+    "Button",
+    "Checkbox",
+    "Switch",
+    "Radio",
+    "Toggle",
+    "Link",
+    "Tab",
+    "MenuItem",
+    "ColorSwatch",
 ];
 /// Library fields that set their own role.
 const FIELD_TYPES: &[&str] = &[
@@ -97,6 +105,8 @@ const FIELD_TYPES: &[&str] = &[
     "DatePicker",
     "ColorPicker",
 ];
+/// Library fields that make their id from their state.
+const ID_FROM_STATE_TYPES: &[&str] = &["Slider"];
 const NAME_METHODS: &[&str] = &[
     "label",
     "aria_label",
@@ -232,7 +242,9 @@ impl Scan<'_> {
             return;
         }
         let mut gaps = Vec::new();
-        if !has(&["id"]) && !(pressable_type && chain.root_takes_id) {
+        let has_own_id =
+            (pressable_type && chain.root_takes_id) || ID_FROM_STATE_TYPES.contains(&root_type);
+        if !has(&["id"]) && !has_own_id {
             gaps.push(Gap::Id);
         }
         if !has(&["role", "aria_role"]) && !pressable_type && !field_type {

@@ -11,8 +11,8 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity, Hsla,
-    IntoElement, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, Window, div,
-    point, prelude::FluentBuilder as _, px,
+    InteractiveElement, IntoElement, ParentElement as _, PathBuilder, Pixels, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder as _, px,
 };
 
 /// The meaning a status carries, resolved to theme colors.
@@ -99,6 +99,60 @@ pub fn panel(cx: &App) -> Div {
         .rounded(cx.theme().radius_lg)
         .bg(cx.theme().background)
         .shadow(look::surface::resting(cx))
+}
+
+/// A [`panel`] split in two: a figure on the left (a small tag, the value and
+/// a quiet note) and the chart it sums up on the right.
+pub fn figure_beside(
+    tag: impl Into<SharedString>,
+    tag_value: Option<(SharedString, Hsla)>,
+    value: impl IntoElement,
+    note: impl IntoElement,
+    chart: impl IntoElement,
+    cx: &App,
+) -> Div {
+    let theme = cx.theme();
+    panel(cx).child(
+        div()
+            .flex()
+            .items_stretch()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .justify_center()
+                    .items_start()
+                    .gap_1()
+                    .w(px(164.))
+                    .px_4()
+                    .py_4()
+                    .border_r_1()
+                    .border_color(look::ink::hairline(cx))
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .mb_1()
+                            .px_1p5()
+                            .rounded(px(5.))
+                            .shadow(look::surface::resting(cx))
+                            .text_eyebrow()
+                            .child(tag.into())
+                            .children(
+                                tag_value
+                                    .map(|(value, color)| div().text_color(color).child(value)),
+                            ),
+                    )
+                    .child(div().text_subheading().whitespace_nowrap().child(value))
+                    .child(
+                        div()
+                            .text_caption()
+                            .text_color(theme.muted_foreground)
+                            .child(note),
+                    ),
+            )
+            .child(div().flex_1().min_w_0().p_4().child(chart)),
+    )
 }
 
 /// One level deeper than a [`panel`]: code, payloads, details.
@@ -202,6 +256,37 @@ pub fn paint_tick(bounds: Bounds<Pixels>, drawn: f32, color: Hsla, window: &mut 
     }
 }
 
+/// Makes a plain part a Tab stop with the library's 2px focus ring, shown for
+/// keyboard focus only. Enter and Space then press it as a click would.
+pub trait KeyStopExt: InteractiveElement + StatefulInteractiveElement + Styled + Sized {
+    /// The ring sits just outside the part: for a free-standing chip or card.
+    fn key_stop(self, cx: &App) -> Self {
+        let ring = focus_ring_shadow(false, cx);
+        self.tab_index(0)
+            .focus_visible(move |style| style.shadow(vec![ring]))
+    }
+
+    /// The ring sits inside the part: for a row, or a part whose parent clips.
+    fn key_stop_inside(self, cx: &App) -> Self {
+        let ring = focus_ring_shadow(true, cx);
+        self.tab_index(0)
+            .focus_visible(move |style| style.shadow(vec![ring]))
+    }
+}
+
+impl<T: InteractiveElement + StatefulInteractiveElement + Styled> KeyStopExt for T {}
+
+/// The focus ring as a shadow, so showing it never moves the content.
+pub fn focus_ring_shadow(inside: bool, cx: &App) -> BoxShadow {
+    BoxShadow {
+        color: cx.theme().ring,
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+        inset: inside,
+    }
+}
+
 /// Whether the pointer is over `id`, kept between frames.
 pub fn hover_state(id: ElementId, window: &mut Window, cx: &mut App) -> Entity<bool> {
     window.use_keyed_state(id, cx, |_, _| false)
@@ -225,6 +310,12 @@ pub fn track_hover(state: Entity<bool>) -> impl Fn(&bool, &mut Window, &mut App)
 /// snapping. Set it before any selected fill, so the selected fill wins.
 pub fn hover_wash(fade: f32, cx: &App) -> Hsla {
     faded(look::ink::wash(cx), fade)
+}
+
+/// The stronger hover wash at `fade` of its strength, for a row on a plain
+/// surface, where the light wash is too faint to see.
+pub fn hover_wash_strong(fade: f32, cx: &App) -> Hsla {
+    faded(look::ink::wash_strong(cx), fade)
 }
 
 /// `color` let in by an eased hover: clear at 0, itself at 1.
@@ -254,6 +345,39 @@ pub fn tracked_hovers(
             ))
         })
         .collect()
+}
+
+/// A progress ring: a faint track with an arc drawn over it for `share`
+/// (0 to 1), clockwise from twelve o'clock.
+pub fn paint_progress_ring(
+    bounds: Bounds<Pixels>,
+    share: f32,
+    width: f32,
+    track: Hsla,
+    color: Hsla,
+    window: &mut Window,
+) {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    let radius = (bounds.size.width.min(bounds.size.height).to_f64() as f32 - width) / 2.;
+    let (x, y) = (
+        bounds.center().x.to_f64() as f32,
+        bounds.center().y.to_f64() as f32,
+    );
+    let mut arc = |share: f32, color: Hsla| {
+        let steps = ((share * 64.).ceil() as usize).max(2);
+        let points: Vec<(f32, f32)> = (0..=steps)
+            .map(|step| {
+                let angle = share * TAU * step as f32 / steps as f32 - FRAC_PI_2;
+                (x + radius * angle.cos(), y + radius * angle.sin())
+            })
+            .collect();
+        wire_stroke(&points, width, color, window);
+    };
+    arc(1., track);
+    let share = share.clamp(0., 1.);
+    if share > 0. {
+        arc(share, color);
+    }
 }
 
 /// A small progress ring: a thin edge with a wedge filled up to `share`
