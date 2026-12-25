@@ -4,8 +4,9 @@
 //! Gallery story for the card.
 
 use crate::Story;
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{
-    ActiveTheme as _, IconName, Selectable as _, Sizable as _, TextRole as _,
+    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TextRole as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -16,8 +17,8 @@ use isonomic_ui::{
 use isonomic_ui_extra::card::{Card, CardFooter, CardHeader};
 
 const MODES: [(&str, &str); 2] = [
-    ("Review first", "Nothing goes out until you approve it"),
-    ("Send automatically", "Pauses only for payments"),
+    ("Review first", "You approve every run"),
+    ("Send for me", "Asks before payments"),
 ];
 
 /// Shows a plain card with an action and a footer, and a pair of cards used as choices.
@@ -42,11 +43,24 @@ impl CardStory {
             .flex_1()
             .child(
                 div()
-                    .text_caption()
+                    .text_body()
                     .text_color(cx.theme().muted_foreground)
                     .child(label),
             )
-            .child(div().text_size(px(15.)).line_height(px(24.)).child(value))
+            .child(div().text_size(px(15.)).line_height(px(20.)).child(value))
+    }
+
+    /// The square mark at the start of the header.
+    fn mark(cx: &App) -> impl IntoElement {
+        div()
+            .size_10()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(10.))
+            .bg(cx.theme().muted)
+            .text_color(cx.theme().foreground)
+            .child(Icon::new(CatalogIcon::Apps).size(px(16.)))
     }
 }
 
@@ -74,8 +88,9 @@ impl Render for CardStory {
                 Card::new("sync")
                     .header(
                         CardHeader::new()
+                            .icon(Self::mark(cx))
                             .title("Invoice sync")
-                            .description("Matches bank lines to open invoices every hour")
+                            .description("Matches bank lines to open invoices")
                             .action(
                                 Button::new("sync-more")
                                     .ghost()
@@ -99,7 +114,6 @@ impl Render for CardStory {
                         CardFooter::new().child(self.last.clone()).end(
                             Button::new("sync-open")
                                 .outline()
-                                .small()
                                 .label("Open")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.opened += 1;
@@ -113,6 +127,16 @@ impl Render for CardStory {
                     ),
             )
             .child(
+                v_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .line_height(px(16.))
+                            .text_color(cx.theme().muted_foreground)
+                            .child("SENDING"),
+                    )
+                    .child(
                 h_flex()
                     .items_stretch()
                     .gap_2()
@@ -126,6 +150,7 @@ impl Render for CardStory {
                             }))
                             .header(CardHeader::new().title(*title).description(*text))
                     })),
+                    ),
             )
     }
 }
