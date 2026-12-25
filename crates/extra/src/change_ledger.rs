@@ -487,13 +487,13 @@ impl RenderOnce for ChangeLedger {
                 (None, Some(button)) => button,
                 (None, None) => h_flex()
                     .gap_1()
-                    .text_caption()
+                    .text_body()
                     .text_color(quiet)
                     .when(!entry.reversible, |this| {
                         this.child(Icon::new(IconName::Ban).xsmall())
                     })
                     .child(format!(
-                        "{}, {}",
+                        "{} \u{b7} {}",
                         ago_words(now.saturating_duration_since(entry.at)),
                         entry.system
                     ))
@@ -504,7 +504,7 @@ impl RenderOnce for ChangeLedger {
                 (Some((before, after)), _) => Some(
                     h_flex()
                         .gap_1p5()
-                        .text_caption()
+                        .text_body()
                         .text_color(quiet)
                         .child(div().line_through().child(before.clone()))
                         .child(Icon::new(IconName::ArrowRight).xsmall())
@@ -517,7 +517,7 @@ impl RenderOnce for ChangeLedger {
                 ),
                 (None, Some(detail)) => Some(
                     div()
-                        .text_caption()
+                        .text_body()
                         .text_color(quiet)
                         .child(detail.clone())
                         .into_any_element(),
@@ -531,8 +531,8 @@ impl RenderOnce for ChangeLedger {
                 .aria_label(row_words)
                 .track_focus(&row_focus)
                 .gap_3()
-                .h(px(56.))
-                .px_3()
+                .h(px(64.))
+                .px_3p5()
                 .border_b_1()
                 .border_color(line)
                 .on_hover(hover_row)
@@ -550,6 +550,8 @@ impl RenderOnce for ChangeLedger {
                         .rounded(radius)
                         .border_1()
                         .border_color(line)
+                        .bg(fill)
+                        .shadow_xs()
                         .child(
                             Icon::new(entry.icon.clone().unwrap_or(IconName::Settings))
                                 .small()
@@ -560,11 +562,11 @@ impl RenderOnce for ChangeLedger {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .gap_0p5()
                         .child(
                             h_flex()
                                 .gap_1p5()
                                 .min_w_0()
+                                .text_body_large()
                                 .child(
                                     div()
                                         .flex_none()
@@ -590,25 +592,30 @@ impl RenderOnce for ChangeLedger {
             .aria_label(ledger_name)
             .w_full()
             .max_w(px(640.))
-            .gap_2()
+            .gap_3()
             .text_color(ink)
             .text_body()
             .line_height(relative(1.3))
             .child(
                 h_flex()
                     .gap_2()
-                    .px_1()
+                    .px_0p5()
+                    .text_body_large()
                     .child(Icon::new(IconName::FileText).small().text_color(accent))
                     .child(div().font_medium().child(self.title))
                     .children(self.agent.map(|agent| div().text_color(quiet).child(agent)))
                     .child(div().flex_1())
-                    .child(div().text_caption().text_color(quiet).child(
-                        match (count, undone_count) {
-                            (1, 0) => "1 change".to_string(),
-                            (count, 0) => format!("{count} changes"),
-                            (count, undone) => format!("{count} changes, {undone} undone"),
-                        },
-                    )),
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .text_color(quiet)
+                            .child(div().font_medium().text_color(ink).child(count.to_string()))
+                            .child(match (count, undone_count) {
+                                (1, 0) => "change".to_string(),
+                                (_, 0) => "changes".to_string(),
+                                (_, undone) => format!("changes \u{b7} {undone} undone"),
+                            }),
+                    ),
             )
             .child(
                 v_flex()
