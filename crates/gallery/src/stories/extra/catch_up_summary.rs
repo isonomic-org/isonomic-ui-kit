@@ -4,10 +4,17 @@
 //! Gallery story for the catch-up summary.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, IconName, TextRole as _,
+    button::{Button, ButtonRounded},
+    h_flex,
+    input::{Input, InputState},
+    v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, div,
+    Window, div, px,
 };
 use isonomic_ui_extra::catch_up_summary::{CatchUpItem, CatchUpKind, CatchUpSummary};
 
@@ -16,49 +23,45 @@ use isonomic_ui_extra::catch_up_summary::{CatchUpItem, CatchUpKind, CatchUpSumma
 pub struct CatchUpSummaryStory {
     folded: bool,
     opened: Option<String>,
+    reply: Entity<InputState>,
 }
 
 fn items() -> Vec<CatchUpItem> {
     use CatchUpKind::*;
     vec![
-        CatchUpItem::new(
-            "recon",
-            Done,
-            "Matched all 61 operating account lines for March",
-        )
-        .when("1:12 pm"),
-        CatchUpItem::new(
-            "approve",
-            NeedsYou,
-            "Friday's supplier run is ready: 9 bills, $14,822.10",
-        )
-        .when("1:40 pm")
-        .action("Review"),
-        CatchUpItem::new(
-            "cards",
-            Failed,
-            "201 card matches couldn't post because the March ledger is locked",
-        )
-        .when("1:55 pm")
-        .action("See why"),
-        CatchUpItem::new("reminders", Done, "Sent 5 of 7 payment reminders").when("2:05 pm"),
-        CatchUpItem::new(
-            "reply",
-            NeedsYou,
-            "Northwind Dental replied asking for a payment plan",
-        )
-        .when("2:20 pm")
-        .action("Open"),
-        CatchUpItem::new("note", Note, "Spend today is $0.84 of the $5 daily budget"),
+        CatchUpItem::new("approve", NeedsYou, "Supplier run")
+            .detail("Waiting on: pay all 9 bills or hold the two over budget?")
+            .action("Decide"),
+        CatchUpItem::new("reply", NeedsYou, "Payment plan")
+            .detail("Waiting on: offer Northwind Dental three months or six?")
+            .action("Decide"),
+        CatchUpItem::new("cards", Failed, "Card matches")
+            .detail("Failed: the March ledger is locked, 201 lines waiting")
+            .action("Retry"),
+        CatchUpItem::new("recon", Done, "Bank reconciliation")
+            .detail("Matched all 61 operating account lines")
+            .action("Open"),
+        CatchUpItem::new("reminders", Done, "Payment reminders")
+            .detail("Sent 5 of 7, two bounced")
+            .action("Open"),
+        CatchUpItem::new("payroll", Done, "Payroll draft")
+            .detail("Ready for Friday")
+            .action("Open"),
+        CatchUpItem::new("vat", Done, "VAT return")
+            .detail("Filed for the first quarter")
+            .action("Open"),
+        CatchUpItem::new("note", Note, "Budget")
+            .detail("Spend today is $0.84 of the $5 daily budget"),
     ]
 }
 
 impl CatchUpSummaryStory {
     /// Create the story view.
-    pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self {
+    pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
+        cx.new(|cx| Self {
             folded: false,
             opened: None,
+            reply: cx.new(|cx| InputState::new(window, cx).placeholder("Reply to the assistant…")),
         })
     }
 }
@@ -81,12 +84,31 @@ impl Render for CatchUpSummaryStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let fold = cx.entity();
         let open = cx.entity();
+        let theme = cx.theme();
         v_flex()
             .w_full()
+            .max_w(px(600.))
             .gap_3()
             .child(
+                h_flex().justify_end().child(
+                    div()
+                        .px_3p5()
+                        .py_2()
+                        .rounded(px(18.))
+                        .bg(theme.muted)
+                        .text_body_large()
+                        .child("Close March before Friday \u{2013} ping me if you need anything."),
+                ),
+            )
+            .child(
+                h_flex()
+                    .gap_3()
+                    .text_body_large()
+                    .child(Icon::new(CatalogIcon::Apps).size(px(16.)))
+                    .child("On it. I\u{2019}ll split it into tasks and keep going while you\u{2019}re out."),
+            )
+            .child(
                 CatchUpSummary::new("lunch", "2 h 10 min", items())
-                    .summary("The March reconciliation is nearly done. Two things wait on you, and the card matches need the ledger unlocked.")
                     .folded(self.folded)
                     .on_fold(move |_, cx| {
                         fold.update(cx, |this, cx| {
@@ -102,12 +124,34 @@ impl Render for CatchUpSummaryStory {
                     }),
             )
             .child(
+                h_flex()
+                    .h(px(48.))
+                    .pl_2()
+                    .pr_2()
+                    .rounded(px(14.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.background)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.reply).appearance(false)),
+                    )
+                    .child(
+                        Button::new("send")
+                            .icon(IconName::ArrowUp)
+                            .rounded(ButtonRounded::Size(px(14.)))
+                            .accessibility_label("Send"),
+                    ),
+            )
+            .child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
                     .child(match &self.opened {
                         Some(id) => format!("Jumped to: {id}"),
-                        None => "Click the header to fold it to a divider.".into(),
+                        None => "Click the header to fold it to a divider; Escape or Got it does too.".into(),
                     }),
             )
     }
