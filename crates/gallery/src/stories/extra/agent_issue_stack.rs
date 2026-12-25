@@ -5,7 +5,8 @@
 
 use crate::Story;
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
+use isonomic_ui::component::tab::{Tab, TabBar};
+use isonomic_ui::component::{ActiveTheme as _, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Subscription, Window, div, px,
@@ -14,10 +15,11 @@ use isonomic_ui_extra::agent_issue_stack::{
     AgentIssueStack, IssueOwner, IssuePriority, IssueStackEvent, IssueStackVariant, StackIssue,
 };
 
-/// Six issues a small team of agents is working through, in both looks.
+/// Six issues a small team of agents is working through, as a stack or a
+/// cycle.
 pub struct AgentIssueStackStory {
     stack: Entity<AgentIssueStack>,
-    cycle: Entity<AgentIssueStack>,
+    cycle: bool,
     last: SharedString,
     _events: Vec<Subscription>,
 }
@@ -85,25 +87,18 @@ impl AgentIssueStackStory {
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx: &mut Context<Self>| {
             let stack = cx.new(|cx| AgentIssueStack::new(issues(cx), cx));
-            let cycle =
-                cx.new(|cx| AgentIssueStack::new(issues(cx), cx).variant(IssueStackVariant::Cycle));
-            let events = [&stack, &cycle]
-                .into_iter()
-                .map(|entity| {
-                    cx.subscribe_in(
-                        entity,
-                        window,
-                        |this: &mut Self, _, event: &IssueStackEvent, _, cx| {
-                            let IssueStackEvent::Show(id) = event;
-                            this.last = format!("Showing {id}").into();
-                            cx.notify();
-                        },
-                    )
-                })
-                .collect();
+            let events = vec![cx.subscribe_in(
+                &stack,
+                window,
+                |this: &mut Self, _, event: &IssueStackEvent, _, cx| {
+                    let IssueStackEvent::Show(id) = event;
+                    this.last = format!("Showing {id}").into();
+                    cx.notify();
+                },
+            )];
             Self {
                 stack,
-                cycle,
+                cycle: false,
                 last: "Hover to hold the stack still, or use the arrow keys.".into(),
                 _events: events,
             }
@@ -129,14 +124,26 @@ impl Render for AgentIssueStackStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap_3()
+            .items_center()
             .child(
-                h_flex()
-                    .flex_wrap()
-                    .items_start()
-                    .gap(px(40.))
-                    .child(div().w(px(360.)).child(self.stack.clone()))
-                    .child(div().w(px(360.)).child(self.cycle.clone())),
+                TabBar::new("issue-stack-look")
+                    .segmented()
+                    .selected_index(usize::from(self.cycle))
+                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                        this.cycle = *ix == 1;
+                        let variant = if this.cycle {
+                            IssueStackVariant::Cycle
+                        } else {
+                            IssueStackVariant::Stack
+                        };
+                        this.stack
+                            .update(cx, |stack, cx| stack.set_variant(variant, cx));
+                        cx.notify();
+                    }))
+                    .child(Tab::new().label("Stack"))
+                    .child(Tab::new().label("Cycle")),
             )
+            .child(div().w(px(360.)).child(self.stack.clone()))
             .child(
                 div()
                     .text_xs()
