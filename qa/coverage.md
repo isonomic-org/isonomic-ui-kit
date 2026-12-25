@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 382 (14 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **382 of 382 (100%)**
+- Components and pieces: 383 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **383 of 383 (100%)**
 - With their own script (C4, C5): 65
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -20,6 +20,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | accordion | base-accordion | C1–C12 |
 | alert | base-alert | C1–C12 |
 | app_bar | base-appbar | C1–C12 |
+| app_rail | base-app-rail | C1–C12 |
 | aspect_ratio | base-aspect-ratio | C1–C12 |
 | attachment | base-attachment | C1–C12 |
 | audio_player | base-audio-player | C1–C12 |

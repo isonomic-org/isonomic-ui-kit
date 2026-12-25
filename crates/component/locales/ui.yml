@@ -1317,6 +1317,14 @@ SigningSheet:
     zh-CN: "批准"
     zh-HK: "批准"
     zh-TW: "核准"
+AppRail:
+  label:
+    en: "Apps"
+    pt-BR: "Apps"
+    ru: "Приложения"
+    zh-CN: "应用"
+    zh-HK: "應用程式"
+    zh-TW: "應用程式"
 ScaleBar:
   label:
     en: "Scale: %{distance}"

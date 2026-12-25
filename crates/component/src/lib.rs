@@ -40,6 +40,7 @@ pub(crate) mod actions {
 pub mod accordion;
 pub mod alert;
 pub mod app_bar;
+pub mod app_rail;
 pub mod aspect_ratio;
 pub mod attachment;
 pub mod audio_player;

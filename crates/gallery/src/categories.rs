@@ -290,6 +290,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "breadcrumb",
             "pagination",
             "sidebar",
+            "app_rail",
             "stepper",
             "tree",
             "app_bar",
