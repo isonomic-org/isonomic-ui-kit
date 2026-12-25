@@ -362,7 +362,9 @@ mod settings_file_tests {
 
     #[test]
     fn the_settings_file_is_in_the_apps_own_data_folder() {
-        let data = Path::new("/Users/someone/Library/Application Support");
+        // An absolute folder on every system: "/Users/..." has no drive
+        // letter, so it is not absolute on Windows.
+        let data = &std::env::temp_dir().join("Application Support");
         let file = settings_file_in(data);
         assert!(file.is_absolute());
         assert!(file.starts_with(data));

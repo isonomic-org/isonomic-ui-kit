@@ -1,0 +1,4 @@
+# Check every file out byte for byte as it was committed, on every system.
+# Tests hash fixture files and read source files, so Windows must not turn
+# line endings into CRLF.
+* -text

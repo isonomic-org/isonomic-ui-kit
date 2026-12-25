@@ -177,7 +177,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Rust toolchain
-        run: rustup toolchain install 1.98 --profile minimal && rustup default 1.98
+        run: |
+          rustup toolchain install 1.98 --profile minimal && rustup default 1.98
+          # A machine's service account may have rustup without its cargo
+          # proxy on the PATH: put the toolchain's own bin folder there.
+          bin=$(dirname "$(rustup which cargo)")
+          echo "$bin" >> "$GITHUB_PATH"
       - name: Build the QA gallery for macOS
         working-directory: qa
         run: cargo build -p qa-gallery
@@ -185,11 +190,13 @@ jobs:
         working-directory: qa
         run: |
           status=0
-          ./target/debug/qa-gallery --list | sed -n 's/^story\t//p' > /tmp/stories.txt
+          # Each line is story<TAB>name<TAB>file: keep the name.
+          ./target/debug/qa-gallery --list | awk -F '\t' '$1 == "story" { print $2 }' > /tmp/stories.txt
           n=0
           while IFS= read -r story; do
             n=$((n + 1))
-            ./target/debug/qa-gallery --story "$story" > "/tmp/story-$n.log" 2>&1 &
+            # The gallery reads commands on stdin: keep it off the story list.
+            ./target/debug/qa-gallery --story "$story" < /dev/null > "/tmp/story-$n.log" 2>&1 &
             pid=$!
             sleep 6
             if kill -0 $pid 2>/dev/null; then
