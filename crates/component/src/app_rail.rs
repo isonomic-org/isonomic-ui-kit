@@ -16,9 +16,11 @@ use rust_i18n::t;
 
 use crate::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeStyled as _, badge::Badge, look,
-    press_fills, tooltip::Tooltip, v_flex,
+    tooltip::Tooltip, v_flex,
 };
 
+/// The hover group each tab draws its icon under.
+const TAB_GROUP: &str = "app-rail-tab";
 /// The rail's width with labelled tabs.
 const LABELLED_WIDTH: Pixels = px(64.);
 /// The rail's width with icon-only tabs.
@@ -310,10 +312,12 @@ impl RenderOnce for AppRailTab {
             look::ink::subtle(cx)
         };
         let ink = if selected { strong } else { quiet };
-        // Under the pointer the tab takes the hover wash and full ink; held,
-        // the wash deepens until the press lands. The chosen labelled tab
-        // keeps its card.
-        let (hover, held) = press_fills(gpui::transparent_black(), cx);
+        // Under the pointer an unchosen tab takes the light wash and full
+        // ink; held, the strong wash. The chosen compact tab keeps the strong
+        // wash, the chosen labelled tab its card.
+        let hover = look::ink::wash(cx);
+        let held = look::ink::wash_strong(cx);
+        let live = enabled && !selected;
         let chosen_fill = if compact {
             look::ink::wash_strong(cx)
         } else {
@@ -323,11 +327,31 @@ impl RenderOnce for AppRailTab {
         let label = self.label.clone();
         let tooltip = compact.then(|| self.label.clone());
 
-        let icon = self
-            .icon
-            .clone()
-            .with_size(if compact { px(16.) } else { px(18.) })
-            .text_color(ink);
+        let icon_size = if compact { px(16.) } else { px(18.) };
+        let glyph = |color: Hsla| self.icon.clone().with_size(icon_size).text_color(color);
+        // An icon's colour is fixed when it is drawn, so a live tab carries a
+        // second, full-ink copy that the pointer swaps in.
+        let icon = div()
+            .relative()
+            .size(icon_size)
+            .child(
+                div()
+                    .when(live, |this| {
+                        this.group_hover(TAB_GROUP, |this| this.invisible())
+                    })
+                    .child(glyph(ink)),
+            )
+            .when(live, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .invisible()
+                        .group_hover(TAB_GROUP, |this| this.visible())
+                        .child(glyph(strong)),
+                )
+            });
         let icon = match self.attention {
             Attention::None => icon.into_any_element(),
             Attention::Dot => Badge::new().dot().child(icon).into_any_element(),
@@ -363,7 +387,8 @@ impl RenderOnce for AppRailTab {
                         .shadow(card_shadow(cx))
                 })
             })
-            .when(!selected && enabled, |this| {
+            .group(TAB_GROUP)
+            .when(live, |this| {
                 this.hover(move |this| this.bg(hover).text_color(strong))
                     .active(move |this| this.bg(held).text_color(strong))
             })
