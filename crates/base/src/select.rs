@@ -295,7 +295,7 @@ impl RenderOnce for Select {
                     }
                     // A held key repeats. Only its first press chooses or
                     // opens, so holding it does not choose and open again.
-                    if window.key_down_is_held() {
+                    if crate::key_down_is_held(window) {
                         return;
                     }
 

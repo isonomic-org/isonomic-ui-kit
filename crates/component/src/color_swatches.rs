@@ -256,7 +256,8 @@ impl RenderOnce for ColorSwatches {
                             .accessibility_label(name.clone())
                             .track_focus(&handles[ix])
                             .tab_stop(tab_stop == Some(ix))
-                            .aria_position_in_set(ix + 1)
+                            // Counted from zero; the platform layers add the one.
+                            .aria_position_in_set(ix)
                             .aria_size_of_set(total)
                             .relative()
                             .flex()

@@ -192,7 +192,8 @@ impl RenderOnce for Tab {
             })
             .aria_selected(self.selected)
             .when_some(self.position_in_set, |this, position| {
-                this.aria_position_in_set(position)
+                // Stored from zero; the platform layers add the one.
+                this.aria_position_in_set(position.saturating_sub(1))
             })
             .when_some(self.size_of_set, |this, size| this.aria_size_of_set(size))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -580,18 +581,24 @@ mod tests {
         (cx, clicks)
     }
 
-    #[test]
-    fn a_position_counts_from_one_as_it_is_read_out() {
-        // AccessKit counts from zero and the platform layers add the one,
-        // so the second of five is stored as 1.
-        let tab = gpui::div()
-            .id("tab")
-            .aria_position_in_set(2)
-            .aria_size_of_set(5);
-        let mut node = accesskit::Node::new(Role::Tab);
-        gpui::Element::write_a11y_info(&tab, &mut node);
-        assert_eq!(node.position_in_set(), Some(1));
-        assert_eq!(node.size_of_set(), Some(5));
+    #[gpui::test]
+    fn a_position_counts_from_one_as_it_is_read_out(cx: &mut gpui::TestAppContext) {
+        // AccessKit counts from zero and the platform layers add the one, so
+        // the second of five is stored as 1.
+        let (_, cx) = cx.add_window_view(|_, _| TabHarness {
+            disabled: false,
+            clicks: Rc::new(Cell::new(0)),
+        });
+        cx.update(|window, cx| {
+            let tab = Tab::new("tab")
+                .set_position(2, 5)
+                .render(window, cx)
+                .into_element();
+            let mut node = accesskit::Node::new(Role::Tab);
+            gpui::Element::write_a11y_info(&tab, &mut node);
+            assert_eq!(node.position_in_set(), Some(1));
+            assert_eq!(node.size_of_set(), Some(5));
+        });
     }
 
     #[gpui::test]

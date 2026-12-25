@@ -289,11 +289,8 @@ fn a_group_that_grows_while_the_popover_is_open_stays_inside_it(cx: &mut TestApp
     });
 }
 
-#[isonomic_ui::test]
-fn focus_comes_back_to_the_bar_with_its_item(cx: &mut TestAppContext) {
-    let width = Rc::new(Cell::new(150.));
-    let shown = width.clone();
-    let cx = open(cx, move || groups(shown.get(), 40., &[2, 2, 2]));
+/// Opens the popover of a bar 150 wide and moves focus to a tool in it.
+fn focus_in_popover(cx: &mut VisualTestContext) -> usize {
     assert_eq!(tools(cx), 2);
     cx.update(|window, cx| window.click("toolbar-more", cx));
     settle(cx);
@@ -305,15 +302,38 @@ fn focus_comes_back_to_the_bar_with_its_item(cx: &mut TestAppContext) {
     let focused = cx.update(|window, _| {
         (3..=6usize).find(|ix| window.find(("tool", *ix)).focused() == Some(true))
     });
-    let Some(focused) = focused else {
-        panic!("a tool in the popover holds focus");
-    };
+    focused.expect("a tool in the popover holds focus")
+}
+
+#[isonomic_ui::test]
+fn focus_comes_back_to_the_bar_with_its_item(cx: &mut TestAppContext) {
+    let width = Rc::new(Cell::new(150.));
+    let shown = width.clone();
+    let cx = open(cx, move || groups(shown.get(), 40., &[2, 2, 2]));
+    let focused = focus_in_popover(cx);
 
     width.set(500.);
     settle(cx);
     assert_eq!(tools(cx), 6);
     cx.update(|window, _| {
         assert!(window.try_find("toolbar-more").is_none());
+        assert_eq!(window.find(("tool", focused)).focused(), Some(true));
+    });
+}
+
+#[isonomic_ui::test]
+fn focus_stays_with_an_item_that_joins_the_bar_while_the_popover_is_open(cx: &mut TestAppContext) {
+    let width = Rc::new(Cell::new(150.));
+    let shown = width.clone();
+    let cx = open(cx, move || groups(shown.get(), 40., &[2, 2, 2]));
+    let focused = focus_in_popover(cx);
+    assert!(focused <= 4, "the second group holds focus");
+
+    // Room for two groups and the button.
+    width.set(230.);
+    settle(cx);
+    cx.update(|window, _| {
+        assert!(window.try_find("toolbar-more").is_some());
         assert_eq!(window.find(("tool", focused)).focused(), Some(true));
     });
 }

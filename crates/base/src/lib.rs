@@ -170,6 +170,22 @@ pub use number_input::{
     step_value,
 };
 pub use observe::{ObservedElement, ObservedTextElement, TestSupportExt, TestTextExt};
+
+/// Whether the key-down being handled is a repeat of a key that is held, so
+/// an action bound to a key can act only on its first press.
+///
+/// The `gpui-fast` backend does not say, and every press counts there.
+pub fn key_down_is_held(window: &gpui::Window) -> bool {
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        window.key_down_is_held()
+    }
+    #[cfg(feature = "gpui-fast")]
+    {
+        let _ = window;
+        false
+    }
+}
 pub use otp_input::{OtpEvent, OtpInput, OtpState};
 pub use pagination::{Pagination, PaginationItem, PaginationState};
 pub use plot::PlotMotion;

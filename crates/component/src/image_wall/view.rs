@@ -224,7 +224,8 @@ impl RenderOnce for ImageWall {
                 let content = content(item, picture, place.size, window, cx);
                 tile(ix, place, rtl, cx)
                     .aria_label(item.alt.clone())
-                    .aria_position_in_set(ix + 1)
+                    // Counted from zero; the platform layers add the one.
+                    .aria_position_in_set(ix)
                     .aria_size_of_set(total)
                     .child(content)
                     .map(|this| match &self.on_click {

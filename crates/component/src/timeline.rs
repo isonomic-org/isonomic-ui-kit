@@ -205,7 +205,8 @@ impl RenderOnce for Timeline {
                     .id(ix)
                     .role(Role::ListItem)
                     .aria_label(spoken_text)
-                    .aria_position_in_set(ix + 1)
+                    // Counted from zero; the platform layers add the one.
+                    .aria_position_in_set(ix)
                     .aria_size_of_set(count)
                     .items_start()
                     .gap_3()

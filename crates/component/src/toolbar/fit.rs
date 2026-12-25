@@ -33,9 +33,9 @@ pub(super) struct FitState {
     slots: Vec<FocusHandle>,
     /// The items in the popover, by their place in the bar.
     rest: Vec<usize>,
-    /// The item that held focus in the popover when everything came to fit
-    /// in the bar, and how many controls into it, so focus follows it there.
-    refocus: Option<(usize, usize)>,
+    /// The item that held focus when it moved between the bar and the
+    /// popover, so focus follows it there.
+    refocus: Option<Refocus>,
 }
 
 impl FitState {
@@ -93,6 +93,16 @@ impl FitState {
             gap: self.gap,
         }
     }
+}
+
+/// Where focus goes once an item that held it is drawn in its new place.
+#[derive(Clone, Copy)]
+struct Refocus {
+    ix: usize,
+    /// How many tab stops into the item focus was.
+    place: usize,
+    /// The frame that moved it is drawn, so the next one has it in place.
+    drawn: bool,
 }
 
 /// The items in a row, by their widths.
@@ -217,13 +227,23 @@ impl Element for Fit {
             let shown = state.row().fitting(bounds.size.width);
             let overflows = shown < state.widths.len();
             let moves = state.open && shown != state.shown;
-            if state.open && !overflows {
-                // The popover goes, and the item that held focus in it comes
-                // back to the bar as a new element. Focus follows it there
-                // once it is drawn.
-                state.refocus = state.rest.iter().find_map(|ix| {
-                    let slot = state.slots.get(*ix)?;
-                    Some((*ix, focus_place(slot, window, cx)?))
+            if moves || (state.open && !overflows) {
+                // An item that moves between the bar and the popover is drawn
+                // as a new element. Focus follows the one that held it, once
+                // it is drawn in its new place.
+                let leaving = if overflows {
+                    state.shown.min(shown)..state.shown.max(shown)
+                } else {
+                    state.shown..state.widths.len()
+                };
+                state.refocus = leaving.into_iter().find_map(|ix| {
+                    let slot = state.slots.get(ix)?;
+                    let place = focus_place(slot, window, cx)?;
+                    Some(Refocus {
+                        ix,
+                        place,
+                        drawn: false,
+                    })
                 });
             }
             state.shown = shown;
@@ -275,10 +295,13 @@ impl Element for Fit {
         if *overflows {
             self.more.paint(window, cx);
         }
-        let count = *count;
         let refocus = self.state.update(cx, |state, _| {
-            let (ix, place) = state.refocus.filter(|(ix, _)| *ix < count)?;
-            state.refocus = None;
+            let refocus = state.refocus.as_mut()?;
+            if !refocus.drawn {
+                refocus.drawn = true;
+                return None;
+            }
+            let Refocus { ix, place, .. } = state.refocus.take()?;
             Some((state.slots.get(ix)?.clone(), place))
         });
         if let Some((slot, place)) = refocus {
@@ -288,9 +311,13 @@ impl Element for Fit {
                 for _ in 0..place {
                     window.focus_next(cx);
                 }
-                // An item that changed meanwhile keeps focus on itself.
+                // An item that changed meanwhile: its first control.
                 if !slot.contains_focused(window, cx) {
                     window.focus(&slot, cx);
+                    window.focus_next(cx);
+                    if !slot.contains_focused(window, cx) {
+                        window.focus(&slot, cx);
+                    }
                 }
             });
         }

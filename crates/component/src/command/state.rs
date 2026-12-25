@@ -904,7 +904,8 @@ impl CommandState {
                 this.aria_description(text)
             })
             .aria_selected(selected)
-            .aria_position_in_set(matched_ix + 1)
+            // Counted from zero; the platform layers add the one.
+            .aria_position_in_set(matched_ix)
             // Without a search field the frame around the list holds focus,
             // and the row stands in for it.
             .when(

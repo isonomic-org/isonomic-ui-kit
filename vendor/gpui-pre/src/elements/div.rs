@@ -1506,8 +1506,7 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
-    /// Set the one-based position of this element in its set, as ARIA's
-    /// `aria-posinset` counts: the first item is 1.
+    /// Set the position in set of this element.
     fn aria_position_in_set(mut self, position: usize) -> Self {
         self.interactivity().aria.position_in_set = Some(position);
         self
@@ -3644,9 +3643,7 @@ impl Interactivity {
             node.set_level(level);
         }
         if let Some(position) = self.aria.position_in_set {
-            // AccessKit counts from zero and its platform adapters add the
-            // one, so a one-based position would be read out one too high.
-            node.set_position_in_set(position.saturating_sub(1));
+            node.set_position_in_set(position);
         }
         if let Some(size) = self.aria.size_of_set {
             node.set_size_of_set(size);

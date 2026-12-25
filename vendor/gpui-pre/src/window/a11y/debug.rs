@@ -291,8 +291,7 @@ fn node_to_json(
         aria.insert("level".into(), json!(v));
     }
     if let Some(v) = node.position_in_set() {
-        // One-based, as it is announced.
-        aria.insert("position_in_set".into(), json!(v + 1));
+        aria.insert("position_in_set".into(), json!(v));
     }
     if let Some(v) = node.size_of_set() {
         aria.insert("size_of_set".into(), json!(v));

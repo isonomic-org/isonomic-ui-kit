@@ -369,7 +369,7 @@ impl RenderOnce for Popover {
                     // A held key repeats. Only its first press opens or
                     // closes, so a key held after choosing in the popup,
                     // which gave focus back here, does not open it again.
-                    if window.key_down_is_held() {
+                    if crate::key_down_is_held(window) {
                         return;
                     }
                     state.update(cx, |state, cx| state.toggle_open(window, cx));
