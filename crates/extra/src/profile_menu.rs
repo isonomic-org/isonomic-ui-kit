@@ -229,6 +229,7 @@ impl RenderOnce for ProfileMenu {
             .zip(handles.iter())
             .map(|((item, id), handle)| {
                 let is_focused = handle.is_focused(window);
+                // The hovers are built from the same rows, one per row.
                 let (fade, on_hover) = hovers.next().expect("one hover per row");
                 let on_select = item.on_select;
                 let name = match &item.badge {

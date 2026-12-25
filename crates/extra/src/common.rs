@@ -218,12 +218,12 @@ pub fn shell_header(
 
 /// The reference's ease-out for heights, turns and strokes.
 pub fn ease_out() -> Easing {
-    Easing::cubic_bezier(0.22, 1.0, 0.36, 1.0).expect("static curve is valid")
+    Easing::cubic_bezier(0.22, 1.0, 0.36, 1.0).unwrap_or(Easing::Linear)
 }
 
 /// The plain `ease` curve fills, fades and hovers ride on.
 pub fn ease() -> Easing {
-    Easing::cubic_bezier(0.25, 0.1, 0.25, 1.0).expect("static curve is valid")
+    Easing::cubic_bezier(0.25, 0.1, 0.25, 1.0).unwrap_or(Easing::Linear)
 }
 
 pub fn over(ms: u64, easing: Easing) -> Transition {

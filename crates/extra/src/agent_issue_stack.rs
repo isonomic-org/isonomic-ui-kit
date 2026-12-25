@@ -55,7 +55,7 @@ pub const MIN_INTERVAL: Duration = Duration::from_millis(1200);
 
 /// The drawer curve: quick to leave, long to settle.
 fn settle() -> Easing {
-    Easing::cubic_bezier(0.32, 0.72, 0.0, 1.0).expect("static curve is valid")
+    Easing::cubic_bezier(0.32, 0.72, 0.0, 1.0).unwrap_or(Easing::Linear)
 }
 
 /// How pressing an issue is.

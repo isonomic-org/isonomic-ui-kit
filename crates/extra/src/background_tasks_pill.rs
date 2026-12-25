@@ -330,6 +330,7 @@ impl RenderOnce for BackgroundTasksPill {
                             task.state,
                             BackgroundState::Running | BackgroundState::Paused
                         );
+                        // `task_hovers` is built from the same tasks, one per task.
                         let (task_fade, task_on_hover) =
                             task_hovers.next().expect("one hover per task");
                         v_flex()
