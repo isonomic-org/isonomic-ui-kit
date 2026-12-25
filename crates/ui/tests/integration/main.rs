@@ -67,6 +67,8 @@ mod overlays;
 mod painted_text;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod pressable_cursor;
+#[cfg(all(feature = "test-support", feature = "component"))]
+mod qr_code;
 #[cfg(feature = "test-support")]
 mod query_helpers;
 #[cfg(all(feature = "test-support", feature = "component"))]

@@ -1172,6 +1172,21 @@ PointingPopover:
     zh-CN: "关闭"
     zh-HK: "關閉"
     zh-TW: "關閉"
+QrCode:
+  label:
+    en: "QR code"
+    pt-BR: "Código QR"
+    ru: "QR-код"
+    zh-CN: "二维码"
+    zh-HK: "二維碼"
+    zh-TW: "QR 碼"
+  too_long:
+    en: "Too long for a QR code"
+    pt-BR: "Longo demais para um código QR"
+    ru: "Слишком длинно для QR-кода"
+    zh-CN: "内容太长，无法生成二维码"
+    zh-HK: "內容太長，無法生成二維碼"
+    zh-TW: "內容太長，無法產生 QR 碼"
 ScaleBar:
   label:
     en: "Scale: %{distance}"

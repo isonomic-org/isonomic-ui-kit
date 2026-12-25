@@ -349,6 +349,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "image_compare",
             "overlay_caption",
             "scale_bar",
+            "qr_code",
             "image_wall",
             "image",
             "empty",
