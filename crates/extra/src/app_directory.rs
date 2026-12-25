@@ -31,13 +31,16 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    Focusable, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render,
     Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas,
     div, hsla, prelude::FluentBuilder as _, px,
 };
 
 /// Below this width the cards stack in one column.
 const ONE_COLUMN: f32 = 520.;
+/// From this width of the cards' own room they run three to a row.
+const THREE_COLUMNS: f32 = 600.;
 /// From this width the categories move to a side list.
 const SIDE_LIST: f32 = 880.;
 /// The id of the short list of apps most teams start with.
@@ -534,9 +537,10 @@ impl AppDirectory {
                     .flex_1()
                     .mt(px(12.))
                     .mb(px(16.))
-                    .min_h(px(40.))
-                    .text_body()
+                    .min_h(px(36.))
+                    .text_caption()
                     .line_clamp(2)
+                    .text_ellipsis()
                     .text_color(look::ink::muted(cx))
                     .child(app.description.clone()),
             )
@@ -562,28 +566,51 @@ impl AppDirectory {
                     .into_any_element()
             })
             .collect();
+        let more = self.apps.iter().filter(|a| !a.essential).count();
         v_flex()
             .id(self.key("discover"))
+            .flex_1()
             .p(px(16.))
             .rounded(px(12.))
             .bg(fill)
             .shadow(look::surface::resting(cx))
             .child(
-                h_flex().gap(px(12.)).child(h_flex().children(stack)).child(
-                    div()
-                        .text_body()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(look::ink::strong(cx))
-                        .child("Discover more"),
-                ),
+                h_flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_body()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(look::ink::strong(cx))
+                                    .child("Discover more"),
+                            )
+                            .child(
+                                div()
+                                    .text_caption()
+                                    .text_color(look::ink::subtle(cx))
+                                    .child(format!("+{more} apps")),
+                            ),
+                    )
+                    .child(h_flex().flex_none().children(stack)),
             )
+            .child(div().flex_1().min_h(px(16.)))
             .child(
-                h_flex().mt(px(16.)).child(
+                h_flex().child(
                     Button::new(self.key("view-all"))
                         .small()
                         .outline()
-                        .label(format!("View all {}", self.apps.len()))
-                        .icon(Icon::new(AssetIcon::ChevronRight))
+                        .child(
+                            h_flex()
+                                .gap(px(4.))
+                                .child("View all")
+                                .child(Icon::new(AssetIcon::ChevronRight).size(px(12.))),
+                        )
+                        .accessibility_label(format!("View all {} apps", self.apps.len()))
                         .on_click(cx.listener(|this, _, _, cx| this.set_view(ALL, cx))),
                 ),
             )
@@ -630,23 +657,36 @@ impl AppDirectory {
                     .into_any_element()
             })
             .collect();
+        // The arrows walk the categories, like a list.
+        let walk = |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+            match event.keystroke.key.as_str() {
+                "down" | "right" => window.focus_next(cx),
+                "up" | "left" => window.focus_prev(cx),
+                _ => return,
+            }
+            cx.stop_propagation();
+        };
         if side {
             v_flex()
                 .id(self.key("nav"))
                 .role(Role::Navigation)
                 .aria_label("Categories")
-                .w(px(200.))
+                .on_key_down(walk)
+                .w(px(168.))
                 .flex_none()
                 .gap(px(1.))
                 .children(buttons)
                 .into_any_element()
         } else {
+            // On a narrow page the categories wrap, so every one stays in
+            // sight when it takes focus.
             h_flex()
                 .id(self.key("nav"))
                 .role(Role::Navigation)
                 .aria_label("Categories")
+                .on_key_down(walk)
+                .flex_wrap()
                 .gap(px(2.))
-                .overflow_x_scroll()
                 .children(buttons)
                 .into_any_element()
         }
@@ -739,7 +779,15 @@ impl Render for AppDirectory {
                 )
                 .into_any_element()
         } else {
-            let columns = if one_column { 1 } else { 2 };
+            // The cards' own width: the page less the side list and its gap.
+            let room = if side { width - 168. - 24. } else { width };
+            let columns = if one_column {
+                1
+            } else if room >= THREE_COLUMNS {
+                3
+            } else {
+                2
+            };
             let mut rows = v_flex().gap(px(12.));
             let mut cards = cards.into_iter().peekable();
             while cards.peek().is_some() {
@@ -801,6 +849,19 @@ impl Render for AppDirectory {
         v_flex()
             .id(self.key("root"))
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key != "escape" {
+                    return;
+                }
+                // Escape clears the search first, then lets go of focus.
+                if this.search.read(cx).value().is_empty() {
+                    window.blur(cx);
+                } else {
+                    this.search.update(cx, |s, cx| s.set_value("", window, cx));
+                }
+                cx.notify();
+                cx.stop_propagation();
+            }))
             .role(Role::Group)
             .aria_label(self.title.clone())
             .relative()
@@ -816,8 +877,8 @@ impl Render for AppDirectory {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(24.))
-                                    .line_height(px(32.))
+                                    .text_size(px(20.))
+                                    .line_height(px(28.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(look::ink::strong(cx))
                                     .child(self.title.clone()),
@@ -828,7 +889,7 @@ impl Render for AppDirectory {
                                         .flex_wrap()
                                         .mt(px(4.))
                                         .gap(px(4.))
-                                        .text_body()
+                                        .text_caption()
                                         .text_color(look::ink::muted(cx))
                                         .children(self.subtitle.clone())
                                         .children(self.learn_more.clone().map(|label| {
