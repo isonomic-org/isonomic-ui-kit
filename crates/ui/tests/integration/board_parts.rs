@@ -268,3 +268,52 @@ fn the_popover_stays_open_when_a_group_joins_the_bar(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(tools(cx), 2);
 }
+
+#[isonomic_ui::test]
+fn a_group_that_grows_while_the_popover_is_open_stays_inside_it(cx: &mut TestAppContext) {
+    let counts = Rc::new(RefCell::new(vec![1usize, 2]));
+    let shown = counts.clone();
+    let cx = open(cx, move || groups(100., 40., &shown.borrow()));
+    assert_eq!(tools(cx), 1);
+    cx.update(|window, cx| window.click("toolbar-more", cx));
+    settle(cx);
+    assert_eq!(tools(cx), 3);
+    // Ten buttons are wider than the popover's narrowest row.
+    *counts.borrow_mut() = vec![1, 10];
+    settle(cx);
+    assert_eq!(tools(cx), 11);
+    cx.update(|window, _| {
+        let rest = ElementId::NamedChild(Arc::new("tools".into()), "rest".into());
+        let content = window.find(rest).bounds();
+        assert!(window.find(("tool", 11usize)).bounds().right() <= content.right());
+    });
+}
+
+#[isonomic_ui::test]
+fn focus_comes_back_to_the_bar_with_its_item(cx: &mut TestAppContext) {
+    let width = Rc::new(Cell::new(150.));
+    let shown = width.clone();
+    let cx = open(cx, move || groups(shown.get(), 40., &[2, 2, 2]));
+    assert_eq!(tools(cx), 2);
+    cx.update(|window, cx| window.click("toolbar-more", cx));
+    settle(cx);
+    cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.press("right", cx);
+    });
+    settle(cx);
+    let focused = cx.update(|window, _| {
+        (3..=6usize).find(|ix| window.find(("tool", *ix)).focused() == Some(true))
+    });
+    let Some(focused) = focused else {
+        panic!("a tool in the popover holds focus");
+    };
+
+    width.set(500.);
+    settle(cx);
+    assert_eq!(tools(cx), 6);
+    cx.update(|window, _| {
+        assert!(window.try_find("toolbar-more").is_none());
+        assert_eq!(window.find(("tool", focused)).focused(), Some(true));
+    });
+}

@@ -6,8 +6,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, Entity, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Size, Style, Window, point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, Entity, FocusHandle,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Size, Style, Window, point,
+    px, size,
 };
 use isonomic_ui_base::LayoutDirection;
 
@@ -18,7 +19,7 @@ pub(super) const MORE: Pixels = px(28.);
 ///
 /// While the popover is closed the bar holds every item, so each frame
 /// measures them all. While it is open the rest are in there, and count with
-/// the width they last had in the bar.
+/// the width they had when the popover last laid them out.
 #[derive(Default)]
 pub(super) struct FitState {
     widths: Vec<Pixels>,
@@ -27,6 +28,14 @@ pub(super) struct FitState {
     /// How many items there is room for.
     shown: usize,
     pub(super) open: bool,
+    /// One per item, around it in the bar and in the popover alike, to tell
+    /// which item holds focus wherever it is drawn. None is a tab stop.
+    slots: Vec<FocusHandle>,
+    /// The items in the popover, by their place in the bar.
+    rest: Vec<usize>,
+    /// The item that held focus in the popover when everything came to fit
+    /// in the bar, and how many controls into it, so focus follows it there.
+    refocus: Option<(usize, usize)>,
 }
 
 impl FitState {
@@ -38,6 +47,36 @@ impl FitState {
         self.separators = separators;
         self.shown = self.shown.min(total);
         if self.open { self.shown } else { total }
+    }
+
+    /// The focus handle around each of `total` items.
+    pub(super) fn slots(&mut self, total: usize, cx: &mut App) -> Vec<FocusHandle> {
+        self.slots.truncate(total);
+        while self.slots.len() < total {
+            self.slots.push(cx.focus_handle().tab_stop(false));
+        }
+        self.slots.clone()
+    }
+
+    /// Says which items the popover holds, by their place in the bar.
+    pub(super) fn set_rest(&mut self, rest: Vec<usize>) {
+        self.rest = rest;
+    }
+
+    /// Takes the widths the popover laid its items out at, and says whether
+    /// any changed. An item added or grown while it is open has no width
+    /// from the bar.
+    pub(super) fn measure_rest(&mut self, bounds: &[Bounds<Pixels>]) -> bool {
+        let mut changed = false;
+        for (ix, bounds) in self.rest.iter().zip(bounds) {
+            if let Some(width) = self.widths.get_mut(*ix)
+                && (*width - bounds.size.width).abs() > px(0.5)
+            {
+                *width = bounds.size.width;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// The widest item that is not in the bar.
@@ -178,6 +217,15 @@ impl Element for Fit {
             let shown = state.row().fitting(bounds.size.width);
             let overflows = shown < state.widths.len();
             let moves = state.open && shown != state.shown;
+            if state.open && !overflows {
+                // The popover goes, and the item that held focus in it comes
+                // back to the bar as a new element. Focus follows it there
+                // once it is drawn.
+                state.refocus = state.rest.iter().find_map(|ix| {
+                    let slot = state.slots.get(*ix)?;
+                    Some((*ix, focus_place(slot, window, cx)?))
+                });
+            }
             state.shown = shown;
             state.open &= overflows;
             if moves {
@@ -227,7 +275,49 @@ impl Element for Fit {
         if *overflows {
             self.more.paint(window, cx);
         }
+        let count = *count;
+        let refocus = self.state.update(cx, |state, _| {
+            let (ix, place) = state.refocus.filter(|(ix, _)| *ix < count)?;
+            state.refocus = None;
+            Some((state.slots.get(ix)?.clone(), place))
+        });
+        if let Some((slot, place)) = refocus {
+            // Focus can only move once this frame is the one on screen.
+            window.defer(cx, move |window, cx| {
+                window.focus(&slot, cx);
+                for _ in 0..place {
+                    window.focus_next(cx);
+                }
+                // An item that changed meanwhile keeps focus on itself.
+                if !slot.contains_focused(window, cx) {
+                    window.focus(&slot, cx);
+                }
+            });
+        }
     }
+}
+
+/// How many tab stops into `slot` focus is: 0 for the slot itself, 1 for its
+/// first control. None when focus is elsewhere.
+///
+/// Walks the frame on screen, then gives focus back where it was.
+fn focus_place(slot: &FocusHandle, window: &mut Window, cx: &mut App) -> Option<usize> {
+    if !slot.contains_focused(window, cx) {
+        return None;
+    }
+    let focused = window.focused(cx)?;
+    window.focus(slot, cx);
+    let mut place = Some(0);
+    while window.focused(cx).as_ref() != Some(&focused) {
+        window.focus_next(cx);
+        place = place.map(|place| place + 1).filter(|place| *place < 64);
+        if place.is_none() || !slot.contains_focused(window, cx) {
+            place = None;
+            break;
+        }
+    }
+    window.focus(&focused, cx);
+    place
 }
 
 #[cfg(test)]
