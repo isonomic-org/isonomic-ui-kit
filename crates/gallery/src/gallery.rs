@@ -254,6 +254,7 @@ impl Gallery {
             StoryContainer::panel::<ImageCompareStory>(window, cx),
             StoryContainer::panel::<ScaleBarStory>(window, cx),
             StoryContainer::panel::<QrCodeStory>(window, cx),
+            StoryContainer::panel::<WalletStory>(window, cx),
             StoryContainer::panel::<OverlayCaptionStory>(window, cx),
             StoryContainer::panel::<AudioPlayerStory>(window, cx),
             StoryContainer::panel::<VideoPlayerStory>(window, cx),

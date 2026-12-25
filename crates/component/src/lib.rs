@@ -128,6 +128,7 @@ pub mod tour;
 pub mod tree;
 pub mod typeahead;
 pub mod video_player;
+pub mod wallet;
 
 pub use crate::Disableable;
 pub use element_ext::*;

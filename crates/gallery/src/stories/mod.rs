@@ -115,6 +115,7 @@ mod tree_story;
 mod typography_story;
 mod video_player_story;
 mod virtual_list_story;
+mod wallet_story;
 mod welcome_story;
 
 // One page per duplicate set of the duplicates list, its members side by side.
@@ -232,6 +233,7 @@ pub use tree_story::TreeStory;
 pub use typography_story::TypographyStory;
 pub use video_player_story::VideoPlayerStory;
 pub use virtual_list_story::VirtualListStory;
+pub use wallet_story::WalletStory;
 
 pub use welcome_story::WelcomeStory;
 

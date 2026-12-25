@@ -463,6 +463,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "approval_stack",
             "confirmation_card",
             "permission_prompt",
+            "wallet",
             "question_card",
             "quick_decision_list",
             "draft_review_card",
