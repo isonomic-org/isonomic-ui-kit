@@ -3,6 +3,7 @@
 
 use super::entrance::{DialogEntrance, EntranceSurface};
 use crate::root::WindowState;
+use crate::styled::FOCUS_RING_WIDTH;
 use isonomic_ui_base::TestSupportExt as _;
 use std::{rc::Rc, sync::LazyLock, time::Duration};
 
@@ -854,9 +855,18 @@ impl RenderOnce for Dialog {
                                         .when_some(self.props.max_width, |this, w| this.max_w(w))
                                         .max_h(max_height)
                                         .child(
+                                            // The clip reaches a focus ring's width above
+                                            // and below the content, so the ring and edge
+                                            // of a field that is first or last are not cut.
                                             v_flex()
+                                                .when(cfg!(test), |this| {
+                                                    this.debug_selector(|| "dialog-clip".into())
+                                                })
                                                 .flex_1()
                                                 .overflow_hidden()
+                                                .mt(-FOCUS_RING_WIDTH)
+                                                .mb(-FOCUS_RING_WIDTH)
+                                                .py(FOCUS_RING_WIDTH)
                                                 .gap_y_3()
                                                 .when_some(self.header, |this, header| {
                                                     this.child(
@@ -886,15 +896,26 @@ impl RenderOnce for Dialog {
                                                 })
                                                 .when(!self.children.is_empty(), |this| {
                                                     this.child(
-                                                        div().flex_1().overflow_hidden().child(
-                                                            // Body
-                                                            v_flex()
-                                                                .size_full()
-                                                                .overflow_y_scrollbar()
-                                                                .pl(paddings.left)
-                                                                .pr(paddings.right)
-                                                                .children(self.children),
-                                                        ),
+                                                        div()
+                                                            .when(cfg!(test), |this| {
+                                                                this.debug_selector(|| {
+                                                                    "dialog-body-clip".into()
+                                                                })
+                                                            })
+                                                            .flex_1()
+                                                            .overflow_hidden()
+                                                            .mt(-FOCUS_RING_WIDTH)
+                                                            .mb(-FOCUS_RING_WIDTH)
+                                                            .child(
+                                                                // Body
+                                                                v_flex()
+                                                                    .size_full()
+                                                                    .overflow_y_scrollbar()
+                                                                    .py(FOCUS_RING_WIDTH)
+                                                                    .pl(paddings.left)
+                                                                    .pr(paddings.right)
+                                                                    .children(self.children),
+                                                            ),
                                                     )
                                                 }),
                                         )
@@ -1118,6 +1139,33 @@ pub(crate) mod tests {
             footer.bottom() <= bounds.bottom(),
             "the footer was clipped below the dialog: footer {footer:?}, dialog {bounds:?}"
         );
+    }
+
+    /// A field that is the first or last thing in a dialog draws its edge and
+    /// focus ring just outside its box. The dialog's clips must leave room
+    /// for that above and below, or the field shows only its two sides.
+    #[gpui::test]
+    fn a_first_or_last_field_keeps_room_for_its_ring(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        open(cx, |dialog, _, _| {
+            dialog
+                .child(div().h(px(32.)).debug_selector(|| "first-field".into()))
+                .child(div().h(px(32.)).debug_selector(|| "last-field".into()))
+        });
+
+        let first = cx.debug_bounds("first-field").unwrap();
+        let last = cx.debug_bounds("last-field").unwrap();
+        for clip in ["dialog-clip", "dialog-body-clip"] {
+            let clip = cx.debug_bounds(clip).unwrap();
+            assert!(
+                clip.top() <= first.top() - FOCUS_RING_WIDTH,
+                "{clip:?} cuts the top of {first:?}"
+            );
+            assert!(
+                clip.bottom() >= last.bottom() + FOCUS_RING_WIDTH,
+                "{clip:?} cuts the bottom of {last:?}"
+            );
+        }
     }
 
     /// `Dialog::button_props` overrides only the fields it sets.
