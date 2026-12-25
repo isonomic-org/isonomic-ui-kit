@@ -7,7 +7,7 @@ use isonomic_ui::{
 };
 
 use isonomic_ui::component::{
-    IconName, Sizable, Size, StyledExt,
+    Disableable as _, IconName, Sizable, Size, StyledExt,
     button::{Toggle, ToggleGroup, ToggleVariants},
     h_flex, v_flex,
 };
@@ -197,6 +197,21 @@ impl Render for ToggleStory {
                                 this.checked[7..10].copy_from_slice(values);
                                 cx.notify();
                             })),
+                    ),
+            )
+            .child(
+                section("Disabled")
+                    .description("Faded, and still showing which one is on.")
+                    .child(
+                        ToggleGroup::new("disabled-group")
+                            .accessibility_label("Line style")
+                            .outline()
+                            .segmented()
+                            .single()
+                            .disabled(true)
+                            .child(Toggle::new(0).label("Solid").checked(true))
+                            .child(Toggle::new(1).label("Dashed"))
+                            .child(Toggle::new(2).label("Dotted")),
                     ),
             )
             .child(

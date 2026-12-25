@@ -28,8 +28,8 @@ you add them.
   as usual.
 - An **icon-only button** always needs a `tooltip`, which doubles as its
   accessible name.
-- A **separator** goes in with `content`, as `Separator::vertical()` with a
-  height of its own.
+- A **separator** goes in with `separator()`, or with `content` as a
+  `Separator::vertical()` with a height of its own.
 - A **label** that does nothing is plain text passed to `content`.
 
 ## Usage
@@ -125,6 +125,38 @@ fn status_bar() -> impl IntoElement {
 }
 ```
 
+### Small windows
+
+With `overflow_menu`, what does not fit moves into a popover behind a "More
+actions" button at the end of the bar. Items leave from the end, each group as a
+whole, and come back when there is room. A line added with `separator` is left
+out where it would end the bar.
+
+```rust
+use isonomic_ui::component::IconName;
+use isonomic_ui::component::button::Button;
+use isonomic_ui::component::toolbar::{Toolbar, ToolbarGroup};
+use isonomic_ui::*;
+
+fn tools() -> impl IntoElement {
+    Toolbar::new("tools")
+        .overflow_menu()
+        .child(
+            ToolbarGroup::new("history")
+                .label("History")
+                .child(Button::new("undo").icon(IconName::Undo).tooltip("Undo"))
+                .child(Button::new("redo").icon(IconName::Redo).tooltip("Redo")),
+        )
+        .separator()
+        .child(Button::new("find").icon(IconName::Search).tooltip("Find"))
+}
+```
+
+The room is what the bar's parent leaves it, so the parent needs a width or a
+largest width. Every item keeps its own width there: a spacer such as
+`div().flex_1()` does nothing in such a bar. To show everything instead, let the
+bar wrap onto more rows with `flex_wrap()`.
+
 ### Custom styling
 
 The toolbar is transparent and has no border. It implements `Styled`, so a
@@ -199,6 +231,8 @@ custom toolbar built on that layer behaves the same way.
 | `new` | `(id)` | small | Creates an empty toolbar. |
 | `child` / `children` | `impl Sizable + IntoElement` | none | Adds sized controls, in order. |
 | `content` / `contents` | `impl IntoElement` / `AnyElement` | none | Adds content that keeps its own size, in order. |
+| `separator` | none | none | Adds a line between groups. |
+| `overflow_menu` | none | off | Moves what does not fit behind a button. |
 | `with_size` | `impl Into<Size>` | `Small` | `XSmall`, `Small` or `Medium`; `Large` becomes `Medium`. |
 | `disabled` | `bool` | `false` | Turns off the arrow-key navigation; disable the hosted controls yourself. |
 

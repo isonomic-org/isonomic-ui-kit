@@ -15,6 +15,7 @@ use smallvec::SmallVec;
 
 use crate::{
     RoleOverride, StyledExt as _, TestSupportExt as _,
+    a11y_disabled::A11yDisabledExt as _,
     actions::{Cancel, Confirm},
     input::InputEvent,
     pressable::PressableExt as _,
@@ -615,7 +616,7 @@ type SwatchHoverHandler = Rc<dyn Fn(Hsla, bool, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct ColorSwatch {
     id: ElementId,
-    base: Stateful<Div>,
+    base: crate::ObservedElement<Stateful<Div>>,
     color: Hsla,
     selected: bool,
     disabled: bool,
@@ -624,6 +625,7 @@ pub struct ColorSwatch {
     accessibility_label: Option<SharedString>,
     on_click: Option<SwatchClickHandler>,
     on_hover: Option<SwatchHoverHandler>,
+    focus_handle: Option<FocusHandle>,
     tab_index: isize,
     tab_stop: bool,
     role: RoleOverride,
@@ -633,7 +635,7 @@ impl ColorSwatch {
     pub fn new(id: impl Into<ElementId>, color: Hsla) -> Self {
         let id = id.into();
         Self {
-            base: div().id(id.clone()),
+            base: div().id(id.clone()).test_support(),
             id,
             color,
             selected: false,
@@ -643,6 +645,7 @@ impl ColorSwatch {
             accessibility_label: None,
             on_click: None,
             on_hover: None,
+            focus_handle: None,
             tab_index: 0,
             tab_stop: true,
             role: RoleOverride::Implicit,
@@ -696,6 +699,13 @@ impl ColorSwatch {
         self
     }
 
+    /// Uses a focus handle of the owner's, so that it can move the focus from
+    /// one swatch to another.
+    pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus_handle = Some(handle.clone());
+        self
+    }
+
     /// Sets the focus traversal index. The default is `0`.
     pub fn tab_index(mut self, tab_index: isize) -> Self {
         self.tab_index = tab_index;
@@ -737,10 +747,12 @@ impl RenderOnce for ColorSwatch {
         let label = self
             .accessibility_label
             .unwrap_or_else(|| hex_string(color).into());
-        let focus_handle = window
-            .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        let focus_handle = self.focus_handle.unwrap_or_else(|| {
+            window
+                .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
 
         self.base
             .when_some(self.role.resolve(|| Role::RadioButton), |this, role| {
@@ -777,6 +789,7 @@ impl RenderOnce for ColorSwatch {
             .pressable(!disabled)
             .children(self.children)
             .refine_style(&self.style)
+            .a11y_disabled(disabled)
     }
 }
 

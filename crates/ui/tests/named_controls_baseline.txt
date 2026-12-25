@@ -5,7 +5,6 @@ id 2 base/src/calendar.rs::render
 id 1 base/src/combobox.rs::render
 id 1 base/src/number_input.rs::render
 id 4 component/src/color_picker.rs::render_colors
-id 1 component/src/color_picker.rs::render_item
 id 1 component/src/command/state.rs::render
 id 1 component/src/dock/tab_panel.rs::render_tabs
 id 1 component/src/inline_edit.rs::render
@@ -106,7 +105,6 @@ role 1 base/src/text/node.rs::render
 role 1 component/src/alert.rs::render
 role 1 component/src/attachment.rs::render
 role 1 component/src/color_picker.rs::render_colors
-role 1 component/src/color_picker.rs::render_item
 role 1 component/src/combobox.rs::render_trigger_container
 role 1 component/src/dialog/footer.rs::render
 role 1 component/src/input/input.rs::render

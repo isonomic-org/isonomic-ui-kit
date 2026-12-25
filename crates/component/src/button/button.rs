@@ -1526,7 +1526,7 @@ impl ButtonVariant {
 /// The opacity of a button's whole body. Disabled, it keeps its look and
 /// fades to 40%; loading, it stays at full strength, the spinner says it is
 /// busy.
-fn body_opacity(disabled: bool, _loading: bool) -> f32 {
+pub(super) fn body_opacity(disabled: bool, _loading: bool) -> f32 {
     if disabled { 0.4 } else { 1. }
 }
 

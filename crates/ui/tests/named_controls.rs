@@ -82,7 +82,15 @@ const FIELD_ROLES: &[&str] = &[
 ];
 /// Library controls that set their own pressable role and take their id first.
 const PRESSABLE_TYPES: &[&str] = &[
-    "Button", "Checkbox", "Switch", "Radio", "Toggle", "Link", "Tab", "MenuItem",
+    "Button",
+    "Checkbox",
+    "Switch",
+    "Radio",
+    "Toggle",
+    "Link",
+    "Tab",
+    "MenuItem",
+    "ColorSwatch",
 ];
 /// Library fields that set their own role.
 const FIELD_TYPES: &[&str] = &[
