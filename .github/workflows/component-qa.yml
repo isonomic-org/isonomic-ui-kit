@@ -18,7 +18,8 @@
 #   entries marked "registered": true, so no job waits for a missing machine.
 #   They are self-hosted, so they cost no Actions minutes, and no job here or
 #   in qa.yml may use GitHub's macOS machines: qa/ci/runners.py check fails
-#   the plan if one does.
+#   the plan if one does, unless that line's comment says
+#   "hosted-mac: allowed" (only the overlay check in qa.yml does).
 # - Linux: GitHub's Linux machines in ten shards, free for a public
 #   repository, on every run.
 # - Windows: GitHub's Windows machines in ten shards on the nightly and manual
