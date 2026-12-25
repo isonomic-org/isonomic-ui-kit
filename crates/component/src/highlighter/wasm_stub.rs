@@ -126,7 +126,7 @@ use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, PoisonError},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, JsonSchema, Serialize, Deserialize)]
@@ -504,25 +504,34 @@ impl LanguageRegistry {
     pub fn register(&self, lang: &str, config: &GrammarConfig) {
         self.languages
             .lock()
-            .unwrap()
+            .unwrap_or_else(PoisonError::into_inner)
             .insert(lang.to_string().into(), config.clone());
     }
 
     pub(crate) fn editing_language_name(&self, name: &str) -> SharedString {
         self.languages
             .lock()
-            .unwrap()
+            .unwrap_or_else(PoisonError::into_inner)
             .get_key_value(name)
             .map(|(name, _)| name.clone())
             .unwrap_or_else(|| super::language_name(name))
     }
 
     pub fn languages(&self) -> Vec<SharedString> {
-        self.languages.lock().unwrap().keys().cloned().collect()
+        self.languages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
     }
 
     pub fn language(&self, name: &str) -> Option<GrammarConfig> {
-        self.languages.lock().unwrap().get(name).cloned()
+        self.languages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .cloned()
     }
 }
 

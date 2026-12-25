@@ -297,11 +297,10 @@ impl Element for CodeText {
             })
             .collect();
         let text = line.chunk_text(&self.range);
-        self.styled_text =
-            Some(StyledText::new(text).with_highlights(merge_highlights(self.range.len(), layers)));
         self.styled_text
-            .as_mut()
-            .unwrap()
+            .insert(
+                StyledText::new(text).with_highlights(merge_highlights(self.range.len(), layers)),
+            )
             .request_layout(id, inspector, window, cx)
     }
     fn prepaint(
@@ -313,7 +312,10 @@ impl Element for CodeText {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let text = self.styled_text.as_mut().unwrap();
+        // `request_layout` sets the text before GPUI prepaints.
+        let Some(text) = self.styled_text.as_mut() else {
+            return;
+        };
         text.prepaint(id, inspector, bounds, &mut (), window, cx);
         self.geometry.borrow_mut().runs.push(CodeRun {
             file: self.file,
@@ -336,15 +338,11 @@ impl Element for CodeText {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.styled_text.as_mut().unwrap().paint(
-            id,
-            inspector,
-            bounds,
-            &mut (),
-            &mut (),
-            window,
-            cx,
-        );
+        // `request_layout` sets the text before GPUI paints.
+        let Some(text) = self.styled_text.as_mut() else {
+            return;
+        };
+        text.paint(id, inspector, bounds, &mut (), &mut (), window, cx);
     }
 }
 

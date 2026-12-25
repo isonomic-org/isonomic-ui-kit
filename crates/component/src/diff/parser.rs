@@ -219,8 +219,8 @@ pub(crate) fn parse(patch: &str, options: DiffParseOptions) -> Result<Vec<DiffFi
             continue;
         }
         if let Some(path) = line.strip_prefix("--- ") {
-            if current.as_ref().is_some_and(|file| file.headers) {
-                files.push(current.take().unwrap().finish());
+            if let Some(file) = current.take_if(|file| file.headers) {
+                files.push(file.finish());
             }
             let file = current.get_or_insert_with(File::default);
             let old = header_path(path, ix + 1)?;

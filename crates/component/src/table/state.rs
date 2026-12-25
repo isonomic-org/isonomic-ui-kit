@@ -1510,12 +1510,9 @@ where
             return;
         }
 
-        let sort = self.col_groups.get(col_ix).and_then(|g| g.column.sort);
-        if sort.is_none() {
+        let Some(sort) = self.col_groups.get(col_ix).and_then(|g| g.column.sort) else {
             return;
-        }
-
-        let sort = sort.unwrap();
+        };
         let sort = match sort {
             ColumnSort::Ascending => ColumnSort::Default,
             ColumnSort::Descending => ColumnSort::Ascending,
@@ -2078,7 +2075,10 @@ where
     /// calculate the item position for itself's `scroll_to_item` method.
     fn render_th(&mut self, col_ix: usize, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let entity_id = cx.entity_id();
-        let col_group = self.col_groups.get(col_ix).expect("BUG: invalid col index");
+        // An index past the columns draws an empty header cell.
+        let Some(col_group) = self.col_groups.get(col_ix) else {
+            return div();
+        };
 
         let movable = self.col_movable && col_group.column.movable;
         let selectable = self.col_selectable && col_group.column.selectable;

@@ -41,23 +41,25 @@ pub(crate) trait SettingFieldRender {
     ) -> AnyElement;
 }
 
-pub(crate) fn get_value<T: Clone + 'static>(field: &Rc<dyn AnySettingField>, cx: &mut App) -> T {
-    let setting_field = field
-        .as_any()
-        .downcast_ref::<SettingField<T>>()
-        .expect("Failed to downcast setting field");
-    (setting_field.value)(cx)
+/// The field's value, or `None` when the field holds no `T`.
+///
+/// The renderer is picked by the field's `type_id`, which for the kit's own
+/// `SettingField<T>` is `T`; an outside `AnySettingField` may say otherwise.
+pub(crate) fn get_value<T: Clone + 'static>(
+    field: &Rc<dyn AnySettingField>,
+    cx: &mut App,
+) -> Option<T> {
+    let setting_field = field.as_any().downcast_ref::<SettingField<T>>()?;
+    Some((setting_field.value)(cx))
 }
 
+/// The field's setter, or `None` when the field holds no `T`; see [`get_value`].
 pub(crate) fn set_value<T: Clone + 'static>(
     field: &Rc<dyn AnySettingField>,
     _cx: &mut App,
-) -> Rc<dyn Fn(T, &mut App)> {
-    let setting_field = field
-        .as_any()
-        .downcast_ref::<SettingField<T>>()
-        .expect("Failed to downcast setting field");
-    setting_field.set_value.clone()
+) -> Option<Rc<dyn Fn(T, &mut App)>> {
+    let setting_field = field.as_any().downcast_ref::<SettingField<T>>()?;
+    Some(setting_field.set_value.clone())
 }
 
 /// The type of setting field to render.
@@ -129,10 +131,10 @@ impl SettingFieldType {
     }
 
     #[inline]
-    pub(super) fn element(&self) -> Rc<dyn SettingFieldElement<Element = AnyElement>> {
+    pub(super) fn element(&self) -> Option<Rc<dyn SettingFieldElement<Element = AnyElement>>> {
         match self {
-            SettingFieldType::Element { element } => element.clone(),
-            _ => unreachable!("element_render called on non-element field"),
+            SettingFieldType::Element { element } => Some(element.clone()),
+            _ => None,
         }
     }
 }
