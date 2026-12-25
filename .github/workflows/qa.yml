@@ -190,11 +190,13 @@ jobs:
         working-directory: qa
         run: |
           status=0
-          ./target/debug/qa-gallery --list | sed -n 's/^story\t//p' > /tmp/stories.txt
+          # Each line is story<TAB>name<TAB>file: keep the name.
+          ./target/debug/qa-gallery --list | awk -F '\t' '$1 == "story" { print $2 }' > /tmp/stories.txt
           n=0
           while IFS= read -r story; do
             n=$((n + 1))
-            ./target/debug/qa-gallery --story "$story" > "/tmp/story-$n.log" 2>&1 &
+            # The gallery reads commands on stdin: keep it off the story list.
+            ./target/debug/qa-gallery --story "$story" < /dev/null > "/tmp/story-$n.log" 2>&1 &
             pid=$!
             sleep 6
             if kill -0 $pid 2>/dev/null; then
