@@ -77,6 +77,11 @@ impl Render for Conversation {
 its parent. Pair it with `bottom_inset` when a composer floats over the
 end of the thread; the jump button then sits above the composer.
 
+In a wide pane the turns stay in a centred column 672 px wide at most
+(`CHAT_COLUMN_WIDTH`). Give a composer under the thread the same
+`max_w(CHAT_COLUMN_WIDTH)` so the two line up; `column_width(None)` lets the
+turns fill the pane.
+
 ```rust
 use isonomic_ui::*;
 use isonomic_ui_extra::chat_thread::{ChatThread, Density, Speaker, ThreadMessage};
@@ -157,6 +162,7 @@ impl Render for History {
 | `ChatThread::person_name` | `impl Into<SharedString>` | `"You"` | Name above the person's turns. |
 | `ChatThread::height` | `impl Into<Pixels>` | 420 px, the parent's height when bare | Height of the scrolling area. |
 | `ChatThread::bare` | none | off | No frame; the thread fills its parent. |
+| `ChatThread::column_width` | `Option<Pixels>` | `Some(CHAT_COLUMN_WIDTH)`, 672 px | How wide a bare thread's column of turns grows before it stays centred. |
 | `ChatThread::footer` | `impl IntoElement` | none | Shown after the last turn, inside the scrolling area. |
 | `ChatThread::bottom_inset` | `impl Into<Pixels>` | 0 px | Room kept at the end for a floating composer. |
 | `ChatThread::now` | `i64`, `i32` | `0`, `0` | The present, in seconds since the epoch, and the reader's offset from UTC in minutes; day pills and times follow them. |

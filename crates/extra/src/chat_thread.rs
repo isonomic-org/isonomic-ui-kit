@@ -40,6 +40,9 @@ const ENTER: Duration = Duration::from_millis(200);
 /// One beat of the bar at the end of a turn that is being written.
 const PULSE: Duration = Duration::from_millis(1000);
 const DAY: i64 = 86_400;
+/// How wide a bare thread's column of turns grows before it stays centred in
+/// a wider pane. A composer under the thread should share it.
+pub const CHAT_COLUMN_WIDTH: Pixels = px(672.);
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -295,6 +298,7 @@ pub struct ChatThread {
     person_name: SharedString,
     height: Option<Pixels>,
     bare: bool,
+    column_width: Option<Pixels>,
     footer: Option<AnyElement>,
     bottom_inset: Pixels,
     now: i64,
@@ -316,6 +320,7 @@ impl ChatThread {
             person_name: "You".into(),
             height: None,
             bare: false,
+            column_width: Some(CHAT_COLUMN_WIDTH),
             footer: None,
             bottom_inset: px(0.),
             now: 0,
@@ -359,6 +364,13 @@ impl ChatThread {
     /// No frame: the thread is only the scrolling area and fills its parent.
     pub fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// The widest a bare thread's column of turns grows; past it the column
+    /// stays centred. [`CHAT_COLUMN_WIDTH`] by default; `None` fills the pane.
+    pub fn column_width(mut self, width: Option<Pixels>) -> Self {
+        self.column_width = width;
         self
     }
 
@@ -727,6 +739,10 @@ impl RenderOnce for ChatThread {
             })
             .child(
                 v_flex()
+                    .debug_selector(|| "chat-column".into())
+                    .when_some(self.column_width.filter(|_| self.bare), |this, width| {
+                        this.w_full().max_w(width).mx_auto()
+                    })
                     .map(|this| {
                         if dense {
                             this.gap_1().p_3()
@@ -752,7 +768,7 @@ impl RenderOnce for ChatThread {
         } else {
             shell(cx)
                 .id(self.id.clone())
-                .max_w(px(672.))
+                .max_w(CHAT_COLUMN_WIDTH)
                 .child(
                     panel(cx)
                         .relative()
