@@ -1,0 +1,194 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use gpui::{
+    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _,
+};
+use isonomic_ui_base::TestSupportExt as _;
+use rust_i18n::t;
+
+use crate::{ActiveTheme as _, StyledExt as _, copy_button::CopyButton, h_flex, tooltip::Tooltip};
+
+/// Shortens an address in the middle, keeping `head` characters after any
+/// `0x` and the last `tail`: `0x3f9a61c2…` becomes "0x3f9a…c2e0". An
+/// address already that short is returned whole.
+pub fn shorten_address(address: &str, head: usize, tail: usize) -> String {
+    let (prefix, body) = match address.strip_prefix("0x") {
+        Some(body) => ("0x", body),
+        None => ("", address),
+    };
+    let chars: Vec<char> = body.chars().collect();
+    if chars.len() <= head + tail + 1 {
+        return address.to_string();
+    }
+    let start: String = chars[..head].iter().collect();
+    let end: String = chars[chars.len() - tail..].iter().collect();
+    format!("{prefix}{start}…{end}")
+}
+
+/// An account or wallet address, shortened in the middle, with a button
+/// that copies the whole of it.
+///
+/// The full address shows in a tooltip. A screen reader hears "Address
+/// ending in C2E0", which is what a person checks by ear, and the button is
+/// "Copy address".
+///
+/// ```
+/// # mod isonomic_ui { pub extern crate isonomic_ui_component as component; }
+/// use isonomic_ui::component::wallet::AddressChip;
+///
+/// let _ = AddressChip::new("address", "0x3f9a61c2e07d4b18a9c05e36f2d1b7a4c8e2c2e0");
+/// ```
+#[derive(IntoElement)]
+pub struct AddressChip {
+    id: ElementId,
+    address: SharedString,
+    head: usize,
+    tail: usize,
+    full: bool,
+    copyable: bool,
+    on_copied: Option<std::rc::Rc<dyn Fn(SharedString, &mut Window, &mut App)>>,
+    style: StyleRefinement,
+}
+
+impl AddressChip {
+    /// A chip for `address`.
+    pub fn new(id: impl Into<ElementId>, address: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            address: address.into(),
+            head: 4,
+            tail: 4,
+            full: false,
+            copyable: true,
+            on_copied: None,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// How many characters to keep at each end. Defaults to 4 and 4.
+    pub fn keep(mut self, head: usize, tail: usize) -> Self {
+        self.head = head;
+        self.tail = tail;
+        self
+    }
+
+    /// Show the whole address, such as on a page whose one job is to show
+    /// it. Give the chip room for it: an address has no spaces to wrap at.
+    pub fn full(mut self, full: bool) -> Self {
+        self.full = full;
+        self
+    }
+
+    /// Whether the copy button shows. Defaults to `true`.
+    pub fn copyable(mut self, copyable: bool) -> Self {
+        self.copyable = copyable;
+        self
+    }
+
+    /// Called with the address once it is on the clipboard, such as to show
+    /// "Copied" in a toast.
+    pub fn on_copied(
+        mut self,
+        handler: impl Fn(SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_copied = Some(std::rc::Rc::new(handler));
+        self
+    }
+}
+
+impl Styled for AddressChip {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for AddressChip {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let address = self.address.clone();
+        let shown: SharedString = if self.full {
+            address.clone()
+        } else {
+            shorten_address(&address, self.head, self.tail).into()
+        };
+        let ending: String = {
+            let chars: Vec<char> = address.chars().collect();
+            chars[chars.len().saturating_sub(4)..]
+                .iter()
+                .collect::<String>()
+                .to_uppercase()
+        };
+        let name = t!("AddressChip.label", ending = ending).to_string();
+        let tip = address.clone();
+        let theme = cx.theme();
+        h_flex()
+            .id(self.id)
+            .role(Role::Group)
+            .aria_label(name)
+            .test_support()
+            .flex_none()
+            .max_w_full()
+            .gap_1()
+            .pl_2()
+            .when(!self.copyable, |this| this.pr_2())
+            .py_0p5()
+            .rounded(theme.radius_lg)
+            .bg(theme.muted)
+            .border_1()
+            .border_color(theme.border)
+            .refine_style(&self.style)
+            .child(
+                div()
+                    .id("address-text")
+                    .min_w_0()
+                    .text_sm()
+                    .font_family(theme.mono_font_family.clone())
+                    .text_color(theme.foreground)
+                    .map(|this| {
+                        if self.full {
+                            this.whitespace_normal()
+                        } else {
+                            this.whitespace_nowrap().overflow_hidden().text_ellipsis()
+                        }
+                    })
+                    .when(!self.full, |this| {
+                        this.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    })
+                    .child(shown),
+            )
+            .when(self.copyable, |this| {
+                this.child(
+                    CopyButton::new("copy")
+                        .value(address)
+                        .accessibility_label(t!("AddressChip.copy").to_string())
+                        .tooltip(t!("AddressChip.copy").to_string())
+                        .when_some(self.on_copied, |button, handler| {
+                            button.on_copied(move |value, window, cx| handler(value, window, cx))
+                        }),
+                )
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shorten_address;
+
+    #[test]
+    fn shortens_in_the_middle() {
+        assert_eq!(
+            shorten_address("0x3f9a61c2e07d4b18a9c05e36f2d1b7a4c8e2c2e0", 4, 4),
+            "0x3f9a…c2e0"
+        );
+        assert_eq!(shorten_address("abcdefghijkl", 3, 2), "abc…kl");
+    }
+
+    #[test]
+    fn a_short_address_stays_whole() {
+        assert_eq!(shorten_address("0x1234abcd", 4, 4), "0x1234abcd");
+        assert_eq!(shorten_address("0x1234abcde", 4, 4), "0x1234abcde");
+        assert_eq!(shorten_address("", 4, 4), "");
+    }
+}
