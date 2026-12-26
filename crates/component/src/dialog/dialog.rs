@@ -358,8 +358,9 @@ pub(crate) fn overlay_color(overlay: bool, cx: &App) -> Hsla {
     }
 }
 
-/// A dialog's edge and lift: a 0.5px ring and a long, soft drop, both at
-/// `delta` of their full strength while the dialog animates in.
+/// A dialog's edge and lift: a 0.5px ring, a long soft drop and a short
+/// contact shadow, all at `delta` of their full strength while the dialog
+/// animates in.
 pub(crate) fn dialog_shadow(delta: f32) -> Vec<BoxShadow> {
     vec![
         BoxShadow {
@@ -375,6 +376,14 @@ pub(crate) fn dialog_shadow(delta: f32) -> Vec<BoxShadow> {
             offset: point(px(0.), px(24.)),
             blur_radius: px(24.),
             spread_radius: px(-12.),
+            inset: false,
+        },
+        BoxShadow {
+            // CSS 0 4px 12px -4px.
+            color: hsla(0., 0., 0., 0.06 * delta),
+            offset: point(px(0.), px(4.)),
+            blur_radius: px(6.),
+            spread_radius: px(-4.),
             inset: false,
         },
     ]
@@ -744,12 +753,12 @@ impl RenderOnce for Dialog {
         let base_size = window.text_style().font_size;
         let rem_size = window.rem_size();
 
-        // 20px at the sides, 16px above the heading and below the buttons.
+        // 16px on every side, the card padding.
         let mut paddings = Edges {
             top: px(16.),
-            right: px(20.),
+            right: px(16.),
             bottom: px(16.),
-            left: px(20.),
+            left: px(16.),
         };
         if let Some(pl) = self.style.padding.left {
             paddings.left = pl.to_pixels(base_size, rem_size);
@@ -840,7 +849,7 @@ impl RenderOnce for Dialog {
                                         .debug_selector(move || format!("dialog-{layer_ix}"))
                                         .bg(cx.theme().popover)
                                         .rounded(if cx.theme().radius > px(0.) {
-                                            cx.theme().radius_lg + px(4.)
+                                            cx.theme().radius_lg
                                         } else {
                                             px(0.)
                                         })

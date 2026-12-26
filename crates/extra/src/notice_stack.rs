@@ -159,11 +159,7 @@ impl RenderOnce for NoticeStack {
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let pill = isonomic_ui::component::look::ink::wash_strong(cx);
-        let radius = if theme.radius_lg > px(0.) {
-            theme.radius_lg + px(2.)
-        } else {
-            px(0.)
-        };
+        let radius = theme.radius_lg;
         let shadow = resting_shadow(cx);
         let animate = !cx.reduce_motion();
 

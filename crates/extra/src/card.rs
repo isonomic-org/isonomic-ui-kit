@@ -17,7 +17,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AnyElement, App, BoxShadow, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
     ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::common::{lifted_shadow, resting_shadow};
@@ -144,11 +144,7 @@ impl RenderOnce for Card {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
-        let radius = if theme.radius_lg > px(0.) {
-            theme.radius_lg + px(2.)
-        } else {
-            px(0.)
-        };
+        let radius = theme.radius_lg;
         // A chosen card sinks: a faint fill and a firmer hairline, with only
         // the contact shadow left under it. No card has a border.
         let fill = if self.selected {
