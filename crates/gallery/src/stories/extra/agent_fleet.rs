@@ -71,7 +71,18 @@ fn fleet() -> Vec<FleetAgent> {
                     .status(FleetStatus::Running)
                     .tool(AssetIcon::Currency)
                     .cost(0.29)
-                    .took(mins(4, 51)),
+                    .took(mins(4, 51))
+                    .child(
+                        FleetAgent::new("checker", "Checker", "Check the rates against the bank")
+                            .model("Small model")
+                            .status(FleetStatus::Running)
+                            .tool(AssetIcon::Currency)
+                            .cost(0.06)
+                            .took(mins(2, 3))
+                            .step(FleetStep::new("Fetch the day's rates", FleetStatus::Done))
+                            .step(FleetStep::new("Compare", FleetStatus::Running))
+                            .step(FleetStep::new("Report the gaps", FleetStatus::Queued)),
+                    ),
             )
             .child(
                 FleetAgent::new("report", "Reporter", "Write the close summary")
@@ -192,7 +203,7 @@ impl Render for AgentFleetStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap_3()
-            .max_w(px(600.))
+            .max_w(px(680.))
             .child(self.fleet.clone())
             .child(
                 div()

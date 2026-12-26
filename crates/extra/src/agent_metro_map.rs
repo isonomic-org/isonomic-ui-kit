@@ -15,7 +15,7 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas,
     div, prelude::FluentBuilder as _, px,
@@ -619,11 +619,21 @@ impl RenderOnce for AgentMetroMap {
 
         let ui = window.use_keyed_state(part("ui".into()), cx, |_, _| Ui::default());
         let focus = window
-            .use_keyed_state(part("focus".into()), cx, |_, cx| {
-                cx.focus_handle().tab_stop(true)
-            })
+            .use_keyed_state(part("focus".into()), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        // Every station is a Tab stop of its own.
+        let stops: Vec<FocusHandle> = (0..count)
+            .map(|ix| {
+                window
+                    .use_keyed_state(part(format!("stop-{ix}")), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let keyboard = window.last_input_was_keyboard();
         let area = window
             .use_keyed_state(part("area".into()), cx, |_, _| {
                 Rc::new(Cell::new(Bounds::<Pixels>::default()))
@@ -665,7 +675,7 @@ impl RenderOnce for AgentMetroMap {
             Target::Line(ix) => ix < routes.len(),
         };
         let hovered = ui.read(cx).hovered.filter(|t| valid(*t));
-        let focused = ui.read(cx).focused.filter(|ix| *ix < count);
+        let focused = stops.iter().position(|stop| stop.is_focused(window));
         let open = ui.read(cx).open.filter(|t| valid(*t));
         let still = cx.reduce_motion();
 
@@ -925,9 +935,21 @@ impl RenderOnce for AgentMetroMap {
             };
             let toggle = toggle.clone();
             let hover = hover.clone();
-            let here = focused == Some(ix);
+            let here = focused == Some(ix) && keyboard;
+            let stop = stops[ix].clone();
+            let key_stop = stop.clone();
+            let key_toggle = toggle.clone();
             let dot = div()
                 .id(part(format!("station-{ix}")))
+                .track_focus(&stop)
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if key_stop.is_focused(window)
+                        && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                    {
+                        key_toggle(Target::Station(ix), window, cx);
+                        cx.stop_propagation();
+                    }
+                })
                 .absolute()
                 .left(px(x - r))
                 .top(px(y - r))
@@ -939,6 +961,7 @@ impl RenderOnce for AgentMetroMap {
                 .opacity(if dim { 0.3 } else { 1. })
                 .cursor_pointer()
                 .hover(|this| this.border_color(ink))
+                .active(|this| this.bg(ink.opacity(0.18)))
                 .role(Role::Button)
                 .aria_label(describe_station(ix))
                 .aria_expanded(open == Some(Target::Station(ix)))
@@ -1125,7 +1148,6 @@ impl RenderOnce for AgentMetroMap {
 
         let map = {
             let ui = ui.clone();
-            let toggle = toggle.clone();
             let select = select.clone();
             let points = geometry.stations.clone();
             div()
@@ -1144,10 +1166,9 @@ impl RenderOnce for AgentMetroMap {
                 .w_full()
                 .h(px(geometry.height))
                 .rounded(px(8.))
-                .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
-                    let at = ui.read(cx).focused.filter(|ix| *ix < count);
+                    let at = stops.iter().position(|stop| stop.is_focused(window));
                     match (key, at) {
                         ("escape", _) => {
                             ui.update(cx, |ui, cx| {
@@ -1156,18 +1177,14 @@ impl RenderOnce for AgentMetroMap {
                             });
                             select(None, window, cx);
                         }
-                        ("enter" | "space", Some(ix)) => toggle(Target::Station(ix), window, cx),
-                        ("up" | "down" | "left" | "right" | "home" | "end", None) if count > 0 => {
-                            ui.update(cx, |ui, cx| {
-                                ui.focused = Some(0);
-                                cx.notify();
-                            })
-                        }
                         (_, Some(ix)) => match step(ix, key, &points) {
-                            Some(next) => ui.update(cx, |ui, cx| {
-                                ui.focused = Some(next);
-                                cx.notify();
-                            }),
+                            Some(next) => {
+                                stops[next].focus(window, cx);
+                                ui.update(cx, |ui, cx| {
+                                    ui.focused = Some(next);
+                                    cx.notify();
+                                })
+                            }
                             None => return,
                         },
                         _ => return,
@@ -1188,13 +1205,6 @@ impl RenderOnce for AgentMetroMap {
                 let toggle = toggle.clone();
                 let hover = hover.clone();
                 let is_open = open == Some(Target::Line(r));
-                let progress = match (line.status, route.at) {
-                    (LineStatus::Idle, _) | (_, None) => "Not started".to_string(),
-                    (LineStatus::Done, _) => "Arrived".to_string(),
-                    (LineStatus::Running, Some(a)) => {
-                        format!("{} of {}", a + 1, route.stops.len())
-                    }
-                };
                 h_flex()
                     .id(part(format!("line-{r}")))
                     .tab_index(0)
@@ -1215,12 +1225,24 @@ impl RenderOnce for AgentMetroMap {
                     .on_click(move |_, window, cx| toggle(Target::Line(r), window, cx))
                     .child(div().w(px(14.)).h(px(4.)).rounded_full().bg(colors[r]))
                     .child(div().text_label().text_color(ink).child(line.name.clone()))
-                    .children(
-                        line.model
-                            .clone()
-                            .map(|m| div().text_caption().text_color(quiet).child(m)),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(18.))
+                            .rounded(px(5.))
+                            .bg(colors[r].opacity(0.12))
+                            .child(pixel_mark(
+                                part(format!("chip-mark-{r}")),
+                                &line.name,
+                                colors[r],
+                                false,
+                                true,
+                                2.,
+                            )),
                     )
-                    .child(div().text_caption().text_color(quiet).child(progress))
             }));
 
         let details = open.map(|t| {
@@ -1377,8 +1399,8 @@ impl RenderOnce for AgentMetroMap {
                     .p_4()
                     .v_flex()
                     .gap_3()
-                    .child(map)
                     .child(legend)
+                    .child(map)
                     .children(details),
             )
             .refine_style(&self.style)

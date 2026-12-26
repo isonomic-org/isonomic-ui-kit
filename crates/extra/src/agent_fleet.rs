@@ -6,23 +6,24 @@
 //! The bar on top adds up the whole fleet: agents, sub-agents, how many run,
 //! how many need you and what it all costs. Every main agent is a card with
 //! its status, task and a ring that shows how its sub-agents stand. Opening
-//! one unfolds its sub-agents under it, joined by a line, while the other
-//! cards fade back; opening another folds the first one away.
+//! one shows its sub-agents in a second column beside it, joined by branch
+//! lines, while the other cards fade back; opening another swaps them.
 //!
 //! A sub-agent with tasks, a question for you or an error opens a small window
 //! under its card with its tasks and, where it needs you, the answer buttons.
 //!
-//! Keys: Up and Down move between the main agents, Home and End jump to the
-//! ends, Enter or Space opens or folds the one with focus, and Escape closes
-//! a sub-agent's window.
+//! Keys: every main agent is a Tab stop; Up and Down move between them, Home
+//! and End jump to the ends, Enter or Space opens or folds the one with
+//! focus, and Escape closes a sub-agent's window.
 
 use std::time::Duration;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::base::{MotionReveal, Presence, PressableExt as _, transition};
+use isonomic_ui::base::{Presence, PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, ThemeStyled as _,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, ClickEvent, Context, ElementId, EventEmitter, FocusHandle, Focusable, Hsla,
@@ -39,8 +40,15 @@ const MAIN_H: f32 = 96.;
 const SUB_H: f32 = 94.;
 /// Space between sub-agent cards.
 const SUB_GAP: f32 = 10.;
-/// How far the sub-agents sit in from their main agent.
+/// How far a nested sub-agent sits in from its parent.
 const INDENT: f32 = 32.;
+/// The gap between the main agents and their sub-agents, where the branch
+/// lines run.
+const COLUMN_GAP: f32 = 36.;
+/// Space between main agent cards.
+const MAIN_GAP: f32 = 8.;
+/// Where a line meets a sub-agent's card, from its top.
+const ELBOW: f32 = 22.;
 
 /// Where an agent stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -354,13 +362,20 @@ pub struct AgentFleet {
     /// The main agent the arrows are on.
     cursor: usize,
     focus: FocusHandle,
+    /// One Tab stop per main agent.
+    leads: Vec<FocusHandle>,
 }
 
 impl EventEmitter<FleetEvent> for AgentFleet {}
 
 impl Focusable for AgentFleet {
+    /// The Tab stop of the main agent the arrows are on, so an app that
+    /// focuses the fleet lands where Up, Down and Enter work.
     fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+        self.leads
+            .get(self.cursor)
+            .cloned()
+            .unwrap_or_else(|| self.focus.clone())
     }
 }
 
@@ -368,13 +383,23 @@ impl AgentFleet {
     /// Create a fleet with the first agent's tree open.
     pub fn new(agents: Vec<FleetAgent>, cx: &mut Context<Self>) -> Self {
         let open = agents.first().map(|agent| agent.id.clone());
-        Self {
+        let mut this = Self {
             title: "Agents".into(),
             agents,
             open,
             popped: None,
             cursor: 0,
-            focus: cx.focus_handle().tab_stop(true),
+            focus: cx.focus_handle(),
+            leads: Vec::new(),
+        };
+        this.add_leads(cx);
+        this
+    }
+
+    /// Make sure every main agent has its Tab stop.
+    fn add_leads(&mut self, cx: &App) {
+        while self.leads.len() < self.agents.len() {
+            self.leads.push(cx.focus_handle().tab_stop(true));
         }
     }
 
@@ -400,6 +425,7 @@ impl AgentFleet {
     /// Replace the agents, keeping what is open if it still exists.
     pub fn set_agents(&mut self, agents: Vec<FleetAgent>, cx: &mut Context<Self>) {
         self.agents = agents;
+        self.add_leads(cx);
         if let Some(open) = &self.open
             && !self.agents.iter().any(|agent| &agent.id == open)
         {
@@ -429,19 +455,41 @@ impl AgentFleet {
         cx.notify();
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let last = self.agents.len().saturating_sub(1);
-        match event.keystroke.key.as_str() {
-            "escape" if self.popped.is_some() => self.popped = None,
-            "up" => self.cursor = self.cursor.saturating_sub(1),
-            "down" => self.cursor = (self.cursor + 1).min(last),
-            "home" => self.cursor = 0,
-            "end" => self.cursor = last,
-            "enter" | "space" => self.toggle(self.cursor, cx),
+        let on_lead = self.leads.iter().position(|lead| lead.is_focused(window));
+        if let Some(ix) = on_lead {
+            self.cursor = ix;
+        }
+        let to = match event.keystroke.key.as_str() {
+            "escape" if self.popped.is_some() => {
+                self.popped = None;
+                None
+            }
+            "up" if on_lead.is_some() => Some(self.cursor.saturating_sub(1)),
+            "down" if on_lead.is_some() => Some((self.cursor + 1).min(last)),
+            "home" if on_lead.is_some() => Some(0),
+            "end" if on_lead.is_some() => Some(last),
+            // Enter and Space reach the lead as a click, which opens it.
             _ => return,
+        };
+        if let Some(to) = to {
+            self.cursor = to;
+            if let Some(lead) = self.leads.get(to) {
+                lead.focus(window, cx);
+            }
         }
         cx.notify();
         cx.stop_propagation();
+    }
+
+    /// Which of `agents` is popped, or holds the popped one somewhere under it.
+    fn popped_under(&self, agents: &[FleetAgent]) -> Option<usize> {
+        fn holds(agent: &FleetAgent, id: &SharedString) -> bool {
+            &agent.id == id || agent.children.iter().any(|kid| holds(kid, id))
+        }
+        let id = self.popped.as_ref()?;
+        agents.iter().position(|agent| holds(agent, id))
     }
 
     fn answer(&mut self, id: SharedString, answer: FleetAnswer, cx: &mut Context<Self>) {
@@ -602,17 +650,40 @@ fn cost_line(cost: f64, took: Option<Duration>, cx: &App) -> impl IntoElement {
         }))
 }
 
-/// A small button inside a card or its window.
+/// A small button inside a card or its window, a Tab stop of its own.
 fn small_button(
     id: ElementId,
     label: &'static str,
     primary: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> impl IntoElement {
+    let focus = window
+        .use_keyed_state(
+            ElementId::Name(format!("{id}-focus").into()),
+            cx,
+            |_, cx| cx.focus_handle().tab_stop(true),
+        )
+        .read(cx)
+        .clone();
+    let ring = focus.is_focused(window) && window.last_input_was_keyboard();
+    let on_click = std::rc::Rc::new(on_click);
+    let on_key = on_click.clone();
+    let key_focus = focus.clone();
     let theme = cx.theme();
     div()
         .id(id)
+        .track_focus(&focus)
+        .when(ring, |this| this.focus_ring_style(window, cx))
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if key_focus.is_focused(window)
+                && matches!(event.keystroke.key.as_str(), "enter" | "space")
+            {
+                on_key(&ClickEvent::default(), window, cx);
+                cx.stop_propagation();
+            }
+        })
         .role(Role::Button)
         .aria_label(label)
         .flex()
@@ -623,17 +694,19 @@ fn small_button(
         .text_badge()
         .map(|this| {
             if primary {
-                this.bg(theme.foreground).text_color(theme.background)
+                this.text_color(theme.background)
+                    .press_tint_on(theme.foreground, cx)
+                    .bg(theme.foreground)
             } else {
-                this.bg(theme.background)
-                    .shadow(look::surface::resting(cx))
+                this.shadow(look::surface::resting(cx))
                     .text_color(theme.foreground)
-                    .hover(|this| this.bg(look::ink::wash(cx)))
+                    .press_tint_on(theme.background, cx)
+                    .bg(theme.background)
             }
         })
         .pressable(true)
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(on_click)
+        .on_click(move |event, window, cx| on_click(event, window, cx))
         .child(label)
 }
 
@@ -647,7 +720,9 @@ impl AgentFleet {
     ) -> AnyElement {
         let is_open = self.open.as_ref() == Some(&agent.id);
         let someone_open = self.open.is_some();
-        let focused = self.focus.is_focused(window) && self.cursor == ix;
+        let lead = self.leads[ix].clone();
+        let focused = lead.is_focused(window);
+        let ring = focused && window.last_input_was_keyboard();
         let hovered = window.use_keyed_state(
             ElementId::Name(format!("fleet-hover-{}", agent.id).into()),
             cx,
@@ -693,10 +768,11 @@ impl AgentFleet {
         };
         let ring_color = say_color;
         let entity = cx.entity().downgrade();
-        let focus = self.focus.clone();
+        let focus = lead.clone();
         v_flex()
             .id(ElementId::Name(format!("fleet-main-{}", agent.id).into()))
             .test_support()
+            .track_focus(&lead)
             .role(Role::Button)
             .aria_label(format!("{}, {}, {say}", agent.name, agent.status.word()))
             .aria_expanded(is_open)
@@ -706,17 +782,15 @@ impl AgentFleet {
             .px(px(10.))
             .pb(px(8.))
             .rounded(px(10.))
-            .bg(cx.theme().background)
             .shadow(if lift > 0.5 {
                 look::surface::resting_hover(cx)
             } else {
                 look::surface::resting(cx)
             })
-            .opacity(opacity)
-            .when(focused, |this| {
-                this.border_2().border_color(cx.theme().ring)
-            })
+            .when(ring, |this| this.focus_ring_style(window, cx))
             .pressable(true)
+            .press_tint_on(cx.theme().background, cx)
+            .bg(cx.theme().background)
             .on_hover({
                 move |over, window, cx| {
                     hovered.update(cx, |state, _| *state = *over);
@@ -727,12 +801,13 @@ impl AgentFleet {
                 focus.focus(window, cx);
                 _ = entity.update(cx, |this, cx| this.toggle(ix, cx));
             })
-            .child(card_top(agent, cx))
-            .child(task_line(agent, cx))
+            .child(div().opacity(opacity).child(card_top(agent, cx)))
+            .child(div().opacity(opacity).child(task_line(agent, cx)))
             .child(
                 h_flex()
                     .gap(px(8.))
                     .min_h(px(20.))
+                    .opacity(opacity)
                     .child(
                         h_flex()
                             .flex_1()
@@ -854,6 +929,7 @@ impl AgentFleet {
                                         cx.notify();
                                     });
                                 },
+                                window,
                                 cx,
                             ))
                         } else {
@@ -867,11 +943,67 @@ impl AgentFleet {
                         }
                     }),
             );
+        let nested: Vec<AnyElement> = agent
+            .children
+            .iter()
+            .enumerate()
+            .map(|(ix, kid)| self.render_sub(ix, kid, window, cx))
+            .collect();
         v_flex()
             .child(card)
             .when(popped, |this| {
                 this.child(self.render_window(agent, window, cx))
             })
+            .when(!nested.is_empty() && !popped, |this| {
+                this.child(self.render_nested(agent, nested, cx))
+            })
+            .into_any_element()
+    }
+
+    /// A sub-agent's own sub-agents, set in under its card with a line down
+    /// from the card into each of them.
+    fn render_nested(
+        &self,
+        agent: &FleetAgent,
+        nested: Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let link = cx.theme().info;
+        let faint = look::ink::hairline(cx);
+        let card = cx.theme().background;
+        let mut elbows = elbows(&agent.children, SUB_GAP);
+        if let Some(ix) = self.popped_under(&agent.children) {
+            elbows.truncate(ix + 1);
+        }
+        let links = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let x = bounds.origin.x + px(16.);
+                let top = bounds.origin.y;
+                for (y, quiet) in elbows.iter().rev() {
+                    branch_line(
+                        point(x, top),
+                        point(x, top + px(*y)),
+                        bounds.origin.x + px(INDENT),
+                        if *quiet { faint } else { link },
+                        window,
+                    );
+                }
+                port(point(x, top), card, link, window);
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .w(px(INDENT))
+        .h_full();
+        v_flex()
+            .relative()
+            .pl(px(INDENT))
+            .pt(px(SUB_GAP))
+            .gap(px(SUB_GAP))
+            .child(links)
+            .children(nested)
             .into_any_element()
     }
 
@@ -1011,6 +1143,7 @@ impl AgentFleet {
                                     } else {
                                         FleetAnswer::Dismiss
                                     }),
+                                    window,
                                     cx,
                                 ))
                                 .child(small_button(
@@ -1022,6 +1155,7 @@ impl AgentFleet {
                                     } else {
                                         FleetAnswer::Retry
                                     }),
+                                    window,
                                     cx,
                                 )),
                         ),
@@ -1058,27 +1192,25 @@ impl AgentFleet {
 
     fn render_branch(
         &self,
+        open_ix: usize,
         agent: &FleetAgent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let link = cx.theme().info;
-        let link_muted = look::ink::hairline(cx);
+        let faint = look::ink::hairline(cx);
         let card = cx.theme().background;
-        let muted: Vec<bool> = agent
-            .children
-            .iter()
-            .map(|kid| kid.status.quiet())
-            .collect();
-        let popped_ix = agent
-            .children
-            .iter()
-            .position(|kid| self.popped.as_ref() == Some(&kid.id));
-        let drawn = Presence::new(
+        let mut elbows = elbows(&agent.children, 0.);
+        if let Some(ix) = self.popped_under(&agent.children) {
+            // An open window pushes the cards after it down by a height not
+            // known here, so the lines stop at the card that holds it.
+            elbows.truncate(ix + 1);
+        }
+        let shown = Presence::new(
             ElementId::Name(format!("fleet-links-{}", agent.id).into()),
             true,
         )
-        .transition(over(420, ease_out()))
+        .transition(over(320, ease_out()))
         .sample(window, cx)
         .progress;
         let subs: Vec<AnyElement> = agent
@@ -1087,90 +1219,122 @@ impl AgentFleet {
             .enumerate()
             .map(|(ix, kid)| self.render_sub(ix, kid, window, cx))
             .collect();
-        // Lines from the main card down the left, curving into every card.
-        // Cards have a fixed height, so the elbows sit at known places; an
-        // open window below a card pushes the ones after it down, so the
-        // lines stop at the open card.
+        // The line leaves the open main card from its right edge, runs into
+        // the gap and branches into every sub-agent's card.
+        let from = open_ix as f32 * (MAIN_H + MAIN_GAP) + MAIN_H / 2. - 4.;
         let links = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
-                let x = bounds.origin.x + px(16.);
-                let top = bounds.origin.y - px(10.);
-                let elbow = |ix: usize| bounds.origin.y + px(ix as f32 * (SUB_H + SUB_GAP) + 22.);
-                let last = match popped_ix {
-                    Some(ix) => ix,
-                    None => muted.len().saturating_sub(1),
-                };
-                let end = elbow(last);
-                let reach = top + (end - top) * drawn;
-                let mut trunk = PathBuilder::stroke(px(1.5));
-                trunk.move_to(point(x, top));
-                trunk.line_to(point(x, reach));
-                if let Ok(path) = trunk.build() {
-                    window.paint_path(path, link);
+                let left = bounds.origin.x;
+                let top = bounds.origin.y;
+                let start = point(left, top + px(from));
+                let trunk = left + px(COLUMN_GAP / 2.);
+                for (y, quiet) in elbows.iter().rev() {
+                    branch_line(
+                        start,
+                        point(trunk, top + px(*y)),
+                        left + px(COLUMN_GAP),
+                        if *quiet { faint } else { link },
+                        window,
+                    );
                 }
-                for (ix, quiet) in muted.iter().enumerate().take(last + 1) {
-                    let y = elbow(ix);
-                    if y > reach {
-                        break;
-                    }
-                    let color = if *quiet { link_muted } else { link };
-                    let mut arm = PathBuilder::stroke(px(1.5));
-                    arm.move_to(point(x, y - px(8.)));
-                    arm.curve_to(point(x + px(8.), y), point(x, y));
-                    arm.line_to(point(bounds.origin.x + px(INDENT), y));
-                    if let Ok(path) = arm.build() {
-                        window.paint_path(path, color);
-                    }
-                }
-                // A dot where the line leaves the main card.
-                let r = px(3.);
-                let points: Vec<_> = (0..16)
-                    .map(|i| {
-                        let a = i as f32 / 16. * std::f32::consts::TAU;
-                        point(x + r * a.cos(), top + r * a.sin())
-                    })
-                    .collect();
-                let mut dot = PathBuilder::fill();
-                dot.add_polygon(&points, true);
-                if let Ok(path) = dot.build() {
-                    window.paint_path(path, card);
-                }
-                let mut ring = PathBuilder::stroke(px(1.5));
-                ring.move_to(points[0]);
-                for p in points.iter().skip(1) {
-                    ring.line_to(*p);
-                }
-                ring.line_to(points[0]);
-                if let Ok(path) = ring.build() {
-                    window.paint_path(path, link);
-                }
+                port(start, card, link, window);
             },
         )
         .absolute()
         .top_0()
-        .left(px(-INDENT))
-        .w(px(INDENT))
+        .left(px(-COLUMN_GAP))
+        .w(px(COLUMN_GAP))
         .h_full();
         v_flex()
             .id(ElementId::Name(format!("fleet-branch-{}", agent.id).into()))
             .role(Role::Tree)
             .aria_label(format!("Sub-agents of {}", agent.name))
             .relative()
-            .pl(px(INDENT))
-            .pt(px(10.))
             .gap(px(SUB_GAP))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(10.))
-                    .left(px(INDENT))
-                    .bottom_0()
-                    .w(px(INDENT))
-                    .child(links),
-            )
+            .opacity(shown)
+            .child(links)
             .children(subs)
             .into_any_element()
+    }
+}
+
+/// How tall a sub-agent's card stands with its own sub-agents under it.
+fn block_height(agent: &FleetAgent) -> f32 {
+    SUB_H
+        + agent
+            .children
+            .iter()
+            .map(|kid| SUB_GAP + block_height(kid))
+            .sum::<f32>()
+}
+
+/// Where the line meets each of `agents`, stacked from `first` down, and
+/// whether that card is quiet.
+fn elbows(agents: &[FleetAgent], first: f32) -> Vec<(f32, bool)> {
+    let mut y = first;
+    agents
+        .iter()
+        .map(|kid| {
+            let at = (y + ELBOW, kid.status.quiet());
+            y += block_height(kid) + SUB_GAP;
+            at
+        })
+        .collect()
+}
+
+/// A branch line from `from` across to `bend`'s x, down to its y and on into
+/// the card at `to_x`, with rounded corners.
+fn branch_line(
+    from: gpui::Point<gpui::Pixels>,
+    bend: gpui::Point<gpui::Pixels>,
+    to_x: gpui::Pixels,
+    color: Hsla,
+    window: &mut Window,
+) {
+    let r = px(6.);
+    let mut path = PathBuilder::stroke(px(1.5));
+    path.move_to(from);
+    let dy = bend.y - from.y;
+    if dy.abs() < px(1.) {
+        path.line_to(point(to_x, bend.y));
+    } else {
+        let down = if dy > px(0.) { r } else { -r };
+        if bend.x - from.x > r {
+            path.line_to(point(bend.x - r, from.y));
+            path.curve_to(point(bend.x, from.y + down), point(bend.x, from.y));
+        }
+        path.line_to(point(bend.x, bend.y - down));
+        path.curve_to(point(bend.x + r, bend.y), point(bend.x, bend.y));
+        path.line_to(point(to_x, bend.y));
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// The small ring where a line leaves a card.
+fn port(at: gpui::Point<gpui::Pixels>, fill: Hsla, ring: Hsla, window: &mut Window) {
+    let r = px(3.);
+    let points: Vec<_> = (0..16)
+        .map(|i| {
+            let a = i as f32 / 16. * std::f32::consts::TAU;
+            point(at.x + r * a.cos(), at.y + r * a.sin())
+        })
+        .collect();
+    let mut dot = PathBuilder::fill();
+    dot.add_polygon(&points, true);
+    if let Ok(path) = dot.build() {
+        window.paint_path(path, fill);
+    }
+    let mut edge = PathBuilder::stroke(px(1.5));
+    edge.move_to(points[0]);
+    for p in points.iter().skip(1) {
+        edge.line_to(*p);
+    }
+    edge.line_to(points[0]);
+    if let Ok(path) = edge.build() {
+        window.paint_path(path, ring);
     }
 }
 
@@ -1181,34 +1345,17 @@ impl Render for AgentFleet {
         let totals = totals(&self.agents);
         let agents = self.agents.clone();
 
+        self.add_leads(cx);
         let mut list: Vec<AnyElement> = Vec::new();
         for (ix, agent) in agents.iter().enumerate() {
             list.push(self.render_main(ix, agent, window, cx));
-            let is_open = self.open.as_ref() == Some(&agent.id);
-            let height = transition(
-                ElementId::Name(format!("fleet-open-{}", agent.id).into()),
-                if is_open { 1.0_f32 } else { 0. },
-                over(if is_open { 360 } else { 300 }, ease_out()),
-                window,
-                cx,
-            );
-            if (is_open || height > 0.) && !agent.children.is_empty() {
-                let branch = self.render_branch(agent, window, cx);
-                list.push(
-                    MotionReveal::new(
-                        ElementId::Name(format!("fleet-reveal-{}", agent.id).into()),
-                        height,
-                        div()
-                            .w_full()
-                            .px(px(4.))
-                            .pb(px(4.))
-                            .child(branch)
-                            .into_any_element(),
-                    )
-                    .into_any_element(),
-                );
-            }
         }
+        let branch = agents
+            .iter()
+            .enumerate()
+            .find(|(_, agent)| self.open.as_ref() == Some(&agent.id))
+            .filter(|(_, agent)| !agent.children.is_empty())
+            .map(|(ix, agent)| self.render_branch(ix, agent, window, cx));
         if agents.is_empty() {
             list.push(
                 div()
@@ -1315,7 +1462,13 @@ impl Render for AgentFleet {
                             ),
                     ),
             )
-            .child(v_flex().gap(px(8.)).children(list))
+            .child(
+                h_flex()
+                    .items_start()
+                    .gap(px(COLUMN_GAP))
+                    .child(v_flex().flex_1().min_w_0().gap(px(MAIN_GAP)).children(list))
+                    .children(branch.map(|branch| v_flex().flex_1().min_w_0().child(branch))),
+            )
     }
 }
 

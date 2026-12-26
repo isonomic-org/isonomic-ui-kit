@@ -13,7 +13,7 @@ use isonomic_ui::{
     Styled as _, Subscription, Window, div, px,
 };
 use isonomic_ui_extra::app_directory::{
-    ALL, AppCategory, AppDirectory, AppDirectoryEvent, AppTile, ConnectState, DirectoryApp,
+    AppCategory, AppDirectory, AppDirectoryEvent, AppTile, ConnectState, DirectoryApp,
 };
 
 /// A workspace's directory at full width with the side list, and the same
@@ -165,7 +165,7 @@ impl AppDirectoryStory {
                         .apps(apps)
                         .view(view.to_string())
                 };
-            let wide = cx.new(|cx| build("wide", ALL, window, cx));
+            let wide = cx.new(|cx| build("wide", "essentials", window, cx));
             let narrow = cx.new(|cx| build("narrow", "essentials", window, cx));
             let events = [&wide, &narrow]
                 .into_iter()

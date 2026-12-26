@@ -699,12 +699,12 @@ impl RenderOnce for ApprovalCard {
                                 .primary()
                                 .loading(self.busy)
                                 .accessibility_label(self.approve_label.clone())
-                                .child(
-                                    h_flex()
-                                        .gap_1p5()
-                                        .child(self.approve_label)
-                                        .children(hint("secondary-enter")),
-                                )
+                                .child(h_flex().gap_1p5().child(self.approve_label).children(
+                                    hint("secondary-enter").map(|hint| {
+                                        // A key cap that reads on the dark button.
+                                        hint.bg(fill.opacity(0.14)).text_color(fill.opacity(0.75))
+                                    }),
+                                ))
                                 .on_click(move |_, window, cx| approve(window, cx)),
                         ),
                 ),

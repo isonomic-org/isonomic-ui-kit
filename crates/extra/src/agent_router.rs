@@ -609,6 +609,29 @@ impl AgentRouter {
             .into_any_element()
     }
 
+    /// The last thing a card handed on: a small corner arrow and its title.
+    fn last_line(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+        h_flex()
+            .gap(px(6.))
+            .min_w_0()
+            .text_caption()
+            .text_color(look::ink::subtle(cx))
+            .child(
+                div()
+                    .flex_none()
+                    .mb(px(3.))
+                    .ml(px(2.))
+                    .w(px(6.))
+                    .h(px(5.))
+                    .border_l_1()
+                    .border_b_1()
+                    .rounded_bl(px(2.))
+                    .border_color(look::ink::subtle(cx)),
+            )
+            .child(div().min_w_0().truncate().child(text.into()))
+            .into_any_element()
+    }
+
     fn bar(value: f32, color: Hsla, cx: &App) -> AnyElement {
         div()
             .flex_1()
@@ -740,6 +763,14 @@ impl AgentRouter {
             (None, None) => "Waiting for requests".into(),
         };
         let people = self.waiting_for_people();
+        // The hand-off to a person runs out to the right, when there is room.
+        // Someone waiting on a person always shows, even before the width is
+        // known.
+        let room = (self.width.get() - 240.) / 2.;
+        let fits = room >= 110.;
+        let has_people = people > 0 || (self.agents.iter().any(|a| a.human) && fits);
+        let tail = if fits { (room - 110.).min(320.) } else { 0. };
+        let branch = look::ink::hairline(cx).blend(theme.info.opacity(0.35));
         h_flex()
             .justify_center()
             .child(
@@ -825,28 +856,61 @@ impl AgentRouter {
                                 ),
                         )
                     })
-                    .when(people > 0, |d| {
+                    .when_some(last_sent, |d, r| {
+                        d.child(Self::last_line(r.title.clone(), cx))
+                    })
+                    .when(has_people, |d| {
+                        let (ink, fill, line) = if people > 0 {
+                            (
+                                theme.warning,
+                                theme.warning.opacity(0.14),
+                                theme.warning.opacity(0.6),
+                            )
+                        } else {
+                            (theme.info, theme.info.opacity(0.12), branch)
+                        };
                         d.child(
                             h_flex()
                                 .absolute()
                                 .left_full()
-                                .top(px(20.))
-                                .child(div().w(px(24.)).h(px(1.5)).bg(theme.warning.opacity(0.6)))
+                                .top(px(48.))
+                                .ml(px(-3.))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(7.))
+                                        .rounded_full()
+                                        .border(px(1.5))
+                                        .border_color(line)
+                                        .bg(Self::card_fill(cx)),
+                                )
+                                .child(div().w(px(40.)).h(px(1.5)).bg(line))
                                 .child(
                                     div()
                                         .id(self.key("people"))
                                         .test_support()
                                         .role(Role::Status)
-                                        .aria_label(format!("{people} waiting for a person"))
+                                        .aria_label(if people > 0 {
+                                            format!("{people} waiting for a person")
+                                        } else {
+                                            "Hands off to a person when unsure".to_string()
+                                        })
                                         .px(px(6.))
                                         .rounded(px(5.))
-                                        .bg(theme.warning.opacity(0.14))
-                                        .text_color(theme.warning)
+                                        .bg(fill)
+                                        .text_color(ink)
                                         .text_size(px(11.))
                                         .line_height(px(18.))
                                         .font_weight(FontWeight::MEDIUM)
-                                        .child(format!("Person {people}")),
-                                ),
+                                        .child(if people > 0 {
+                                            format!("Human {people}")
+                                        } else {
+                                            "Human".to_string()
+                                        }),
+                                )
+                                .when(tail > 0., |d| {
+                                    d.child(div().w(px(tail)).h(px(1.5)).bg(line))
+                                }),
                         )
                     }),
             )
@@ -958,7 +1022,14 @@ impl AgentRouter {
                             .text_color(look::ink::subtle(cx))
                             .child(format!("{} in queue", queue.len())),
                     ),
-            );
+            )
+            .child(Self::last_line(
+                queue
+                    .last()
+                    .map(|r| r.title.clone())
+                    .unwrap_or_else(|| "Nothing yet".into()),
+                cx,
+            ));
         let items: Vec<AnyElement> = queue
             .iter()
             .map(|r| self.render_queued(r, window, cx))

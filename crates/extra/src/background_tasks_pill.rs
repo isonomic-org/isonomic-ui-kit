@@ -211,10 +211,6 @@ impl RenderOnce for BackgroundTasksPill {
         let radius_lg = theme.radius_lg;
         let (words, tone) = pill_summary(&self.tasks);
         let tone_color = tone.color(cx);
-        let running = self
-            .tasks
-            .iter()
-            .any(|t| t.state == BackgroundState::Running);
 
         let focus = window
             .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| {
@@ -253,6 +249,51 @@ impl RenderOnce for BackgroundTasksPill {
                 .into_any_element()
         };
 
+        // Closed, the pill counts each kind of task on its own: a mark, the
+        // count and what they do, with a dot between kinds.
+        let count = |state| self.tasks.iter().filter(|t| t.state == state).count();
+        let mut segments: Vec<AnyElement> = Vec::new();
+        for (n, word, state) in [
+            (
+                count(BackgroundState::Running),
+                "running",
+                BackgroundState::Running,
+            ),
+            (
+                count(BackgroundState::Waiting),
+                "needs you",
+                BackgroundState::Waiting,
+            ),
+            (
+                count(BackgroundState::Failed),
+                "failed",
+                BackgroundState::Failed,
+            ),
+        ] {
+            if n == 0 {
+                continue;
+            }
+            if !segments.is_empty() {
+                segments.push(div().text_color(quiet).child("\u{b7}").into_any_element());
+            }
+            let mark = if state == BackgroundState::Running {
+                spinner("pill")
+            } else {
+                div()
+                    .size(px(7.))
+                    .rounded_full()
+                    .bg(state.tone().color(cx))
+                    .into_any_element()
+            };
+            segments.push(
+                h_flex()
+                    .gap_1p5()
+                    .child(mark)
+                    .child(div().font_medium().child(n.to_string()))
+                    .child(div().text_color(quiet).child(word))
+                    .into_any_element(),
+            );
+        }
         let toggle = self.on_toggle.clone();
         let close = self.on_toggle.clone();
         let open = self.open;
@@ -264,11 +305,7 @@ impl RenderOnce for BackgroundTasksPill {
             .px_2p5()
             .rounded_full()
             .border_1()
-            .border_color(if tone == Tone::Neutral {
-                line
-            } else {
-                tone_color.opacity(0.5)
-            })
+            .border_color(line)
             .bg(if open {
                 chip
             } else {
@@ -295,16 +332,20 @@ impl RenderOnce for BackgroundTasksPill {
                     cx.stop_propagation();
                 }
             })
-            .child(if running {
-                spinner("pill")
-            } else {
-                div()
-                    .size(px(7.))
-                    .rounded_full()
-                    .bg(tone_color)
-                    .into_any_element()
+            .map(|this| {
+                if segments.is_empty() {
+                    this.child(
+                        div()
+                            .size(px(7.))
+                            .rounded_full()
+                            .bg(tone_color)
+                            .into_any_element(),
+                    )
+                    .child(words.clone())
+                } else {
+                    this.children(segments)
+                }
             })
-            .child(words)
             .child(
                 Icon::new(if open {
                     IconName::ChevronUp
