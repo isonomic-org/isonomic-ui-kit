@@ -15,7 +15,7 @@ in the sans, then the model and the time. `headers(true)` puts back a
 header row over each run of assistant turns: a small mark, the name, then
 the model and the time. The person's turns sit at the far edge in a softly
 filled bubble, with no header. Tables in a reply drawn with the kit's text
-view take `reply_text_style(cx)`: full width, hairlines between rows only,
+view go through `reply_text(view, cx)`: full width, hairlines between rows only,
 a 12/16 muted header and sans 13/20 cells with a medium first column. While the reader
 is at the end, the thread follows new turns; once they scroll up, a "Jump
 to latest" button appears and counts what has arrived since. A turn still

@@ -52,9 +52,6 @@ pub struct TextViewStyle {
     /// on a single line — columns then never shrink and the table scrolls as
     /// soon as the content is wider than the frame.
     pub table_cell: StyleRefinement,
-    /// Style refinement applied, over `table_cell`, to the first cell of
-    /// each body row.
-    pub table_lead_cell: StyleRefinement,
     /// The highlight style for inline code.
     ///
     /// Default is [`HighlightStyle::default()`], the `background_color` will
@@ -75,7 +72,6 @@ impl Default for TextViewStyle {
             table: StyleRefinement::default(),
             table_head: StyleRefinement::default(),
             table_cell: StyleRefinement::default(),
-            table_lead_cell: StyleRefinement::default(),
             inline_code: HighlightStyle::default(),
             is_dark: false,
         }
@@ -99,7 +95,6 @@ impl PartialEq for TextViewStyle {
             && self.table == other.table
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
-            && self.table_lead_cell == other.table_lead_cell
             && self.inline_code == other.inline_code
             && self.is_dark == other.is_dark
     }
@@ -154,13 +149,6 @@ impl TextViewStyle {
     /// than the frame.
     pub fn table_cell(mut self, style: StyleRefinement) -> Self {
         self.table_cell = style;
-        self
-    }
-
-    /// Set extra style for the first cell of each body row, over the cell
-    /// style.
-    pub fn table_lead_cell(mut self, style: StyleRefinement) -> Self {
-        self.table_lead_cell = style;
         self
     }
 }

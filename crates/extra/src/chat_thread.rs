@@ -20,7 +20,7 @@ use isonomic_ui::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     message::MessageAlignment,
-    text::TextViewStyle,
+    text::{TextView, TextViewStyle},
     v_flex,
 };
 use isonomic_ui::{
@@ -145,10 +145,17 @@ impl ThreadMessage {
     }
 }
 
-/// How text inside a reply is set when it is drawn with the kit's text view
-/// and passed to [`ThreadMessage::content`]: tables run the column's full
-/// width with hairlines between rows only, a 12/16 muted header, and sans
-/// 13/20 cells with a medium first column.
+/// Sets a reply drawn with the kit's text view, for
+/// [`ThreadMessage::content`]: tables run the column's full width with
+/// hairlines between rows only, a 12/16 muted header, and sans 13/20 cells
+/// with a medium first column.
+pub fn reply_text(view: TextView, cx: &App) -> TextView {
+    view.style(reply_text_style(cx))
+        .table_lead_cell(StyleRefinement::default().font_weight(FontWeight::MEDIUM))
+}
+
+/// The style [`reply_text`] sets, less the medium first column, for a
+/// [`Text`](isonomic_ui::component::text::Text) that only takes a style.
 pub fn reply_text_style(cx: &App) -> TextViewStyle {
     let theme = cx.theme();
     let sans = theme.font_family.clone();
@@ -177,7 +184,6 @@ pub fn reply_text_style(cx: &App) -> TextViewStyle {
                 .py(px(6.))
                 .border_color(isonomic_ui::transparent_black()),
         )
-        .table_lead_cell(StyleRefinement::default().font_weight(FontWeight::MEDIUM))
 }
 
 /// The height of a line of message text.
