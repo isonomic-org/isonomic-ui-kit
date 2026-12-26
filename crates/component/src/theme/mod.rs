@@ -516,12 +516,14 @@ impl Theme {
 
     /// Get the input background color.
     ///
-    /// For dark, use a transparent color mixed with the input border: `cx.theme().input`,
-    /// otherwise use the `cx.theme().background` color.
+    /// The page colour in light; in dark, the page with 4% white laid over
+    /// it (about #1b1b1c on the default dark page).
     #[inline]
     pub fn input_background(&self) -> Hsla {
         if self.is_dark() {
-            self.input.mix_oklab(self.transparent, 0.3)
+            // Opaque, a step off the page: a translucent fill would let the
+            // ring's shadow, painted under the box, show through as a slab.
+            self.background.blend(gpui::hsla(0., 0., 1., 0.04))
         } else {
             self.background
         }
@@ -892,6 +894,23 @@ mod update_tests {
             from,
             linear_gradient(135., linear_color_stop(from, 0.), linear_color_stop(to, 1.)),
         )
+    }
+
+    /// A dark field is opaque and only a step off the page, so the ring's
+    /// shadow under it cannot show through as a grey slab.
+    #[gpui::test]
+    fn a_dark_field_is_a_quiet_opaque_step_off_the_page(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            Theme::change(ThemeMode::Dark, None, cx);
+            let theme = cx.theme();
+            let (fill, page) = (theme.input_background(), theme.background);
+            assert_eq!(fill.a, 1.);
+            assert!(
+                fill.l > page.l && fill.l - page.l < 0.05,
+                "{fill:?} on {page:?}"
+            );
+        });
     }
 
     /// A color edited on `colors` reaches the token the components paint

@@ -1108,7 +1108,13 @@ enum ButtonStyleState {
 impl ButtonVariant {
     fn outline_background(&self, state: ButtonStyleState, cx: &mut App) -> Background {
         match (self, state) {
-            (Self::Default, ButtonStyleState::Normal) => cx.theme().input_background().into(),
+            // A translucent rest in dark, so hover and press only firm it.
+            (Self::Default, ButtonStyleState::Normal) => if cx.theme().is_dark() {
+                cx.theme().input.mix_oklab(cx.theme().transparent, 0.3)
+            } else {
+                cx.theme().background
+            }
+            .into(),
             (Self::Default, ButtonStyleState::Hovered) => cx
                 .theme()
                 .input
