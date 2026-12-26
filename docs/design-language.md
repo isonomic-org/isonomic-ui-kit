@@ -190,7 +190,8 @@ drawn on raised surfaces.
 | Level | Used for | Shadow |
 |---|---|---|
 | Card (`look::surface::resting`) | Raised controls, cards, the default button | 0.5px ring (black 6%, white 10% in dark), 0 1px 1px -1px at 10% and 0 1px 2px at 5%; the ring firms to 10% (16%) under the pointer |
-| Sunken (`look::surface::sunken`) | A chosen card | A firmer 0.5px ring (black 14%, white 20% in dark) with only the contact shadow, 0 1px 2px at 5% (30%) |
+| Sunken (`look::surface::sunken`) | A quiet chosen surface | A firmer 0.5px ring (black 14%, white 20% in dark) with only the contact shadow, 0 1px 2px at 5% (30%) |
+| Chosen card | A picked option card | A 1.5px ring in the text colour, the contact shadow, and an 18px filled check in the top end corner |
 | Raised (`look::surface::raised`) | A question waiting for an answer, the front card of a stack | The card level plus 0 10px 28px -12px at 16% (60% in dark) |
 | Well (`look::surface::well`) | A recessed area inside a surface | A 0.5px hairline drawn inside the edge |
 | Field (`look::surface::field`) | Text fields | 0.5px ring at 8% (14%), firming to 22% (32%) on hover and a full 1px at 28% (30%) with the caret in it; no blue halo |

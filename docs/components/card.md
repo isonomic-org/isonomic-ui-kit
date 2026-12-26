@@ -3,7 +3,7 @@
 `Card` is the surface most screens are assembled from. It has an optional
 header with a title, a quiet line and an action, then your content, then a
 footer. Give it a click handler and the whole card becomes one target; mark
-it selected and it shows a gray fill.
+it selected and it gets a firm ink edge and a filled check.
 
 ## When to use
 
@@ -83,8 +83,9 @@ fn open_project() -> impl IntoElement {
 ### Pick one of a few
 
 Keep the chosen option in your view and set `selected` on the matching
-card. The selected card is filled gray with a firmer edge rather than a
-colored ring.
+card. The selected card keeps its white fill and gets a 1.5px edge in the
+text colour, with an 18px filled check in its top end corner. Leave room
+there if the card's header has an action.
 
 ```rust
 use isonomic_ui::component::Selectable as _;
