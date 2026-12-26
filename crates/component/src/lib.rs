@@ -57,6 +57,7 @@ pub mod color_picker;
 pub mod color_swatches;
 pub mod combobox;
 pub mod command;
+pub mod content_panel;
 pub mod copy_button;
 pub mod description_list;
 pub mod dialog;

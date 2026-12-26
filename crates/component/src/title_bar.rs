@@ -9,37 +9,19 @@ use crate::{
     ActiveTheme, Icon, IconName, InteractiveElementExt as _, Sizable as _, StyledExt, h_flex,
 };
 use gpui::{
-    AnyElement, App, Background, ClickEvent, Context, Decorations, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Rgba,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions, Window,
-    WindowControlArea, WindowOptions, div, linear_color_stop, linear_gradient,
+    AnyElement, App, ClickEvent, Context, Decorations, Hsla, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Pixels, Render, RenderOnce, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, TitlebarOptions, Window, WindowControlArea, WindowOptions, div,
     prelude::FluentBuilder as _, px, rems,
 };
 use isonomic_ui_base::TestSupportExt as _;
 use smallvec::SmallVec;
 
-pub const TITLE_BAR_HEIGHT: Pixels = px(34.);
+pub const TITLE_BAR_HEIGHT: Pixels = px(40.);
 #[cfg(target_os = "macos")]
 const TITLE_BAR_LEFT_PADDING: Pixels = px(80.);
 #[cfg(not(target_os = "macos"))]
 const TITLE_BAR_LEFT_PADDING: Pixels = px(12.);
-
-fn default_title_bar_background(title_bar: Hsla, background: Hsla) -> Background {
-    let title_bar_rgb = title_bar.to_rgb();
-    let background_rgb = background.to_rgb();
-    let mixed = Hsla::from(Rgba {
-        r: title_bar_rgb.r * 0.55 + background_rgb.r * 0.45,
-        g: title_bar_rgb.g * 0.55 + background_rgb.g * 0.45,
-        b: title_bar_rgb.b * 0.55 + background_rgb.b * 0.45,
-        a: title_bar_rgb.a * 0.55 + background_rgb.a * 0.45,
-    });
-
-    linear_gradient(
-        180.,
-        linear_color_stop(mixed, 0.),
-        linear_color_stop(title_bar, 1.),
-    )
-}
 
 /// TitleBar used to customize the appearance of the title bar.
 ///
@@ -66,7 +48,8 @@ impl TitleBar {
         TitlebarOptions {
             title: None,
             appears_transparent: true,
-            traffic_light_position: Some(gpui::point(px(9.0), px(9.0))),
+            // Centred in the 40 px bar.
+            traffic_light_position: Some(gpui::point(px(12.0), px(13.0))),
         }
     }
 
@@ -356,10 +339,8 @@ impl RenderOnce for TitleBar {
                 .rounded_tr(radii.top_right)
                 .border_b_1()
                 .border_color(cx.theme().title_bar_border)
-                .bg(default_title_bar_background(
-                    cx.theme().title_bar,
-                    cx.theme().background,
-                ))
+                // A flat fill: the window's grey.
+                .bg(cx.theme().title_bar)
                 .refine_style(&self.style)
                 .when(is_linux, |this| {
                     this.on_double_click(|_, window, _| window.zoom_window())
@@ -432,10 +413,7 @@ impl RenderOnce for TitleBar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{
-        AppContext as _, Modifiers, Rgba, TestAppContext, VisualTestContext, linear_color_stop,
-        linear_gradient, point, px,
-    };
+    use gpui::{AppContext as _, Modifiers, TestAppContext, VisualTestContext, point, px};
     use std::cell::Cell;
 
     use crate::button::Button;
@@ -502,28 +480,5 @@ mod tests {
         let (mut cx, _) = open(cx);
         let button = cx.debug_bounds(BUTTON).expect("the button is drawn");
         click_with_drift(&mut cx, point(button.left() - px(100.), button.center().y));
-    }
-
-    #[test]
-    fn test_default_title_bar_background() {
-        let title_bar = Hsla::black();
-        let background = Hsla::white();
-
-        assert_eq!(
-            default_title_bar_background(title_bar, background),
-            linear_gradient(
-                180.,
-                linear_color_stop(
-                    Hsla::from(Rgba {
-                        r: 0.45,
-                        g: 0.45,
-                        b: 0.45,
-                        a: 1.,
-                    }),
-                    0.,
-                ),
-                linear_color_stop(title_bar, 1.),
-            )
-        );
     }
 }
