@@ -298,8 +298,7 @@ impl RenderOnce for CatchUpSummary {
                 ElementId::NamedChild(self.id.clone().into(), "more".into()),
                 cx,
                 |_, _| false,
-            )
-            .clone();
+            );
         let showing_all = *more.read(cx);
         let ordered = reading_order(&self.items);
         let hidden = if showing_all {
@@ -363,7 +362,7 @@ impl RenderOnce for CatchUpSummary {
 
         let on_dismiss = self.on_dismiss.clone().or(self.on_fold.clone());
         let on_escape = on_dismiss.clone();
-        let more_state = more.clone();
+        let more_state = more;
 
         v_flex()
             .id(self.id.clone())
