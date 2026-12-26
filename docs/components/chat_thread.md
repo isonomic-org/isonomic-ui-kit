@@ -163,8 +163,8 @@ impl Render for History {
 | `ChatThread::unread_from` | `impl Into<SharedString>` | none | Id of the first unread turn; an Unread pill goes above it. |
 | `ChatThread::density` | `Density` | `Density::Comfortable` | `Dense` tightens the spacing. |
 | `ChatThread::headers` | `bool` | `false` | A header row (mark, name, model, time) over each run of assistant turns. |
-| `ChatThread::assistant_name` | `impl Into<SharedString>` | `"Assistant"` | Name above the assistant's turns. |
-| `ChatThread::person_name` | `impl Into<SharedString>` | `"You"` | Name above the person's turns. |
+| `ChatThread::assistant_name` | `impl Into<SharedString>` | `"Assistant"` | The assistant's name: read out with each turn, and shown in the header with `headers(true)`. |
+| `ChatThread::person_name` | `impl Into<SharedString>` | `"You"` | The person's name, read out with each of their turns. |
 | `ChatThread::height` | `impl Into<Pixels>` | 420 px, the parent's height when bare | Height of the scrolling area. |
 | `ChatThread::bare` | none | off | No frame; the thread fills its parent. |
 | `ChatThread::column_width` | `Option<Pixels>` | `Some(CHAT_COLUMN_WIDTH)`, 672 px | How wide a bare thread's column of turns grows before it stays centred. |

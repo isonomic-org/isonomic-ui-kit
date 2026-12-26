@@ -16,6 +16,7 @@ use isonomic_ui::{
     Styled as _, Window, div, point, px,
 };
 use isonomic_ui_extra::chat_thread::{ChatThread, Density, Speaker, ThreadMessage};
+use isonomic_ui_extra::message_action_bar::MessageActionBar;
 
 /// Thursday 12 March 2026, 09:00 UTC: the made-up present of this story.
 const NOW: i64 = 1_773_306_000;
@@ -97,6 +98,11 @@ impl ChatThreadStory {
                 Speaker::Assistant,
                 "Booked in for tomorrow morning. Leave it at the side door if the shop is shut.",
                 yesterday + MINUTE,
+            )
+            .below(
+                MessageActionBar::new("booked-actions")
+                    .text("Booked in for tomorrow morning.")
+                    .quiet(false),
             ),
             ThreadMessage::new(
                 "key",
@@ -201,12 +207,10 @@ impl Render for ChatThreadStory {
             .child(
                 v_flex()
                     .gap_2()
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(quiet)
-                            .child("Dense, on a 24-hour clock, with a note after the last turn"),
-                    )
+                    .child(div().text_sm().text_color(quiet).child(
+                        "Dense, with headers, on a 24-hour clock, with a note after the \
+                                 last turn",
+                    ))
                     .child(
                         ChatThread::new(
                             "counter",
@@ -238,6 +242,7 @@ impl Render for ChatThreadStory {
                             ],
                         )
                         .density(Density::Dense)
+                        .headers(true)
                         .assistant_name("Counter")
                         .now(NOW, 60)
                         .twenty_four_hour(true)

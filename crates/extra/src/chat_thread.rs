@@ -546,6 +546,10 @@ impl RenderOnce for ChatThread {
             .as_ref()
             .and_then(|id| self.messages.iter().position(|m| &m.id == id));
         let places = place_turns(&stamps, unread_at, self.utc_offset_minutes);
+        // A turn ends its run when the next one is not grouped with it.
+        let ends_run: Vec<bool> = (0..places.len())
+            .map(|ix| places.get(ix + 1).is_none_or(|next| !next.grouped))
+            .collect();
 
         let mut rows: Vec<AnyElement> = Vec::new();
         for (ix, (message, place)) in self.messages.into_iter().zip(places).enumerate() {
@@ -696,8 +700,10 @@ impl RenderOnce for ChatThread {
             };
 
             // Under the turn, outside its bubble and in the sans: the caller's
-            // row, then, on an assistant's turn with no header, the time.
-            let stamp = (!self.headers && !person).then(|| {
+            // row, then, at the end of a run of replies with no header, the
+            // time.
+            // A run of replies is stamped once, under its last turn.
+            let stamp = (!self.headers && !person && ends_run[ix]).then(|| {
                 div()
                     .flex_none()
                     .text_caption()
