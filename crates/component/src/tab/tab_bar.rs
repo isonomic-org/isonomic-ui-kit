@@ -24,7 +24,7 @@ use crate::button::{Button, ButtonVariants as _};
 use crate::menu::{DropdownMenu as _, PopupMenuItem};
 use crate::scroll::ScrollableMask;
 use crate::{
-    ActiveTheme, ElementExt, Icon, InteractiveElementExt as _, Selectable, Sizable, Size,
+    ActiveTheme, ElementExt, Icon, IconName, InteractiveElementExt as _, Selectable, Sizable, Size,
     StyledExt, h_flex,
 };
 
@@ -68,6 +68,7 @@ pub struct TabBar {
     menu: bool,
     max_width: Option<Pixels>,
     on_click: Option<Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>>,
+    on_close: Option<Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>>,
 }
 
 impl TabBar {
@@ -88,6 +89,7 @@ impl TabBar {
             last_empty_space: div().w_3().into_any_element(),
             selected_index: None,
             on_click: None,
+            on_close: None,
             menu: false,
             max_width: None,
         }
@@ -214,6 +216,21 @@ impl TabBar {
         F: Fn(&usize, &mut Window, &mut App) + 'static,
     {
         self.on_click = Some(Rc::new(on_click));
+        self
+    }
+
+    /// Give every enabled tab a close button, as window tabs have. It shows on
+    /// the selected tab and on the tab under the pointer; elsewhere it keeps
+    /// its room, so a tab never changes width on hover. The first parameter is
+    /// the index of the tab to close.
+    ///
+    /// Window tabs are [`TabBar::folder`] tabs with a close button, on the
+    /// title bar's colour: `.folder().bg(cx.theme().title_bar).on_close(..)`.
+    pub fn on_close<F>(mut self, on_close: F) -> Self
+    where
+        F: Fn(&usize, &mut Window, &mut App) + 'static,
+    {
+        self.on_close = Some(Rc::new(on_close));
         self
     }
 
@@ -392,6 +409,26 @@ impl TabBar {
 }
 
 /// Whether a tab was activated with Enter or Space rather than the pointer.
+/// Keep `state` on the tab under the pointer, `ix` reporting its own hover.
+fn track_hover(
+    state: Entity<Option<usize>>,
+    ix: usize,
+) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+    move |hovered, _, cx| {
+        state.update(cx, |state, cx| {
+            let next = match *hovered {
+                true => Some(ix),
+                false if *state == Some(ix) => None,
+                false => *state,
+            };
+            if next != *state {
+                *state = next;
+                cx.notify();
+            }
+        });
+    }
+}
+
 fn is_keyboard_click(event: &ClickEvent) -> bool {
     matches!(event, ClickEvent::Keyboard(_))
 }
@@ -548,7 +585,9 @@ impl RenderOnce for TabBar {
         let max_width = self.max_width;
         // A hovered folder tab shows its fill and hides the separators beside
         // it, one of which belongs to its neighbor, so the bar tracks the hover.
-        let hovered_tab = (self.variant == TabVariant::Folder).then(|| {
+        // A closable tab shows its close button on hover, too.
+        let on_close = self.on_close.clone();
+        let hovered_tab = (self.variant == TabVariant::Folder || on_close.is_some()).then(|| {
             window.use_keyed_state(format!("{}-tab-hovered", self.id), cx, |_, _| None::<usize>)
         });
         let hovered_ix = hovered_tab.as_ref().and_then(|state| *state.read(cx));
@@ -578,6 +617,38 @@ impl RenderOnce for TabBar {
                 && !has_shape(ix)
                 && !has_shape(ix + 1);
             let disabled = tab.disabled;
+            if let Some(on_close) = on_close.clone().filter(|_| !disabled) {
+                let shown = selected_index == Some(ix) || hovered_ix == Some(ix);
+                let name = tab
+                    .a11y_label()
+                    .unwrap_or_else(|| t!("Dock.Unnamed").into());
+                let close = div()
+                    .flex_shrink_0()
+                    .ms(px(4.), cx)
+                    .me(px(-4.), cx)
+                    .debug_selector(move || format!("tab-close-{ix}"))
+                    .when(!shown, |this| this.invisible())
+                    .child(
+                        Button::new(("tab-close", ix))
+                            .icon(IconName::Close)
+                            .ghost()
+                            .xsmall()
+                            .tab_stop(shown)
+                            .accessibility_label(SharedString::from(format!("Close {name}")))
+                            .on_click(move |_, window, cx| {
+                                cx.stop_propagation();
+                                on_close(&ix, window, cx);
+                            }),
+                    );
+                tab.suffix = Some(match tab.suffix.take() {
+                    Some(suffix) => h_flex()
+                        .flex_shrink_0()
+                        .child(suffix)
+                        .child(close)
+                        .into_any_element(),
+                    None => close.into_any_element(),
+                });
+            }
             let mut tab = tab
                 .when_some(selected_index, |tab, selected_index| {
                     tab.selected(selected_index == ix)
@@ -655,6 +726,10 @@ impl RenderOnce for TabBar {
                         }
                     })
                     .relative()
+                    .id(("indicator-tab", ix))
+                    .when_some(hovered_tab.clone().filter(|_| !disabled), |this, state| {
+                        this.on_hover(track_hover(state, ix))
+                    })
                     .when(ix == 0, |this| {
                         this.when_some(indicator_element.take(), |this, indicator| {
                             this.child(indicator)
@@ -673,19 +748,7 @@ impl RenderOnce for TabBar {
                     })
                     .when(push_end, |this| this.ml_auto())
                     .when(!disabled, |this| {
-                        this.on_hover(move |hovered, _, cx| {
-                            hovered_tab.update(cx, |state, cx| {
-                                let next = match *hovered {
-                                    true => Some(ix),
-                                    false if *state == Some(ix) => None,
-                                    false => *state,
-                                };
-                                if next != *state {
-                                    *state = next;
-                                    cx.notify();
-                                }
-                            });
-                        })
+                        this.on_hover(track_hover(hovered_tab, ix))
                     })
                     .child(tab)
                     .into_any_element()
@@ -1025,6 +1088,73 @@ mod tests {
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         (cx, child_clicks, group_clicks)
+    }
+
+    struct WindowTabs {
+        selected: Rc<Cell<Option<usize>>>,
+        closed: Rc<RefCell<Vec<usize>>>,
+    }
+
+    impl Render for WindowTabs {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let selected = self.selected.clone();
+            let closed = self.closed.clone();
+            TabBar::new("window-tabs")
+                .folder()
+                .w(px(480.))
+                .selected_index(0)
+                .on_click(move |ix, _, _| selected.set(Some(*ix)))
+                .on_close(move |ix, _, _| closed.borrow_mut().push(*ix))
+                .children((0..3).map(|ix| {
+                    Tab::new()
+                        .label(format!("Tab {ix}"))
+                        .debug_selector(move || format!("window-tab-{ix}"))
+                }))
+        }
+    }
+
+    #[gpui::test]
+    fn window_tabs_close_from_the_selected_or_hovered_tab(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let selected = Rc::new(Cell::new(None));
+        let closed = Rc::new(RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view({
+            let selected = selected.clone();
+            let closed = closed.clone();
+            move |_, _| WindowTabs { selected, closed }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        // An idle tab keeps the close button's room, so hover never resizes it.
+        let shown = cx.debug_bounds("tab-close-0").unwrap();
+        let hidden = cx.debug_bounds("tab-close-1").unwrap();
+        assert_eq!(shown.size, hidden.size);
+        assert_eq!(
+            cx.debug_bounds("window-tab-0").unwrap().size,
+            cx.debug_bounds("window-tab-1").unwrap().size
+        );
+
+        // Closing the selected tab doesn't also select it.
+        cx.simulate_click(shown.center(), Modifiers::default());
+        assert_eq!(closed.borrow().as_slice(), &[0]);
+        assert_eq!(selected.get(), None);
+
+        // An idle tab's hidden button takes no click: the tab gets it.
+        let idle = cx.debug_bounds("tab-close-2").unwrap().center();
+        let first = cx.debug_bounds("window-tab-0").unwrap().center();
+        cx.simulate_mouse_move(first, None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_down(idle, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(idle, MouseButton::Left, Modifiers::default());
+        assert_eq!(selected.get(), Some(2));
+        assert_eq!(closed.borrow().as_slice(), &[0]);
+
+        // Under the pointer, it shows and closes its tab.
+        let hovered = cx.debug_bounds("tab-close-1").unwrap().center();
+        cx.simulate_mouse_move(hovered, None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_click(hovered, Modifiers::default());
+        assert_eq!(closed.borrow().as_slice(), &[0, 1]);
     }
 
     #[gpui::test]

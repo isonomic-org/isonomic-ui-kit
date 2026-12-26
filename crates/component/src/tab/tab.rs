@@ -590,7 +590,7 @@ pub struct Tab {
     pub(super) icon: Option<Icon>,
     prefix: Option<AnyElement>,
     pub(super) tab_bar_prefix: Option<bool>,
-    suffix: Option<AnyElement>,
+    pub(super) suffix: Option<AnyElement>,
     /// A count shown after the label, such as unread items.
     count: Option<usize>,
     children: Vec<AnyElement>,
@@ -701,7 +701,7 @@ impl Tab {
         self
     }
 
-    fn a11y_label(&self) -> Option<SharedString> {
+    pub(super) fn a11y_label(&self) -> Option<SharedString> {
         let label = self.aria_label.clone().or_else(|| self.label.clone());
         match (label, self.count) {
             (Some(label), Some(count)) => Some(tab_spoken_label(&label, count).into()),

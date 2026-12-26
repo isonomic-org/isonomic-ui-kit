@@ -173,6 +173,49 @@ impl Render for Files {
 }
 ```
 
+#### Window tabs
+
+Window tabs are folder tabs with a close button, as a browser window's top
+bar has. `on_close` gives every enabled tab one: it shows on the selected
+tab and on the tab under the pointer, and keeps its room on the others, so
+no tab changes width on hover. Clicking it runs `on_close` with the tab's
+index and doesn't select the tab. Set the bar on the title bar's colour so
+it reads as part of the bar.
+
+```rust
+use isonomic_ui::component::tab::{Tab, TabBar};
+use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::*;
+
+struct Shell {
+    tabs: Vec<&'static str>,
+    selected: usize,
+}
+
+impl Render for Shell {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .child(
+                TabBar::new("window-tabs")
+                    .folder()
+                    .bg(cx.theme().title_bar)
+                    .selected_index(self.selected)
+                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                        this.selected = *ix;
+                        cx.notify();
+                    }))
+                    .on_close(cx.listener(|this, ix: &usize, _, cx| {
+                        this.tabs.remove(*ix);
+                        this.selected = this.selected.min(this.tabs.len().saturating_sub(1));
+                        cx.notify();
+                    }))
+                    .children(self.tabs.iter().map(|label| Tab::new().label(*label))),
+            )
+            .child(div().h_24().bg(cx.theme().tab_active))
+    }
+}
+```
+
 ### Tab sizes
 
 The bar takes the kit's shared sizes through `Sizable` and hands them to
