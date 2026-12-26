@@ -130,6 +130,9 @@ impl TextView {
     }
     /// Sets extra style for the first cell of each table body row, over
     /// the cell style.
+    ///
+    /// Like [`TextView::style`], it gives the view a full style, so the text
+    /// no longer takes its colour from the surface it sits on.
     pub fn table_lead_cell(mut self, style: StyleRefinement) -> Self {
         self.table_lead_cell = Some(style);
         self
