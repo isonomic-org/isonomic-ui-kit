@@ -134,8 +134,9 @@ fn chosen_shadow(cx: &App) -> Vec<BoxShadow> {
         inset: false,
     }];
     if cx.theme().shadow {
+        let contact = if cx.theme().mode.is_dark() { 0.3 } else { 0.05 };
         shadow.push(BoxShadow {
-            color: hsla(0., 0., 0., 0.05),
+            color: hsla(0., 0., 0., contact),
             offset: point(px(0.), px(1.)),
             blur_radius: px(2.),
             spread_radius: px(0.),
@@ -149,13 +150,13 @@ fn chosen_shadow(cx: &App) -> Vec<BoxShadow> {
 fn chosen_check(cx: &App) -> impl IntoElement {
     div()
         .absolute()
-        .top_3()
+        .top(px(12.))
         .inset_e(px(12.), cx)
         .size(px(CHOSEN_CHECK))
         .flex()
         .items_center()
         .justify_center()
-        .rounded_full()
+        .rounded_full_style(cx)
         .bg(cx.theme().foreground)
         .text_color(cx.theme().background)
         .debug_selector(|| "card-check".into())
@@ -208,9 +209,18 @@ impl RenderOnce for Card {
 
         let content = (!self.children.is_empty())
             .then(|| div().min_w_0().children(self.children).into_any_element());
+        // A card that can be chosen keeps its header clear of the check,
+        // chosen or not, so picking it never reflows the text.
+        let choosable = self.on_click.is_some();
         let parts = self
             .header
-            .map(IntoElement::into_any_element)
+            .map(|header| {
+                div()
+                    .min_w_0()
+                    .when(choosable, |this| this.pe(px(CHOSEN_CHECK + 4.), cx))
+                    .child(header)
+                    .into_any_element()
+            })
             .into_iter()
             .chain(content)
             .chain(self.footer.map(IntoElement::into_any_element))

@@ -83,9 +83,10 @@ fn open_project() -> impl IntoElement {
 ### Pick one of a few
 
 Keep the chosen option in your view and set `selected` on the matching
-card. The selected card keeps its white fill and gets a 1.5px edge in the
-text colour, with an 18px filled check in its top end corner. Leave room
-there if the card's header has an action.
+card. The selected card keeps its normal fill and gets a 1.5px edge in the
+text colour, with an 18px filled check in its top end corner. A clickable
+card's header always keeps clear of that corner, so choosing a card never
+moves its text.
 
 ```rust
 use isonomic_ui::component::Selectable as _;
