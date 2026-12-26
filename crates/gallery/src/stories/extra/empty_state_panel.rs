@@ -4,14 +4,16 @@
 //! Gallery story for the empty state panel.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
+use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, TextRole as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window, div, px,
 };
 use isonomic_ui_extra::empty_state_panel::{EmptyReason, EmptyStatePanel};
 
-/// The four reasons a list can be empty, large and compact, the default
+/// A section with nothing in it yet on a grey fill, a card with nothing
+/// open, the four reasons a list can be empty, large and compact, the default
 /// words, a failure with its detail and a running retry, and a bare panel in
 /// a card. The story says which action was clicked.
 pub struct EmptyStatePanelStory {
@@ -54,8 +56,66 @@ impl Render for EmptyStatePanelStory {
                 })
             }
         };
+        let theme = cx.theme();
+        let (line, quiet, fill) = (theme.border, theme.muted_foreground, theme.background);
         v_flex()
             .gap_4()
+            .child(
+                v_flex()
+                    .w(px(440.))
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .px_0p5()
+                            .text_size(px(11.))
+                            .font_medium()
+                            .child(div().text_color(quiet).child("SCHEDULES"))
+                            .child(div().text_color(quiet.opacity(0.6)).child("0")),
+                    )
+                    .child(
+                        EmptyStatePanel::new(
+                            "schedules",
+                            EmptyReason::Fresh,
+                            "No schedules yet",
+                            "Runs you ask an agent to repeat show up here, with their next time.",
+                        )
+                        .icon(CatalogIcon::Calendar)
+                        .filled(true)
+                        .primary("New schedule", click("New schedule", cx)),
+                    )
+                    .child(
+                        v_flex()
+                            .mt_px()
+                            .rounded(px(16.))
+                            .border_1()
+                            .border_color(line)
+                            .bg(fill)
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .px(px(14.))
+                                    .py_2p5()
+                                    .border_b_1()
+                                    .border_color(line)
+                                    .text_label()
+                                    .line_height(px(20.))
+                                    .child("Run details"),
+                            )
+                            .child(
+                                EmptyStatePanel::new(
+                                    "run-details",
+                                    EmptyReason::NoMatches,
+                                    "Nothing open",
+                                    "Pick a run to see its steps, tokens and cost.",
+                                )
+                                .icon(CatalogIcon::ChartLine)
+                                .bare(true)
+                                .pt_4()
+                                .pb_4(),
+                            ),
+                    ),
+            )
             .child(
                 h_flex()
                     .items_start()
