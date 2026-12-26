@@ -42,6 +42,8 @@ const GAP: f32 = 30.;
 const BOX_H: f32 = 40.;
 const DIAMOND: f32 = 26.;
 const CIRCLE: f32 = 18.;
+/// The width of a column that holds only markers: a start, an end or an approval.
+const MARK_COL: f32 = 28.;
 const PAD: f32 = 16.;
 
 /// Who a lane is.
@@ -349,6 +351,37 @@ pub fn columns(cols: usize, room: f32) -> (Vec<f32>, f32) {
     ((0..cols).map(|c| start + c as f32 * (w + gap)).collect(), w)
 }
 
+/// Columns' left edges and the box width, where the columns marked narrow
+/// hold only markers and take [`MARK_COL`], leaving the rest of the room to
+/// the columns with boxes.
+pub fn fitted_columns(narrow: &[bool], room: f32) -> (Vec<f32>, f32) {
+    let marks = narrow.iter().filter(|n| **n).count() as f32;
+    let wide = narrow.len() as f32 - marks;
+    if wide == 0. || marks == 0. {
+        return columns(narrow.len(), room);
+    }
+    let n = narrow.len() as f32;
+    let gaps = (n - 1.).max(0.);
+    let fixed = marks * MARK_COL;
+    let mut w = ((room - fixed - gaps * GAP) / wide).clamp(BOX_MIN, BOX_MAX);
+    let mut gap = if gaps > 0. {
+        ((room - fixed - w * wide) / gaps).clamp(GAP_MIN, GAP * 2.)
+    } else {
+        0.
+    };
+    if fixed + w * wide + gap * gaps > room {
+        gap = GAP_MIN;
+        w = ((room - fixed - gap * gaps) / wide).max(24.);
+    }
+    let mut lefts = Vec::with_capacity(narrow.len());
+    let mut x = 0.;
+    for is_narrow in narrow {
+        lefts.push(x);
+        x += if *is_narrow { MARK_COL } else { w } + gap;
+    }
+    (lefts, w)
+}
+
 /// One run as swimlanes.
 #[derive(IntoElement)]
 pub struct HandoffSwimlanes {
@@ -466,7 +499,17 @@ impl RenderOnce for HandoffSwimlanes {
             NAMES_W
         };
         let cols = placed.iter().map(|p| p.col + 1).max().unwrap_or(0);
-        let (lefts, box_w) = columns(cols, (width - names_w - PAD * 2.).max(0.));
+        // A column of markers alone (a start, an end, an approval) is narrow,
+        // so the boxes get the room for their names.
+        let mark_cols: Vec<bool> = (0..cols)
+            .map(|c| {
+                placed
+                    .iter()
+                    .filter(|p| p.col == c)
+                    .all(|p| self.tasks[p.source].kind != TaskKind::Task)
+            })
+            .collect();
+        let (lefts, box_w) = fitted_columns(&mark_cols, (width - names_w - PAD * 2.).max(0.));
         let lane_h = self.lane_height;
         let height = lane_h * lanes.max(1) as f32;
 
@@ -512,31 +555,33 @@ impl RenderOnce for HandoffSwimlanes {
             let p = &placed[ix];
             let cy = p.lane as f32 * lane_h + lane_h / 2.;
             let left = x0 + lefts[p.col];
+            // A marker sits in the middle of its narrow column.
+            let mid = |size: f32| {
+                if mark_cols[p.col] {
+                    left + (MARK_COL - size) / 2.
+                } else {
+                    left
+                }
+            };
             match self.tasks[p.source].kind {
                 TaskKind::Task => (left, cy - BOX_H / 2., box_w, BOX_H),
-                TaskKind::Gate => (left, cy - DIAMOND / 2., DIAMOND, DIAMOND),
-                TaskKind::Start | TaskKind::End => (left, cy - CIRCLE / 2., CIRCLE, CIRCLE),
+                TaskKind::Gate => (mid(DIAMOND), cy - DIAMOND / 2., DIAMOND, DIAMOND),
+                TaskKind::Start | TaskKind::End => (mid(CIRCLE), cy - CIRCLE / 2., CIRCLE, CIRCLE),
             }
         };
         let shapes: Vec<(f32, f32, f32, f32)> = (0..count).map(shape).collect();
         let status = |ix: usize| self.tasks[placed[ix].source].status;
 
-        let kinds: Vec<TaskKind> = placed.iter().map(|p| self.tasks[p.source].kind).collect();
         // Each handover as a line from the right of one shape to the left of
         // the next, bending in the gap between them.
         let edges: Vec<(usize, usize, Vec<(f32, f32)>)> = (0..count)
             .flat_map(|to| {
                 let shapes = &shapes;
-                let kinds = &kinds;
                 placed[to].from.iter().map(move |from| {
                     let a = shapes[*from];
                     let b = shapes[to];
-                    // Markers carry their name to the right: leave after it.
-                    let out = match kinds[*from] {
-                        TaskKind::Task => a.2,
-                        _ => box_w,
-                    };
-                    let start = (a.0 + out, a.1 + a.3 / 2.);
+                    // A marker's name sits under it, so lines leave its edge.
+                    let start = (a.0 + a.2, a.1 + a.3 / 2.);
                     let end = (b.0 - 2., b.1 + b.3 / 2.);
                     let mid = (start.0 + end.0) / 2.;
                     let mid = if (b.0 - start.0) > 40. {
@@ -1004,21 +1049,33 @@ impl RenderOnce for HandoffSwimlanes {
                         } else {
                             shape.into_any_element()
                         };
+                        // The approval's name hangs under the diamond, as
+                        // wide as it needs.
                         base.h(px(h))
-                            .w(px(box_w))
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
+                            .w(px(w))
                             .rounded(px(6.))
                             .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(shape)
                             .child(
                                 div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_caption()
-                                    .text_color(if waiting { amber } else { ink })
-                                    .child(task.title.clone()),
+                                    .absolute()
+                                    .top(px(h + 2.))
+                                    .left(px(w / 2. - 80.))
+                                    .w(px(160.))
+                                    .flex()
+                                    .justify_center()
+                                    .child(
+                                        div()
+                                            .px_1p5()
+                                            .rounded(px(6.))
+                                            .border_1()
+                                            .border_color(ink.opacity(0.1))
+                                            .bg(card_bg)
+                                            .whitespace_nowrap()
+                                            .text_caption()
+                                            .text_color(if waiting { amber } else { quiet })
+                                            .child(task.title.clone()),
+                                    ),
                             )
                             .into_any_element()
                     }
@@ -1026,12 +1083,11 @@ impl RenderOnce for HandoffSwimlanes {
                         let reached = matches!(task.status, TaskStatus::Done)
                             || (task.kind == TaskKind::Start && state != RunState::NotStarted)
                             || (task.kind == TaskKind::End && state == RunState::Done);
+                        // A start or an end is a ring alone; its name is
+                        // read out, not shown.
                         base.h(px(h))
-                            .w(px(box_w))
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .rounded(px(6.))
+                            .w(px(w))
+                            .rounded_full()
                             .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(
                                 div()
@@ -1051,14 +1107,6 @@ impl RenderOnce for HandoffSwimlanes {
                                     } else {
                                         ink.opacity(0.3)
                                     }),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_caption()
-                                    .text_color(if reached { ink } else { quiet })
-                                    .child(task.title.clone()),
                             )
                             .into_any_element()
                     }
@@ -1411,5 +1459,15 @@ mod tests {
         let (lefts, w) = columns(6, 300.);
         assert!(w < BOX_MIN);
         assert!(lefts[5] + w <= 300.5);
+    }
+
+    #[test]
+    fn marker_columns_stay_narrow_and_boxes_get_the_room() {
+        let narrow = [true, false, false, true, false, true];
+        let (lefts, w) = fitted_columns(&narrow, 700.);
+        let (_, even) = columns(narrow.len(), 700.);
+        assert!(w > even, "boxes are wider than with even columns");
+        assert!(lefts[5] + MARK_COL <= 700.5, "the last marker fits");
+        assert_eq!(fitted_columns(&[false, false], 400.), columns(2, 400.));
     }
 }

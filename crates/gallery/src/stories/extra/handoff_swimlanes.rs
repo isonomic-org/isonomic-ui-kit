@@ -76,7 +76,7 @@ fn tasks(approved: bool, finished: bool) -> Vec<SwimTask> {
         SwimTask::new("plan", "lead", "Break down work")
             .status(Done)
             .duration("19s"),
-        SwimTask::new("fix", "coder", "Fix the date columns")
+        SwimTask::new("fix", "coder", "Fix the dates")
             .status(Done)
             .duration("4m 05s")
             .detail("Writes dates in the shop's zone, not UTC."),
