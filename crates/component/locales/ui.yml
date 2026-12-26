@@ -291,6 +291,14 @@ Dock:
     zh-HK: 關閉
     zh-TW: 關閉
     it: Chiudi
+  Close Tab:
+    en: "Close %{name}"
+    pt-BR: "Fechar %{name}"
+    ru: "Закрыть %{name}"
+    zh-CN: "关闭 %{name}"
+    zh-HK: "關閉 %{name}"
+    zh-TW: "關閉 %{name}"
+    it: "Chiudi %{name}"
   Zoom In:
     en: Zoom In
     pt-BR: "Ampliar"

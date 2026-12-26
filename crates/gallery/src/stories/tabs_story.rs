@@ -37,6 +37,8 @@ pub struct TabsStory {
     menu: bool,
     max_width_ix: usize,
     inbox_tab_ix: usize,
+    window_tabs: Vec<&'static str>,
+    window_tab_ix: usize,
 }
 
 impl super::Story for TabsStory {
@@ -66,6 +68,8 @@ impl TabsStory {
             dynamic_tabs: vec![0, 1, 2],
             dynamic_next_tab_id: 3,
             dynamic_scroll_handle: ScrollHandle::new(),
+            window_tabs: vec!["Home", "Wallet", "Activity", "Settings"],
+            window_tab_ix: 0,
             size: Size::default(),
             menu: false,
             max_width_ix: 0,
@@ -310,6 +314,50 @@ impl Render for TabsStory {
                             this.set_active_tab(*ix, window, cx);
                         }))
                         .children(vec!["Account", "Workspace", "Billing", "Members"]),
+                ),
+            )
+            .child(
+                section("Window Tabs").w_full().child(
+                    v_flex()
+                        .w_full()
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .rounded(cx.theme().radius_lg)
+                        .overflow_hidden()
+                        .child(
+                            TabBar::new("window-tabs")
+                                .w_full()
+                                .window()
+                                .px_2()
+                                .py(px(6.))
+                                .bg(cx.theme().title_bar)
+                                .with_size(self.size)
+                                .selected_index(self.window_tab_ix)
+                                .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                                    this.window_tab_ix = *ix;
+                                    cx.notify();
+                                }))
+                                .on_close(cx.listener(|this, ix: &usize, _, cx| {
+                                    if this.window_tabs.len() > 1 {
+                                        this.window_tabs.remove(*ix);
+                                        if this.window_tab_ix >= this.window_tabs.len()
+                                            || this.window_tab_ix > *ix
+                                        {
+                                            this.window_tab_ix =
+                                                this.window_tab_ix.saturating_sub(1);
+                                        }
+                                        cx.notify();
+                                    }
+                                }))
+                                .children(self.window_tabs.iter().map(|label| Tab::new().label(*label))),
+                        )
+                        .child(
+                            div()
+                                .h(px(96.))
+                                .p_4()
+                                .bg(cx.theme().background)
+                                .child(self.window_tabs[self.window_tab_ix]),
+                        ),
                 ),
             )
             .child(

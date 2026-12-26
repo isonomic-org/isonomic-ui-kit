@@ -173,6 +173,52 @@ impl Render for Files {
 }
 ```
 
+#### Window tabs
+
+Window tabs are the tabs of a desktop app's top bar: 28 px rounded tabs set
+straight on the bar with no track, 2 px apart. The selected tab is white
+with a soft ring and shadow, an idle tab fills grey under the pointer, and
+hairlines split idle neighbours. `on_close` gives every enabled tab a close
+button: it shows on the selected tab and on the tab under the pointer, and
+keeps its room on the others, so no tab changes width on hover. Clicking it
+runs `on_close` with the tab's index and doesn't select the tab.
+
+```rust
+use isonomic_ui::component::tab::{Tab, TabBar};
+use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::*;
+
+struct Shell {
+    tabs: Vec<&'static str>,
+    selected: usize,
+}
+
+impl Render for Shell {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .child(
+                TabBar::new("window-tabs")
+                    .window()
+                    .selected_index(self.selected)
+                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                        this.selected = *ix;
+                        cx.notify();
+                    }))
+                    .on_close(cx.listener(|this, ix: &usize, _, cx| {
+                        this.tabs.remove(*ix);
+                        // Keep the same tab selected, or its neighbour if it closed.
+                        if this.selected > *ix || this.selected >= this.tabs.len() {
+                            this.selected = this.selected.saturating_sub(1);
+                        }
+                        cx.notify();
+                    }))
+                    .children(self.tabs.iter().map(|label| Tab::new().label(*label))),
+            )
+            .child(div().h_24().bg(cx.theme().background))
+    }
+}
+```
+
 ### Tab sizes
 
 The bar takes the kit's shared sizes through `Sizable` and hands them to

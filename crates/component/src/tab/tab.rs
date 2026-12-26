@@ -38,6 +38,11 @@ pub fn tab_spoken_label(label: &str, count: usize) -> String {
     }
 }
 
+/// Room between two window tabs, see [`super::TabBar::window`].
+pub(super) const WINDOW_TAB_GAP: Pixels = px(2.);
+/// Corner radius of a window tab.
+pub(super) const WINDOW_TAB_RADIUS: Pixels = px(8.);
+
 /// Room between two [`TabVariant::Folder`] tabs, holding their separator.
 pub(super) const FOLDER_TAB_GAP: Pixels = px(4.);
 
@@ -89,7 +94,7 @@ pub enum TabVariant {
 }
 
 impl TabVariant {
-    fn height(&self, size: Size) -> Pixels {
+    pub(super) fn height(&self, size: Size) -> Pixels {
         // A segmented bar is a control: 28px at medium, like a button.
         if *self == TabVariant::Segmented {
             return match size {
@@ -586,11 +591,11 @@ pub struct Tab {
     id: Option<ElementId>,
     base: isonomic_ui_base::Tab,
     pub(super) label: Option<SharedString>,
-    aria_label: Option<SharedString>,
+    pub(super) aria_label: Option<SharedString>,
     pub(super) icon: Option<Icon>,
     prefix: Option<AnyElement>,
     pub(super) tab_bar_prefix: Option<bool>,
-    suffix: Option<AnyElement>,
+    pub(super) suffix: Option<AnyElement>,
     /// A count shown after the label, such as unread items.
     count: Option<usize>,
     children: Vec<AnyElement>,
@@ -603,6 +608,12 @@ pub struct Tab {
     /// Set by an outlined segmented [`super::TabBar`]: the selected tab is
     /// filled grey instead of lifted white.
     pub(super) outlined: bool,
+    /// Set by a window [`super::TabBar`]: the tab fills its height, with
+    /// no track around it.
+    pub(super) window: bool,
+    /// Set by a [`super::TabBar`] with `on_close`: the close button follows
+    /// the label.
+    pub(super) closable: bool,
     /// Animation epoch of the [`super::TabBar`] indicator; increments on every
     /// tab switch. Used to key the selected tab's text color fade so it
     /// restarts in sync with the indicator slide.
@@ -662,6 +673,8 @@ impl Default for Tab {
             indicator_active: false,
             indicator_ready: true,
             outlined: false,
+            window: false,
+            closable: false,
             indicator_epoch: 0,
             separator: false,
             hovered: false,
@@ -893,12 +906,24 @@ impl RenderOnce for Tab {
         } else {
             &normal_style
         };
-        let radius = self.variant.radius(self.size, cx);
-        let inner_radius = self.variant.inner_radius(self.size, cx);
-        let inner_paddings = self.variant.inner_paddings(self.size);
+        let mut radius = self.variant.radius(self.size, cx);
+        let mut inner_radius = self.variant.inner_radius(self.size, cx);
+        let mut inner_paddings = self.variant.inner_paddings(self.size);
         let inner_margins = self.variant.inner_margins(self.size);
-        let inner_height = self.variant.inner_height(self.size);
+        let mut inner_height = self.variant.inner_height(self.size);
         let height = self.variant.height(self.size);
+        if self.window {
+            // The tab is its own pill: it fills the bar's height.
+            inner_height = height;
+            radius = WINDOW_TAB_RADIUS;
+            inner_radius = WINDOW_TAB_RADIUS;
+            inner_paddings.left = px(10.);
+            // The close button brings its own room at the end.
+            inner_paddings.right = if self.closable { px(0.) } else { px(10.) };
+            // The sliding pill marks the selected tab, so an idle one shows
+            // its hover on the tab itself.
+            hover_style.bg = crate::look::ink::wash_strong(cx).into();
+        }
         let aria_label = self.a11y_label();
         let folder = self.variant == TabVariant::Folder;
         let metrics = FolderTabMetrics::new(self.size, cx);
@@ -1092,7 +1117,7 @@ impl RenderOnce for Tab {
             .flex_shrink_0()
             .h(height)
             // A folder tab's curves reach past its bounds.
-            .when(!folder, |this| this.overflow_hidden())
+            .when(!folder && !self.window, |this| this.overflow_hidden())
             .map(|this| match self.size {
                 Size::XSmall | Size::Small => this.text_label_small(),
                 _ => this.text_label(),
@@ -1147,6 +1172,22 @@ impl RenderOnce for Tab {
                     )
                 },
             )
+            // In the 2 px gap after the tab, on a whole pixel.
+            .when(self.window && self.separator, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_e(-WINDOW_TAB_GAP, cx)
+                        .debug_selector({
+                            let ix = self.ix;
+                            move || format!("tab-separator-{ix}")
+                        })
+                        .top((height - px(16.)) / 2.)
+                        .w(px(1.))
+                        .h(px(16.))
+                        .bg(cx.theme().border),
+                )
+            })
             // In the gap after the tab (on its end edge), on a whole pixel, level
             // with the content.
             .when(folder && self.separator, |this| {
