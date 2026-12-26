@@ -23,9 +23,11 @@ use std::time::Duration;
 
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::TestSupportExt as _;
+use crate::common::KeyStopExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _, avatar::Avatar, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, IconNamed, Sizable as _, ThemeStyled as _, avatar::Avatar, h_flex, look,
+    v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, Context, ElementId, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
@@ -164,6 +166,7 @@ pub struct DecisionRule {
     id: SharedString,
     when: Vec<(SharedString, SharedString)>,
     then: Vec<(SharedString, SharedString, OutputTone)>,
+    marks: Vec<(SharedString, SharedString)>,
     note: Option<SharedString>,
 }
 
@@ -174,6 +177,7 @@ impl DecisionRule {
             id: id.into(),
             when: Vec::new(),
             then: Vec::new(),
+            marks: Vec::new(),
             note: None,
         }
     }
@@ -203,6 +207,20 @@ impl DecisionRule {
         tone: OutputTone,
     ) -> Self {
         self.then.push((output.into(), text.into(), tone));
+        self
+    }
+
+    /// An output as plain text after a small mark, such as the channel a
+    /// next step goes out on.
+    pub fn then_with_icon(
+        mut self,
+        output: impl Into<SharedString>,
+        text: impl Into<SharedString>,
+        icon: impl IconNamed,
+    ) -> Self {
+        let output = output.into();
+        self.marks.push((output.clone(), icon.path()));
+        self.then.push((output, text.into(), OutputTone::Plain));
         self
     }
 
@@ -582,7 +600,7 @@ impl DecisionTable {
         self.card.and_then(|ix| self.rules.get(ix)).map(|r| &r.id)
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.rules.is_empty() {
             return;
         }
@@ -600,6 +618,8 @@ impl DecisionTable {
                 }
             }
             "escape" if self.card.is_some() => self.card = None,
+            // With no card open, Escape lets go of the table.
+            "escape" => window.blur(cx),
             _ => return,
         }
         cx.stop_propagation();
@@ -695,15 +715,32 @@ impl DecisionTable {
                         ),
                     )
                     .into_any_element(),
-                None => cell
-                    .truncate()
-                    .text_color(if strong {
+                None => {
+                    let mark = rule
+                        .marks
+                        .iter()
+                        .find(|(id, _)| id == &out.id)
+                        .map(|(_, path)| {
+                            Icon::default()
+                                .path(path.clone())
+                                .size(px(14.))
+                                .flex_none()
+                                .text_color(look::ink::icon(cx))
+                        });
+                    cell.text_color(if strong {
                         look::ink::strong(cx)
                     } else {
                         look::ink::muted(cx)
                     })
-                    .child(text.clone())
-                    .into_any_element(),
+                    .child(
+                        h_flex()
+                            .gap(px(8.))
+                            .min_w_0()
+                            .children(mark)
+                            .child(div().min_w_0().truncate().child(text.clone())),
+                    )
+                    .into_any_element()
+                }
             },
         }
     }
@@ -727,6 +764,7 @@ impl DecisionTable {
         let failed_at = cells.iter().position(|c| *c != Some(true));
         let faded = checked && !matched;
         let at_cursor = self.cursor == ix && self.focus.is_focused(window);
+        let ring = at_cursor && window.last_input_was_keyboard();
         let spoken = format!(
             "Rule {}{}",
             ix + 1,
@@ -748,14 +786,15 @@ impl DecisionTable {
             .min_h(px(44.))
             .border_t_1()
             .border_color(look::ink::hairline(cx))
-            .text_body()
+            .text_body_large()
             .cursor_pointer()
             .when(matched, |d| d.bg(theme.success.opacity(0.12)))
             .when(checking, |d| d.bg(look::ink::wash(cx)))
             .when(!matched && !checking, |d| {
                 d.hover(|s| s.bg(look::ink::wash(cx)))
+                    .active(|s| s.bg(look::ink::wash_strong(cx)))
             })
-            .when(at_cursor, |d| d.focus_ring_style(window, cx))
+            .when(ring, |d| d.focus_ring_style(window, cx))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.cursor = ix;
                 this.card = if this.card == Some(ix) {
@@ -921,24 +960,26 @@ impl DecisionTable {
                 .child("Waiting for a request")
                 .into_any_element();
         };
-        v_flex()
+        h_flex()
             .id(self.key("request"))
             .role(Role::Group)
             .aria_label(format!("Request from {}", req.name))
-            .p(px(10.))
+            .flex_wrap()
+            .justify_between()
+            .p(px(12.))
             .gap(px(10.))
-            .rounded(px(10.))
+            .rounded(px(12.))
             .bg(look::ink::wash(cx))
             .child(
                 h_flex()
                     .gap(px(10.))
-                    .child(Avatar::new().name(req.name.clone()).with_size(px(28.)))
+                    .child(Avatar::new().name(req.name.clone()).with_size(px(32.)))
                     .child(
                         v_flex()
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_body()
+                                    .text_body_large()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(look::ink::strong(cx))
                                     .child(req.name.clone()),
@@ -971,8 +1012,8 @@ impl DecisionTable {
                                 .rounded(px(6.))
                                 .bg(Self::card_fill(cx))
                                 .shadow(look::surface::resting(cx))
-                                .text_size(px(12.))
-                                .line_height(px(24.))
+                                .text_body()
+                                .line_height(px(26.))
                                 .child(
                                     div()
                                         .text_color(look::ink::subtle(cx))
@@ -996,8 +1037,9 @@ impl DecisionTable {
             String::new()
         } else if !self.done {
             format!(
-                "Checking rule {}",
-                (self.checked + 1).min(self.rules.len().max(1))
+                "Checking rule {} of {}\u{2026}",
+                (self.checked + 1).min(self.rules.len().max(1)),
+                self.rules.len()
             )
         } else if self.matched.is_empty() {
             "No rule matched".to_string()
@@ -1073,7 +1115,7 @@ impl DecisionTable {
                                 .id(self.key(format!("face-{}", req.id)))
                                 .role(Role::Button)
                                 .aria_label(format!("Check {} again", req.name))
-                                .tab_index(0)
+                                .key_stop(cx)
                                 .rounded_full()
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.8))
@@ -1124,7 +1166,7 @@ impl Render for DecisionTable {
         let theme = cx.theme().clone();
         let head = h_flex()
             .min_h(px(48.))
-            .text_body()
+            .text_body_large()
             .child(
                 div()
                     .w(px(NUMBER_W))
@@ -1147,8 +1189,7 @@ impl Render for DecisionTable {
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
-                            .line_height(px(16.))
+                            .text_caption()
                             .text_color(look::ink::subtle(cx))
                             .child(input.kind.clone()),
                     )
@@ -1203,7 +1244,7 @@ impl Render for DecisionTable {
                     )
                     .child(
                         div()
-                            .text_body()
+                            .text_body_large()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(look::ink::strong(cx))
                             .child(self.name.clone()),
@@ -1221,26 +1262,6 @@ impl Render for DecisionTable {
                                 .child(v),
                         )
                     })
-                    .child(
-                        h_flex()
-                            .gap(px(5.))
-                            .text_caption()
-                            .text_color(look::ink::muted(cx))
-                            .child(
-                                div()
-                                    .size(px(16.))
-                                    .rounded(px(4.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(look::ink::strong(cx))
-                                    .text_color(Self::card_fill(cx))
-                                    .text_size(px(10.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(self.policy.letter()),
-                            )
-                            .child(self.policy.word()),
-                    )
                     .child(div().flex_1())
                     .when_some(self.agent.clone(), |d, agent| {
                         d.child(
@@ -1259,7 +1280,41 @@ impl Render for DecisionTable {
                                 )
                                 .child(agent),
                         )
-                    }),
+                    })
+                    .child(
+                        div()
+                            .text_body()
+                            .text_color(look::ink::subtle(cx))
+                            .child(match self.rules.len() {
+                                1 => "1 rule".to_string(),
+                                n => format!("{n} rules"),
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .gap(px(6.))
+                            .h(px(26.))
+                            .px(px(6.))
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(look::ink::hairline(cx))
+                            .text_body()
+                            .text_color(look::ink::muted(cx))
+                            .child(
+                                div()
+                                    .size(px(16.))
+                                    .rounded(px(4.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(look::ink::strong(cx))
+                                    .text_color(Self::card_fill(cx))
+                                    .text_size(px(10.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(self.policy.letter()),
+                            )
+                            .child(self.policy.word()),
+                    )
             )
             .child(self.render_request(cx))
             .child(
@@ -1281,7 +1336,15 @@ impl Render for DecisionTable {
                             .children(rules),
                     ),
             )
-            .child(self.render_foot(cx))
+            .child(
+                div()
+                    .mx(px(-12.))
+                    .px(px(12.))
+                    .pt(px(12.))
+                    .border_t_1()
+                    .border_color(look::ink::hairline(cx))
+                    .child(self.render_foot(cx)),
+            )
     }
 }
 
