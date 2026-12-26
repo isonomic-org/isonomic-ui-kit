@@ -53,9 +53,9 @@ fn the_route_reads_left_to_right(cx: &mut TestAppContext) {
     let response = bounds("fallback-response");
     let first = bounds("fallback-card-0");
     let last = bounds("fallback-card-2");
-    assert_eq!(request.size.width, px(140.));
-    assert_eq!(first.size.height, px(60.));
-    assert_eq!(last.top() - first.bottom(), px(10. * 2. + 60.));
+    assert_eq!(request.size.width, px(156.));
+    assert_eq!(first.size.height, px(70.));
+    assert_eq!(last.top() - first.bottom(), px(10. * 2. + 70.));
     // Links span 48px either side of the column.
     assert_eq!(first.left() - request.right(), px(48.));
     assert_eq!(response.left() - first.right(), px(48.));
