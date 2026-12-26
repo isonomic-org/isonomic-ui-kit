@@ -312,7 +312,7 @@ impl RenderOnce for FilterMenu {
         let ink = look::ink::strong(cx);
         let quiet = cx.theme().muted_foreground;
         let wash = look::ink::wash(cx);
-        let box_rest = look::ink::wash_strong(cx);
+        let box_rest = cx.theme().input;
         let on_ink = cx.theme().background;
         let radius = cx.theme().radius;
 
@@ -586,9 +586,11 @@ impl RenderOnce for FilterMenu {
                     .child(
                         div()
                             .flex_none()
-                            .size(px(20.))
-                            .rounded(px(6.))
-                            .bg(look::mix(box_rest, ink, filled))
+                            .size(px(18.))
+                            .rounded(px(5.))
+                            .border_1()
+                            .border_color(look::mix(box_rest, ink, filled))
+                            .bg(look::mix(on_ink, ink, filled))
                             .child(
                                 canvas(
                                     |_, _, _| {},
@@ -632,15 +634,15 @@ impl RenderOnce for FilterMenu {
                 .child(
                     h_flex()
                         .gap_1()
-                        .child(key_cap(AssetIcon::ArrowDown, cx))
                         .child(key_cap(AssetIcon::ArrowUp, cx))
-                        .child(div().pl_1().child("To navigate")),
+                        .child(key_cap(AssetIcon::ArrowDown, cx))
+                        .child(div().pl_1().child("to navigate")),
                 )
                 .child(
                     h_flex()
                         .gap_1()
                         .child(key_cap(AssetIcon::Return, cx))
-                        .child(div().pl_1().child("To select")),
+                        .child(div().pl_1().child("to select")),
                 )
         });
 
