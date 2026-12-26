@@ -702,7 +702,6 @@ impl RenderOnce for ChatThread {
             // Under the turn, outside its bubble and in the sans: the caller's
             // row, then, at the end of a run of replies with no header, the
             // time.
-            // A run of replies is stamped once, under its last turn.
             let stamp = (!self.headers && !person && ends_run[ix]).then(|| {
                 div()
                     .flex_none()

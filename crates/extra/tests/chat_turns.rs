@@ -57,3 +57,27 @@ fn a_reply_has_no_header_and_its_actions_sit_under_it(cx: &mut TestAppContext) {
     // The reply's text sits above the row.
     assert!(below.top() > px(20.), "{below:?}");
 }
+
+struct Run;
+
+impl Render for Run {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(480.)).h(px(320.)).child(ChatThread::new(
+            "run",
+            vec![
+                ThreadMessage::new("one", Speaker::Assistant, "First part.", 0),
+                ThreadMessage::new("two", Speaker::Assistant, "Second part.", 60),
+            ],
+        ))
+    }
+}
+
+#[isonomic_ui::test]
+fn a_run_of_replies_is_stamped_once_under_its_last_turn(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (_, run) = cx.add_window_view(|_, _| Run);
+    run.update(|window, cx| window.draw(cx).clear(cx));
+    // Only the last turn has a row under it: it holds the run's one time.
+    let below = run.debug_bounds("chat-turn-below").expect("a stamp");
+    assert!(below.top() > px(40.), "{below:?}");
+}
