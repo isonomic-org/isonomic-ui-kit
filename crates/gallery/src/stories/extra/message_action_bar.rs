@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, Size, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, Size, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, Styled as _, Window, div, px,
@@ -107,6 +107,7 @@ impl Render for MessageActionBarStory {
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
         let line = theme.border;
+        let (muted, warning) = (theme.muted, theme.warning);
         let radius = theme.radius_lg;
         let text = self.versions[self.version].clone();
         let story = cx.entity();
@@ -123,14 +124,45 @@ impl Render for MessageActionBarStory {
                 v_flex()
                     .group("message")
                     .max_w(px(420.))
-                    .gap_2()
-                    .p_4()
                     .rounded(radius)
                     .border_1()
                     .border_color(line)
-                    .child(div().text_sm().child(text.clone()))
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .p_4()
+                            .child(
+                                h_flex().justify_end().child(
+                                    div()
+                                        .max_w(px(320.))
+                                        .px_3()
+                                        .py_2()
+                                        .rounded(radius)
+                                        .border_1()
+                                        .border_color(line)
+                                        .bg(muted)
+                                        .text_sm()
+                                        .child("How did March close against the budget?"),
+                                ),
+                            )
+                            .child(
+                                h_flex()
+                                    .pt_1()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .text_color(quiet)
+                                    .child(div().size(px(8.)).rounded(px(2.)).bg(warning))
+                                    .child("Ledger assistant"),
+                            )
+                            .child(div().text_sm().child(text.clone())),
+                    )
                     .child(
                         MessageActionBar::new("actions")
+                            .px_3()
+                            .py_2()
+                            .border_t_1()
+                            .border_color(line)
+                            .quiet(false)
                             .text(text)
                             .hover_group("message")
                             .versions(self.versions.len())
