@@ -4,14 +4,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, IntoElement, ParentElement as _, Pixels, SharedString,
-    StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
+    AnyElement, App, Bounds, FontWeight, IntoElement, ParentElement as _, Pixels, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::{
     ActiveTheme, ElementExt as _, StyledExt,
     group_box::{GroupBox, GroupBoxVariant, GroupBoxVariants},
     label::Label,
+    look::TextRole as _,
     setting::{RenderOptions, SettingItem},
     v_flex,
 };
@@ -138,29 +139,56 @@ impl SettingGroup {
             .id(SharedString::from(format!("group-{}", options.group_ix())))
             .with_variant(self.variant.unwrap_or(options.group_variant()))
             .when_some(self.title.clone(), |this, title| {
-                this.title(v_flex().gap_1().child(title).when_some(
-                    self.description.clone(),
-                    |this, description| {
-                        this.child(
-                            Label::new(description)
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground),
+                // The heading leads in the strong ink at 14/20 semibold; its
+                // description sits under it in the regular muted ink.
+                this.title(
+                    v_flex()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .line_height(px(20.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(crate::look::ink::strong(cx))
+                                .child(title),
                         )
-                    },
-                ))
+                        .when_some(self.description.clone(), |this, description| {
+                            this.child(
+                                Label::new(description)
+                                    .text_body()
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(cx.theme().muted_foreground),
+                            )
+                        }),
+                )
             })
             .gap_4()
-            .children(self.items.iter().enumerate().filter_map(|(item_ix, item)| {
-                if item.is_match(&query, cx) {
-                    let row = item
-                        .clone()
-                        .render_item(&options.with_item_ix(item_ix), window, cx);
-                    let on_layout = on_layout.take_if(|(ix, _)| *ix == item_ix);
-                    Some(row.when_some(on_layout, |row, (_, on_layout)| row.on_prepaint(on_layout)))
-                } else {
-                    None
-                }
-            }))
+            // Rows are split by a hairline rather than a gap.
+            .content_style(StyleRefinement::default().gap_0())
+            .children({
+                let rows = self
+                    .items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, item)| item.is_match(&query, cx))
+                    .collect::<Vec<_>>();
+                let last = rows.len().saturating_sub(1);
+                let hairline = crate::look::ink::hairline(cx);
+                rows.into_iter()
+                    .enumerate()
+                    .map(|(shown_ix, (item_ix, item))| {
+                        let row = item
+                            .clone()
+                            .render_item(&options.with_item_ix(item_ix), window, cx)
+                            .when(shown_ix > 0, |row| {
+                                row.border_t_1().border_color(hairline).pt_3()
+                            })
+                            .when(shown_ix < last, |row| row.pb_3());
+                        let on_layout = on_layout.take_if(|(ix, _)| *ix == item_ix);
+                        row.when_some(on_layout, |row, (_, on_layout)| row.on_prepaint(on_layout))
+                    })
+                    .collect::<Vec<_>>()
+            })
             .when_some(self.footer, |this, footer| this.footer(footer(window, cx)))
             .refine_style(&self.style)
     }

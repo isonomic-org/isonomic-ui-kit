@@ -3,14 +3,15 @@
 
 use gpui::{
     AnyElement, App, Axis, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    SharedString, Stateful, Styled, Window, div, prelude::FluentBuilder as _,
+    SharedString, Stateful, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_base::LogicalStyledExt as _;
 use std::{any::TypeId, ops::Deref, rc::Rc};
 
 use crate::{
-    ActiveTheme as _, AxisExt, StyledExt as _,
+    ActiveTheme as _, AxisExt, Icon, StyledExt as _, h_flex,
     label::Label,
+    look::TextRole as _,
     setting::{
         AnySettingField, ElementField, RenderOptions,
         fields::{
@@ -35,6 +36,8 @@ pub enum SettingItem {
         field: Rc<dyn AnySettingField>,
         /// The element id of the field's control; see [`SettingItem::id`].
         id: Option<ElementId>,
+        /// A leading icon before the title; see [`SettingItem::icon`].
+        icon: Option<Icon>,
     },
     /// A full custom element to render.
     Element {
@@ -57,6 +60,8 @@ pub enum SettingItem {
         on_click: LinkHandler,
         /// The element id of the row; see [`SettingItem::id`].
         id: Option<ElementId>,
+        /// A leading icon before the title; see [`SettingItem::icon`].
+        icon: Option<Icon>,
     },
 }
 
@@ -74,6 +79,7 @@ impl SettingItem {
             keywords: Vec::new(),
             field: Rc::new(field),
             id: None,
+            icon: None,
         }
     }
 
@@ -161,8 +167,9 @@ impl SettingItem {
 
     /// Set whether the setting item is disabled, default is false.
     ///
-    /// A disabled item is rendered with reduced opacity, except for its
-    /// description, which stays readable so it can say why. For
+    /// A disabled item's control is faded and its title drops to the muted
+    /// ink, which still reads at 4.5:1; its description stays as it is, so it
+    /// can say why. For
     /// [`SettingItem::Item`] the underlying field is also rendered in a
     /// non-interactive state. For [`SettingItem::Element`] the `disabled` flag
     /// is forwarded via [`RenderOptions::disabled`] so the custom renderer can
@@ -172,6 +179,19 @@ impl SettingItem {
             SettingItem::Item { disabled: d, .. } => *d = disabled,
             SettingItem::Element { disabled: d, .. } => *d = disabled,
             SettingItem::Link { disabled: d, .. } => *d = disabled,
+        }
+        self
+    }
+
+    /// Put an icon before the title, such as a connector's logo.
+    ///
+    /// Only applies to [`SettingItem::Item`] and [`SettingItem::Link`].
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        match &mut self {
+            SettingItem::Item { icon: i, .. } | SettingItem::Link { icon: i, .. } => {
+                *i = Some(icon.into());
+            }
+            SettingItem::Element { .. } => {}
         }
         self
     }
@@ -300,6 +320,54 @@ impl SettingItem {
         renderer.render(field, &options, &style, window, cx)
     }
 
+    /// A row's leading icon, medium 13/20 title and 12/16 muted description.
+    ///
+    /// A disabled title takes the muted ink rather than a fade, so it still
+    /// reads at 4.5:1; the description stays as it is, so it can say why.
+    pub(super) fn title_block(
+        title: SharedString,
+        description: Option<Text>,
+        icon: Option<Icon>,
+        disabled: bool,
+        cx: &App,
+    ) -> AnyElement {
+        let text = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_0p5()
+            .child(Label::new(title).text_label().text_color(if disabled {
+                crate::look::ink::muted(cx)
+            } else {
+                crate::look::ink::strong(cx)
+            }))
+            .when_some(description, |this, description| {
+                this.child(
+                    div()
+                        .w_full()
+                        .text_caption()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(description),
+                )
+            });
+        match icon {
+            Some(icon) => h_flex()
+                .flex_row_dir(cx)
+                .w_full()
+                .items_start()
+                .gap_3()
+                .child(
+                    div().flex_none().pt(px(2.)).child(
+                        icon.size_4()
+                            .text_color(crate::look::ink::icon(cx))
+                            .when(disabled, |this| this.opacity(0.5)),
+                    ),
+                )
+                .child(text)
+                .into_any_element(),
+            None => text.into_any_element(),
+        }
+    }
+
     pub(super) fn render_item(
         self,
         options: &RenderOptions,
@@ -318,6 +386,7 @@ impl SettingItem {
                 disabled,
                 field,
                 id,
+                icon,
                 ..
             } => {
                 let layout = if options.layout().is_vertical() {
@@ -348,22 +417,13 @@ impl SettingItem {
                                     this.w_full()
                                 }
                             })
-                            // The description stays at full strength: it is
-                            // where a disabled row says why.
-                            .child(
-                                Label::new(title.clone())
-                                    .text_sm()
-                                    .when(disabled, |this| this.opacity(0.5)),
-                            )
-                            .when_some(description, |this, description| {
-                                this.child(
-                                    div()
-                                        .size_full()
-                                        .text_sm()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(description),
-                                )
-                            }),
+                            .child(Self::title_block(
+                                title.clone(),
+                                description,
+                                icon,
+                                disabled,
+                                cx,
+                            )),
                     )
                     .child(
                         div()
@@ -393,8 +453,9 @@ impl SettingItem {
                 disabled,
                 on_click,
                 id,
+                icon,
                 ..
-            } => Self::render_link(title, description, disabled, on_click, id, cx),
+            } => Self::render_link(title, description, icon, disabled, on_click, id, cx),
         })
     }
 }
