@@ -38,7 +38,7 @@ impl CommentsPanelStory {
             };
             let panel = cx.new(|cx| {
                 CommentsPanel::new(CommentAuthor::new("Robin Ash"), window, cx)
-                    .title("Comments on the March report")
+                    .title("Comments")
                     .closable(true)
                     .comment(PanelComment::new(
                         "c1",
