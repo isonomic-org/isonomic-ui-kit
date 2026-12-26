@@ -101,7 +101,6 @@ impl Render for CodeBlockStory {
                     .filename("src/retry.rs")
                     .line_numbers(true)
                     .highlight_lines([11, 12])
-                    .language_tag(true)
                     .on_copy(move |_, _, cx| {
                         view.update(cx, |this, cx| {
                             this.copies += 1;

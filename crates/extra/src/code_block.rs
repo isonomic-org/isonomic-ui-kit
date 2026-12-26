@@ -26,21 +26,20 @@ use isonomic_ui::component::{
     ActiveTheme as _, Rope, Selectable as _, Sizable as _, Size, StyledExt as _,
     button::{Button, ButtonVariants as _},
     copy_button::CopyButton,
-    h_flex,
+    h_flex, look,
     highlighter::SyntaxHighlighter,
     tag::Tag,
     v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, ElementId, HighlightStyle, InteractiveElement as _, IntoElement,
+    AnyElement, App, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, StyledText, Window, div, linear_color_stop, linear_gradient,
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, shell};
 
-const LINE_HEIGHT: Pixels = px(24.);
+const LINE_HEIGHT: Pixels = px(20.);
 const INSET: Pixels = px(16.);
 /// Width of the line number column.
 const GUTTER: Pixels = px(40.);
@@ -333,7 +332,10 @@ impl RenderOnce for CodeBlock {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let faint = theme.muted_foreground.opacity(0.6);
-        let surface = theme.background;
+        // One quiet surface: the header over a hairline, the code under it.
+        let surface = look::ink::tray(cx);
+        let hairline = look::ink::hairline(cx);
+        let radius = theme.radius_lg + px(2.);
         let mark = theme.info.opacity(0.1);
         let mark_ink = theme.info;
         let mono = theme.mono_font_family.clone();
@@ -382,26 +384,40 @@ impl RenderOnce for CodeBlock {
             _ => total,
         };
 
-        let title = self.filename.clone();
-        // The language rides in a tag: always without a file name, and beside
-        // one when asked.
+        // Without a file name the language names the block; beside one it
+        // rides in a tag when asked.
+        let title = self.filename.clone().or_else(|| {
+            self.language
+                .as_deref()
+                .map(|language| language_label(language).into())
+        });
         let tag = self
             .language
             .as_deref()
-            .filter(|_| self.language_tag || self.filename.is_none())
+            .filter(|_| self.language_tag && self.filename.is_some())
             .map(language_label);
         let has_header = title.is_some() || tag.is_some() || self.copyable || self.wrap_toggle;
         let line_numbers = self.line_numbers;
         let lines = &lines[..shown];
         let is_marked = |ix: usize| self.marked.contains(&(ix + 1));
 
-        let number = |ix: usize, marked: bool| {
+        // A marked line carries a thin bar at its start.
+        let bar = || {
+            div()
+                .absolute()
+                .left_0()
+                .top_0()
+                .bottom_0()
+                .w(px(2.))
+                .bg(mark_ink.opacity(0.6))
+        };
+        let number = |ix: usize| {
             div()
                 .flex_none()
                 .w(GUTTER)
                 .h(LINE_HEIGHT)
                 .pr(px(12.))
-                .text_color(if marked { mark_ink } else { faint })
+                .text_color(faint)
                 .text_right()
                 .child((ix + 1).to_string())
         };
@@ -420,8 +436,9 @@ impl RenderOnce for CodeBlock {
                     let marked = is_marked(ix);
                     h_flex()
                         .items_start()
-                        .when(marked, |this| this.bg(mark))
-                        .when(line_numbers, |this| this.child(number(ix, marked)))
+                        .relative()
+                        .when(marked, |this| this.bg(mark).child(bar()))
+                        .when(line_numbers, |this| this.child(number(ix)))
                         .child(code(line, div().flex_1().min_w_0().min_h(LINE_HEIGHT)))
                 }))
                 .into_any_element()
@@ -434,8 +451,9 @@ impl RenderOnce for CodeBlock {
                     .children(lines.iter().enumerate().map(|(ix, _)| {
                         let marked = is_marked(ix);
                         div()
-                            .when(marked, |this| this.bg(mark))
-                            .child(number(ix, marked))
+                            .relative()
+                            .when(marked, |this| this.bg(mark).child(bar()))
+                            .child(number(ix))
                     }))
             });
             let rows = lines.iter().enumerate().map(|(ix, line)| {
@@ -536,8 +554,13 @@ impl RenderOnce for CodeBlock {
             )
         });
 
-        shell(cx)
+        div()
             .id(self.id.clone())
+            .w_full()
+            .rounded(radius)
+            .border_1()
+            .border_color(hairline)
+            .bg(surface)
             .min_w_0()
             .role(Role::Group)
             .aria_label(
@@ -562,13 +585,15 @@ impl RenderOnce for CodeBlock {
                                 this.on_copied(move |value, window, cx| on_copy(value, window, cx))
                             })
                     }),
-                    mono.clone(),
+                    quiet,
                 ))
             })
             .child(
-                panel(cx)
+                div()
                     .relative()
                     .w_full()
+                    .rounded_b(radius)
+                    .when(has_header, |this| this.border_t_1().border_color(hairline))
                     .overflow_hidden()
                     .child(
                         div()
@@ -578,7 +603,7 @@ impl RenderOnce for CodeBlock {
                             .overflow_y_scroll()
                             .when_some(self.max_height, |this, max_height| this.max_h(max_height))
                             .font_family(mono)
-                            .text_size(px(13.))
+                            .text_size(px(12.))
                             .line_height(LINE_HEIGHT)
                             .child(body),
                     )
@@ -596,21 +621,20 @@ fn header(
     tag: Option<SharedString>,
     wrap: Option<AnyElement>,
     copy: Option<CopyButton>,
-    mono: SharedString,
+    quiet: Hsla,
 ) -> impl IntoElement {
     h_flex()
         .flex_none()
         .gap_2()
-        .pl_3()
-        .pr(px(2.))
-        .pt(px(2.))
-        .pb(px(6.))
+        .pl_4()
+        .pr_1p5()
+        .py_1()
         .children(title.map(|title| {
             div()
                 .min_w_0()
                 .truncate()
-                .font_family(mono)
                 .text_body()
+                .text_color(quiet)
                 .child(title)
         }))
         .children(tag.map(|tag| Tag::secondary().child(tag)))
