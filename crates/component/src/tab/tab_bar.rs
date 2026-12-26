@@ -18,7 +18,7 @@ use smallvec::SmallVec;
 
 use super::{
     Tab, TabVariant,
-    tab::{FOLDER_TAB_GAP, FolderTabMetrics},
+    tab::{FOLDER_TAB_GAP, FolderTabMetrics, WINDOW_TAB_GAP, WINDOW_TAB_RADIUS},
 };
 use crate::button::{Button, ButtonVariants as _};
 use crate::menu::{DropdownMenu as _, PopupMenuItem};
@@ -64,6 +64,7 @@ pub struct TabBar {
     selected_index: Option<usize>,
     variant: TabVariant,
     outlined: bool,
+    window: bool,
     size: Size,
     menu: bool,
     max_width: Option<Pixels>,
@@ -85,6 +86,7 @@ impl TabBar {
             suffix: None,
             variant: TabVariant::default(),
             outlined: false,
+            window: false,
             size: Size::default(),
             last_empty_space: div().w_3().into_any_element(),
             selected_index: None,
@@ -130,6 +132,17 @@ impl TabBar {
     /// Set the Tab variant to Underline, all children will inherit the variant.
     pub fn underline(mut self) -> Self {
         self.variant = TabVariant::Underline;
+        self
+    }
+
+    /// Window tabs, as a desktop app's top bar holds them: rounded tabs set
+    /// straight on the bar with no track, 2 px apart. The selected tab is
+    /// white with a soft ring and shadow, an idle tab fills grey under the
+    /// pointer, and hairlines split idle neighbours. Pair it with
+    /// [`TabBar::on_close`].
+    pub fn window(mut self) -> Self {
+        self.variant = TabVariant::Segmented;
+        self.window = true;
         self
     }
 
@@ -224,8 +237,7 @@ impl TabBar {
     /// its room, so a tab never changes width on hover. The first parameter is
     /// the index of the tab to close.
     ///
-    /// Window tabs are [`TabBar::folder`] tabs with a close button, on the
-    /// title bar's colour: `.folder().bg(cx.theme().title_bar).on_close(..)`.
+    /// Window tabs are [`TabBar::window`] tabs with a close button.
     pub fn on_close<F>(mut self, on_close: F) -> Self
     where
         F: Fn(&usize, &mut Window, &mut App) + 'static,
@@ -300,8 +312,11 @@ impl TabBar {
         let variant = self.variant;
         let outlined = self.outlined;
         let size = self.size;
-        let inner_height = variant.inner_height(size);
-        let inner_radius = variant.inner_radius(size, cx);
+        let (inner_height, inner_radius) = if self.window {
+            (variant.height(size), WINDOW_TAB_RADIUS)
+        } else {
+            (variant.inner_height(size), variant.inner_radius(size, cx))
+        };
 
         let indicator = div()
             .absolute()
@@ -466,6 +481,11 @@ impl RenderOnce for TabBar {
                 let padding = Edges::all(px(0.));
                 (cx.theme().transparent.into(), padding, px(4.))
             }
+            TabVariant::Segmented if self.window => (
+                cx.theme().transparent.into(),
+                Edges::all(px(0.)),
+                WINDOW_TAB_GAP,
+            ),
             TabVariant::Segmented => {
                 let padding_x = match self.size {
                     Size::XSmall => px(2.),
@@ -587,9 +607,10 @@ impl RenderOnce for TabBar {
         // it, one of which belongs to its neighbor, so the bar tracks the hover.
         // A closable tab shows its close button on hover, too.
         let on_close = self.on_close.clone();
-        let hovered_tab = (self.variant == TabVariant::Folder || on_close.is_some()).then(|| {
-            window.use_keyed_state(format!("{}-tab-hovered", self.id), cx, |_, _| None::<usize>)
-        });
+        let hovered_tab = (self.variant == TabVariant::Folder || self.window || on_close.is_some())
+            .then(|| {
+                window.use_keyed_state(format!("{}-tab-hovered", self.id), cx, |_, _| None::<usize>)
+            });
         // A closed tab sends no hover end, so drop an index past the last tab.
         let hovered_ix = hovered_tab
             .as_ref()
@@ -614,9 +635,10 @@ impl RenderOnce for TabBar {
             tab.indicator_active = has_indicator;
             tab.indicator_ready = indicator_ready;
             tab.outlined = self.outlined;
+            tab.window = self.window;
             tab.indicator_epoch = indicator_epoch;
             tab.hovered = hovered_ix == Some(ix);
-            tab.separator = self.variant == TabVariant::Folder
+            tab.separator = (self.variant == TabVariant::Folder || self.window)
                 && ix + 1 < num_tabs
                 && !has_shape(ix)
                 && !has_shape(ix + 1);
@@ -812,7 +834,11 @@ impl RenderOnce for TabBar {
                 self.outlined && self.variant == TabVariant::Segmented,
                 |this| this.border_1().border_color(cx.theme().border),
             )
-            .rounded(self.variant.tab_bar_radius(self.size, cx))
+            .rounded(if self.window {
+                px(0.)
+            } else {
+                self.variant.tab_bar_radius(self.size, cx)
+            })
             .paddings(paddings)
             .refine_style(&self.style)
             .when_some(self.prefix, |this, prefix| this.child(prefix))
@@ -1118,7 +1144,7 @@ mod tests {
             let selected = self.selected.clone();
             let closed = self.closed.clone();
             TabBar::new("window-tabs")
-                .folder()
+                .window()
                 .w(px(480.))
                 .selected_index(0)
                 .on_click(move |ix, _, _| selected.set(Some(*ix)))
@@ -1143,6 +1169,11 @@ mod tests {
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
 
+        // Each tab is a 28 px pill set straight on the bar.
+        assert_eq!(
+            cx.debug_bounds("window-tab-1").unwrap().size.height,
+            px(28.)
+        );
         // An idle tab keeps the close button's room, so hover never resizes it.
         let shown = cx.debug_bounds("tab-close-0").unwrap();
         let hidden = cx.debug_bounds("tab-close-1").unwrap();

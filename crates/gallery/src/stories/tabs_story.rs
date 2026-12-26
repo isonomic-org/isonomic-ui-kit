@@ -327,7 +327,9 @@ impl Render for TabsStory {
                         .child(
                             TabBar::new("window-tabs")
                                 .w_full()
-                                .folder()
+                                .window()
+                                .px_2()
+                                .py(px(6.))
                                 .bg(cx.theme().title_bar)
                                 .with_size(self.size)
                                 .selected_index(self.window_tab_ix)

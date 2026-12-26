@@ -175,12 +175,13 @@ impl Render for Files {
 
 #### Window tabs
 
-Window tabs are folder tabs with a close button, as a browser window's top
-bar has. `on_close` gives every enabled tab one: it shows on the selected
-tab and on the tab under the pointer, and keeps its room on the others, so
-no tab changes width on hover. Clicking it runs `on_close` with the tab's
-index and doesn't select the tab. Set the bar on the title bar's colour so
-it reads as part of the bar.
+Window tabs are the tabs of a desktop app's top bar: 28 px rounded tabs set
+straight on the bar with no track, 2 px apart. The selected tab is white
+with a soft ring and shadow, an idle tab fills grey under the pointer, and
+hairlines split idle neighbours. `on_close` gives every enabled tab a close
+button: it shows on the selected tab and on the tab under the pointer, and
+keeps its room on the others, so no tab changes width on hover. Clicking it
+runs `on_close` with the tab's index and doesn't select the tab.
 
 ```rust
 use isonomic_ui::component::tab::{Tab, TabBar};
@@ -197,8 +198,7 @@ impl Render for Shell {
         v_flex()
             .child(
                 TabBar::new("window-tabs")
-                    .folder()
-                    .bg(cx.theme().title_bar)
+                    .window()
                     .selected_index(self.selected)
                     .on_click(cx.listener(|this, ix: &usize, _, cx| {
                         this.selected = *ix;
@@ -214,7 +214,7 @@ impl Render for Shell {
                     }))
                     .children(self.tabs.iter().map(|label| Tab::new().label(*label))),
             )
-            .child(div().h_24().bg(cx.theme().tab_active))
+            .child(div().h_24().bg(cx.theme().background))
     }
 }
 ```
