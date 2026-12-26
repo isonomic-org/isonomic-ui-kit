@@ -13,6 +13,7 @@ use rust_i18n::t;
 
 use crate::{
     ActiveTheme, Icon, IconName, Sizable, StyledExt,
+    breadcrumb::{Breadcrumb, BreadcrumbItem},
     button::{Button, ButtonVariants},
     h_flex,
     label::Label,
@@ -35,6 +36,7 @@ pub struct SettingPage {
     pub(super) default_open: bool,
     pub(super) title: SharedString,
     pub(super) title_suffix: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
+    header_end: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
     pub(super) description: Option<SharedString>,
     pub(super) groups: Vec<SettingGroup>,
     pub(super) header_style: StyleRefinement,
@@ -62,6 +64,11 @@ pub(super) struct PageChrome {
     pub(super) back: bool,
     /// Mark the group at the top of the list in the sidebar as people scroll.
     pub(super) track_scroll: bool,
+    /// Keep the header and groups to a centred column this wide.
+    pub(super) column_width: Option<Pixels>,
+    /// Head the page with a breadcrumb of these page titles, outermost
+    /// first, in place of the Back button.
+    pub(super) trail: Option<Vec<SharedString>>,
 }
 
 impl SettingPage {
@@ -72,6 +79,7 @@ impl SettingPage {
             default_open: false,
             title: title.into(),
             title_suffix: None,
+            header_end: None,
             description: None,
             groups: Vec::new(),
             header_style: StyleRefinement::default(),
@@ -200,6 +208,19 @@ impl SettingPage {
     {
         self.title_suffix = Some(Rc::new(move |window, cx| {
             suffix(window, cx).into_any_element()
+        }));
+        self
+    }
+
+    /// Set a custom element to render at the right end of the page header,
+    /// before the Reset button, such as a page's own action.
+    pub fn header_end<F, E>(mut self, end: F) -> Self
+    where
+        E: IntoElement,
+        F: Fn(&mut Window, &mut App) -> E + 'static,
+    {
+        self.header_end = Some(Rc::new(move |window, cx| {
+            end(window, cx).into_any_element()
         }));
         self
     }
@@ -387,6 +408,9 @@ impl SettingPage {
             }
         }
 
+        let column = chrome.column_width;
+        let trail = chrome.trail.clone();
+        let header_end = self.header_end.clone();
         v_flex()
             .id(ix)
             .size_full()
@@ -397,48 +421,71 @@ impl SettingPage {
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .refine_style(&self.header_style)
+                    // In a column, each line keeps to it, centred.
+                    .when(column.is_some(), |this| this.items_center())
                     .child(
                         h_flex()
+                            .w_full()
+                            .when_some(column, |this, width| this.max_w(width))
                             .flex_row_dir(cx)
                             .justify_between()
                             .child(
                                 h_flex()
                                     .flex_row_dir(cx)
                                     .gap_1()
-                                    .when(chrome.back, |this| {
-                                        this.child(self.render_back(&selection))
+                                    .map(|this| match trail {
+                                        Some(trail) => {
+                                            this.child(self.render_breadcrumb(trail, &selection))
+                                        }
+                                        None => this
+                                            .when(chrome.back, |this| {
+                                                this.child(self.render_back(&selection))
+                                            })
+                                            .child(self.title.clone()),
                                     })
-                                    .child(self.title.clone())
                                     .when_some(self.title_suffix.clone(), |this, suffix| {
                                         this.child(suffix(window, cx))
                                     }),
                             )
-                            .when(self.is_resettable(&query, cx), |this| {
-                                this.child(
-                                    Button::new("reset")
-                                        .icon(IconName::Undo2)
-                                        .ghost()
-                                        .small()
-                                        .tooltip(t!("Settings.Reset All"))
-                                        .on_click({
-                                            let page = self.clone();
-                                            let query = query.clone();
-                                            move |_, window, cx| {
-                                                page.reset_all(&query, window, cx);
-                                            }
-                                        }),
-                                )
-                            }),
+                            .child(
+                                h_flex()
+                                    .flex_row_dir(cx)
+                                    .gap_1()
+                                    .when_some(header_end, |this, end| this.child(end(window, cx)))
+                                    .when(self.is_resettable(&query, cx), |this| {
+                                        this.child(
+                                            Button::new("reset")
+                                                .icon(IconName::Undo2)
+                                                .ghost()
+                                                .small()
+                                                .tooltip(t!("Settings.Reset All"))
+                                                .on_click({
+                                                    let page = self.clone();
+                                                    let query = query.clone();
+                                                    move |_, window, cx| {
+                                                        page.reset_all(&query, window, cx);
+                                                    }
+                                                }),
+                                        )
+                                    }),
+                            ),
                     )
                     .when_some(self.description.clone(), |this, description| {
                         this.child(
                             Label::new(description)
+                                .w_full()
+                                .when_some(column, |this, width| this.max_w(width))
                                 .text_sm()
                                 .text_color(cx.theme().muted_foreground),
                         )
                     })
                     .when_some(chrome.tab_ix, |this, tab_ix| {
-                        this.child(self.render_tabs(ix, tab_ix, &selection))
+                        this.child(
+                            div()
+                                .w_full()
+                                .when_some(column, |this, width| this.max_w(width))
+                                .child(self.render_tabs(ix, tab_ix, &selection)),
+                        )
                     }),
             )
             .child(
@@ -446,6 +493,9 @@ impl SettingPage {
                     .relative()
                     .flex_1()
                     .w_full()
+                    // Groups scrolled up, and their shadows, stay under the
+                    // header rather than drawing over its tabs.
+                    .overflow_hidden()
                     .child(isonomic_ui_base::ScrollBounce::new(
                         "bounce",
                         &list_state,
@@ -473,13 +523,20 @@ impl SettingPage {
                                 div()
                                     .w_full()
                                     .px_4()
-                                    .child(group.py_4().render(
-                                        &query,
-                                        &options.with_page_ix(ix).with_group_ix(group_ix),
-                                        reveal,
-                                        window,
-                                        cx,
-                                    ))
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .when_some(column, |this, width| {
+                                                this.max_w(width).mx_auto()
+                                            })
+                                            .child(group.py_4().render(
+                                                &query,
+                                                &options.with_page_ix(ix).with_group_ix(group_ix),
+                                                reveal,
+                                                window,
+                                                cx,
+                                            )),
+                                    )
                                     .into_any_element()
                             }
                         })
@@ -507,6 +564,30 @@ impl SettingPage {
                         })
                     }
                 }),
+        )
+    }
+
+    /// The pages this one opens from, each a way back to it, then this
+    /// page's own title.
+    fn render_breadcrumb(
+        &self,
+        trail: Vec<SharedString>,
+        selection: &Entity<SettingsSelection>,
+    ) -> impl IntoElement {
+        let depth = trail.len();
+        div().debug_selector(|| "settings-breadcrumb".into()).child(
+            Breadcrumb::new()
+                .children(trail.into_iter().enumerate().map(|(level, title)| {
+                    let selection = selection.clone();
+                    BreadcrumbItem::new(title).on_click(move |_, _, cx| {
+                        selection.update(cx, |selection, cx| {
+                            for _ in level..depth {
+                                selection.back(cx);
+                            }
+                        })
+                    })
+                }))
+                .child(BreadcrumbItem::new(self.title.clone())),
         )
     }
 

@@ -1,10 +1,10 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 
 use crate::{
-    Icon, IconName, Sizable, Size, StyledExt,
+    ActiveTheme as _, Icon, IconName, Sizable, Size, StyledExt,
     empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle},
     group_box::GroupBoxVariant,
     h_resizable,
@@ -16,13 +16,17 @@ use crate::{
     sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
 };
 use gpui::{
-    App, AppContext as _, Axis, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
-    container_query, div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, AppContext as _, Axis, ElementId, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, StyleRefinement, Styled,
+    Window, container_query, div, prelude::FluentBuilder as _, px, relative,
 };
 use rust_i18n::t;
 
 const STACKED_LAYOUT_MAX_WIDTH: Pixels = px(480.);
+
+/// The width of the centred column a page's header and groups keep to; see
+/// [`Settings::column_width`].
+pub const SETTINGS_COLUMN_WIDTH: Pixels = px(696.);
 
 /// The settings structure containing multiple pages for app settings.
 ///
@@ -49,6 +53,11 @@ pub struct Settings {
     selection: Option<Entity<SettingsSelection>>,
     header_style: StyleRefinement,
     search_id: Option<ElementId>,
+    flat_sidebar: bool,
+    search_hint: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
+    column_width: Option<Pixels>,
+    panel: bool,
+    breadcrumb: bool,
 }
 
 impl Settings {
@@ -66,7 +75,53 @@ impl Settings {
             selection: None,
             header_style: StyleRefinement::default(),
             search_id: None,
+            flat_sidebar: false,
+            search_hint: None,
+            column_width: None,
+            panel: false,
+            breadcrumb: false,
         }
+    }
+
+    /// List only the pages in the sidebar, with no group rows under them and
+    /// so no arrows to fold them, default is false.
+    pub fn flat_sidebar(mut self, flat: bool) -> Self {
+        self.flat_sidebar = flat;
+        self
+    }
+
+    /// Put a hint at the end of the search field, such as the shortcut that
+    /// focuses it.
+    pub fn search_hint<F, E>(mut self, hint: F) -> Self
+    where
+        E: IntoElement,
+        F: Fn(&mut Window, &mut App) -> E + 'static,
+    {
+        self.search_hint = Some(Rc::new(move |window, cx| {
+            hint(window, cx).into_any_element()
+        }));
+        self
+    }
+
+    /// Keep each page's header and groups to a centred column this wide,
+    /// such as [`SETTINGS_COLUMN_WIDTH`]; default is the full width.
+    pub fn column_width(mut self, width: impl Into<Option<Pixels>>) -> Self {
+        self.column_width = width.into();
+        self
+    }
+
+    /// Lay the pages on an inset panel in the page colour (8 px in, radius 12, a 1 px
+    /// border) over the window's grey, beside the sidebar; default is false.
+    pub fn panel(mut self, panel: bool) -> Self {
+        self.panel = panel;
+        self
+    }
+
+    /// Head a sub-page with a breadcrumb of the pages it opens from, each one
+    /// a way back, in place of the Back button; default is false.
+    pub fn breadcrumb(mut self, breadcrumb: bool) -> Self {
+        self.breadcrumb = breadcrumb;
+        self
     }
 
     /// Set the width of the sidebar, default is `250px`.
@@ -167,12 +222,20 @@ impl Settings {
                 && let Some(sub_page) = page.sub_page_at(&sub_pages)
             {
                 let groups = (0..sub_page.groups.len()).collect::<Vec<_>>();
+                // The titles of the pages this sub-page opens from, outermost
+                // first.
+                let trail = (0..sub_pages.len())
+                    .filter_map(|depth| page.sub_page_at(&sub_pages[..depth]))
+                    .map(|page| page.title.clone())
+                    .collect();
                 let chrome = PageChrome {
                     page_ix,
                     list_key: format!("list-state:{page_ix}/{}", sub_pages.join("/")).into(),
                     tab_ix: None,
                     back: true,
                     track_scroll: false,
+                    column_width: self.column_width,
+                    trail: self.breadcrumb.then_some(trail),
                 };
                 return sub_page
                     .render(&groups, state, chrome, options, window, cx)
@@ -191,6 +254,8 @@ impl Settings {
                 tab_ix,
                 back: false,
                 track_scroll: true,
+                column_width: self.column_width,
+                trail: None,
             };
             return page
                 .render(&groups, state, chrome, options, window, cx)
@@ -225,7 +290,7 @@ impl Settings {
         &self,
         state: &Entity<SettingsState>,
         filter: &SettingsFilter,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
         let selection = state.read(cx).selection.clone();
@@ -271,7 +336,10 @@ impl Settings {
                     .child(
                         Input::new(&search_input)
                             .when_some(self.search_id.clone(), |this, id| this.id(id))
-                            .prefix(IconName::Search),
+                            .prefix(IconName::Search)
+                            .when_some(self.search_hint.clone(), |this, hint| {
+                                this.suffix(hint(window, cx))
+                            }),
                     ),
             )
             .children(sections.into_iter().map(|(section, pages)| {
@@ -296,7 +364,7 @@ impl Settings {
         let page = &self.pages[page_ix];
         let groups = &filter.groups[page_ix];
         // A tabbed page's tabs are its contents; its groups are not listed.
-        let groups_listed = groups.len() > 1 && page.tabs.is_empty();
+        let groups_listed = !self.flat_sidebar && groups.len() > 1 && page.tabs.is_empty();
         let is_page_active = selected_index.page_ix == page_ix
             && (selected_index.group_ix.is_none() || !groups_listed);
         // Going to a page opens its groups; clicking the title of
@@ -527,7 +595,12 @@ impl RenderOnce for Settings {
             .render_sidebar(&state, &filter, window, cx)
             .into_any_element();
 
-        h_resizable(self.id.clone())
+        let panel = self.panel;
+        let (window_bg, page_bg, border) = {
+            let theme = cx.theme();
+            (theme.sidebar, theme.background, theme.border)
+        };
+        let resizable = h_resizable(self.id.clone())
             .child(
                 resizable_panel()
                     .size(self.sidebar_width)
@@ -535,15 +608,40 @@ impl RenderOnce for Settings {
                     .child(sidebar),
             )
             .child(
-                resizable_panel().child(container_query(move |size, window, cx| {
-                    let options = options.with_layout(if size.width <= STACKED_LAYOUT_MAX_WIDTH {
-                        Axis::Vertical
-                    } else {
-                        Axis::Horizontal
-                    });
-                    self.render_active_page(&state, &filter, &options, window, cx)
-                })),
-            )
+                resizable_panel().child(
+                    // On a panel the pages sit on a sheet in the page colour, inset from the
+                    // window's grey; elsewhere they fill the space.
+                    div()
+                        .size_full()
+                        .when(panel, |this| this.py_2().pr_2())
+                        .child(
+                            div()
+                                .size_full()
+                                .when(panel, |this| {
+                                    this.bg(page_bg)
+                                        .border_1()
+                                        .border_color(border)
+                                        .rounded(px(12.))
+                                        .overflow_hidden()
+                                        .debug_selector(|| "settings-panel".into())
+                                })
+                                .child(container_query(move |size, window, cx| {
+                                    let options = options.with_layout(
+                                        if size.width <= STACKED_LAYOUT_MAX_WIDTH {
+                                            Axis::Vertical
+                                        } else {
+                                            Axis::Horizontal
+                                        },
+                                    );
+                                    self.render_active_page(&state, &filter, &options, window, cx)
+                                })),
+                        ),
+                ),
+            );
+        div()
+            .size_full()
+            .when(panel, |this| this.bg(window_bg))
+            .child(resizable)
     }
 }
 
@@ -554,3 +652,7 @@ mod tests;
 #[cfg(test)]
 #[path = "tests_nav.rs"]
 mod tests_nav;
+
+#[cfg(test)]
+#[path = "tests_layout.rs"]
+mod tests_layout;
