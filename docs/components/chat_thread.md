@@ -9,10 +9,14 @@ turn.
 
 `ChatThread` lays out a list of `ThreadMessage` values, oldest first.
 Message text is set in the serif on 20px lines. The assistant's turns take
-the width of the column under a header row: a small mark, the name, then
-the model and the time in faint ink. Turns from the assistant that come
-within five minutes of each other share one header. The person's turns sit
-at the far edge in a softly filled bubble, with no header. While the reader
+the width of the column as plain text, with a row under each one: whatever
+`ThreadMessage::below` holds (the reply's actions, task or file chips), set
+in the sans, then the model and the time. `headers(true)` puts back a
+header row over each run of assistant turns: a small mark, the name, then
+the model and the time. The person's turns sit at the far edge in a softly
+filled bubble, with no header. Tables in a reply drawn with the kit's text
+view go through `reply_text(view, cx)`: full width, hairlines between rows only,
+a 12/16 muted header and sans 13/20 cells with a medium first column. While the reader
 is at the end, the thread follows new turns; once they scroll up, a "Jump
 to latest" button appears and counts what has arrived since. A turn still
 being written ends in a pulsing bar.
@@ -158,8 +162,9 @@ impl Render for History {
 | `ChatThread::new` | `impl Into<ElementId>`, `Vec<ThreadMessage>` | none | The id and the turns, oldest first. |
 | `ChatThread::unread_from` | `impl Into<SharedString>` | none | Id of the first unread turn; an Unread pill goes above it. |
 | `ChatThread::density` | `Density` | `Density::Comfortable` | `Dense` tightens the spacing. |
-| `ChatThread::assistant_name` | `impl Into<SharedString>` | `"Assistant"` | Name above the assistant's turns. |
-| `ChatThread::person_name` | `impl Into<SharedString>` | `"You"` | Name above the person's turns. |
+| `ChatThread::headers` | `bool` | `false` | A header row (mark, name, model, time) over each run of assistant turns. |
+| `ChatThread::assistant_name` | `impl Into<SharedString>` | `"Assistant"` | The assistant's name: read out with each turn, and shown in the header with `headers(true)`. |
+| `ChatThread::person_name` | `impl Into<SharedString>` | `"You"` | The person's name, read out with each of their turns. |
 | `ChatThread::height` | `impl Into<Pixels>` | 420 px, the parent's height when bare | Height of the scrolling area. |
 | `ChatThread::bare` | none | off | No frame; the thread fills its parent. |
 | `ChatThread::column_width` | `Option<Pixels>` | `Some(CHAT_COLUMN_WIDTH)`, 672 px | How wide a bare thread's column of turns grows before it stays centred. |
@@ -174,11 +179,12 @@ Each turn is a `ThreadMessage`:
 
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
-| `ThreadMessage::model` | `impl Into<SharedString>` | none | The model that wrote an assistant's turn, shown before the time in its header. |
+| `ThreadMessage::model` | `impl Into<SharedString>` | none | The model that wrote an assistant's turn, shown before the time under the reply, or in its header. |
 | `ThreadMessage::new` | `impl Into<SharedString>`, `Speaker`, `impl Into<SharedString>`, `i64` | none | Id, side, text and the time it was said, in seconds since the epoch. |
 | `ThreadMessage::author` | `impl Into<SharedString>` | the side's name | A name for this turn alone. |
 | `ThreadMessage::streaming` | `bool` | `false` | Still being written: ends in a pulsing bar and keeps the thread pinned as it grows. |
 | `ThreadMessage::content` | `impl IntoElement` | the text | An element shown instead of the text. |
+| `ThreadMessage::below` | `impl IntoElement` | none | A row under the turn, outside its bubble, in the sans: actions, chips. |
 
 ```rust
 use isonomic_ui::component::v_flex;
