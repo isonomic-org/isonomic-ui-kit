@@ -16,6 +16,7 @@ id 1 component/src/notification.rs::render
 id 1 component/src/pagination.rs::render
 id 1 component/src/questionnaire/components.rs::render
 id 1 component/src/setting/fields/number.rs::render
+id 1 component/src/setting/page.rs::render_breadcrumb
 id 1 component/src/setting/page.rs::render_tabs
 id 1 component/src/setting/settings.rs::render_page_item
 id 1 component/src/stepper/item.rs::render
@@ -112,6 +113,7 @@ role 1 component/src/notification.rs::render
 role 1 component/src/pagination.rs::render
 role 1 component/src/rating.rs::render
 role 1 component/src/select.rs::render
+role 1 component/src/setting/page.rs::render_breadcrumb
 role 1 component/src/setting/page.rs::render_tabs
 role 2 component/src/setting/settings.rs::render_page_item
 role 1 component/src/stepper/item.rs::render
@@ -229,6 +231,7 @@ name 1 component/src/notification.rs::render
 name 2 component/src/pagination.rs::render
 name 1 component/src/rating.rs::render
 name 1 component/src/select.rs::render
+name 1 component/src/setting/page.rs::render_breadcrumb
 name 1 component/src/setting/page.rs::render_tabs
 name 2 component/src/setting/settings.rs::render_page_item
 name 1 component/src/setting/settings.rs::render_sidebar

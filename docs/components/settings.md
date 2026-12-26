@@ -111,6 +111,35 @@ fn bare_group(group: SettingGroup) -> SettingGroup {
 }
 ```
 
+### Window layout
+
+`panel(true)` lays the pages on a white sheet inset 8 px from the window's
+grey, with a 1 px border and radius 12. `column_width` keeps each page's
+header and groups to a centred column; `SETTINGS_COLUMN_WIDTH` is 696 px.
+`breadcrumb(true)` heads a sub-page with the pages it opens from, each one
+a way back. `flat_sidebar(true)` lists only the pages, with no group rows
+or arrows under them, and `search_hint` puts a hint such as a shortcut at
+the end of the search field.
+
+```rust
+use isonomic_ui::component::key_hint::KeyHint;
+use isonomic_ui::component::setting::{SETTINGS_COLUMN_WIDTH, SettingPage, Settings};
+use isonomic_ui::*;
+
+fn windowed(pages: Vec<SettingPage>) -> Settings {
+    Settings::new("windowed")
+        .panel(true)
+        .column_width(SETTINGS_COLUMN_WIDTH)
+        .breadcrumb(true)
+        .flat_sidebar(true)
+        .search_hint(|_, _| KeyHint::new(Keystroke::parse("cmd-f").unwrap()))
+        .pages(pages)
+}
+```
+
+A page can put its own action at the right end of its header with
+`SettingPage::header_end`, before the Reset button.
+
 [`Settings`]: https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/component/src/setting/settings.rs
 [`SettingPage`]: https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/component/src/setting/page.rs
 [`SettingGroup`]: https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/component/src/setting/group.rs
