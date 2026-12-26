@@ -5,7 +5,9 @@
 
 use crate::Story;
 use isonomic_ui::assets::IconName;
-use isonomic_ui::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window, div, px,

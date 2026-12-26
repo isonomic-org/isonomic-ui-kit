@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use crate::Story;
 use isonomic_ui::component::avatar::{Avatar, AvatarGroup};
-use isonomic_ui::component::{ActiveTheme as _, IconName, Sizable as _, button::Button, h_flex, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, IconName, Sizable as _, button::Button, h_flex, v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div, px,
@@ -68,15 +70,9 @@ impl Render for ApprovalCardStory {
                         h_flex()
                             .gap_2()
                             .mb_1()
-                            .child(
-                                AvatarGroup::new()
-                                    .with_size(px(20.))
-                                    .limit(4)
-                                    .children(
-                                        ["A", "J", "S", "R"]
-                                            .map(|name| Avatar::new().name(name)),
-                                    ),
-                            )
+                            .child(AvatarGroup::new().with_size(px(20.)).limit(4).children(
+                                ["A", "J", "S", "R"].map(|name| Avatar::new().name(name)),
+                            ))
                             .child("Ada, Jon, Sara, Rui")
                             .child(
                                 div()

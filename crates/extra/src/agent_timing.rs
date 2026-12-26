@@ -789,13 +789,16 @@ impl RenderOnce for AgentTiming {
                         .justify_center()
                         .gap(px(1.))
                         .children(bits.chunks(3).map(|row| {
-                            h_flex().justify_center().gap(px(1.)).children(row.iter().map(|on| {
-                                div()
-                                    .flex_none()
-                                    .size(px(3.))
-                                    .rounded(px(0.75))
-                                    .bg(if *on { color } else { color.opacity(0.18) })
-                            }))
+                            h_flex()
+                                .justify_center()
+                                .gap(px(1.))
+                                .children(row.iter().map(|on| {
+                                    div().flex_none().size(px(3.)).rounded(px(0.75)).bg(if *on {
+                                        color
+                                    } else {
+                                        color.opacity(0.18)
+                                    })
+                                }))
                         }));
                     v_flex()
                         .h(px(ROW))

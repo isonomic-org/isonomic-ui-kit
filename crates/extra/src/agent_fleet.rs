@@ -1449,12 +1449,7 @@ impl Render for AgentFleet {
                     .items_start()
                     .gap(px(COLUMN_GAP))
                     .child(v_flex().flex_1().min_w_0().gap(px(MAIN_GAP)).children(list))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .children(branch),
-                    ),
+                    .child(v_flex().flex_1().min_w_0().children(branch)),
             )
     }
 }

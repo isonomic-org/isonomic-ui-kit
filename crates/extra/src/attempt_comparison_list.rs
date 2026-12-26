@@ -318,7 +318,11 @@ impl RenderOnce for AttemptComparisonList {
                 .bg(fill)
                 .shadow(resting_shadow(cx))
                 .border_1()
-                .border_color(if is_used { success.opacity(0.45) } else { clear })
+                .border_color(if is_used {
+                    success.opacity(0.45)
+                } else {
+                    clear
+                })
                 // Opaque fills, so the shadow never shows through the row.
                 .when(is_used, |this| this.bg(fill.blend(success.opacity(0.07))))
                 .on_hover({
@@ -424,53 +428,57 @@ impl RenderOnce for AttemptComparisonList {
                                     (AttemptState::Done, Some(score)) => this.child(
                                         div().text_lg().font_medium().child(score.to_string()),
                                     ),
-                                    (AttemptState::Running, _) => this.child(
-                                        div().text_color(quiet).child(format!(
+                                    (AttemptState::Running, _) => {
+                                        this.child(div().text_color(quiet).child(format!(
                                             "{}%",
                                             (attempt.progress * 100.).round() as u32
-                                        )),
-                                    ),
+                                        )))
+                                    }
                                     _ => this.child(div().text_color(quiet).child("\u{2013}")),
                                 }),
                         )
-                        .child(h_flex().gap_2().child(
-                            div()
-                                .text_caption()
-                                .text_color(quiet)
-                                .child(facts.join(", ")),
-                        )
-                        .map(|this| {
-                            if is_used {
-                                this.child(
-                                    h_flex()
-                                        .gap_1()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    div()
                                         .text_caption()
-                                        .text_color(success)
-                                        .child(Icon::new(IconName::Check).xsmall())
-                                        .child("In use"),
+                                        .text_color(quiet)
+                                        .child(facts.join(", ")),
                                 )
-                            } else if attempt.state == AttemptState::Done {
-                                let state = state.clone();
-                                let on_pick = self.on_pick.clone();
-                                this.child(
-                                    Button::new(("use", ix))
-                                        .ghost()
-                                        .xsmall()
-                                        .label("Use this")
-                                        .on_click(move |_, window, cx| {
-                                            state.update(cx, |state, cx| {
-                                                state.picked = Some(id.clone());
-                                                cx.notify();
-                                            });
-                                            if let Some(handler) = &on_pick {
-                                                handler(&id, window, cx);
-                                            }
-                                        }),
-                                )
-                            } else {
-                                this
-                            }
-                        })),
+                                .map(|this| {
+                                    if is_used {
+                                        this.child(
+                                            h_flex()
+                                                .gap_1()
+                                                .text_caption()
+                                                .text_color(success)
+                                                .child(Icon::new(IconName::Check).xsmall())
+                                                .child("In use"),
+                                        )
+                                    } else if attempt.state == AttemptState::Done {
+                                        let state = state.clone();
+                                        let on_pick = self.on_pick.clone();
+                                        this.child(
+                                            Button::new(("use", ix))
+                                                .ghost()
+                                                .xsmall()
+                                                .label("Use this")
+                                                .on_click(move |_, window, cx| {
+                                                    state.update(cx, |state, cx| {
+                                                        state.picked = Some(id.clone());
+                                                        cx.notify();
+                                                    });
+                                                    if let Some(handler) = &on_pick {
+                                                        handler(&id, window, cx);
+                                                    }
+                                                }),
+                                        )
+                                    } else {
+                                        this
+                                    }
+                                }),
+                        ),
                 )
         });
         let rows: Vec<_> = rows.collect();

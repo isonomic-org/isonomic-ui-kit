@@ -254,9 +254,21 @@ impl RenderOnce for BackgroundTasksPill {
         let count = |state| self.tasks.iter().filter(|t| t.state == state).count();
         let mut segments: Vec<AnyElement> = Vec::new();
         for (n, word, state) in [
-            (count(BackgroundState::Running), "running", BackgroundState::Running),
-            (count(BackgroundState::Waiting), "needs you", BackgroundState::Waiting),
-            (count(BackgroundState::Failed), "failed", BackgroundState::Failed),
+            (
+                count(BackgroundState::Running),
+                "running",
+                BackgroundState::Running,
+            ),
+            (
+                count(BackgroundState::Waiting),
+                "needs you",
+                BackgroundState::Waiting,
+            ),
+            (
+                count(BackgroundState::Failed),
+                "failed",
+                BackgroundState::Failed,
+            ),
         ] {
             if n == 0 {
                 continue;

@@ -32,9 +32,8 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas,
-    div, hsla, prelude::FluentBuilder as _, px,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, canvas, div, hsla, prelude::FluentBuilder as _, px,
 };
 
 /// Below this width the cards stack in one column.
