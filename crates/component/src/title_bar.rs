@@ -48,7 +48,8 @@ impl TitleBar {
         TitlebarOptions {
             title: None,
             appears_transparent: true,
-            traffic_light_position: Some(gpui::point(px(9.0), px(9.0))),
+            // Centred in the 40 px bar.
+            traffic_light_position: Some(gpui::point(px(12.0), px(13.0))),
         }
     }
 
