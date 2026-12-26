@@ -4,7 +4,7 @@
 //! Gallery story for the grid background.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, TextRole as _, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render,
     Styled as _, Window, div, px,
@@ -48,12 +48,26 @@ impl Render for GridBackgroundStory {
         v_flex()
             .gap_6()
             .child(
-                frame(GridBackground::new("grid-hero")).h(px(320.)).child(
+                frame(GridBackground::new("grid-hero")).h(px(360.)).child(
                     v_flex()
                         .size_full()
                         .items_center()
                         .justify_center()
                         .gap_2()
+                        .child(
+                            div()
+                                .mb_2()
+                                .px_3()
+                                .py(px(2.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(theme.border)
+                                .bg(theme.background)
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.foreground)
+                                .child("New"),
+                        )
                         .child(
                             div()
                                 .text_size(px(32.))
@@ -63,10 +77,14 @@ impl Render for GridBackgroundStory {
                                 .child("Lay it out in even rows"),
                         )
                         .child(
-                            div()
-                                .text_body()
+                            v_flex()
+                                .items_center()
+                                .mt_1()
+                                .text_size(px(16.))
+                                .line_height(px(24.))
                                 .text_color(theme.muted_foreground)
-                                .child("Everything lines up, even while it moves."),
+                                .child("Everything lines up, even while it moves,")
+                                .child("so the page never sits still."),
                         ),
                 ),
             )
