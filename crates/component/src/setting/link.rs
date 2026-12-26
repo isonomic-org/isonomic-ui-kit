@@ -5,14 +5,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
+    StatefulInteractiveElement as _, Styled as _, Window, prelude::FluentBuilder as _,
 };
 use isonomic_ui_base::TestSupportExt as _;
 use isonomic_ui_base::{LogicalStyledExt as _, PressableExt as _};
 
 use crate::{
-    ActiveTheme as _, Icon, IconName, PressTintExt as _, h_flex, label::Label,
-    setting::SettingItem, text::Text, v_flex,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, h_flex, setting::SettingItem, text::Text,
 };
 
 /// What a link row does when pressed.
@@ -40,12 +39,14 @@ impl SettingItem {
             disabled: false,
             on_click: Rc::new(on_click),
             id: None,
+            icon: None,
         }
     }
 
     pub(super) fn render_link(
         title: SharedString,
         description: Option<Text>,
+        icon: Option<crate::Icon>,
         disabled: bool,
         on_click: LinkHandler,
         id: Option<gpui::ElementId>,
@@ -63,25 +64,13 @@ impl SettingItem {
             .items_center()
             .gap_3()
             .rounded(cx.theme().radius)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        Label::new(title.clone())
-                            .text_sm()
-                            .when(disabled, |this| this.opacity(0.5)),
-                    )
-                    .when_some(description, |this, description| {
-                        this.child(
-                            div()
-                                .w_full()
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(description),
-                        )
-                    }),
-            )
+            .child(Self::title_block(
+                title.clone(),
+                description,
+                icon,
+                disabled,
+                cx,
+            ))
             .child(
                 Icon::new(if rtl {
                     IconName::ChevronLeft

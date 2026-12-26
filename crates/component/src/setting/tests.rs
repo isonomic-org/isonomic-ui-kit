@@ -536,3 +536,12 @@ fn selecting_a_group_from_another_page_scrolls_to_it(cx: &mut TestAppContext) {
     let target = cx.debug_bounds("setting-1-2-1").unwrap();
     assert!(target.top() >= px(0.) && target.bottom() <= px(700.));
 }
+
+#[gpui::test]
+fn rows_in_a_group_are_split_by_a_hairline(cx: &mut TestAppContext) {
+    let (_, cx) = setup(cx);
+    let first = cx.debug_bounds("setting-1-2-0").unwrap();
+    let second = cx.debug_bounds("setting-1-2-1").unwrap();
+    // 12 px under the first row, the 1 px rule, 12 px over the second.
+    assert_eq!(second.top() - first.bottom(), px(25.));
+}
