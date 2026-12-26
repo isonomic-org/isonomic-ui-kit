@@ -115,30 +115,37 @@ impl RenderOnce for ArtifactTile {
         };
         let click = self.on_click.clone();
 
+        // The box clips what it shows; the ring and shadow sit on a frame
+        // around it that doesn't, so keyboard focus can draw outside.
         let preview = div()
             .relative()
             .w_full()
-            .map(|mut this| {
-                this.style().aspect_ratio = Some(ARTIFACT_TILE_ASPECT);
-                this
-            })
+            .aspect_ratio(ARTIFACT_TILE_ASPECT)
             .rounded(radius)
-            .overflow_hidden()
             .bg(wash)
             .shadow(shadow)
             .debug_selector(|| "artifact-tile-preview".into())
-            .children(self.preview);
+            .child(
+                div()
+                    .size_full()
+                    .rounded(radius)
+                    .overflow_hidden()
+                    .children(self.preview),
+            )
+            .when(focused, |this| this.focus_ring_style(window, cx));
 
         v_flex()
             .id(self.id.clone())
             .test_support()
-            .role(Role::ListItem)
+            .when(clickable, |this| this.role(Role::Button))
             .aria_label(spoken)
             .min_w_0()
             .gap_2()
             .when_some(focus, |this, focus| this.track_focus(&focus))
             .when(clickable, |this| {
                 this.pressable(true)
+                    // Held down, the whole tile dips a little.
+                    .active(|this| this.opacity(0.85))
                     .on_hover(on_hover)
                     .on_click(move |event, window, cx| {
                         if let Some(click) = &click {
@@ -146,7 +153,7 @@ impl RenderOnce for ArtifactTile {
                         }
                     })
             })
-            .child(preview.when(focused, |this| this.focus_ring_style(window, cx)))
+            .child(preview)
             .child(
                 v_flex()
                     .min_w_0()

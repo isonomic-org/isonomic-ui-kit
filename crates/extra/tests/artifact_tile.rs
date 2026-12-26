@@ -36,3 +36,4 @@ fn the_preview_keeps_its_proportions_with_the_name_below(cx: &mut TestAppContext
         "{height}"
     );
 }
+

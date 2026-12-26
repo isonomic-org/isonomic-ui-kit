@@ -37,11 +37,11 @@ on a faint fill. Put four tiles in a row, `ARTIFACT_TILE_GAP` (14 px) apart.
 | `on_click` | Runs when the tile is clicked, or Enter or Space is pressed on it. |
 
 The name and the line each end in an ellipsis when space runs out. Under the
-pointer the box's edge firms up, and keyboard focus draws the ring around it.
-Tests find a tile by the id given to `new`, and its box by
-`artifact-tile-preview`.
+pointer the box's edge firms up, held down the tile dips, and keyboard focus
+draws the ring around the box. Tests find a tile by the id given to `new`,
+and the box by `artifact-tile-preview`.
 
 ## Accessibility
 
-A clickable tile is one Tab stop. A screen reader hears the name and the line
+A clickable tile is one Tab stop and reads as a button. A screen reader hears the name and the line
 together, such as "Quarterly plan, Document · today".
