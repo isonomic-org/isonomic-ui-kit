@@ -136,21 +136,18 @@ impl Render for CardStory {
                             .text_color(cx.theme().muted_foreground)
                             .child("SENDING"),
                     )
-                    .child(
-                h_flex()
-                    .items_stretch()
-                    .gap_2()
-                    .children(MODES.iter().enumerate().map(|(ix, (title, text))| {
-                        Card::new(("mode", ix))
-                            .flex_1()
-                            .selected(self.mode == ix)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.mode = ix;
-                                cx.notify();
-                            }))
-                            .header(CardHeader::new().title(*title).description(*text))
-                    })),
-                    ),
+                    .child(h_flex().items_stretch().gap_2().children(
+                        MODES.iter().enumerate().map(|(ix, (title, text))| {
+                            Card::new(("mode", ix))
+                                .flex_1()
+                                .selected(self.mode == ix)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.mode = ix;
+                                    cx.notify();
+                                }))
+                                .header(CardHeader::new().title(*title).description(*text))
+                        }),
+                    )),
             )
     }
 }

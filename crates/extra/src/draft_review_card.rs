@@ -26,9 +26,8 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, Focusable as _, FontWeight, HighlightStyle,
     InteractiveElement as _, InteractiveText, IntoElement, KeyDownEvent, Keystroke,
-    ParentElement as _, Render, SharedString, Styled as _,
-    StyledText, Subscription, Task, UnderlineStyle, Window, div, prelude::FluentBuilder as _, px,
-    relative,
+    ParentElement as _, Render, SharedString, Styled as _, StyledText, Subscription, Task,
+    UnderlineStyle, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{Unanswered, resting_shadow, unanswered_note};
@@ -440,53 +439,47 @@ impl Render for DraftReviewCard {
         let sending = self.phase == Phase::Sending;
         let this = cx.entity();
 
-        let header =
-            h_flex()
-                .items_start()
-                .gap_3()
-                .px(px(18.))
-                .py_4()
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .children(self.reference.clone().map(|reference| {
-                                    div().text_size(px(16.)).font_medium().child(reference)
-                                }))
-                                .children(self.status.clone().map(|status| {
-                                    div()
-                                        .flex_none()
-                                        .px_1p5()
-                                        .py_0p5()
-                                        .rounded(px(6.))
-                                        .bg(warning.opacity(0.14))
-                                        .text_color(warning)
-                                        .text_label()
-                                        .child(status)
-                                })),
-                        )
-                        .children(
-                            self.account
-                                .clone()
-                                .map(|account| div().truncate().text_color(quiet).child(account)),
-                        )
-                        .gap_0p5(
-                        ),
-                )
-                .children(
-                    self.amount
-                        .clone()
-                        .map(|amount| {
-                            div()
-                                .flex_none()
-                                .text_size(px(17.))
-                                .font_semibold()
-                                .child(amount)
-                        }),
-                );
+        let header = h_flex()
+            .items_start()
+            .gap_3()
+            .px(px(18.))
+            .py_4()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .children(self.reference.clone().map(|reference| {
+                                div().text_size(px(16.)).font_medium().child(reference)
+                            }))
+                            .children(self.status.clone().map(|status| {
+                                div()
+                                    .flex_none()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .rounded(px(6.))
+                                    .bg(warning.opacity(0.14))
+                                    .text_color(warning)
+                                    .text_label()
+                                    .child(status)
+                            })),
+                    )
+                    .children(
+                        self.account
+                            .clone()
+                            .map(|account| div().truncate().text_color(quiet).child(account)),
+                    )
+                    .gap_0p5(),
+            )
+            .children(self.amount.clone().map(|amount| {
+                div()
+                    .flex_none()
+                    .text_size(px(17.))
+                    .font_semibold()
+                    .child(amount)
+            }));
 
         let card = v_flex()
             .w_full()
@@ -667,11 +660,16 @@ impl Render for DraftReviewCard {
                 .text_size(px(15.))
                 .line_height(px(22.))
                 .child(
-                    InteractiveText::new("body-text", StyledText::new(text).with_highlights(highlights))
-                        .on_click(ranges, move |ix, window, cx| match (ix, url.as_ref()) {
+                    InteractiveText::new(
+                        "body-text",
+                        StyledText::new(text).with_highlights(highlights),
+                    )
+                    .on_click(ranges, move |ix, window, cx| {
+                        match (ix, url.as_ref()) {
                             (1, Some(url)) => cx.open_url(url),
                             _ => this.update(cx, |this, cx| this.edit(window, cx)),
-                        }),
+                        }
+                    }),
                 )
                 .into_any_element()
         };

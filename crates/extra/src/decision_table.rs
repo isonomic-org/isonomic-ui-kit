@@ -21,13 +21,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::common::KeyStopExt as _;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::TestSupportExt as _;
-use crate::common::KeyStopExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconNamed, Sizable as _, ThemeStyled as _, avatar::Avatar, h_flex, look,
-    v_flex,
+    ActiveTheme as _, Icon, IconNamed, Sizable as _, ThemeStyled as _, avatar::Avatar, h_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, Context, ElementId, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
@@ -1281,15 +1281,12 @@ impl Render for DecisionTable {
                                 .child(agent),
                         )
                     })
-                    .child(
-                        div()
-                            .text_body()
-                            .text_color(look::ink::subtle(cx))
-                            .child(match self.rules.len() {
-                                1 => "1 rule".to_string(),
-                                n => format!("{n} rules"),
-                            }),
-                    )
+                    .child(div().text_body().text_color(look::ink::subtle(cx)).child(
+                        match self.rules.len() {
+                            1 => "1 rule".to_string(),
+                            n => format!("{n} rules"),
+                        },
+                    ))
                     .child(
                         h_flex()
                             .gap(px(6.))
@@ -1314,7 +1311,7 @@ impl Render for DecisionTable {
                                     .child(self.policy.letter()),
                             )
                             .child(self.policy.word()),
-                    )
+                    ),
             )
             .child(self.render_request(cx))
             .child(
