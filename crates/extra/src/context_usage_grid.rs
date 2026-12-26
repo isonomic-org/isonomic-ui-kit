@@ -40,7 +40,7 @@ use isonomic_ui::{
     div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{panel, shell};
+use crate::common::panel;
 
 /// One thing inside a part, such as an attached file.
 #[derive(Debug, Clone)]
@@ -401,7 +401,7 @@ struct GridState {
 }
 
 /// The legend takes two columns once the card is at least this wide.
-const TWO_COLUMN_WIDTH: f32 = 384.;
+const TWO_COLUMN_WIDTH: f32 = 560.;
 
 /// How many columns the legend takes in a card `width` wide.
 fn legend_columns(width: f32) -> u16 {
@@ -564,7 +564,13 @@ impl RenderOnce for ContextUsageGrid {
                 let lit = hovered.is_none_or(|hovered| hovered == ix);
                 colors[ix].opacity(if lit { 1. } else { 0.3 })
             }
-            None if in_warning_zone(index, count, self.warn_at) => empty_warn,
+            // The inline meter tints its empty cells past the warning share;
+            // the full field leaves them plain and says so in the badge.
+            None if self.display == ContextDisplay::Inline
+                && in_warning_zone(index, count, self.warn_at) =>
+            {
+                empty_warn
+            }
             None => empty,
         };
 
@@ -676,23 +682,29 @@ impl RenderOnce for ContextUsageGrid {
                         eased_cell_color(part(&format!("cell-{index}")), target, window, cx)
                     })
                     .collect();
+                // A fine field of many columns takes small square cells.
+                let (size, gap, round) = if self.columns >= 30 {
+                    (px(8.), px(2.), px(2.))
+                } else {
+                    (px(16.), px(4.), px(3.))
+                };
                 v_flex()
                     .id(part("meter"))
-                    .gap(px(4.))
+                    .gap(gap)
                     .role(isonomic_ui::Role::Meter)
                     .aria_label(spoken)
                     .aria_numeric_value(used as f64)
                     .children(shown.chunks(self.columns).map(|chunk| {
                         let columns = self.columns;
                         h_flex()
-                            .gap(px(4.))
+                            .gap(gap)
                             .children(
-                                chunk.iter().map(|color| {
-                                    div().flex_1().h(px(16.)).rounded(px(3.)).bg(*color)
-                                }),
+                                chunk
+                                    .iter()
+                                    .map(|color| div().flex_1().h(size).rounded(round).bg(*color)),
                             )
                             // A short last row keeps the cells the same width.
-                            .children((chunk.len()..columns).map(|_| div().flex_1().h(px(16.))))
+                            .children((chunk.len()..columns).map(|_| div().flex_1().h(size)))
                     }))
                     .into_any_element()
             }
@@ -777,12 +789,24 @@ impl RenderOnce for ContextUsageGrid {
             None => (
                 tokens_words(used),
                 h_flex()
-                    .child(format!("of {}\u{a0}·\u{a0}", tokens_words(self.limit)))
-                    .child(RollingNumber::new(part("percent"), format!("{percent}%")))
-                    .child("\u{a0}full")
+                    .child(format!("of {} tokens", tokens_words(self.limit)))
                     .into_any_element(),
             ),
         };
+        let badge = div()
+            .flex_none()
+            .px_1p5()
+            .rounded(px(6.))
+            .bg(if warn {
+                warning.opacity(0.14)
+            } else {
+                look::ink::wash_strong(cx)
+            })
+            .text_color(if warn { warning } else { quiet })
+            .text_body()
+            .font_medium()
+            .child(RollingNumber::new(part("percent"), format!("{percent}%")).line_height(px(24.)));
+        let left = format!("{} left", tokens_words(self.limit.saturating_sub(used)));
         let zone = if self.display == ContextDisplay::Meter && !warn {
             format!(
                 "{} tokens left",
@@ -793,38 +817,35 @@ impl RenderOnce for ContextUsageGrid {
         };
 
         let model_tag = self.model.clone().map(|model| {
-            div()
+            h_flex()
                 .flex_none()
-                .h(px(20.))
+                .h(px(22.))
                 .px_2()
-                .flex()
-                .items_center()
-                .rounded_full()
+                .gap_1()
+                .rounded(px(6.))
                 .bg(look::ink::wash_strong(cx))
-                .font_family(mono.clone())
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_caption()
                 .text_color(ink)
+                .child(
+                    Icon::new(CatalogIcon::Asterisk)
+                        .size(px(12.))
+                        .text_color(quiet),
+                )
                 .child(model)
         });
         let head = h_flex()
             .mb_1()
-            .gap_3()
-            .justify_between()
+            .gap_2()
             .child(
-                h_flex()
+                div()
+                    .flex_1()
                     .min_w_0()
-                    .gap_2()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_body()
-                            .text_color(quiet)
-                            .child(self.title.clone()),
-                    )
-                    .children(model_tag),
+                    .truncate()
+                    .text_body_large()
+                    .font_medium()
+                    .child(self.title.clone()),
             )
+            .children(model_tag)
             .children(compact_button(false, cx));
 
         let rows: Vec<_> = self
@@ -868,7 +889,7 @@ impl RenderOnce for ContextUsageGrid {
                     .id(("part", ix))
                     .items_start()
                     .gap(px(10.))
-                    .py_1()
+                    .py_1p5()
                     .px_1()
                     .rounded(radius)
                     .bg(look::mix(wash.opacity(0.), wash, lit))
@@ -899,9 +920,9 @@ impl RenderOnce for ContextUsageGrid {
                     .child(
                         div()
                             .flex_none()
-                            .mt(px(5.))
-                            .size(px(10.))
-                            .rounded(px(3.))
+                            .mt(px(6.))
+                            .size(px(8.))
+                            .rounded(px(2.))
                             .bg(colors[ix]),
                     )
                     .child(
@@ -912,7 +933,13 @@ impl RenderOnce for ContextUsageGrid {
                                 h_flex()
                                     .gap_1()
                                     .min_w_0()
-                                    .child(div().min_w_0().truncate().child(budget.label.clone()))
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_body_large()
+                                            .child(budget.label.clone()),
+                                    )
                                     .when(budget.locked, |this| {
                                         this.child(
                                             Icon::new(CatalogIcon::LockedFilled)
@@ -932,34 +959,23 @@ impl RenderOnce for ContextUsageGrid {
                                         )
                                     }),
                             )
-                            // The detail line also holds Compact, so the
-                            // label keeps its room in a two-column legend.
-                            .when(budget.detail.is_some() || compact.is_some(), |this| {
+                            .when_some(budget.detail.clone(), |this, detail| {
                                 this.child(
-                                    h_flex()
-                                        .gap_2()
+                                    div()
                                         .min_w_0()
-                                        .when_some(budget.detail.clone(), |this, detail| {
-                                            this.child(
-                                                div()
-                                                    .flex_shrink_0()
-                                                    .min_w_0()
-                                                    .max_w_full()
-                                                    .truncate()
-                                                    .text_caption()
-                                                    .text_color(quiet)
-                                                    .child(detail),
-                                            )
-                                        })
-                                        .children(compact),
+                                        .truncate()
+                                        .text_caption()
+                                        .text_color(quiet)
+                                        .child(detail),
                                 )
                             }),
                     )
+                    // Compact sits on the part's line, just before its size.
+                    .children(compact.map(|compact| div().flex_none().child(compact)))
                     .child(
                         div()
                             .flex_none()
-                            .font_family(mono.clone())
-                            .text_caption()
+                            .text_body()
                             .line_height(px(20.))
                             .text_color(quiet)
                             .child(tokens_words(*tokens)),
@@ -1013,13 +1029,18 @@ impl RenderOnce for ContextUsageGrid {
 
         let action = self.action.map(|(label, handler)| {
             Button::new(part("action"))
-                .ghost()
-                .small()
-                .label(label)
+                .outline()
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .child(label)
+                        .child(Icon::new(IconName::ArrowRight).xsmall().text_color(quiet)),
+                )
                 .on_click(move |_, window, cx| handler(window, cx))
         });
+        let meter = self.display == ContextDisplay::Meter;
 
-        shell(cx)
+        panel(cx)
             .id(self.id.clone())
             .max_w(px(448.))
             .text_color(ink)
@@ -1027,54 +1048,58 @@ impl RenderOnce for ContextUsageGrid {
             .role(isonomic_ui::Role::Group)
             .aria_label(self.title.clone())
             .child(
-                panel(cx)
+                v_flex()
                     .p_4()
                     .child(head)
                     .child(
                         h_flex()
-                            .mb_4()
+                            .mb_3()
                             .items_baseline()
                             .gap_2()
                             .child(
                                 div()
                                     .flex_none()
-                                    .font_family(mono)
-                                    .text_size(px(32.))
-                                    .font_medium()
-                                    .text_color(if warn { warning } else { ink })
+                                    .text_size(px(25.))
+                                    .text_color(ink)
                                     .child(
                                         RollingNumber::new(part("used"), figure)
-                                            .line_height(px(40.)),
+                                            .line_height(px(36.)),
                                     ),
                             )
                             .child(
                                 div()
+                                    .flex_1()
                                     .min_w_0()
                                     .truncate()
                                     .text_body()
                                     .text_color(quiet)
                                     .child(caption),
-                            ),
+                            )
+                            .child(badge),
                     )
                     .child(field)
-                    .child(
-                        h_flex()
-                            .mt_3()
-                            .gap_1p5()
-                            .text_caption()
-                            .text_color(if warn { warning } else { quiet })
-                            .when(warn, |this| {
-                                this.child(
-                                    Icon::new(CatalogIcon::WarningFilled)
-                                        .size(px(14.))
-                                        .flex_none(),
-                                )
-                            })
-                            .child(div().min_w_0().child(zone)),
-                    ),
+                    // The meter spells out the zone under it; the cells leave
+                    // the room left to the footer.
+                    .when(meter, |this| {
+                        this.child(
+                            h_flex()
+                                .mt_3()
+                                .gap_1p5()
+                                .text_caption()
+                                .text_color(if warn { warning } else { quiet })
+                                .when(warn, |this| {
+                                    this.child(
+                                        Icon::new(CatalogIcon::WarningFilled)
+                                            .size(px(14.))
+                                            .flex_none(),
+                                    )
+                                })
+                                .child(div().min_w_0().child(zone)),
+                        )
+                    }),
             )
             .child({
-                // Two columns once the card is wide enough, one below that.
+                // One column, or two once the card is wide enough.
                 let columns = legend_columns(legend_width);
                 let measure = state.clone();
                 div()
@@ -1082,9 +1107,8 @@ impl RenderOnce for ContextUsageGrid {
                     .grid()
                     .grid_cols(columns)
                     .gap_x_4()
-                    .gap_y_1()
                     .px_3()
-                    .py_3()
+                    .pb_3()
                     .children(rows)
                     .child(
                         canvas(
@@ -1103,7 +1127,24 @@ impl RenderOnce for ContextUsageGrid {
                         .inset_0(),
                     )
             })
-            .children(action.map(|action| h_flex().px_1p5().pb_1p5().child(action)))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .pl_4()
+                    .pr_2()
+                    .py_2()
+                    .min_h(px(44.))
+                    .border_t_1()
+                    .border_color(look::ink::hairline(cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_body()
+                            .text_color(if warn { warning } else { quiet })
+                            .child(left),
+                    )
+                    .children(action),
+            )
             .refine_style(&self.style)
             .into_any_element()
     }
@@ -1178,9 +1219,9 @@ mod tests {
     #[test]
     fn the_legend_takes_two_columns_on_a_wide_card() {
         assert_eq!(legend_columns(0.), 1);
-        assert_eq!(legend_columns(383.), 1);
-        assert_eq!(legend_columns(384.), 2);
-        assert_eq!(legend_columns(448.), 2);
+        assert_eq!(legend_columns(448.), 1);
+        assert_eq!(legend_columns(559.), 1);
+        assert_eq!(legend_columns(560.), 2);
     }
 
     #[test]
