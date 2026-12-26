@@ -210,7 +210,7 @@ impl RenderOnce for OtpInput {
                                         .debug_selector(move || format!("otp-dash-{ix}"))
                                         .w_2()
                                         .h(px(1.))
-                                        .bg(crate::look::ink::faint(cx))
+                                        .bg(crate::look::ink::faint_mark(cx))
                                         .into_any_element()
                                 });
                                 dash.into_iter().chain(std::iter::once(

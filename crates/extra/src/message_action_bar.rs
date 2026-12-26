@@ -811,7 +811,12 @@ impl RenderOnce for MessageActionBar {
                     div()
                         .px_0p5()
                         .text_caption()
-                        .text_color(quiet)
+                        // The bar rests at 0.85, so the counter starts that much
+                        // firmer and reads as the muted ink, past 4.5:1, at rest.
+                        .text_color({
+                            let ink = look::ink::muted(cx);
+                            ink.alpha((ink.a / 0.85).min(1.))
+                        })
                         .child(format!("{} / {count}", version + 1)),
                 ))
                 .child(

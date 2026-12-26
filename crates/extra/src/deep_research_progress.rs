@@ -1208,7 +1208,7 @@ impl DeepResearchProgress {
                                 SectionStatus::Writing if running => {
                                     this.child(Spinner::new().arc().with_size(px(12.)).color(blue))
                                 }
-                                _ => this.child(dashed(look::ink::faint(cx))),
+                                _ => this.child(dashed(look::ink::faint_mark(cx))),
                             }),
                     )
                     .child(

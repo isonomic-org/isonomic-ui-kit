@@ -550,7 +550,7 @@ impl VoiceCallMonitor {
     fn part_colors(&self, cx: &App) -> [Hsla; 5] {
         let theme = cx.theme();
         [
-            look::ink::faint(cx),
+            look::ink::faint_mark(cx),
             theme.chart_4,
             self.agent_color(cx),
             theme.chart_5,
@@ -1081,7 +1081,7 @@ impl VoiceCallMonitor {
                     .bottom(px(-3.))
                     .left(relative_w(budget as f32 / scale))
                     .w(px(1.))
-                    .bg(look::ink::faint(cx)),
+                    .bg(look::ink::faint_mark(cx)),
             );
         let legend = latency.map(|l| {
             let mut items = Vec::new();

@@ -1129,7 +1129,7 @@ impl AgentRouter {
                         if chosen {
                             theme.info
                         } else {
-                            look::ink::faint(cx)
+                            look::ink::faint_mark(cx)
                         },
                         cx,
                     ))

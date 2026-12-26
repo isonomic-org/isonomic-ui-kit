@@ -221,7 +221,7 @@ fn waveform(
         _ => 0.,
     };
     let rtl = LayoutDirection::global(cx).is_rtl();
-    let (front, back) = (cx.theme().primary, look::ink::faint(cx));
+    let (front, back) = (cx.theme().primary, look::ink::faint_mark(cx));
     let bars = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {

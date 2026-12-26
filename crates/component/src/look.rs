@@ -164,7 +164,7 @@ pub mod ink {
         let fg = cx.theme().foreground;
         fg.alpha(
             fg.a * if cx.theme().mode.is_dark() {
-                0.56
+                0.43
             } else {
                 0.51
             },
@@ -187,13 +187,20 @@ pub mod ink {
         readable_quiet(cx)
     }
 
+    /// Quiet marks that are not text: dashes, rules, unplayed bars, idle bars
+    /// in a chart. Text uses [`faint`] instead.
+    pub fn faint_mark(cx: &App) -> Hsla {
+        let fg = cx.theme().foreground;
+        fg.alpha(fg.a * 0.32)
+    }
+
     /// The lightest ink that still reads at 4.5:1: about #757575 on white and
-    /// #8a8a8a on the dark page.
+    /// #848484 on the dark page.
     fn readable_quiet(cx: &App) -> Hsla {
         let fg = cx.theme().foreground;
         fg.alpha(
             fg.a * if cx.theme().mode.is_dark() {
-                0.56
+                0.53
             } else {
                 0.62
             },
@@ -724,50 +731,74 @@ mod tests {
         assert_eq!(layer(1., 2., 0., hsla(0., 0., 0., 1.)).blur_radius, px(1.));
     }
 
-    #[gpui::test]
-    fn placeholders_are_lighter_than_hints(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::init);
-        cx.update(|cx| {
-            assert!(ink::placeholder(cx).a < ink::subtle(cx).a);
-        });
+    fn luminance(c: gpui::Rgba) -> f32 {
+        let lin = |v: f32| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
     }
 
-    /// Placeholders, counters and time stamps still read at 4.5:1 on the
-    /// page, in light and in dark.
+    /// `top` laid over the solid `under`.
+    fn over(top: Hsla, under: gpui::Rgba) -> gpui::Rgba {
+        let t = top.to_rgb();
+        let mix = |a: f32, b: f32| a * top.a + b * (1. - top.a);
+        gpui::Rgba {
+            r: mix(t.r, under.r),
+            g: mix(t.g, under.g),
+            b: mix(t.b, under.b),
+            a: 1.,
+        }
+    }
+
+    /// The contrast of `ink` laid over the solid `under`.
+    fn contrast(ink: Hsla, under: gpui::Rgba) -> f32 {
+        let (a, b) = (luminance(over(ink, under)), luminance(under));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// Placeholders sit a step under hint text in either mode, so they never
+    /// read as a value.
     #[gpui::test]
-    fn the_quietest_text_still_reads(cx: &mut gpui::TestAppContext) {
-        fn luminance(c: gpui::Rgba) -> f32 {
-            let lin = |v: f32| {
-                if v <= 0.04045 {
-                    v / 12.92
-                } else {
-                    ((v + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-        }
-        fn over(top: Hsla, under: Hsla) -> gpui::Rgba {
-            let (t, u) = (top.to_rgb(), under.to_rgb());
-            let mix = |a: f32, b: f32| a * top.a + b * (1. - top.a);
-            gpui::Rgba {
-                r: mix(t.r, u.r),
-                g: mix(t.g, u.g),
-                b: mix(t.b, u.b),
-                a: 1.,
-            }
-        }
+    fn placeholders_are_lighter_than_hints(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);
         for mode in [crate::ThemeMode::Light, crate::ThemeMode::Dark] {
             cx.update(|cx| {
                 crate::Theme::change(mode, None, cx);
-                let page = cx.theme().background;
+                let page = cx.theme().background.to_rgb();
+                let (quiet, hint) = (
+                    contrast(ink::placeholder(cx), page),
+                    contrast(ink::subtle(cx), page),
+                );
+                assert!(quiet < hint - 0.1, "{mode:?}: {quiet:.2} vs {hint:.2}");
+            });
+        }
+    }
+
+    /// Placeholders, counters and time stamps still read at 4.5:1 on the
+    /// page and on a field, in light and in dark.
+    #[gpui::test]
+    fn the_quietest_text_still_reads(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        for mode in [crate::ThemeMode::Light, crate::ThemeMode::Dark] {
+            cx.update(|cx| {
+                crate::Theme::change(mode, None, cx);
+                let page = cx.theme().background.to_rgb();
+                let field = over(cx.theme().input_background(), page);
                 for (name, ink) in [
                     ("placeholder", ink::placeholder(cx)),
                     ("faint", ink::faint(cx)),
                 ] {
-                    let (a, b) = (luminance(over(ink, page)), luminance(page.to_rgb()));
-                    let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
-                    assert!(ratio >= 4.5, "{name} in {mode:?} reads at {ratio:.2}:1");
+                    for (under_name, under) in [("page", page), ("field", field)] {
+                        let ratio = contrast(ink, under);
+                        assert!(
+                            ratio >= 4.5,
+                            "{name} on the {under_name} in {mode:?} reads at {ratio:.2}:1"
+                        );
+                    }
                 }
             });
         }
