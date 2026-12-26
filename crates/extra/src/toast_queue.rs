@@ -16,6 +16,7 @@
 
 use std::time::Duration;
 
+use isonomic_ui::base::LogicalStyledExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look;
 use isonomic_ui::component::{
@@ -26,13 +27,16 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    Context, ElementId, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Task, Window, div, prelude::FluentBuilder as _,
-    px,
+    App, Context, ElementId, Entity, EventEmitter, InteractiveElement as _, IntoElement,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Tone, lifted_shadow};
+use crate::common::Tone;
+
+/// How far a [`ToastQueue::layer`] sits in from the window's edges.
+pub const TOAST_INSET: f32 = 16.;
 
 /// One notice.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +199,19 @@ impl Default for ToastQueue {
 }
 
 impl ToastQueue {
+    /// The queue placed where notices go: the bottom end corner of the
+    /// element it is added to, 16px in. Up there they would cover a page's
+    /// header and the actions on its first rows. Add it as the last child of
+    /// a window-filling, `relative` root so it sits above the page.
+    pub fn layer(queue: &Entity<Self>, cx: &App) -> impl IntoElement {
+        div()
+            .absolute()
+            .bottom(px(TOAST_INSET))
+            .inset_e(px(TOAST_INSET), cx)
+            .debug_selector(|| "toast-layer".into())
+            .child(queue.clone())
+    }
+
     /// Create an empty queue showing three at a time.
     pub fn new() -> Self {
         Self::default()
@@ -321,7 +338,8 @@ impl Render for ToastQueue {
         let theme = cx.theme();
         let fill = theme.popover;
         let quiet = theme.muted_foreground;
-        let shadow = lifted_shadow(cx);
+        // Notices float over the page like a popover.
+        let shadow = look::surface::floating(cx);
         let (shown, waiting) = shown_and_waiting(self.entries.len(), self.room);
         let start = self.entries.len() - shown;
         // Folded, only the newest shows in full; the pointer opens them out.
