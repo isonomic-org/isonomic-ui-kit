@@ -27,6 +27,8 @@ pub struct TextViewStyle {
     table: StyleRefinement,
     table_head: StyleRefinement,
     table_cell: StyleRefinement,
+    /// Over `table_cell`, for the first cell of each body row.
+    table_lead_cell: StyleRefinement,
     inline_code: HighlightStyle,
     /// Explicit inline code refinements, applied after theme and surface colors.
     inline_code_style: StyleRefinement,
@@ -65,6 +67,7 @@ impl PartialEq for TextViewStyle {
             && self.table == other.table
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
+            && self.table_lead_cell == other.table_lead_cell
             && self.inline_code == other.inline_code
             && self.inline_code_style == other.inline_code_style
             && self.list_style == other.list_style
@@ -112,6 +115,7 @@ impl TextViewStyle {
             table: StyleRefinement::default(),
             table_head: StyleRefinement::default(),
             table_cell: StyleRefinement::default(),
+            table_lead_cell: StyleRefinement::default(),
             inline_code: HighlightStyle {
                 background_color: Some(colors.accent),
                 ..Default::default()
@@ -301,6 +305,13 @@ impl TextViewStyle {
         self
     }
 
+    /// Sets extra style for the first cell of each body row, over the cell
+    /// style: a row's name column, for instance, set in a heavier weight.
+    pub fn with_table_lead_cell(mut self, style: StyleRefinement) -> Self {
+        self.table_lead_cell = style;
+        self
+    }
+
     /// Sets the background of a table body row while the pointer is over it.
     ///
     /// The header row does not highlight. Without this, table rows have no
@@ -387,6 +398,11 @@ impl TextViewStyle {
     /// The style refinement for table cells.
     pub fn table_cell(&self) -> &StyleRefinement {
         &self.table_cell
+    }
+
+    /// The style refinement for the first cell of each table body row.
+    pub fn table_lead_cell(&self) -> &StyleRefinement {
+        &self.table_lead_cell
     }
 
     /// The background of a hovered table body row, if rows highlight on hover.

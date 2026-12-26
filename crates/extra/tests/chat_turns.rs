@@ -1,39 +1,59 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! An assistant's turn opens with a header row and a person's does not, in
-//! a headless window.
+//! Turn headers, and the row under a turn, in a headless window.
 
 use isonomic_ui::{
-    Context, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext, Window, div, px,
+    Context, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
+    TestAppContext, Window, div, px,
 };
 use isonomic_ui_extra::chat_thread::{ChatThread, Speaker, ThreadMessage};
 
-struct Thread(Speaker);
+struct Thread(Speaker, bool);
 
 impl Render for Thread {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(480.)).h(px(320.)).child(ChatThread::new(
-            "thread",
-            vec![
-                ThreadMessage::new("one", self.0, "Close March for the Lisbon office.", 0)
-                    .model("Fast"),
-            ],
-        ))
+        div().w(px(480.)).h(px(320.)).child(
+            ChatThread::new(
+                "thread",
+                vec![
+                    ThreadMessage::new("one", self.0, "Close March for the Lisbon office.", 0)
+                        .model("Fast")
+                        .below(div().w(px(28.)).h(px(28.)).debug_selector(|| "copy".into())),
+                ],
+            )
+            .headers(self.1),
+        )
     }
 }
 
 #[isonomic_ui::test]
-fn only_the_assistant_has_a_header_row(cx: &mut TestAppContext) {
+fn with_headers_on_only_the_assistant_has_a_header_row(cx: &mut TestAppContext) {
     cx.update(isonomic_ui::init);
-    let (_, assistant) = cx.add_window_view(|_, _| Thread(Speaker::Assistant));
+    let (_, assistant) = cx.add_window_view(|_, _| Thread(Speaker::Assistant, true));
     assistant.update(|window, cx| window.draw(cx).clear(cx));
     let header = assistant
         .debug_bounds("chat-turn-header")
         .expect("an assistant's header");
     assert_eq!(header.size.height, px(16.), "{header:?}");
 
-    let (_, person) = cx.add_window_view(|_, _| Thread(Speaker::Person));
+    let (_, person) = cx.add_window_view(|_, _| Thread(Speaker::Person, true));
     person.update(|window, cx| window.draw(cx).clear(cx));
     assert!(person.debug_bounds("chat-turn-header").is_none());
+}
+
+#[isonomic_ui::test]
+fn a_reply_has_no_header_and_its_actions_sit_under_it(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (_, assistant) = cx.add_window_view(|_, _| Thread(Speaker::Assistant, false));
+    assistant.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(assistant.debug_bounds("chat-turn-header").is_none());
+    let below = assistant
+        .debug_bounds("chat-turn-below")
+        .expect("a row under the reply");
+    let copy = assistant.debug_bounds("copy").unwrap();
+    assert_eq!(below.size.height, px(28.));
+    assert!(copy.top() >= below.top() && copy.bottom() <= below.bottom());
+    // The reply's text sits above the row.
+    assert!(below.top() > px(20.), "{below:?}");
 }

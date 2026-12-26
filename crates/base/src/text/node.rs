@@ -4608,6 +4608,9 @@ impl BlockNode {
                             .px_3()
                             .py(px(7.))
                             .refine_style(&style.table_cell())
+                            .when(ix == 0 && row_ix > 0, |this| {
+                                this.refine_style(style.table_lead_cell())
+                            })
                             .children(content)
                             .into_any_element(),
                     )

@@ -480,6 +480,7 @@ pub(super) fn resolve_component_style(
     let table = refined(themed.table().clone(), &legacy.table);
     let table_head = refined(themed.table_head().clone(), &legacy.table_head);
     let table_cell = refined(themed.table_cell().clone(), &legacy.table_cell);
+    let table_lead_cell = refined(themed.table_lead_cell().clone(), &legacy.table_lead_cell);
 
     let mut inline_code = themed.inline_code();
     refine_highlight_style(&mut inline_code, legacy.inline_code);
@@ -519,6 +520,7 @@ pub(super) fn resolve_component_style(
         .with_table(table)
         .with_table_head(table_head)
         .with_table_cell(table_cell)
+        .with_table_lead_cell(table_lead_cell)
         .with_inline_code(inline_code)
         .with_dark(is_dark);
     style

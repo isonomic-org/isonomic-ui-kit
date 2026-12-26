@@ -20,13 +20,14 @@ use isonomic_ui::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     message::MessageAlignment,
+    text::TextViewStyle,
     v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, hsla,
-    prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, AnyElement, App, ElementId, FontWeight, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
+    div, hsla, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{panel, shell};
@@ -87,6 +88,7 @@ pub struct ThreadMessage {
     model: Option<SharedString>,
     streaming: bool,
     rich: Option<AnyElement>,
+    below: Option<AnyElement>,
 }
 
 impl ThreadMessage {
@@ -106,6 +108,7 @@ impl ThreadMessage {
             model: None,
             streaming: false,
             rich: None,
+            below: None,
         }
     }
 
@@ -127,11 +130,54 @@ impl ThreadMessage {
         self
     }
 
+    /// Put this element under the turn, outside its bubble and in the sans:
+    /// the reply's action row, task or file chips. An assistant's turn
+    /// without a header row ends that line with its time.
+    pub fn below(mut self, below: impl IntoElement) -> Self {
+        self.below = Some(below.into_any_element());
+        self
+    }
+
     /// Show this element instead of the text: a card, a list, a table.
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.rich = Some(content.into_any_element());
         self
     }
+}
+
+/// How text inside a reply is set when it is drawn with the kit's text view
+/// and passed to [`ThreadMessage::content`]: tables run the column's full
+/// width with hairlines between rows only, a 12/16 muted header, and sans
+/// 13/20 cells with a medium first column.
+pub fn reply_text_style(cx: &App) -> TextViewStyle {
+    let theme = cx.theme();
+    let sans = theme.font_family.clone();
+    TextViewStyle::default()
+        .table(
+            StyleRefinement::default()
+                .w_full()
+                .border_0()
+                .rounded(px(0.))
+                .bg(isonomic_ui::transparent_black())
+                .font_family(sans)
+                .text_size(px(13.))
+                .line_height(px(20.)),
+        )
+        .table_head(
+            StyleRefinement::default()
+                .bg(isonomic_ui::transparent_black())
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::NORMAL)
+                .text_color(theme.muted_foreground),
+        )
+        .table_cell(
+            StyleRefinement::default()
+                .px_2()
+                .py(px(6.))
+                .border_color(isonomic_ui::transparent_black()),
+        )
+        .table_lead_cell(StyleRefinement::default().font_weight(FontWeight::MEDIUM))
 }
 
 /// The height of a line of message text.
@@ -297,6 +343,7 @@ pub struct ChatThread {
     assistant_name: SharedString,
     person_name: SharedString,
     height: Option<Pixels>,
+    headers: bool,
     bare: bool,
     column_width: Option<Pixels>,
     footer: Option<AnyElement>,
@@ -319,6 +366,7 @@ impl ChatThread {
             assistant_name: "Assistant".into(),
             person_name: "You".into(),
             height: None,
+            headers: false,
             bare: false,
             column_width: Some(CHAT_COLUMN_WIDTH),
             footer: None,
@@ -339,6 +387,14 @@ impl ChatThread {
     /// How much room the turns get.
     pub fn density(mut self, density: Density) -> Self {
         self.density = density;
+        self
+    }
+
+    /// Open each run of assistant turns with a header row (a mark, the
+    /// name, the model and time), default is false: replies are plain text
+    /// with their time under them.
+    pub fn headers(mut self, headers: bool) -> Self {
+        self.headers = headers;
         self
     }
 
@@ -526,12 +582,12 @@ impl RenderOnce for ChatThread {
                 );
             }
 
-            // The assistant's turns open with a header row: a small mark, the
-            // name, then the model and time in faint ink. A person's turns are
-            // bubbles with no header.
+            // With headers on, the assistant's turns open with a header row: a
+            // small mark, the name, then the model and time in faint ink. A
+            // person's turns are bubbles with no header.
             let faint = isonomic_ui::component::look::ink::faint(cx);
             let mark = cx.theme().magenta;
-            let header = (!place.grouped && !person).then(|| {
+            let header = (self.headers && !place.grouped && !person).then(|| {
                 h_flex()
                     .debug_selector(|| "chat-turn-header".into())
                     .items_center()
@@ -639,6 +695,31 @@ impl RenderOnce for ChatThread {
                 )
             };
 
+            // Under the turn, outside its bubble and in the sans: the caller's
+            // row, then, on an assistant's turn with no header, the time.
+            let stamp = (!self.headers && !person).then(|| {
+                div()
+                    .flex_none()
+                    .text_caption()
+                    .text_color(faint)
+                    .child(match &message.model {
+                        Some(model) => format!("{model} \u{b7} {time}"),
+                        None => time.clone(),
+                    })
+            });
+            let under = (message.below.is_some() || stamp.is_some()).then(|| {
+                h_flex()
+                    .debug_selector(|| "chat-turn-below".into())
+                    .min_h(px(28.))
+                    .items_center()
+                    .gap_2()
+                    .font_family(cx.theme().font_family.clone())
+                    .text_body()
+                    .text_color(ink)
+                    .when(person, |this| this.justify_end())
+                    .children(message.below)
+                    .children(stamp)
+            });
             let article = h_flex()
                 .id(turn("turn"))
                 .test_support()
@@ -664,7 +745,8 @@ impl RenderOnce for ChatThread {
                             }
                         })
                         .children(header)
-                        .child(content),
+                        .child(content)
+                        .children(under),
                 );
             if still || settled.contains(&message.id) {
                 rows.push(article.into_any_element());
