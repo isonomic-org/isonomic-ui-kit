@@ -17,7 +17,7 @@ use std::time::Duration;
 use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    IntoElement, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
@@ -40,8 +40,8 @@ pub enum PlaceholderShape {
     },
     /// An assistant's answer: a small mark beside this many paragraphs.
     Answer(usize),
-    /// A list of this many rows: a small icon, a title and a trailing
-    /// meta, divided by hairlines.
+    /// A list of this many rows: a small icon, a title over a shorter
+    /// line and a trailing meta, divided by hairlines.
     List(usize),
     /// Cards side by side, this many across.
     Cards(usize),
@@ -102,6 +102,7 @@ pub struct LoadingPlaceholder {
     shape: PlaceholderShape,
     repeat: usize,
     label: SharedString,
+    row_inset: Pixels,
 }
 
 impl LoadingPlaceholder {
@@ -113,12 +114,20 @@ impl LoadingPlaceholder {
             shape,
             repeat: 1,
             label: "Loading".into(),
+            row_inset: px(0.),
         }
     }
 
     /// Stack the shape this many times, as for a list.
     pub fn repeat(mut self, count: usize) -> Self {
         self.repeat = count.max(1);
+        self
+    }
+
+    /// Pad a list's rows on both sides by this much, so its hairlines can
+    /// run edge to edge across a card while the shapes stay inset.
+    pub fn row_inset(mut self, inset: impl Into<Pixels>) -> Self {
+        self.row_inset = inset.into();
         self
     }
 
@@ -157,7 +166,7 @@ fn card(color: Hsla, line: Hsla) -> isonomic_ui::Div {
         .child(bar(color, 0.7, 9.))
 }
 
-fn shape(shape: PlaceholderShape, color: Hsla, line: Hsla) -> AnyElement {
+fn shape(shape: PlaceholderShape, color: Hsla, line: Hsla, inset: Pixels) -> AnyElement {
     match shape {
         PlaceholderShape::Answer(paragraphs) => {
             h_flex()
@@ -189,15 +198,27 @@ fn shape(shape: PlaceholderShape, color: Hsla, line: Hsla) -> AnyElement {
                 let (title, meta) = list_row_widths(ix);
                 h_flex()
                     .w_full()
-                    .h(px(40.))
+                    .h(px(56.))
+                    .items_start()
+                    .pt(px(16.))
+                    .px(inset)
                     .gap_3()
                     .when(ix > 0, |this| this.border_t_1().border_color(line))
                     .child(div().size(px(16.)).flex_none().rounded(px(4.)).bg(color))
-                    .child(div().flex_1().child(bar(color, title, 10.)))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .pt(px(3.))
+                            .gap(px(8.))
+                            .child(bar(color, title, 10.))
+                            .child(bar(color, title * 0.66, 8.)),
+                    )
                     .child(
                         div()
                             .w(relative(meta))
+                            .max_w(px(20.))
                             .flex_none()
+                            .pt(px(4.))
                             .child(bar(color, 1., 8.)),
                     )
             }))
@@ -252,7 +273,8 @@ fn shape(shape: PlaceholderShape, color: Hsla, line: Hsla) -> AnyElement {
 
 impl RenderOnce for LoadingPlaceholder {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let color = cx.theme().muted;
+        // Solid enough to read on a white card, as the content will.
+        let color = cx.theme().foreground.opacity(0.075);
         let line = cx.theme().border;
         let still = cx.reduce_motion();
         let shapes = v_flex()
@@ -261,7 +283,7 @@ impl RenderOnce for LoadingPlaceholder {
             .gap_4()
             .role(Role::ProgressIndicator)
             .aria_label(self.label.clone())
-            .children((0..self.repeat).map(|_| shape(self.shape, color, line)))
+            .children((0..self.repeat).map(|_| shape(self.shape, color, line, self.row_inset)))
             .refine_style(&self.style);
         if still {
             shapes.into_any_element()

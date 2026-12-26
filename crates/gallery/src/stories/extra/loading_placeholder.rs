@@ -4,20 +4,38 @@
 //! Gallery story for the loading placeholder.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, IconName, TextRole as _, h_flex, look,
+    tab::{Tab, TabBar},
+    v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, div, px,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_extra::loading_placeholder::{LoadingPlaceholder, PlaceholderShape};
 
-/// Each shape the placeholder takes while a bookkeeping dashboard loads.
-pub struct LoadingPlaceholderStory;
+/// The runs the card lists once they have loaded.
+const RUNS: [(&str, &str, &str); 5] = [
+    ("Match March receipts", "212 matched, 4 left", "2m"),
+    ("Close the books", "Ledger balanced", "14m"),
+    ("Chase overdue invoices", "6 reminders sent", "1h"),
+    ("Import the bank feed", "318 lines", "3h"),
+    ("Check VAT codes", "No changes", "1d"),
+];
+
+/// A card that switches between its rows and the placeholder standing in
+/// for them, then each shape the placeholder takes while a bookkeeping
+/// dashboard loads.
+pub struct LoadingPlaceholderStory {
+    /// Whether the card shows the placeholder instead of its rows.
+    loading: bool,
+}
 
 impl LoadingPlaceholderStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self)
+        cx.new(|_| Self { loading: true })
     }
 }
 
@@ -37,10 +55,75 @@ impl Story for LoadingPlaceholderStory {
 
 impl Render for LoadingPlaceholderStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quiet = cx.theme().muted_foreground;
+        let (quiet, line, ground) = {
+            let theme = cx.theme();
+            (theme.muted_foreground, theme.border, theme.background)
+        };
+        let shadow = look::surface::resting(cx);
         let caption = |text: &'static str| div().text_xs().text_color(quiet).child(text);
+        let rows = RUNS.iter().enumerate().map(|(ix, (title, detail, age))| {
+            h_flex()
+                .h(px(56.))
+                .items_start()
+                .pt(px(10.))
+                .px_4()
+                .gap_3()
+                .when(ix > 0, |this| this.border_t_1().border_color(line))
+                .child(
+                    Icon::new(IconName::CircleCheck)
+                        .size(px(16.))
+                        .mt(px(2.))
+                        .text_color(quiet),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().text_body().child(*title))
+                        .child(div().text_caption().text_color(quiet).child(*detail)),
+                )
+                .child(div().text_caption().text_color(quiet).child(*age))
+        });
+        let card = v_flex()
+            .w(px(424.))
+            .rounded(px(12.))
+            .bg(ground)
+            .shadow(shadow)
+            .child(
+                h_flex()
+                    .justify_between()
+                    .pl_4()
+                    .pr(px(12.))
+                    .h(px(48.))
+                    .border_b_1()
+                    .border_color(line)
+                    .child(div().text_title().child("Recent runs"))
+                    .child(
+                        TabBar::new("runs-view")
+                            .segmented()
+                            .selected_index(usize::from(self.loading))
+                            .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                                this.loading = *ix == 1;
+                                cx.notify();
+                            }))
+                            .child(Tab::new().label("Data"))
+                            .child(Tab::new().label("Loading")),
+                    ),
+            )
+            .child(div().map(|this| {
+                if self.loading {
+                    this.child(
+                        LoadingPlaceholder::new("runs", PlaceholderShape::List(5))
+                            .row_inset(px(16.))
+                            .label("Loading recent runs"),
+                    )
+                } else {
+                    this.children(rows)
+                }
+            }));
         v_flex()
             .gap_6()
+            .child(card)
             .child(
                 h_flex()
                     .items_start()
