@@ -415,75 +415,78 @@ impl SettingPage {
             .id(ix)
             .size_full()
             .child(
-                div()
+                v_flex()
                     .p_4()
+                    .gap_3()
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .refine_style(&self.header_style)
+                    // In a column, each line keeps to it, centred.
+                    .when(column.is_some(), |this| this.items_center())
                     .child(
-                        v_flex()
+                        h_flex()
                             .w_full()
-                            .gap_3()
-                            .when_some(column, |this, width| this.max_w(width).mx_auto())
+                            .when_some(column, |this, width| this.max_w(width))
+                            .flex_row_dir(cx)
+                            .justify_between()
                             .child(
                                 h_flex()
                                     .flex_row_dir(cx)
-                                    .justify_between()
-                                    .child(
-                                        h_flex()
-                                            .flex_row_dir(cx)
-                                            .gap_1()
-                                            .map(|this| match trail {
-                                                Some(trail) => this.child(
-                                                    self.render_breadcrumb(trail, &selection),
-                                                ),
-                                                None => this
-                                                    .when(chrome.back, |this| {
-                                                        this.child(self.render_back(&selection))
-                                                    })
-                                                    .child(self.title.clone()),
+                                    .gap_1()
+                                    .map(|this| match trail {
+                                        Some(trail) => {
+                                            this.child(self.render_breadcrumb(trail, &selection))
+                                        }
+                                        None => this
+                                            .when(chrome.back, |this| {
+                                                this.child(self.render_back(&selection))
                                             })
-                                            .when_some(
-                                                self.title_suffix.clone(),
-                                                |this, suffix| this.child(suffix(window, cx)),
-                                            ),
-                                    )
-                                    .child(
-                                        h_flex()
-                                            .flex_row_dir(cx)
-                                            .gap_1()
-                                            .when_some(header_end, |this, end| {
-                                                this.child(end(window, cx))
-                                            })
-                                            .when(self.is_resettable(&query, cx), |this| {
-                                                this.child(
-                                                    Button::new("reset")
-                                                        .icon(IconName::Undo2)
-                                                        .ghost()
-                                                        .small()
-                                                        .tooltip(t!("Settings.Reset All"))
-                                                        .on_click({
-                                                            let page = self.clone();
-                                                            let query = query.clone();
-                                                            move |_, window, cx| {
-                                                                page.reset_all(&query, window, cx);
-                                                            }
-                                                        }),
-                                                )
-                                            }),
-                                    ),
+                                            .child(self.title.clone()),
+                                    })
+                                    .when_some(self.title_suffix.clone(), |this, suffix| {
+                                        this.child(suffix(window, cx))
+                                    }),
                             )
-                            .when_some(self.description.clone(), |this, description| {
-                                this.child(
-                                    Label::new(description)
-                                        .text_sm()
-                                        .text_color(cx.theme().muted_foreground),
-                                )
-                            })
-                            .when_some(chrome.tab_ix, |this, tab_ix| {
-                                this.child(self.render_tabs(ix, tab_ix, &selection))
-                            }),
-                    ),
+                            .child(
+                                h_flex()
+                                    .flex_row_dir(cx)
+                                    .gap_1()
+                                    .when_some(header_end, |this, end| this.child(end(window, cx)))
+                                    .when(self.is_resettable(&query, cx), |this| {
+                                        this.child(
+                                            Button::new("reset")
+                                                .icon(IconName::Undo2)
+                                                .ghost()
+                                                .small()
+                                                .tooltip(t!("Settings.Reset All"))
+                                                .on_click({
+                                                    let page = self.clone();
+                                                    let query = query.clone();
+                                                    move |_, window, cx| {
+                                                        page.reset_all(&query, window, cx);
+                                                    }
+                                                }),
+                                        )
+                                    }),
+                            ),
+                    )
+                    .when_some(self.description.clone(), |this, description| {
+                        this.child(
+                            Label::new(description)
+                                .w_full()
+                                .when_some(column, |this, width| this.max_w(width))
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground),
+                        )
+                    })
+                    .when_some(chrome.tab_ix, |this, tab_ix| {
+                        this.child(
+                            div()
+                                .w_full()
+                                .when_some(column, |this, width| this.max_w(width))
+                                .child(self.render_tabs(ix, tab_ix, &selection)),
+                        )
+                    }),
             )
             .child(
                 div()

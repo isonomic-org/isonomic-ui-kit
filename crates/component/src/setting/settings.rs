@@ -110,7 +110,7 @@ impl Settings {
         self
     }
 
-    /// Lay the pages on an inset white panel (8 px in, radius 12, a 1 px
+    /// Lay the pages on an inset panel in the page colour (8 px in, radius 12, a 1 px
     /// border) over the window's grey, beside the sidebar; default is false.
     pub fn panel(mut self, panel: bool) -> Self {
         self.panel = panel;
@@ -609,7 +609,7 @@ impl RenderOnce for Settings {
             )
             .child(
                 resizable_panel().child(
-                    // On a panel the pages sit on a white sheet inset from the
+                    // On a panel the pages sit on a sheet in the page colour, inset from the
                     // window's grey; elsewhere they fill the space.
                     div()
                         .size_full()

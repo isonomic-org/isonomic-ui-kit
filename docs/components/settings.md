@@ -113,7 +113,7 @@ fn bare_group(group: SettingGroup) -> SettingGroup {
 
 ### Window layout
 
-`panel(true)` lays the pages on a white sheet inset 8 px from the window's
+`panel(true)` lays the pages on a sheet in the page colour (white in light) inset 8 px from the window's
 grey, with a 1 px border and radius 12. `column_width` keeps each page's
 header and groups to a centred column; `SETTINGS_COLUMN_WIDTH` is 696 px.
 `breadcrumb(true)` heads a sub-page with the pages it opens from, each one

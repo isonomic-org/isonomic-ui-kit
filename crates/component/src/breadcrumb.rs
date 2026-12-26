@@ -9,7 +9,7 @@ use gpui::{
     prelude::FluentBuilder as _,
 };
 
-use crate::{Icon, IconName, StyledExt, TextRole as _, h_flex};
+use crate::{ActiveTheme as _, Icon, IconName, StyledExt, TextRole as _, h_flex};
 use isonomic_ui_base::{LayoutDirection, LogicalStyledExt as _, PressableExt as _};
 
 /// A breadcrumb navigation element.
@@ -109,6 +109,7 @@ impl RenderOnce for BreadcrumbItem {
                 fade,
             )
         };
+        let ring = cx.theme().ring;
         div()
             .id(self.id)
             .role(if self.on_click.is_some() && !self.disabled {
@@ -128,9 +129,17 @@ impl RenderOnce for BreadcrumbItem {
             .refine_style(&self.style)
             .when(!self.disabled, |this| {
                 this.when_some(self.on_click, |this, on_click| {
-                    this.pressable(true).on_click(move |event, window, cx| {
-                        on_click(event, window, cx);
-                    })
+                    // A way back is a Tab stop like any link.
+                    this.pressable(true)
+                        .tab_index(0)
+                        .rounded(cx.theme().radius)
+                        // Clear at rest, so focus does not shift the text.
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .focus_visible(move |style| style.border_1().border_color(ring))
+                        .on_click(move |event, window, cx| {
+                            on_click(event, window, cx);
+                        })
                 })
             })
     }
