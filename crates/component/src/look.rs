@@ -164,7 +164,7 @@ pub mod ink {
         let fg = cx.theme().foreground;
         fg.alpha(
             fg.a * if cx.theme().mode.is_dark() {
-                0.43
+                0.56
             } else {
                 0.51
             },
