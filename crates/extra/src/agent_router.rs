@@ -764,9 +764,12 @@ impl AgentRouter {
         };
         let people = self.waiting_for_people();
         // The hand-off to a person runs out to the right, when there is room.
+        // Someone waiting on a person always shows, even before the width is
+        // known.
         let room = (self.width.get() - 240.) / 2.;
-        let has_people = self.agents.iter().any(|a| a.human) && room >= 110.;
-        let tail = (room - 110.).clamp(0., 320.);
+        let fits = room >= 110.;
+        let has_people = people > 0 || (self.agents.iter().any(|a| a.human) && fits);
+        let tail = if fits { (room - 110.).min(320.) } else { 0. };
         let branch = look::ink::hairline(cx).blend(theme.info.opacity(0.35));
         h_flex()
             .justify_center()
@@ -905,7 +908,9 @@ impl AgentRouter {
                                             "Human".to_string()
                                         }),
                                 )
-                                .child(div().w(px(tail)).h(px(1.5)).bg(line)),
+                                .when(tail > 0., |d| {
+                                    d.child(div().w(px(tail)).h(px(1.5)).bg(line))
+                                }),
                         )
                     }),
             )

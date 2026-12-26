@@ -369,8 +369,13 @@ pub struct AgentFleet {
 impl EventEmitter<FleetEvent> for AgentFleet {}
 
 impl Focusable for AgentFleet {
+    /// The Tab stop of the main agent the arrows are on, so an app that
+    /// focuses the fleet lands where Up, Down and Enter work.
     fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
+        self.leads
+            .get(self.cursor)
+            .cloned()
+            .unwrap_or_else(|| self.focus.clone())
     }
 }
 
@@ -378,7 +383,7 @@ impl AgentFleet {
     /// Create a fleet with the first agent's tree open.
     pub fn new(agents: Vec<FleetAgent>, cx: &mut Context<Self>) -> Self {
         let open = agents.first().map(|agent| agent.id.clone());
-        Self {
+        let mut this = Self {
             title: "Agents".into(),
             agents,
             open,
@@ -386,6 +391,15 @@ impl AgentFleet {
             cursor: 0,
             focus: cx.focus_handle(),
             leads: Vec::new(),
+        };
+        this.add_leads(cx);
+        this
+    }
+
+    /// Make sure every main agent has its Tab stop.
+    fn add_leads(&mut self, cx: &App) {
+        while self.leads.len() < self.agents.len() {
+            self.leads.push(cx.focus_handle().tab_stop(true));
         }
     }
 
@@ -411,6 +425,7 @@ impl AgentFleet {
     /// Replace the agents, keeping what is open if it still exists.
     pub fn set_agents(&mut self, agents: Vec<FleetAgent>, cx: &mut Context<Self>) {
         self.agents = agents;
+        self.add_leads(cx);
         if let Some(open) = &self.open
             && !self.agents.iter().any(|agent| &agent.id == open)
         {
@@ -455,10 +470,7 @@ impl AgentFleet {
             "down" if on_lead.is_some() => Some((self.cursor + 1).min(last)),
             "home" if on_lead.is_some() => Some(0),
             "end" if on_lead.is_some() => Some(last),
-            "enter" | "space" if on_lead.is_some() => {
-                self.toggle(self.cursor, cx);
-                None
-            }
+            // Enter and Space reach the lead as a click, which opens it.
             _ => return,
         };
         if let Some(to) = to {
@@ -469,6 +481,15 @@ impl AgentFleet {
         }
         cx.notify();
         cx.stop_propagation();
+    }
+
+    /// Which of `agents` is popped, or holds the popped one somewhere under it.
+    fn popped_under(&self, agents: &[FleetAgent]) -> Option<usize> {
+        fn holds(agent: &FleetAgent, id: &SharedString) -> bool {
+            &agent.id == id || agent.children.iter().any(|kid| holds(kid, id))
+        }
+        let id = self.popped.as_ref()?;
+        agents.iter().position(|agent| holds(agent, id))
     }
 
     fn answer(&mut self, id: SharedString, answer: FleetAnswer, cx: &mut Context<Self>) {
@@ -950,7 +971,10 @@ impl AgentFleet {
         let link = cx.theme().info;
         let faint = look::ink::hairline(cx);
         let card = cx.theme().background;
-        let elbows = elbows(&agent.children, SUB_GAP);
+        let mut elbows = elbows(&agent.children, SUB_GAP);
+        if let Some(ix) = self.popped_under(&agent.children) {
+            elbows.truncate(ix + 1);
+        }
         let links = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
@@ -1176,14 +1200,10 @@ impl AgentFleet {
         let link = cx.theme().info;
         let faint = look::ink::hairline(cx);
         let card = cx.theme().background;
-        let popped_ix = agent
-            .children
-            .iter()
-            .position(|kid| self.popped.as_ref() == Some(&kid.id));
         let mut elbows = elbows(&agent.children, 0.);
-        if let Some(ix) = popped_ix {
+        if let Some(ix) = self.popped_under(&agent.children) {
             // An open window pushes the cards after it down by a height not
-            // known here, so the lines stop at the open card.
+            // known here, so the lines stop at the card that holds it.
             elbows.truncate(ix + 1);
         }
         let shown = Presence::new(
@@ -1325,9 +1345,7 @@ impl Render for AgentFleet {
         let totals = totals(&self.agents);
         let agents = self.agents.clone();
 
-        while self.leads.len() < agents.len() {
-            self.leads.push(cx.focus_handle().tab_stop(true));
-        }
+        self.add_leads(cx);
         let mut list: Vec<AnyElement> = Vec::new();
         for (ix, agent) in agents.iter().enumerate() {
             list.push(self.render_main(ix, agent, window, cx));
@@ -1449,7 +1467,7 @@ impl Render for AgentFleet {
                     .items_start()
                     .gap(px(COLUMN_GAP))
                     .child(v_flex().flex_1().min_w_0().gap(px(MAIN_GAP)).children(list))
-                    .child(v_flex().flex_1().min_w_0().children(branch)),
+                    .children(branch.map(|branch| v_flex().flex_1().min_w_0().child(branch))),
             )
     }
 }
