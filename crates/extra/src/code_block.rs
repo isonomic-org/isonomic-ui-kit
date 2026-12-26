@@ -26,8 +26,9 @@ use isonomic_ui::component::{
     ActiveTheme as _, Rope, Selectable as _, Sizable as _, Size, StyledExt as _,
     button::{Button, ButtonVariants as _},
     copy_button::CopyButton,
-    h_flex, look,
+    h_flex,
     highlighter::SyntaxHighlighter,
+    look,
     tag::Tag,
     v_flex,
 };
@@ -37,7 +38,6 @@ use isonomic_ui::{
     StyleRefinement, Styled, StyledText, Window, div, linear_color_stop, linear_gradient,
     prelude::FluentBuilder as _, px,
 };
-
 
 const LINE_HEIGHT: Pixels = px(20.);
 const INSET: Pixels = px(16.);

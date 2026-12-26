@@ -7,15 +7,18 @@ use crate::Story;
 use isonomic_ui::component::button::{Button, ButtonRounded, ButtonVariants as _};
 use isonomic_ui::component::{ActiveTheme as _, Sizable as _, TextRole as _, h_flex, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, Render, Styled as _, Window, div, px,
+    App, AppContext as _, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Render, Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::crossfade::{Crossfade, Morph};
 
 /// The release notes the card steps through: a tag and a line each.
 const STAGES: [(&str, &str); 3] = [
     ("Shipped", "Dark mode is live for everyone."),
-    ("Fixed", "Exports keep their column order, even with more than a hundred columns."),
+    (
+        "Fixed",
+        "Exports keep their column order, even with more than a hundred columns.",
+    ),
     ("Coming soon", "Shared folders."),
 ];
 

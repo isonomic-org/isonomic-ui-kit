@@ -29,8 +29,8 @@ use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
-use isonomic_ui::component::key_hint::KeyHint;
 use isonomic_ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use isonomic_ui::component::key_hint::KeyHint;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::switch::Switch;
 use isonomic_ui::component::tab::{Tab, TabBar};
@@ -41,9 +41,8 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
-    ParentElement as _, Render,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas,
-    div, prelude::FluentBuilder as _, px,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{wire_port, wire_stroke};
@@ -713,10 +712,7 @@ impl ClientContext {
                                 h_flex()
                                     .gap(px(6.))
                                     .child(
-                                        div()
-                                            .size(px(6.))
-                                            .rounded_full()
-                                            .bg(look::ink::faint(cx)),
+                                        div().size(px(6.)).rounded_full().bg(look::ink::faint(cx)),
                                     )
                                     .child(
                                         div()
@@ -926,47 +922,52 @@ impl ClientContext {
             .items_center()
             .text_body()
             .text_color(look::ink::strong(cx))
-            .children(pieces(text).into_iter().enumerate().flat_map(|(ix, (report, run))| {
-                if report {
-                    let jump = run.clone();
-                    vec![
-                        h_flex()
-                            .id(self.key(format!("chip-{owner}-{ix}")))
-                            .role(Role::Link)
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover))
-                            .active(move |s| s.bg(held))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_report_named(&jump, cx)
-                            }))
-                            .h(px(20.))
-                            .mx(px(2.))
-                            .pl(px(5.))
-                            .pr(px(6.))
-                            .gap(px(4.))
-                            .rounded(px(5.))
-                            .bg(chip)
-                            .text_color(theme.info)
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(
-                                Icon::new(AssetIcon::Document)
-                                    .size(px(12.))
-                                    .text_color(theme.info),
-                            )
-                            .child(run)
-                            .into_any_element(),
-                    ]
-                } else {
-                    run.split_inclusive(' ')
-                        .map(|word| {
-                            div()
-                                .whitespace_nowrap()
-                                .child(word.to_string())
-                                .into_any_element()
-                        })
-                        .collect()
-                }
-            }))
+            .children(
+                pieces(text)
+                    .into_iter()
+                    .enumerate()
+                    .flat_map(|(ix, (report, run))| {
+                        if report {
+                            let jump = run.clone();
+                            vec![
+                                h_flex()
+                                    .id(self.key(format!("chip-{owner}-{ix}")))
+                                    .role(Role::Link)
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover))
+                                    .active(move |s| s.bg(held))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_report_named(&jump, cx)
+                                    }))
+                                    .h(px(20.))
+                                    .mx(px(2.))
+                                    .pl(px(5.))
+                                    .pr(px(6.))
+                                    .gap(px(4.))
+                                    .rounded(px(5.))
+                                    .bg(chip)
+                                    .text_color(theme.info)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(
+                                        Icon::new(AssetIcon::Document)
+                                            .size(px(12.))
+                                            .text_color(theme.info),
+                                    )
+                                    .child(run)
+                                    .into_any_element(),
+                            ]
+                        } else {
+                            run.split_inclusive(' ')
+                                .map(|word| {
+                                    div()
+                                        .whitespace_nowrap()
+                                        .child(word.to_string())
+                                        .into_any_element()
+                                })
+                                .collect()
+                        }
+                    }),
+            )
             .into_any_element()
     }
 
@@ -1004,20 +1005,20 @@ impl ClientContext {
             EntryKind::Report => {
                 let report = entry.target.clone().unwrap_or_default();
                 let jump = report.clone();
-                line = line
-                    .child(name(entry.who.clone()))
-                    .child("generated")
-                    .child(
-                        reference(report.clone())
-                            .id(self.key(format!("ref-{}", entry.id)))
-                            .rounded(px(3.))
-                            .cursor_pointer()
-                            .press_tint(cx)
-                            .role(Role::Link)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_report_named(&jump, cx)
-                            })),
-                    );
+                line =
+                    line.child(name(entry.who.clone()))
+                        .child("generated")
+                        .child(
+                            reference(report.clone())
+                                .id(self.key(format!("ref-{}", entry.id)))
+                                .rounded(px(3.))
+                                .cursor_pointer()
+                                .press_tint(cx)
+                                .role(Role::Link)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_report_named(&jump, cx)
+                                })),
+                        );
                 spoken = format!("{} generated {report}, {}", entry.who, entry.when);
             }
             EntryKind::Files => {
@@ -1064,25 +1065,21 @@ impl ClientContext {
             .gap(px(12.))
             .on_hover(on_hover)
             .child(
-                v_flex()
-                    .flex_none()
-                    .items_center()
-                    .self_stretch()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(28.))
-                            .rounded(px(8.))
-                            .bg(Self::card_fill(cx))
-                            .shadow(look::surface::resting(cx))
-                            .child(
-                                Icon::new(entry.kind.icon())
-                                    .size(px(14.))
-                                    .text_color(look::ink::icon(cx)),
-                            ),
-                    )
+                v_flex().flex_none().items_center().self_stretch().child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(28.))
+                        .rounded(px(8.))
+                        .bg(Self::card_fill(cx))
+                        .shadow(look::surface::resting(cx))
+                        .child(
+                            Icon::new(entry.kind.icon())
+                                .size(px(14.))
+                                .text_color(look::ink::icon(cx)),
+                        ),
+                ),
             )
             .child(
                 v_flex()
@@ -1128,12 +1125,11 @@ impl ClientContext {
                                 )
                             }),
                     )
-                    .children(
-                        entry
-                            .body
-                            .as_ref()
-                            .map(|b| div().mt(px(2.)).child(self.render_note_body(&entry.id, b, cx))),
-                    ),
+                    .children(entry.body.as_ref().map(|b| {
+                        div()
+                            .mt(px(2.))
+                            .child(self.render_note_body(&entry.id, b, cx))
+                    })),
             )
             .into_any_element()
     }
@@ -1142,48 +1138,48 @@ impl ClientContext {
     fn render_find(&self, cx: &mut Context<Self>) -> AnyElement {
         let entity = cx.entity().downgrade();
         let kind = self.kind;
-                h_flex()
-                    .gap(px(8.))
-                    .child(
-                        div().w(px(180.)).min_w_0().child(
-                            Input::new(&self.search).small().prefix(
-                                Icon::new(AssetIcon::Search)
-                                    .size(px(14.))
-                                    .text_color(look::ink::icon(cx)),
-                            ),
-                        ),
-                    )
-                    .child(
-                        Button::new(self.key("kind"))
-                            .small()
-                            .outline()
-                            .icon(Icon::new(AssetIcon::Filter))
-                            .label(kind.map_or("All", |k| k.plural()))
-                            .dropdown_caret(true)
-                            .dropdown_menu(move |mut menu, _, _| {
-                                let choices = [
-                                    None,
-                                    Some(EntryKind::Note),
-                                    Some(EntryKind::Report),
-                                    Some(EntryKind::Files),
-                                    Some(EntryKind::Source),
-                                ];
-                                for choice in choices {
-                                    let entity = entity.clone();
-                                    menu = menu.item(
-                                        PopupMenuItem::new(choice.map_or("All", |k| k.plural()))
-                                            .checked(kind == choice)
-                                            .on_click(move |_, _, cx| {
-                                                _ = entity.update(cx, |this, cx| {
-                                                    this.kind = choice;
-                                                    cx.notify();
-                                                });
-                                            }),
-                                    );
-                                }
-                                menu
-                            }),
-                    )
+        h_flex()
+            .gap(px(8.))
+            .child(
+                div().w(px(180.)).min_w_0().child(
+                    Input::new(&self.search).small().prefix(
+                        Icon::new(AssetIcon::Search)
+                            .size(px(14.))
+                            .text_color(look::ink::icon(cx)),
+                    ),
+                ),
+            )
+            .child(
+                Button::new(self.key("kind"))
+                    .small()
+                    .outline()
+                    .icon(Icon::new(AssetIcon::Filter))
+                    .label(kind.map_or("All", |k| k.plural()))
+                    .dropdown_caret(true)
+                    .dropdown_menu(move |mut menu, _, _| {
+                        let choices = [
+                            None,
+                            Some(EntryKind::Note),
+                            Some(EntryKind::Report),
+                            Some(EntryKind::Files),
+                            Some(EntryKind::Source),
+                        ];
+                        for choice in choices {
+                            let entity = entity.clone();
+                            menu = menu.item(
+                                PopupMenuItem::new(choice.map_or("All", |k| k.plural()))
+                                    .checked(kind == choice)
+                                    .on_click(move |_, _, cx| {
+                                        _ = entity.update(cx, |this, cx| {
+                                            this.kind = choice;
+                                            cx.notify();
+                                        });
+                                    }),
+                            );
+                        }
+                        menu
+                    }),
+            )
             .into_any_element()
     }
 
@@ -1247,9 +1243,7 @@ impl ClientContext {
                                             .accessibility_label("Attach a file"),
                                     )
                                     .child(div().flex_1())
-                                    .child(
-                                        div().mr(px(8.)).child(KeyHint::new(submit)),
-                                    )
+                                    .child(div().mr(px(8.)).child(KeyHint::new(submit)))
                                     .child(
                                         Button::new(self.key("add"))
                                             .small()

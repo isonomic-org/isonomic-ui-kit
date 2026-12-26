@@ -1056,16 +1056,9 @@ impl RenderOnce for ContextUsageGrid {
                             .mb_3()
                             .items_baseline()
                             .gap_2()
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_size(px(25.))
-                                    .text_color(ink)
-                                    .child(
-                                        RollingNumber::new(part("used"), figure)
-                                            .line_height(px(36.)),
-                                    ),
-                            )
+                            .child(div().flex_none().text_size(px(25.)).text_color(ink).child(
+                                RollingNumber::new(part("used"), figure).line_height(px(36.)),
+                            ))
                             .child(
                                 div()
                                     .flex_1()

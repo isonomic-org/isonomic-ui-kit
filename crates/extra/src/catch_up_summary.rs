@@ -19,9 +19,9 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, KeyDownEvent, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{KeyStopExt as _, Tone, resting_shadow};
@@ -293,12 +293,11 @@ impl RenderOnce for CatchUpSummary {
             counts.push(count(n, label, tone).into_any_element());
         }
 
-        let more = window
-            .use_keyed_state(
-                ElementId::NamedChild(self.id.clone().into(), "more".into()),
-                cx,
-                |_, _| false,
-            );
+        let more = window.use_keyed_state(
+            ElementId::NamedChild(self.id.clone().into(), "more".into()),
+            cx,
+            |_, _| false,
+        );
         let showing_all = *more.read(cx);
         let ordered = reading_order(&self.items);
         let hidden = if showing_all {
@@ -462,15 +461,18 @@ impl RenderOnce for CatchUpSummary {
                     })
                     .child(div().flex_1())
                     .child(
-                        Button::new(ElementId::NamedChild(self.id.clone().into(), "got-it".into()))
-                            .ghost()
-                            .icon(IconName::Check)
-                            .label("Got it")
-                            .on_click(move |_, window, cx| {
-                                if let Some(dismiss) = &on_dismiss {
-                                    dismiss(window, cx);
-                                }
-                            }),
+                        Button::new(ElementId::NamedChild(
+                            self.id.clone().into(),
+                            "got-it".into(),
+                        ))
+                        .ghost()
+                        .icon(IconName::Check)
+                        .label("Got it")
+                        .on_click(move |_, window, cx| {
+                            if let Some(dismiss) = &on_dismiss {
+                                dismiss(window, cx);
+                            }
+                        }),
                     ),
             )
             .refine_style(&self.style)
