@@ -4,21 +4,24 @@
 //! Gallery story for gradient text.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, button::Button, h_flex, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render,
-    Styled as _, Window, div, hsla, px,
+    App, AppContext as _, Context, ElementId, Entity, FontWeight, IntoElement, ParentElement as _,
+    Render, Styled as _, Window, div, hsla, px,
 };
 use isonomic_ui_extra::gradient_text::GradientText;
 
-/// A hero line with one highlighted word, a still copy without the sweep,
-/// and custom colours.
-pub struct GradientTextStory;
+/// A centred hero line with one highlighted word and a button that plays
+/// its sweep again, then a still copy without the sweep and custom colours.
+pub struct GradientTextStory {
+    /// Bumped by Replay: a new id starts the sweep over.
+    plays: usize,
+}
 
 impl GradientTextStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self)
+        cx.new(|_| Self { plays: 0 })
     }
 }
 
@@ -39,6 +42,41 @@ impl Story for GradientTextStory {
 impl Render for GradientTextStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ink = cx.theme().foreground;
+        // Deep magenta through pink to violet, read left to right.
+        let magenta = hsla(0.905, 0.93, 0.44, 1.);
+        let pink = hsla(0.88, 0.72, 0.62, 1.);
+        let violet = hsla(0.74, 0.66, 0.52, 1.);
+        let lead = v_flex()
+            .items_center()
+            .gap_6()
+            .py_16()
+            .child(
+                v_flex()
+                    .items_center()
+                    .text_size(px(56.))
+                    .line_height(px(62.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(ink)
+                    .child("Interfaces people")
+                    .child(
+                        h_flex().gap_x(px(14.)).child("actually").child(
+                            GradientText::new(
+                                ElementId::NamedInteger("gradient-lead".into(), self.plays as u64),
+                                "feel.",
+                            )
+                            .colors([magenta, violet, pink]),
+                        ),
+                    ),
+            )
+            .child(
+                Button::new("gradient-replay")
+                    .outline()
+                    .label("Replay")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.plays += 1;
+                        cx.notify();
+                    })),
+            );
         let hero = |id: &'static str, word: &'static str, sweep: bool| {
             h_flex()
                 .flex_wrap()
@@ -52,6 +90,7 @@ impl Render for GradientTextStory {
         };
         v_flex()
             .gap_8()
+            .child(lead)
             .child(hero("gradient-sweep", "alive.", true))
             .child(hero("gradient-still", "effortless.", false))
             .child(
