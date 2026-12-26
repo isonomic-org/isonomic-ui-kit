@@ -42,7 +42,7 @@ use crate::common::wire_stroke;
 /// Where the trail runs, from the row's left edge.
 const TRAIL_X: f32 = 15.;
 /// Where an unfolded branch runs.
-const BRANCH_X: f32 = 27.;
+const BRANCH_X: f32 = 28.;
 
 /// Who wrote a commit.
 #[derive(Debug, Clone)]
@@ -727,11 +727,12 @@ impl CommitTrail {
             .items_center()
             .justify_center()
             .rounded_full()
-            .bg(theme.info)
+            // A soft disc over the rail, so the trail does not show through.
+            .bg(Self::card_fill(cx).blend(theme.info.opacity(0.16)))
             .child(
                 Icon::new(AssetIcon::Checkmark)
-                    .size(px(10.))
-                    .text_color(theme.background),
+                    .size(px(11.))
+                    .text_color(theme.info),
             )
             .into_any_element()
     }
@@ -760,8 +761,8 @@ impl CommitTrail {
             .aria_selected(at_cursor)
             .h(px(if sub { 24. } else { 32. }))
             .pr(px(8.))
-            .pl(px(if sub { 34. } else { 8. }))
-            .gap(px(if sub { 12. } else { 10. }))
+            .pl(px(if sub { 45. } else { 8. }))
+            .gap(px(if sub { 12. } else { 15. }))
             .rounded(px(6.))
             .cursor_pointer()
             .when(open, |d| d.bg(look::ink::wash(cx)))
@@ -778,26 +779,17 @@ impl CommitTrail {
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .text_size(px(if sub { 12. } else { 13. }))
-                    .line_height(px(if sub { 16. } else { 20. }))
-                    .text_color(if open || (!dim && !sub && self.open.is_none()) {
+                    .text_size(px(if sub { 13. } else { 14. }))
+                    .line_height(px(if sub { 18. } else { 20. }))
+                    .text_color(if open {
                         look::ink::strong(cx)
+                    } else if !dim && !sub {
+                        look::ink::muted(cx)
                     } else {
                         look::ink::subtle(cx)
                     })
                     .child(self.render_message(&commit, sub, cx)),
             )
-            .when(merge, |d| {
-                d.child(
-                    Icon::new(if unfolded == Some(true) {
-                        AssetIcon::ChevronDown
-                    } else {
-                        AssetIcon::ChevronRight
-                    })
-                    .size(px(12.))
-                    .text_color(look::ink::faint(cx)),
-                )
-            })
             .when_some(commit.kind.clone().filter(|_| !sub), |d, kind| {
                 let color = kind_color(&kind, cx);
                 d.child(
@@ -807,7 +799,7 @@ impl CommitTrail {
                         .rounded(px(6.))
                         .bg(color.opacity(0.12))
                         .text_color(color)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(kind_label(&kind)),
@@ -826,7 +818,7 @@ impl CommitTrail {
                     .flex_none()
                     .min_w(px(26.))
                     .text_right()
-                    .text_size(px(if sub { 11. } else { 12. }))
+                    .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(look::ink::faint(cx))
                     .child(commit.ago.clone())
@@ -861,17 +853,26 @@ impl CommitTrail {
             .filter_map(|(ix, s)| self.render_row(*s, *ix, window, cx))
             .collect();
         let trail = theme.info;
+        let open = !subs.is_empty();
         let line = div()
             .absolute()
             .left(px(TRAIL_X))
             .w(px(2.))
             .bg(trail)
             .top(px(if first { 16. } else { 0. }))
-            .when(!last, |d| d.bottom_0())
-            .when(last && !self.has_more, |d| {
-                d.h(px(if first { 0. } else { 16. }))
-            })
-            .when(last && self.has_more, |d| d.bottom_0().opacity(0.35));
+            .map(|d| {
+                if open {
+                    // An unfolded branch takes the trail out to its own lane
+                    // and back, so the main line stops where it bends away.
+                    d.h(px(if first { 12. } else { 28. }))
+                } else if !last {
+                    d.bottom_0()
+                } else if self.has_more {
+                    d.bottom_0().opacity(0.35)
+                } else {
+                    d.h(px(if first { 0. } else { 16. }))
+                }
+            });
         let branch = (!subs.is_empty()).then(|| {
             let bend = canvas(
                 |_, _, _| {},
@@ -895,16 +896,50 @@ impl CommitTrail {
             .h(px(12.));
             v_flex()
                 .relative()
-                .pb(px(4.))
+                .pb(px(20.))
                 .child(bend)
                 .child(
                     div()
                         .absolute()
                         .left(px(BRANCH_X))
                         .top(px(8.))
-                        .bottom(px(16.))
+                        .bottom(px(20.))
                         .w(px(1.5))
-                        .bg(trail.opacity(0.7)),
+                        .bg(trail),
+                )
+                .child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            let x0 = f32::from(bounds.origin.x);
+                            let y0 = f32::from(bounds.origin.y);
+                            let pts: Vec<(f32, f32)> = (0..=8)
+                                .map(|i| {
+                                    let t = i as f32 / 8.;
+                                    let e = t * t * (3. - 2. * t);
+                                    (
+                                        x0 + BRANCH_X + 0.75 - (BRANCH_X - TRAIL_X - 0.25) * e,
+                                        y0 + 12. * t,
+                                    )
+                                })
+                                .collect();
+                            wire_stroke(&pts, 1.5, trail, window);
+                        },
+                    )
+                    .absolute()
+                    .bottom(px(8.))
+                    .left_0()
+                    .w(px(40.))
+                    .h(px(12.)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(TRAIL_X))
+                        .bottom_0()
+                        .h(px(if last && !self.has_more { 0. } else { 8. }))
+                        .w(px(2.))
+                        .bg(trail),
                 )
                 .children(subs.into_iter().map(|row| {
                     div()
@@ -973,9 +1008,10 @@ impl Render for CommitTrail {
                     .child(if branches.len() > 1 {
                         Button::new(self.key("branch"))
                             .ghost()
-                            .xsmall()
+                            .small()
                             .label(self.branch.clone())
-                            .icon(Icon::new(AssetIcon::ChevronDown))
+                            .text_color(look::ink::strong(cx))
+                            .dropdown_caret(true)
                             .accessibility_label(format!("Branch {}, switch branch", self.branch))
                             .dropdown_menu(move |mut menu, _, _| {
                                 for branch in &branches {
@@ -1004,7 +1040,7 @@ impl Render for CommitTrail {
                             .test_support()
                             .role(Role::Status)
                             .aria_label(format!("{count} commits"))
-                            .text_caption()
+                            .text_body()
                             .text_color(look::ink::subtle(cx))
                             .child(if count == 1 {
                                 "1 commit".to_string()

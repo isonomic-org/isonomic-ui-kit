@@ -14,6 +14,7 @@
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -758,7 +759,7 @@ impl RenderOnce for CheckpointTimeline {
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
-        .join(", ");
+        .join(" \u{b7} ");
 
         let at_words = selected
             .or_else(|| head.as_ref().and_then(|head| index.get(head).copied()))
@@ -1078,7 +1079,7 @@ impl RenderOnce for CheckpointTimeline {
             .rounded(radius_lg)
             .bg(fill_color)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.3))
             .shadow(resting_shadow(cx))
             .child(
@@ -1087,7 +1088,7 @@ impl RenderOnce for CheckpointTimeline {
                     .px_3()
                     .pt_3()
                     .pb_2()
-                    .child(Icon::new(IconName::Redo2).small().text_color(quiet))
+                    .child(Icon::new(CatalogIcon::Branch).small().text_color(quiet))
                     .child(div().flex_none().font_medium().child(self.title))
                     .children(self.task.map(|task| {
                         div()
@@ -1101,7 +1102,7 @@ impl RenderOnce for CheckpointTimeline {
                     .child(
                         div()
                             .flex_none()
-                            .text_caption()
+                            .text_body()
                             .text_color(quiet)
                             .child(summary),
                     ),

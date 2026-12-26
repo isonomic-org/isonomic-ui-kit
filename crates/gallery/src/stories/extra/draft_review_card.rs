@@ -31,7 +31,7 @@ impl DraftReviewCardStory {
                     .account("Harbour Supply")
                     .amount("1,240.50")
                     .author("Collections assistant")
-                    .contact(DraftContact::new("Dana Whitlock", "dana@harbour.example"))
+                    .contact(DraftContact::new("Dana Whitlock", "dana@harbour.io"))
                     .contact(DraftContact::new(
                         "Accounts team",
                         "accounts@harbour.example",

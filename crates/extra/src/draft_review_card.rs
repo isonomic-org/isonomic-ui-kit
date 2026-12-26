@@ -10,7 +10,9 @@
 
 use std::{rc::Rc, time::Duration};
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::key_hint::KeyHint;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     StyledExt as _,
@@ -22,10 +24,10 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    AppContext as _, Context, Entity, EventEmitter, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    AppContext as _, Context, Entity, EventEmitter, Focusable as _, FontWeight, HighlightStyle,
+    InteractiveElement as _, InteractiveText, IntoElement, KeyDownEvent, Keystroke,
+    ParentElement as _, Render, SharedString, Styled as _, StyledText, Subscription, Task,
+    UnderlineStyle, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{Unanswered, resting_shadow, unanswered_note};
@@ -386,12 +388,37 @@ impl DraftReviewCard {
         cx.notify();
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.editing && event.keystroke.key == "escape" {
-            self.stop_editing(cx);
-            cx.stop_propagation();
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &event.keystroke;
+        match keys.key.as_str() {
+            "escape" if self.editing => {
+                self.stop_editing(cx);
+                cx.stop_propagation();
+            }
+            // Outside the editor, Escape lets go of the card.
+            "escape" => {
+                window.blur(cx);
+                cx.stop_propagation();
+            }
+            // The editor sends on its own; from anywhere else in the card the
+            // same keys send too.
+            "enter" if !self.editing && keys.modifiers.secondary(cx) => {
+                self.send(cx);
+                cx.stop_propagation();
+            }
+            _ => {}
         }
     }
+}
+
+/// The platform's main modifier with Enter.
+fn send_keys() -> Keystroke {
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
+    Keystroke::parse(keys).unwrap_or_default()
 }
 
 impl Render for DraftReviewCard {
@@ -412,51 +439,55 @@ impl Render for DraftReviewCard {
         let sending = self.phase == Phase::Sending;
         let this = cx.entity();
 
-        let header =
-            h_flex()
-                .items_start()
-                .gap_3()
-                .px_4()
-                .py_3()
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .children(self.reference.clone().map(|reference| {
-                                    div().text_base().font_medium().child(reference)
-                                }))
-                                .children(self.status.clone().map(|status| {
-                                    div()
-                                        .flex_none()
-                                        .px_1p5()
-                                        .rounded(px(5.))
-                                        .bg(warning.opacity(0.18))
-                                        .text_label_small()
-                                        .child(status)
-                                })),
-                        )
-                        .children(
-                            self.account
-                                .clone()
-                                .map(|account| div().truncate().text_color(quiet).child(account)),
-                        ),
-                )
-                .children(
-                    self.amount
-                        .clone()
-                        .map(|amount| div().flex_none().text_base().font_medium().child(amount)),
-                );
+        let header = h_flex()
+            .items_start()
+            .gap_3()
+            .px(px(18.))
+            .py_4()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .children(self.reference.clone().map(|reference| {
+                                div().text_size(px(16.)).font_medium().child(reference)
+                            }))
+                            .children(self.status.clone().map(|status| {
+                                div()
+                                    .flex_none()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .rounded(px(6.))
+                                    .bg(warning.opacity(0.14))
+                                    .text_color(warning)
+                                    .text_label()
+                                    .child(status)
+                            })),
+                    )
+                    .children(
+                        self.account
+                            .clone()
+                            .map(|account| div().truncate().text_color(quiet).child(account)),
+                    )
+                    .gap_0p5(),
+            )
+            .children(self.amount.clone().map(|amount| {
+                div()
+                    .flex_none()
+                    .text_size(px(17.))
+                    .font_semibold()
+                    .child(amount)
+            }));
 
         let card = v_flex()
             .w_full()
-            .max_w(px(480.))
+            .max_w(px(520.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.5))
             .shadow(resting_shadow(cx))
             .on_key_down(cx.listener(Self::key_down))
@@ -516,7 +547,8 @@ impl Render for DraftReviewCard {
             let this = this.clone();
             Button::new("recipient")
                 .outline()
-                .small()
+                .h(px(31.))
+                .px_2p5()
                 .max_w_full()
                 .min_w_0()
                 .disabled(sending)
@@ -526,12 +558,14 @@ impl Render for DraftReviewCard {
                     // the attachment.
                     h_flex()
                         .min_w_0()
-                        .gap_2()
+                        .gap_1p5()
+                        .text_body_large()
                         .child(div().flex_none().font_medium().child(to.name))
                         .child(
                             div()
                                 .min_w_0()
                                 .truncate()
+                                .font_normal()
                                 .text_color(quiet)
                                 .child(to.address),
                         )
@@ -539,6 +573,7 @@ impl Render for DraftReviewCard {
                             Icon::new(IconName::ChevronDown)
                                 .xsmall()
                                 .flex_none()
+                                .ml_1()
                                 .text_color(quiet),
                         ),
                 )
@@ -560,9 +595,10 @@ impl Render for DraftReviewCard {
             if self.attached {
                 h_flex()
                     .flex_none()
-                    .gap_1()
-                    .child(Icon::new(IconName::File).small().text_color(quiet))
-                    .child(div().max_w(px(160.)).truncate().child(name.clone()))
+                    .gap_1p5()
+                    .text_color(quiet)
+                    .child(Icon::new(CatalogIcon::Attachment).text_color(quiet))
+                    .child(div().max_w(px(180.)).truncate().child(name.clone()))
                     .child(
                         Button::new("detach")
                             .ghost()
@@ -594,34 +630,62 @@ impl Render for DraftReviewCard {
         let body = if self.editing {
             Textarea::new(&self.editor).into_any_element()
         } else {
-            let link = self.link.clone().map(|(label, url)| {
-                div()
-                    .id("link")
-                    .font_medium()
-                    .underline()
-                    .cursor_pointer()
-                    .active(|this| this.opacity(0.7))
-                    .on_click(move |_, _, cx| cx.open_url(&url))
-                    .child(label)
+            // The link runs on at the end of the text, as it will in the mail.
+            let mut text = self.body().to_string();
+            let words = 0..text.len();
+            let mut ranges = vec![words];
+            let mut highlights = Vec::new();
+            let url = self.link.clone().map(|(label, url)| {
+                text.push(' ');
+                let from = text.len();
+                text.push_str(&label);
+                ranges.push(from..text.len());
+                highlights.push((
+                    from..text.len(),
+                    HighlightStyle {
+                        font_weight: Some(FontWeight::MEDIUM),
+                        underline: Some(UnderlineStyle {
+                            thickness: px(1.),
+                            color: Some(ink),
+                            wavy: false,
+                        }),
+                        ..Default::default()
+                    },
+                ));
+                url
             });
-            v_flex()
-                .gap_1()
+            div()
+                .id("body")
+                .cursor_text()
+                .text_size(px(15.))
+                .line_height(px(22.))
                 .child(
-                    div()
-                        .id("body")
-                        .cursor_text()
-                        .on_click(cx.listener(|this, _, window, cx| this.edit(window, cx)))
-                        .child(self.body()),
+                    InteractiveText::new(
+                        "body-text",
+                        StyledText::new(text).with_highlights(highlights),
+                    )
+                    .on_click(ranges, move |ix, window, cx| {
+                        match (ix, url.as_ref()) {
+                            (1, Some(url)) => cx.open_url(url),
+                            _ => this.update(cx, |this, cx| this.edit(window, cx)),
+                        }
+                    }),
                 )
-                .children(link.map(|link| h_flex().child(link)))
                 .into_any_element()
         };
 
         let tones = self.tones.iter().enumerate().map(|(ix, tone)| {
             Button::new(("tone", ix))
                 .outline()
-                .small()
-                .label(tone.label.clone())
+                .h(px(30.))
+                .px_2p5()
+                .child(
+                    div()
+                        .text_body_large()
+                        .font_normal()
+                        .when(ix != self.tone, |d| d.text_color(quiet))
+                        .child(tone.label.clone()),
+                )
                 .selected(ix == self.tone)
                 .disabled(sending)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_tone(ix, cx)))
@@ -632,8 +696,8 @@ impl Render for DraftReviewCard {
             h_flex()
                 .flex_wrap()
                 .gap_2()
-                .px_4()
-                .py_2()
+                .px(px(18.))
+                .py_2p5()
                 .border_t_1()
                 .border_color(line)
                 .child(div().text_color(quiet).child("To"))
@@ -651,9 +715,10 @@ impl Render for DraftReviewCard {
         )
         .child(
             v_flex()
-                .gap_3()
-                .px_4()
-                .py_3()
+                .gap_4()
+                .px(px(18.))
+                .pt_4()
+                .pb_4()
                 .border_t_1()
                 .border_color(line)
                 .child(body)
@@ -665,8 +730,9 @@ impl Render for DraftReviewCard {
                             this.child(
                                 Button::new("edit")
                                     .ghost()
-                                    .small()
-                                    .icon(IconName::CaseSensitive)
+                                    .h(px(30.))
+                                    .ml_2()
+                                    .icon(Icon::new(CatalogIcon::Edit).text_color(quiet))
                                     .disabled(sending)
                                     .tooltip("Edit the text")
                                     .accessibility_label("Edit message")
@@ -676,20 +742,24 @@ impl Render for DraftReviewCard {
                             )
                         })
                         .child(div().flex_1())
-                        .when(self.editing, |this| {
-                            this.child(
-                                div().text_caption().text_color(quiet).child(
-                                    "Escape to finish, the main modifier with Enter to send",
-                                ),
-                            )
-                        }),
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .text_body_large()
+                                .text_color(quiet.opacity(0.7))
+                                .child(KeyHint::new(send_keys()))
+                                .child("to send")
+                                .when(self.editing, |this| {
+                                    this.child(div().ml_2().child("· Escape to finish"))
+                                }),
+                        ),
                 ),
         )
         .child(
             h_flex()
-                .gap_2()
-                .px_4()
-                .py_2p5()
+                .gap_2p5()
+                .px(px(18.))
+                .py_3()
                 .border_t_1()
                 .border_color(line)
                 .children(
@@ -702,9 +772,11 @@ impl Render for DraftReviewCard {
                         h_flex()
                             .gap_1p5()
                             .px_1p5()
-                            .rounded(px(5.))
-                            .bg(if sending { chip } else { success.opacity(0.16) })
-                            .text_label_small()
+                            .py_0p5()
+                            .rounded(px(6.))
+                            .bg(if sending { chip } else { success.opacity(0.12) })
+                            .text_color(if sending { quiet } else { success })
+                            .text_label()
                             .when(sending, |this| this.child(Spinner::new().xsmall()))
                             .child(if sending {
                                 "Sending"
@@ -716,16 +788,18 @@ impl Render for DraftReviewCard {
                 .child(
                     Button::new("discard")
                         .outline()
-                        .small()
-                        .label("Discard")
+                        .h(px(30.))
+                        .px_3()
+                        .child(div().text_body_large().font_medium().child("Discard"))
                         .disabled(sending)
                         .on_click(cx.listener(|this, _, _, cx| this.discard(cx))),
                 )
                 .child(
                     Button::new("send")
                         .primary()
-                        .small()
-                        .label("Send")
+                        .h(px(30.))
+                        .px_3()
+                        .child(div().text_body_large().font_medium().child("Send email"))
                         .disabled(sending || to.is_none())
                         .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
                 ),

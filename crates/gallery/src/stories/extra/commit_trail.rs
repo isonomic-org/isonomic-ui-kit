@@ -120,7 +120,7 @@ impl CommitTrailStory {
                     .branches(&["main", "meal-planner"])
                     .commits(main_commits(true))
                     .has_more(true);
-                trail.open_commit(Some("c9".into()), cx);
+                trail.set_unfolded(&"m2".into(), true, cx);
                 trail
             });
             let narrow = cx.new(|cx| {

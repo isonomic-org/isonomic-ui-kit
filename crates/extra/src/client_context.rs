@@ -26,9 +26,11 @@ use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use isonomic_ui::component::key_hint::KeyHint;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::switch::Switch;
 use isonomic_ui::component::tab::{Tab, TabBar};
@@ -38,9 +40,9 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas,
-    div, prelude::FluentBuilder as _, px,
+    Focusable, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{wire_port, wire_stroke};
@@ -400,6 +402,16 @@ pub fn keeps(entry: &ContextEntry, query: &str, kind: Option<EntryKind>) -> bool
 }
 
 /// The points of a trend line inside a `w` by `h` box, with a pixel of room.
+/// Command-Enter on a Mac, Control-Enter elsewhere: adds the note.
+fn submit_keys() -> Keystroke {
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
+    Keystroke::parse(keys).unwrap_or_default()
+}
+
 fn spark_points(values: &[f32], w: f32, h: f32) -> Vec<(f32, f32)> {
     if values.len() < 2 {
         return Vec::new();
@@ -696,8 +708,23 @@ impl ClientContext {
                         Button::new(self.key("sync"))
                             .small()
                             .outline()
-                            .label(self.synced.clone())
-                            .icon(Icon::new(AssetIcon::Renew))
+                            .child(
+                                h_flex()
+                                    .gap(px(6.))
+                                    .child(
+                                        div().size(px(6.)).rounded_full().bg(look::ink::faint(cx)),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_color(look::ink::muted(cx))
+                                            .child(self.synced.clone()),
+                                    )
+                                    .child(
+                                        Icon::new(AssetIcon::Renew)
+                                            .size(px(13.))
+                                            .text_color(look::ink::icon(cx)),
+                                    ),
+                            )
                             .accessibility_label(format!("{}, sync now", self.synced))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(ClientContextEvent::Sync))),
                     )
@@ -706,8 +733,13 @@ impl ClientContext {
                             Button::new(self.key("switch"))
                                 .small()
                                 .outline()
-                                .label("Switch client")
-                                .icon(Icon::new(AssetIcon::ChevronSort))
+                                .child(
+                                    h_flex().gap(px(6.)).child("Switch client").child(
+                                        Icon::new(AssetIcon::ChevronSort)
+                                            .size(px(13.))
+                                            .text_color(look::ink::icon(cx)),
+                                    ),
+                                )
                                 .dropdown_menu(move |mut menu, _, _| {
                                     for client in &clients {
                                         let id = client.id.clone();
@@ -778,7 +810,11 @@ impl ClientContext {
                 .w(px(SPARK_W))
                 .h(px(SPARK_H));
                 let stop = self.stop(&format!("fig-{id}"));
-                let focused = stop.as_ref().is_some_and(|h| h.is_focused(window));
+                let focused = stop.as_ref().is_some_and(|h| h.is_focused(window))
+                    && window.last_input_was_keyboard();
+                let key_focus = stop.clone();
+                let key_id = figure.id.clone();
+                let (_, held) = isonomic_ui::component::press_fills(fill, cx);
                 v_flex()
                     .id(key)
                     .test_support()
@@ -806,7 +842,23 @@ impl ClientContext {
                     ))
                     .opacity(if dim { 0.5 + 0.3 * hover } else { 1. })
                     .cursor_pointer()
+                    .active(move |s| s.bg(held))
                     .on_hover(on_hover)
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        let key = event.keystroke.key.as_str();
+                        if !matches!(key, "enter" | "space")
+                            || !key_focus.as_ref().is_some_and(|h| h.is_focused(window))
+                        {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        this.picked = if this.picked.as_ref() == Some(&key_id) {
+                            None
+                        } else {
+                            Some(key_id.clone())
+                        };
+                        cx.notify();
+                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.picked = if this.picked.as_ref() == Some(&id) {
                             None
@@ -853,45 +905,69 @@ impl ClientContext {
         grid.into_any_element()
     }
 
-    fn render_note_body(&self, text: &str, cx: &App) -> AnyElement {
-        let theme = cx.theme();
+    /// Show the Reports tab with the report of this name open.
+    fn open_report_named(&mut self, name: &str, cx: &mut Context<Self>) {
+        if let Some(report) = self.reports.iter().find(|r| r.name.as_ref() == name) {
+            self.open_report = Some(report.id.clone());
+        }
+        self.set_tab(ClientTab::Reports, cx);
+    }
+
+    fn render_note_body(&self, owner: &str, text: &str, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let chip = theme.info.opacity(0.14);
+        let (hover, held) = isonomic_ui::component::press_fills(chip, cx);
         h_flex()
             .flex_wrap()
             .items_center()
             .text_body()
             .text_color(look::ink::strong(cx))
-            .children(pieces(text).into_iter().flat_map(|(report, run)| {
-                if report {
-                    vec![
-                        h_flex()
-                            .h(px(20.))
-                            .mx(px(2.))
-                            .pl(px(5.))
-                            .pr(px(6.))
-                            .gap(px(4.))
-                            .rounded(px(5.))
-                            .bg(theme.info.opacity(0.14))
-                            .text_color(theme.info)
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(
-                                Icon::new(AssetIcon::Document)
-                                    .size(px(12.))
-                                    .text_color(theme.info),
-                            )
-                            .child(run)
-                            .into_any_element(),
-                    ]
-                } else {
-                    run.split_inclusive(' ')
-                        .map(|word| {
-                            div()
-                                .whitespace_nowrap()
-                                .child(word.to_string())
-                                .into_any_element()
-                        })
-                        .collect()
-                }
-            }))
+            .children(
+                pieces(text)
+                    .into_iter()
+                    .enumerate()
+                    .flat_map(|(ix, (report, run))| {
+                        if report {
+                            let jump = run.clone();
+                            vec![
+                                h_flex()
+                                    .id(self.key(format!("chip-{owner}-{ix}")))
+                                    .role(Role::Link)
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover))
+                                    .active(move |s| s.bg(held))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_report_named(&jump, cx)
+                                    }))
+                                    .h(px(20.))
+                                    .mx(px(2.))
+                                    .pl(px(5.))
+                                    .pr(px(6.))
+                                    .gap(px(4.))
+                                    .rounded(px(5.))
+                                    .bg(chip)
+                                    .text_color(theme.info)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(
+                                        Icon::new(AssetIcon::Document)
+                                            .size(px(12.))
+                                            .text_color(theme.info),
+                                    )
+                                    .child(run)
+                                    .into_any_element(),
+                            ]
+                        } else {
+                            run.split_inclusive(' ')
+                                .map(|word| {
+                                    div()
+                                        .whitespace_nowrap()
+                                        .child(word.to_string())
+                                        .into_any_element()
+                                })
+                                .collect()
+                        }
+                    }),
+            )
             .into_any_element()
     }
 
@@ -928,10 +1004,21 @@ impl ClientContext {
             }
             EntryKind::Report => {
                 let report = entry.target.clone().unwrap_or_default();
-                line = line
-                    .child(name(entry.who.clone()))
-                    .child("generated")
-                    .child(reference(report.clone()));
+                let jump = report.clone();
+                line =
+                    line.child(name(entry.who.clone()))
+                        .child("generated")
+                        .child(
+                            reference(report.clone())
+                                .id(self.key(format!("ref-{}", entry.id)))
+                                .rounded(px(3.))
+                                .cursor_pointer()
+                                .press_tint(cx)
+                                .role(Role::Link)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_report_named(&jump, cx)
+                                })),
+                        );
                 spoken = format!("{} generated {report}, {}", entry.who, entry.when);
             }
             EntryKind::Files => {
@@ -978,41 +1065,28 @@ impl ClientContext {
             .gap(px(12.))
             .on_hover(on_hover)
             .child(
-                v_flex()
-                    .flex_none()
-                    .items_center()
-                    .self_stretch()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(28.))
-                            .rounded(px(8.))
-                            .bg(Self::card_fill(cx))
-                            .shadow(look::surface::resting(cx))
-                            .child(
-                                Icon::new(entry.kind.icon())
-                                    .size(px(14.))
-                                    .text_color(look::ink::icon(cx)),
-                            ),
-                    )
-                    .when(!last, |d| {
-                        d.child(
-                            div()
-                                .flex_1()
-                                .w(px(1.))
-                                .my(px(4.))
-                                .bg(look::ink::hairline(cx)),
-                        )
-                    }),
+                v_flex().flex_none().items_center().self_stretch().child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(28.))
+                        .rounded(px(8.))
+                        .bg(Self::card_fill(cx))
+                        .shadow(look::surface::resting(cx))
+                        .child(
+                            Icon::new(entry.kind.icon())
+                                .size(px(14.))
+                                .text_color(look::ink::icon(cx)),
+                        ),
+                ),
             )
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .pt(px(4.))
-                    .pb(px(if last { 0. } else { 20. }))
+                    .pb(px(if last { 0. } else { 16. }))
                     .child(
                         h_flex()
                             .items_start()
@@ -1021,7 +1095,17 @@ impl ClientContext {
                             .when(!entry.who.is_empty(), |d| {
                                 d.child(Avatar::new().name(entry.who.clone()).with_size(px(20.)))
                             })
-                            .child(line.flex_1().min_w_0())
+                            .child(
+                                line.child(
+                                    div()
+                                        .ml(px(4.))
+                                        .text_size(px(12.))
+                                        .text_color(look::ink::subtle(cx))
+                                        .child(entry.when.clone()),
+                                )
+                                .flex_1()
+                                .min_w_0(),
+                            )
                             .when(entry.kind == EntryKind::Note, |d| {
                                 d.child(
                                     div().opacity(hover).child(
@@ -1041,20 +1125,60 @@ impl ClientContext {
                                 )
                             }),
                     )
-                    .child(
+                    .children(entry.body.as_ref().map(|b| {
                         div()
-                            .when(!entry.who.is_empty(), |d| d.pl(px(28.)))
-                            .text_size(px(12.))
-                            .line_height(px(20.))
-                            .text_color(look::ink::subtle(cx))
-                            .child(entry.when.clone()),
-                    )
-                    .children(
-                        entry
-                            .body
-                            .as_ref()
-                            .map(|b| div().mt(px(6.)).child(self.render_note_body(b, cx))),
+                            .mt(px(2.))
+                            .child(self.render_note_body(&entry.id, b, cx))
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// The search and the kind filter, on the tab row's end.
+    fn render_find(&self, cx: &mut Context<Self>) -> AnyElement {
+        let entity = cx.entity().downgrade();
+        let kind = self.kind;
+        h_flex()
+            .gap(px(8.))
+            .child(
+                div().w(px(180.)).min_w_0().child(
+                    Input::new(&self.search).small().prefix(
+                        Icon::new(AssetIcon::Search)
+                            .size(px(14.))
+                            .text_color(look::ink::icon(cx)),
                     ),
+                ),
+            )
+            .child(
+                Button::new(self.key("kind"))
+                    .small()
+                    .outline()
+                    .icon(Icon::new(AssetIcon::Filter))
+                    .label(kind.map_or("All", |k| k.plural()))
+                    .dropdown_caret(true)
+                    .dropdown_menu(move |mut menu, _, _| {
+                        let choices = [
+                            None,
+                            Some(EntryKind::Note),
+                            Some(EntryKind::Report),
+                            Some(EntryKind::Files),
+                            Some(EntryKind::Source),
+                        ];
+                        for choice in choices {
+                            let entity = entity.clone();
+                            menu = menu.item(
+                                PopupMenuItem::new(choice.map_or("All", |k| k.plural()))
+                                    .checked(kind == choice)
+                                    .on_click(move |_, _, cx| {
+                                        _ = entity.update(cx, |this, cx| {
+                                            this.kind = choice;
+                                            cx.notify();
+                                        });
+                                    }),
+                            );
+                        }
+                        menu
+                    }),
             )
             .into_any_element()
     }
@@ -1067,9 +1191,8 @@ impl ClientContext {
             .filter(|e| keeps(e, &query, self.kind))
             .cloned()
             .collect();
-        let entity = cx.entity().downgrade();
-        let kind = self.kind;
         let can_add = !self.composer.read(cx).value().trim().is_empty();
+        let submit = submit_keys();
         let count = shown.len();
         let items: Vec<AnyElement> = shown
             .iter()
@@ -1078,49 +1201,6 @@ impl ClientContext {
             .collect();
         v_flex()
             .gap(px(16.))
-            .child(
-                h_flex()
-                    .gap(px(8.))
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            Input::new(&self.search).small().prefix(
-                                Icon::new(AssetIcon::Search)
-                                    .size(px(14.))
-                                    .text_color(look::ink::icon(cx)),
-                            ),
-                        ),
-                    )
-                    .child(
-                        Button::new(self.key("kind"))
-                            .small()
-                            .outline()
-                            .icon(Icon::new(AssetIcon::Filter))
-                            .label(kind.map_or("All", |k| k.plural()))
-                            .dropdown_menu(move |mut menu, _, _| {
-                                let choices = [
-                                    None,
-                                    Some(EntryKind::Note),
-                                    Some(EntryKind::Report),
-                                    Some(EntryKind::Files),
-                                    Some(EntryKind::Source),
-                                ];
-                                for choice in choices {
-                                    let entity = entity.clone();
-                                    menu = menu.item(
-                                        PopupMenuItem::new(choice.map_or("All", |k| k.plural()))
-                                            .checked(kind == choice)
-                                            .on_click(move |_, _, cx| {
-                                                _ = entity.update(cx, |this, cx| {
-                                                    this.kind = choice;
-                                                    cx.notify();
-                                                });
-                                            }),
-                                    );
-                                }
-                                menu
-                            }),
-                    ),
-            )
             .child(
                 h_flex()
                     .items_start()
@@ -1132,8 +1212,18 @@ impl ClientContext {
                     )
                     .child(
                         v_flex()
+                            .id(self.key("composer"))
                             .flex_1()
                             .min_w_0()
+                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                                // The shortcut the hint shows adds the note.
+                                if event.keystroke.key == "enter"
+                                    && event.keystroke.modifiers.secondary(cx)
+                                {
+                                    cx.stop_propagation();
+                                    this.add_note(window, cx);
+                                }
+                            }))
                             .rounded(px(10.))
                             .bg(Self::card_fill(cx))
                             .shadow(look::surface::resting(cx))
@@ -1153,12 +1243,18 @@ impl ClientContext {
                                             .accessibility_label("Attach a file"),
                                     )
                                     .child(div().flex_1())
+                                    .child(div().mr(px(8.)).child(KeyHint::new(submit)))
                                     .child(
                                         Button::new(self.key("add"))
                                             .small()
                                             .primary()
                                             .label("Add context")
                                             .disabled(!can_add)
+                                            // A disabled button keeps its fill, only faded.
+                                            .when(!can_add, |b| {
+                                                b.bg(look::ink::strong(cx))
+                                                    .text_color(cx.theme().background)
+                                            })
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.add_note(window, cx)
                                             })),
@@ -1193,7 +1289,8 @@ impl ClientContext {
                 let open = self.open_report.as_ref() == Some(&report.id);
                 let focused = self
                     .stop(&format!("report-{}", report.id))
-                    .is_some_and(|h| h.is_focused(window));
+                    .is_some_and(|h| h.is_focused(window))
+                    && window.last_input_was_keyboard();
                 let id = report.id.clone();
                 v_flex()
                     .rounded(px(8.))
@@ -1219,6 +1316,7 @@ impl ClientContext {
                             .rounded(px(8.))
                             .cursor_pointer()
                             .when(!open, |d| d.hover(|s| s.bg(look::ink::wash(cx))))
+                            .active(|s| s.bg(look::ink::wash_strong(cx)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.open_report = if this.open_report.as_ref() == Some(&id) {
                                     None
@@ -1459,6 +1557,7 @@ impl Render for ClientContext {
         .size_full();
         self.ensure_stops(cx);
         let head = self.render_head(cx);
+        let find = self.render_find(cx);
         let figures = self.render_figures(four, window, cx);
         let body = match self.tab {
             ClientTab::Context => self.render_context(window, cx),
@@ -1474,6 +1573,20 @@ impl Render for ClientContext {
         v_flex()
             .id(self.key("root"))
             .track_focus(&self.focus)
+            // Escape lets go of a picked figure, then clears the search.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key != "escape" {
+                    return;
+                }
+                if this.picked.take().is_some() {
+                    cx.stop_propagation();
+                    cx.notify();
+                } else if !this.search.read(cx).value().is_empty() {
+                    cx.stop_propagation();
+                    this.search.update(cx, |s, cx| s.set_value("", window, cx));
+                    cx.notify();
+                }
+            }))
             .role(Role::Group)
             .aria_label(format!("{} workspace", self.client.name))
             .relative()
@@ -1489,16 +1602,23 @@ impl Render for ClientContext {
                     .bg(Self::card_fill(cx))
                     .shadow(look::surface::resting(cx))
                     .child(
-                        TabBar::new(self.key("tabs"))
-                            .segmented()
-                            .small()
-                            .w_full()
-                            .selected_index(selected)
-                            .children(ClientTab::ALL.map(|t| Tab::new().label(t.word()).flex_1()))
-                            .on_click(move |ix: &usize, _, cx| {
-                                let tab = ClientTab::ALL[*ix];
-                                _ = entity.update(cx, |this, cx| this.set_tab(tab, cx));
-                            }),
+                        h_flex()
+                            .flex_wrap()
+                            .gap(px(8.))
+                            .child(
+                                TabBar::new(self.key("tabs"))
+                                    .segmented()
+                                    .small()
+                                    .activate_on_focus(true)
+                                    .selected_index(selected)
+                                    .children(ClientTab::ALL.map(|t| Tab::new().label(t.word())))
+                                    .on_click(move |ix: &usize, _, cx| {
+                                        let tab = ClientTab::ALL[*ix];
+                                        _ = entity.update(cx, |this, cx| this.set_tab(tab, cx));
+                                    }),
+                            )
+                            .child(div().flex_1())
+                            .when(self.tab == ClientTab::Context, |d| d.child(find)),
                     )
                     .child(div().pt(px(16.)).px(px(4.)).pb(px(4.)).child(body)),
             )
