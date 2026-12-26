@@ -749,7 +749,7 @@ impl ClientContext {
                 let dim = self.picked.is_some() && !picked;
                 let good = (figure.change >= 0.) == figure.up_is_good;
                 let line = if figure.change.abs() < 0.05 {
-                    look::ink::faint(cx)
+                    look::ink::faint_mark(cx)
                 } else if good {
                     theme.info
                 } else {

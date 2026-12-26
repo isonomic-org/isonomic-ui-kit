@@ -533,7 +533,7 @@ fn priority_bars(priority: IssuePriority, cx: &App) -> impl IntoElement {
     } else {
         look::ink::strong(cx).opacity(0.7)
     };
-    let dim = look::ink::faint(cx);
+    let dim = look::ink::faint_mark(cx);
     h_flex()
         .flex_none()
         .size(px(14.))

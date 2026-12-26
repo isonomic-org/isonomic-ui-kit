@@ -539,7 +539,7 @@ impl RenderOnce for ThinkingIndicator {
         let time_el = elapsed.map(|elapsed| {
             text_role(div())
                 .flex_none()
-                .text_color(quiet.opacity(0.7))
+                .text_color(quiet)
                 .child(elapsed)
         });
 
