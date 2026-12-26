@@ -171,7 +171,8 @@ impl SettingItem {
     /// ink, which still reads at 4.5:1; its description stays as it is, so it
     /// can say why. For
     /// [`SettingItem::Item`] the underlying field is also rendered in a
-    /// non-interactive state. For [`SettingItem::Element`] the `disabled` flag
+    /// non-interactive state. A [`SettingItem::Element`] row is faded as a
+    /// whole, and its `disabled` flag
     /// is forwarded via [`RenderOptions::disabled`] so the custom renderer can
     /// disable its interactive controls.
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -350,20 +351,22 @@ impl SettingItem {
                 )
             });
         match icon {
-            Some(icon) => h_flex()
-                .flex_row_dir(cx)
-                .w_full()
-                .items_start()
-                .gap_3()
-                .child(
-                    div().flex_none().pt(px(2.)).child(
-                        icon.size_4()
-                            .text_color(crate::look::ink::icon(cx))
-                            .when(disabled, |this| this.opacity(0.5)),
-                    ),
-                )
-                .child(text)
-                .into_any_element(),
+            Some(icon) => {
+                h_flex()
+                    .flex_row_dir(cx)
+                    .w_full()
+                    .items_start()
+                    .gap_3()
+                    .child(div().flex_none().pt(px(2.)).child(icon.size_4().text_color(
+                        if disabled {
+                            crate::look::ink::muted(cx)
+                        } else {
+                            crate::look::ink::icon(cx)
+                        },
+                    )))
+                    .child(text)
+                    .into_any_element()
+            }
             None => text.into_any_element(),
         }
     }
