@@ -361,6 +361,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "sortable_table",
             "data_tree_viewer",
             "media_list_row",
+            "artifact_tile",
             "status_badge",
             "shortcut_keys",
             "identity_avatar",
