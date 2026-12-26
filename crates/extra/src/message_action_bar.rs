@@ -1124,8 +1124,9 @@ impl RenderOnce for MessageActionBar {
                     })
                     .when(!lit, |this| {
                         // Pointing at the bar fades it up; the message's own
-                        // hover group still lights it as before.
-                        this.opacity(0.55 + 0.45 * lit_fade)
+                        // hover group still lights it as before. At rest the
+                        // icons keep 3:1, the least an icon may show.
+                        this.opacity(0.85 + 0.15 * lit_fade)
                             .when_some(self.hover_group.clone(), |this, group| {
                                 this.group_hover(group, |this| this.opacity(1.))
                             })

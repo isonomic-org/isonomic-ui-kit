@@ -176,23 +176,28 @@ pub mod ink {
         cx.theme().muted_foreground
     }
 
-    /// Placeholder text in an empty field: lighter than hint text, so it
-    /// never reads as a value.
+    /// Placeholder text in an empty field: a touch lighter than hint text, so
+    /// it never reads as a value, yet still 4.5:1 on the page and on a field.
     pub fn placeholder(cx: &App) -> Hsla {
+        readable_quiet(cx)
+    }
+
+    /// Shortcuts, counters and time stamps: the quietest text, still 4.5:1.
+    pub fn faint(cx: &App) -> Hsla {
+        readable_quiet(cx)
+    }
+
+    /// The lightest ink that still reads at 4.5:1: about #757575 on white and
+    /// #8a8a8a on the dark page.
+    fn readable_quiet(cx: &App) -> Hsla {
         let fg = cx.theme().foreground;
         fg.alpha(
             fg.a * if cx.theme().mode.is_dark() {
-                0.34
+                0.56
             } else {
-                0.30
+                0.62
             },
         )
-    }
-
-    /// Shortcuts and counters.
-    pub fn faint(cx: &App) -> Hsla {
-        let fg = cx.theme().foreground;
-        fg.alpha(fg.a * 0.32)
     }
 
     /// The faint fill of a tray that holds cards: a frame around a panel.
@@ -723,10 +728,49 @@ mod tests {
     fn placeholders_are_lighter_than_hints(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);
         cx.update(|cx| {
-            let fg = cx.theme().foreground;
-            assert!((ink::placeholder(cx).a - fg.a * 0.30).abs() < 1e-6);
             assert!(ink::placeholder(cx).a < ink::subtle(cx).a);
         });
+    }
+
+    /// Placeholders, counters and time stamps still read at 4.5:1 on the
+    /// page, in light and in dark.
+    #[gpui::test]
+    fn the_quietest_text_still_reads(cx: &mut gpui::TestAppContext) {
+        fn luminance(c: gpui::Rgba) -> f32 {
+            let lin = |v: f32| {
+                if v <= 0.04045 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+        }
+        fn over(top: Hsla, under: Hsla) -> gpui::Rgba {
+            let (t, u) = (top.to_rgb(), under.to_rgb());
+            let mix = |a: f32, b: f32| a * top.a + b * (1. - top.a);
+            gpui::Rgba {
+                r: mix(t.r, u.r),
+                g: mix(t.g, u.g),
+                b: mix(t.b, u.b),
+                a: 1.,
+            }
+        }
+        cx.update(crate::init);
+        for mode in [crate::ThemeMode::Light, crate::ThemeMode::Dark] {
+            cx.update(|cx| {
+                crate::Theme::change(mode, None, cx);
+                let page = cx.theme().background;
+                for (name, ink) in [
+                    ("placeholder", ink::placeholder(cx)),
+                    ("faint", ink::faint(cx)),
+                ] {
+                    let (a, b) = (luminance(over(ink, page)), luminance(page.to_rgb()));
+                    let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                    assert!(ratio >= 4.5, "{name} in {mode:?} reads at {ratio:.2}:1");
+                }
+            });
+        }
     }
 
     #[gpui::test]
