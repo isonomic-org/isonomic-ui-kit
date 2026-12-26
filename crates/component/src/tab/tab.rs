@@ -611,6 +611,9 @@ pub struct Tab {
     /// Set by a window [`super::TabBar`]: the tab fills its height, with
     /// no track around it.
     pub(super) window: bool,
+    /// Set by a [`super::TabBar`] with `on_close`: the close button follows
+    /// the label.
+    pub(super) closable: bool,
     /// Animation epoch of the [`super::TabBar`] indicator; increments on every
     /// tab switch. Used to key the selected tab's text color fade so it
     /// restarts in sync with the indicator slide.
@@ -671,6 +674,7 @@ impl Default for Tab {
             indicator_ready: true,
             outlined: false,
             window: false,
+            closable: false,
             indicator_epoch: 0,
             separator: false,
             hovered: false,
@@ -914,7 +918,8 @@ impl RenderOnce for Tab {
             radius = WINDOW_TAB_RADIUS;
             inner_radius = WINDOW_TAB_RADIUS;
             inner_paddings.left = px(10.);
-            inner_paddings.right = px(10.);
+            // The close button brings its own room at the end.
+            inner_paddings.right = if self.closable { px(0.) } else { px(10.) };
             // The sliding pill marks the selected tab, so an idle one shows
             // its hover on the tab itself.
             hover_style.bg = crate::look::ink::wash_strong(cx).into();
@@ -1112,7 +1117,7 @@ impl RenderOnce for Tab {
             .flex_shrink_0()
             .h(height)
             // A folder tab's curves reach past its bounds.
-            .when(!folder, |this| this.overflow_hidden())
+            .when(!folder && !self.window, |this| this.overflow_hidden())
             .map(|this| match self.size {
                 Size::XSmall | Size::Small => this.text_label_small(),
                 _ => this.text_label(),
@@ -1169,12 +1174,16 @@ impl RenderOnce for Tab {
             )
             // In the gap after the tab (on its end edge), on a whole pixel, level
             // with the content.
-            // Centred in the 2 px gap after the tab.
+            // In the 2 px gap after the tab, on a whole pixel.
             .when(self.window && self.separator, |this| {
                 this.child(
                     div()
                         .absolute()
-                        .inset_e(-(WINDOW_TAB_GAP / 2.) - px(0.5), cx)
+                        .inset_e(-WINDOW_TAB_GAP, cx)
+                        .debug_selector({
+                            let ix = self.ix;
+                            move || format!("tab-separator-{ix}")
+                        })
                         .top((height - px(16.)) / 2.)
                         .w(px(1.))
                         .h(px(16.))

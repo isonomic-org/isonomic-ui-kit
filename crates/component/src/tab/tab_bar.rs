@@ -100,24 +100,28 @@ impl TabBar {
     /// Set the Tab variant, all children will inherit the variant.
     pub fn with_variant(mut self, variant: TabVariant) -> Self {
         self.variant = variant;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Pill, all children will inherit the variant.
     pub fn pill(mut self) -> Self {
         self.variant = TabVariant::Pill;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Outline, all children will inherit the variant.
     pub fn outline(mut self) -> Self {
         self.variant = TabVariant::Outline;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Segmented, all children will inherit the variant.
     pub fn segmented(mut self) -> Self {
         self.variant = TabVariant::Segmented;
+        self.window = false;
         self
     }
 
@@ -126,12 +130,14 @@ impl TabBar {
     pub fn segmented_outlined(mut self) -> Self {
         self.variant = TabVariant::Segmented;
         self.outlined = true;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Underline, all children will inherit the variant.
     pub fn underline(mut self) -> Self {
         self.variant = TabVariant::Underline;
+        self.window = false;
         self
     }
 
@@ -149,6 +155,7 @@ impl TabBar {
     /// Set the Tab variant to Folder, all children will inherit the variant.
     pub fn folder(mut self) -> Self {
         self.variant = TabVariant::Folder;
+        self.window = false;
         self
     }
 
@@ -653,10 +660,10 @@ impl RenderOnce for TabBar {
                     .unwrap_or_else(|| t!("Dock.Unnamed").into());
                 // A hidden button would still be read out by a screen reader,
                 // so an idle tab holds only its room.
+                tab.closable = true;
                 let close = div()
                     .flex_shrink_0()
-                    .ms(px(4.), cx)
-                    .me(px(-4.), cx)
+                    .me(px(4.), cx)
                     .debug_selector(move || format!("tab-close-{ix}"))
                     .map(|this| {
                         if shown {
@@ -735,7 +742,7 @@ impl RenderOnce for TabBar {
                 // `tabs-inner` is tracked by `ScrollHandle`, which indexes its
                 // direct children. Keep the indicator inside the first tab so
                 // only logical tabs occupy those indices.
-                div()
+                let wrapper = div()
                     .flex_shrink_0()
                     .map(|mut this| {
                         this.style().flex_grow = flex_grow;
@@ -766,17 +773,21 @@ impl RenderOnce for TabBar {
                         }
                     })
                     .relative()
-                    .id(("indicator-tab", ix))
-                    .when_some(hovered_tab.clone().filter(|_| !disabled), |this, state| {
-                        this.on_hover(track_hover(state, ix))
-                    })
                     .when(ix == 0, |this| {
                         this.when_some(indicator_element.take(), |this, indicator| {
                             this.child(indicator)
                         })
                     })
-                    .child(tab)
-                    .into_any_element()
+                    .child(tab);
+                // Only a bar that tracks hover gives its tabs an id, so other
+                // bars keep their element paths.
+                match hovered_tab.clone().filter(|_| !disabled) {
+                    Some(state) => wrapper
+                        .id(("indicator-tab", ix))
+                        .on_hover(track_hover(state, ix))
+                        .into_any_element(),
+                    None => wrapper.into_any_element(),
+                }
             } else if let Some(hovered_tab) = hovered_tab.clone() {
                 div()
                     .id(("folder-tab", ix))
@@ -849,6 +860,11 @@ impl RenderOnce for TabBar {
                     .min_w_0()
                     .mx(-padding_x)
                     .px(padding_x)
+                    // Room inside the clipped strip for the window pill's
+                    // ring and shadow.
+                    .when(self.window, |this| {
+                        this.mx(px(-2.)).px(px(2.)).my(px(-2.)).py(px(2.))
+                    })
                     .overflow_x_hidden()
                     // `on_prepaint` adds a canvas child. Keep that helper on
                     // the non-scrolling wrapper so it cannot shift tab indices.
@@ -1174,6 +1190,16 @@ mod tests {
             cx.debug_bounds("window-tab-1").unwrap().size.height,
             px(28.)
         );
+        // The close button sits inside its tab.
+        let tab = cx.debug_bounds("window-tab-0").unwrap();
+        let close = cx.debug_bounds("tab-close-0").unwrap();
+        assert!(close.right() <= tab.right() && close.left() >= tab.left());
+        // A hairline splits the two idle tabs only, in the gap between them.
+        assert!(cx.debug_bounds("tab-separator-0").is_none());
+        let line = cx.debug_bounds("tab-separator-1").unwrap();
+        let left = cx.debug_bounds("window-tab-1").unwrap();
+        let next = cx.debug_bounds("window-tab-2").unwrap();
+        assert!(line.left() >= left.right() && line.right() <= next.left());
         // An idle tab keeps the close button's room, so hover never resizes it.
         let shown = cx.debug_bounds("tab-close-0").unwrap();
         let hidden = cx.debug_bounds("tab-close-1").unwrap();
