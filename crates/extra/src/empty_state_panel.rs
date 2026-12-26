@@ -262,7 +262,7 @@ impl RenderOnce for EmptyStatePanel {
                         .items_center()
                         .justify_center()
                         .size(px(36.))
-                        .rounded(px(16.))
+                        .rounded(theme.radius_lg)
                         .bg(tint)
                         .child(Icon::default().path(icon).size(px(16.)).text_color(color)),
                 )
@@ -312,7 +312,7 @@ impl RenderOnce for EmptyStatePanel {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(16.))
+                    .rounded(theme.radius_lg)
                     .bg(tint)
                     .child(Icon::default().path(icon).size(px(20.)).text_color(color)),
             )

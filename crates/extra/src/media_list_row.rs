@@ -13,6 +13,7 @@ use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
@@ -168,8 +169,12 @@ impl RenderOnce for MediaListRow {
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
         let picked_bg = theme.accent;
-        let hover = theme.muted.opacity(0.6);
-        let ring = theme.ring;
+        // Black 5% in light, white 7% in dark.
+        let hover = if theme.mode.is_dark() {
+            gpui::hsla(0., 0., 1., 0.07)
+        } else {
+            gpui::hsla(0., 0., 0., 0.05)
+        };
         let radius = theme.radius;
         let spoken = spoken_row(
             &self.title,
@@ -206,12 +211,8 @@ impl RenderOnce for MediaListRow {
             .px_2()
             .py(px(if self.compact { 4. } else { 6. }))
             .rounded(radius)
-            .border_1()
-            .border_color(if focused {
-                ring
-            } else {
-                isonomic_ui::transparent_black()
-            })
+            // Keyboard focus draws the 2 px ring outside the row.
+            .when(focused, |this| this.focus_ring_style(window, cx))
             .when(self.picked, |this| this.bg(picked_bg))
             .when(self.disabled, |this| this.opacity(0.5))
             .when_some(focus, |this, focus| this.track_focus(&focus))
