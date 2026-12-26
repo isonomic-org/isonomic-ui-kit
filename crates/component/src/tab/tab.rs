@@ -586,7 +586,7 @@ pub struct Tab {
     id: Option<ElementId>,
     base: isonomic_ui_base::Tab,
     pub(super) label: Option<SharedString>,
-    aria_label: Option<SharedString>,
+    pub(super) aria_label: Option<SharedString>,
     pub(super) icon: Option<Icon>,
     prefix: Option<AnyElement>,
     pub(super) tab_bar_prefix: Option<bool>,
@@ -701,7 +701,7 @@ impl Tab {
         self
     }
 
-    pub(super) fn a11y_label(&self) -> Option<SharedString> {
+    fn a11y_label(&self) -> Option<SharedString> {
         let label = self.aria_label.clone().or_else(|| self.label.clone());
         match (label, self.count) {
             (Some(label), Some(count)) => Some(tab_spoken_label(&label, count).into()),

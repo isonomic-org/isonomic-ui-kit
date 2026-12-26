@@ -408,7 +408,6 @@ impl TabBar {
     }
 }
 
-/// Whether a tab was activated with Enter or Space rather than the pointer.
 /// Keep `state` on the tab under the pointer, `ix` reporting its own hover.
 fn track_hover(
     state: Entity<Option<usize>>,
@@ -429,6 +428,7 @@ fn track_hover(
     }
 }
 
+/// Whether a tab was activated with Enter or Space rather than the pointer.
 fn is_keyboard_click(event: &ClickEvent) -> bool {
     matches!(event, ClickEvent::Keyboard(_))
 }
@@ -590,7 +590,11 @@ impl RenderOnce for TabBar {
         let hovered_tab = (self.variant == TabVariant::Folder || on_close.is_some()).then(|| {
             window.use_keyed_state(format!("{}-tab-hovered", self.id), cx, |_, _| None::<usize>)
         });
-        let hovered_ix = hovered_tab.as_ref().and_then(|state| *state.read(cx));
+        // A closed tab sends no hover end, so drop an index past the last tab.
+        let hovered_ix = hovered_tab
+            .as_ref()
+            .and_then(|state| *state.read(cx))
+            .filter(|ix| *ix < self.children.len());
         let has_shape = |ix| selected_index == Some(ix) || hovered_ix == Some(ix);
 
         for (ix, child) in self.children.into_iter().enumerate() {
@@ -618,30 +622,44 @@ impl RenderOnce for TabBar {
                 && !has_shape(ix + 1);
             let disabled = tab.disabled;
             if let Some(on_close) = on_close.clone().filter(|_| !disabled) {
-                let shown = selected_index == Some(ix) || hovered_ix == Some(ix);
+                let selected = selected_index == Some(ix);
+                let shown = selected || hovered_ix == Some(ix);
                 let name = tab
-                    .a11y_label()
+                    .aria_label
+                    .clone()
+                    .or_else(|| tab.label.clone())
                     .unwrap_or_else(|| t!("Dock.Unnamed").into());
+                // A hidden button would still be read out by a screen reader,
+                // so an idle tab holds only its room.
                 let close = div()
                     .flex_shrink_0()
                     .ms(px(4.), cx)
                     .me(px(-4.), cx)
                     .debug_selector(move || format!("tab-close-{ix}"))
-                    .when(!shown, |this| this.invisible())
-                    .child(
-                        Button::new(("tab-close", ix))
-                            .icon(IconName::Close)
-                            .ghost()
-                            .xsmall()
-                            .tab_stop(shown)
-                            .accessibility_label(SharedString::from(format!("Close {name}")))
-                            .on_click(move |_, window, cx| {
-                                cx.stop_propagation();
-                                on_close(&ix, window, cx);
-                            }),
-                    );
+                    .map(|this| {
+                        if shown {
+                            this.child(
+                                Button::new(("tab-close", ix))
+                                    .icon(IconName::Close)
+                                    .ghost()
+                                    .xsmall()
+                                    // From the keyboard, the selected tab closes.
+                                    .tab_stop(selected)
+                                    .accessibility_label(SharedString::from(
+                                        t!("Dock.Close Tab", name = name).to_string(),
+                                    ))
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        on_close(&ix, window, cx);
+                                    }),
+                            )
+                        } else {
+                            this.child(div().size_5())
+                        }
+                    });
                 tab.suffix = Some(match tab.suffix.take() {
                     Some(suffix) => h_flex()
+                        .flex_row_dir(cx)
                         .flex_shrink_0()
                         .child(suffix)
                         .child(close)

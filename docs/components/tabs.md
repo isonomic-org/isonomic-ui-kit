@@ -206,7 +206,10 @@ impl Render for Shell {
                     }))
                     .on_close(cx.listener(|this, ix: &usize, _, cx| {
                         this.tabs.remove(*ix);
-                        this.selected = this.selected.min(this.tabs.len().saturating_sub(1));
+                        // Keep the same tab selected, or its neighbour if it closed.
+                        if this.selected > *ix || this.selected >= this.tabs.len() {
+                            this.selected = this.selected.saturating_sub(1);
+                        }
                         cx.notify();
                     }))
                     .children(self.tabs.iter().map(|label| Tab::new().label(*label))),
