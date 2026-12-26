@@ -340,6 +340,7 @@ impl Render for ToastQueue {
         let quiet = theme.muted_foreground;
         // Notices float over the page like a popover.
         let shadow = look::surface::floating(cx);
+        let edge_shadow = look::surface::resting(cx);
         let (shown, waiting) = shown_and_waiting(self.entries.len(), self.room);
         let start = self.entries.len() - shown;
         // Folded, only the newest shows in full; the pointer opens them out.
@@ -497,7 +498,9 @@ impl Render for ToastQueue {
                                 .mt(px(-4.))
                                 .rounded_b(px(10.))
                                 .bg(fill)
-                                .shadow(shadow.clone())
+                                // A tucked edge only needs to lift off the
+                                // page, not float like the front notice.
+                                .shadow(edge_shadow.clone())
                                 .opacity(1. - 0.25 * (ix + 1) as f32)
                         })),
                 )
