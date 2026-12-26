@@ -126,17 +126,22 @@ impl RenderOnce for BreadcrumbItem {
             .child(self.label)
             .text_color(ink)
             .on_hover(on_hover)
+            .when(clickable, |this| {
+                // Clear at rest, so focus does not shift the text; before the
+                // caller's style, so it can change both.
+                this.rounded(cx.theme().radius)
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+            })
             .refine_style(&self.style)
             .when(!self.disabled, |this| {
                 this.when_some(self.on_click, |this, on_click| {
                     // A way back is a Tab stop like any link.
                     this.pressable(true)
-                        .tab_index(0)
-                        .rounded(cx.theme().radius)
-                        // Clear at rest, so focus does not shift the text.
-                        .border_1()
-                        .border_color(gpui::transparent_black())
-                        .focus_visible(move |style| style.border_1().border_color(ring))
+                        .when(clickable, |this| {
+                            this.tab_index(0)
+                                .focus_visible(move |style| style.border_1().border_color(ring))
+                        })
                         .on_click(move |event, window, cx| {
                             on_click(event, window, cx);
                         })
