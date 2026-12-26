@@ -1172,8 +1172,6 @@ impl RenderOnce for Tab {
                     )
                 },
             )
-            // In the gap after the tab (on its end edge), on a whole pixel, level
-            // with the content.
             // In the 2 px gap after the tab, on a whole pixel.
             .when(self.window && self.separator, |this| {
                 this.child(
@@ -1190,6 +1188,8 @@ impl RenderOnce for Tab {
                         .bg(cx.theme().border),
                 )
             })
+            // In the gap after the tab (on its end edge), on a whole pixel, level
+            // with the content.
             .when(folder && self.separator, |this| {
                 this.child(
                     div()

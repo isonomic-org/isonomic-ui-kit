@@ -781,10 +781,10 @@ impl RenderOnce for TabBar {
                     .child(tab);
                 // Only a bar that tracks hover gives its tabs an id, so other
                 // bars keep their element paths.
-                match hovered_tab.clone().filter(|_| !disabled) {
+                match hovered_tab.clone() {
                     Some(state) => wrapper
                         .id(("indicator-tab", ix))
-                        .on_hover(track_hover(state, ix))
+                        .when(!disabled, |this| this.on_hover(track_hover(state, ix)))
                         .into_any_element(),
                     None => wrapper.into_any_element(),
                 }
@@ -862,9 +862,7 @@ impl RenderOnce for TabBar {
                     .px(padding_x)
                     // Room inside the clipped strip for the window pill's
                     // ring and shadow.
-                    .when(self.window, |this| {
-                        this.mx(px(-2.)).px(px(2.)).my(px(-2.)).py(px(2.))
-                    })
+                    .when(self.window, |this| this.mx(px(-2.)).my(px(-2.)))
                     .overflow_x_hidden()
                     // `on_prepaint` adds a canvas child. Keep that helper on
                     // the non-scrolling wrapper so it cannot shift tab indices.
@@ -885,6 +883,7 @@ impl RenderOnce for TabBar {
                             // Room for the end tabs' curves inside the viewport.
                             .px(overhang)
                             .pt(tabs_top_padding)
+                            .when(self.window, |this| this.px(overhang + px(2.)).py(px(2.)))
                             .gap(gap)
                             .overflow_x_scroll()
                             .lock_scroll_axis()
