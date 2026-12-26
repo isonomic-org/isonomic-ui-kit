@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use crate::Story;
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{ActiveTheme as _, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
@@ -76,34 +77,30 @@ fn table(
             DecisionRule::new("r1")
                 .when("price", "> 2000")
                 .then_badge("decision", "Review", warn)
-                .then("next", "Workshop lead")
-                .note("Frames and e-bikes get a second pair of eyes."),
+                .then_with_icon("next", "Inspect", CatalogIcon::UserService),
             DecisionRule::new("r2")
                 .when("cause", "\"Defect\"")
                 .when("age", "<= 24")
                 .then_badge("decision", "Replace", ok)
-                .then("next", "Order part")
-                .note("Two years on every defect."),
+                .then_with_icon("next", "Order part", CatalogIcon::Delivery),
             DecisionRule::new("r3")
                 .when("plan", "\"Plus\"")
                 .when("cause", "\"Crash\", \"Theft\"")
                 .when("age", "<= 12")
                 .then_badge("decision", "Replace", ok)
-                .then("next", "Order part"),
+                .then_with_icon("next", "Order part", CatalogIcon::Delivery),
             DecisionRule::new("r4")
                 .when("cause", "\"Wear\"")
                 .then_badge("decision", "Decline", bad)
-                .then("next", "Offer a service")
-                .note("Chains, pads and tyres wear out."),
+                .then_with_icon("next", "Service", CatalogIcon::Tools),
             DecisionRule::new("r5")
                 .when("price", "[0..100]")
                 .when("age", "<= 36")
                 .then_badge("decision", "Refund", ok)
-                .then("next", "Store credit"),
+                .then_with_icon("next", "Credit", CatalogIcon::Wallet),
             DecisionRule::new("r6")
                 .then_badge("decision", "Review", warn)
-                .then("next", "Open a ticket")
-                .note("Anything else goes to a person."),
+                .then_with_icon("next", "Ticket", CatalogIcon::Ticket),
         ])
         .history(requests())
 }
