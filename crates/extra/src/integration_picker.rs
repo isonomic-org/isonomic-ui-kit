@@ -8,9 +8,10 @@
 //! side, what the connection does, and a switch. The keyboard does it all:
 //! arrows move, Enter switches, Escape clears and then closes.
 
+use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -159,6 +160,7 @@ pub struct IntegrationPicker {
     services: Vec<Integration>,
     picked: Option<SharedString>,
     with_back: bool,
+    section: Option<SharedString>,
     search: Entity<InputState>,
     focus: FocusHandle,
     _search_events: Subscription,
@@ -191,6 +193,7 @@ impl IntegrationPicker {
             services: Vec::new(),
             picked: None,
             with_back: false,
+            section: None,
             search,
             focus: cx.focus_handle(),
             _search_events: search_events,
@@ -215,6 +218,13 @@ impl IntegrationPicker {
     /// Show a back button before the search.
     pub fn with_back(mut self, with_back: bool) -> Self {
         self.with_back = with_back;
+        self
+    }
+
+    /// Name the page the search sits on, such as "Integrations", shown as a
+    /// chip before the search where the back button leads from.
+    pub fn section(mut self, section: impl Into<SharedString>) -> Self {
+        self.section = Some(section.into());
         self
     }
 
@@ -289,7 +299,7 @@ impl IntegrationPicker {
 }
 
 impl Render for IntegrationPicker {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -346,16 +356,10 @@ impl Render for IntegrationPicker {
                 })
         };
 
-        let mut row = |ix: usize, cx: &mut Context<Self>| {
+        let row = |ix: usize, cx: &mut Context<Self>| {
             let service = &self.services[ix];
             let is_picked = self.picked.as_ref() == Some(&service.id);
             let id = service.id.clone();
-            let (hover_fade, hover_on_hover) = isonomic_ui::component::look::tracked_hover(
-                ("integration-hover", ix),
-                true,
-                window,
-                cx,
-            );
             h_flex()
                 .id(("integration", ix))
                 .gap_2p5()
@@ -363,12 +367,11 @@ impl Render for IntegrationPicker {
                 .py_1p5()
                 .rounded(radius)
                 .cursor_pointer()
-                .when(is_picked, |this| this.bg(chip))
-                .when(!is_picked, |this| {
-                    this.bg(crate::common::faded(chip.opacity(0.6), hover_fade))
-                })
-                .on_hover(hover_on_hover)
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .when(is_picked, |this| this.bg(chip).press_tint_on(chip, cx))
+                .when(!is_picked, |this| this.press_tint(cx))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    // Keys act on the picker once a row is clicked.
+                    this.focus.focus(window, cx);
                     this.picked = Some(id.clone());
                     cx.notify();
                 }))
@@ -542,6 +545,18 @@ impl Render for IntegrationPicker {
                 .border_color(line)
                 .child(label)
         };
+        let key_cap = |icon: AssetIcon| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(20.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(line)
+                .child(Icon::new(icon).size(px(12.)))
+        };
 
         v_flex()
             .key_context("IntegrationPicker")
@@ -568,7 +583,7 @@ impl Render for IntegrationPicker {
                             Button::new("integration-back")
                                 .ghost()
                                 .xsmall()
-                                .icon(IconName::ArrowLeft)
+                                .icon(IconName::ChevronLeft)
                                 .accessibility_label("Back")
                                 .on_click(
                                     cx.listener(|_, _, _, cx| {
@@ -577,7 +592,17 @@ impl Render for IntegrationPicker {
                                 ),
                         )
                     })
-                    .child(Icon::new(IconName::Search).small().text_color(quiet))
+                    .map(|this| match self.section.clone() {
+                        Some(section) => this.child(
+                            div()
+                                .flex_none()
+                                .px_1p5()
+                                .rounded(px(6.))
+                                .bg(chip)
+                                .child(section),
+                        ),
+                        None => this.child(Icon::new(IconName::Search).small().text_color(quiet)),
+                    })
                     .child(
                         div()
                             .flex_1()
@@ -608,11 +633,11 @@ impl Render for IntegrationPicker {
                         quiet
                     }))
                     .child(div().flex_1().child(format!("{on} of {total} connected")))
-                    .child(key("Up"))
-                    .child(key("Down"))
+                    .child(key_cap(AssetIcon::ArrowUp))
+                    .child(key_cap(AssetIcon::ArrowDown))
                     .child("to move")
                     .child(div().w_2())
-                    .child(key("Enter"))
+                    .child(key_cap(AssetIcon::Return))
                     .child("to switch"),
             )
     }
