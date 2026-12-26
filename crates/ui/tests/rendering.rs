@@ -158,7 +158,8 @@ mod rendering {
             let input = Rgba::from(cx.theme().input_background());
             let background = Rgba::from(cx.theme().background);
             (
-                // Dark input fills are translucent over the window background.
+                // Laid over the window background, in case a theme's fill is
+                // translucent; the default fills are opaque.
                 Rgba {
                     r: input.r * input.a + background.r * (1. - input.a),
                     g: input.g * input.a + background.g * (1. - input.a),

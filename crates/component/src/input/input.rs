@@ -119,10 +119,10 @@ fn exposes_accessibility_value(content_type: Option<InputContentType>) -> bool {
     )
 }
 
-/// The fill of an invalid field. Where the usual fill is translucent (dark
-/// themes) it is laid onto the page colour and the resting ring, so the
-/// field looks the same as its neighbours: a translucent fill would let the
-/// danger ring's shadow show through as a red slab instead of an edge.
+/// The fill of an invalid field. The default fills are opaque, so this is
+/// the usual fill; a theme that sets a translucent one has it laid onto the
+/// page colour and the resting ring, so the danger ring's shadow cannot show
+/// through as a red slab instead of an edge.
 pub(crate) fn invalid_fill(cx: &App) -> Hsla {
     let fill = cx.theme().input_background();
     if fill.a >= 1. {
@@ -144,7 +144,7 @@ pub(crate) fn input_style(disabled: bool, cx: &App) -> (Hsla, Hsla) {
             // translucent one lets the field's ring shadow show through as a
             // grey slab.
             cx.theme().background.blend(if cx.theme().mode.is_dark() {
-                gpui::hsla(0., 0., 1., 0.03)
+                gpui::hsla(0., 0., 1., 0.015)
             } else {
                 gpui::hsla(0., 0., 0., 0.02)
             }),
