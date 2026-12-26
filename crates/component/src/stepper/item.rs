@@ -129,7 +129,8 @@ impl RenderOnce for StepperItem {
             .id(("stepper-item", self.step))
             .test_support()
             .role(Role::ListItem)
-            .aria_position_in_set(self.step + 1)
+            // Counted from zero; the platform layers add the one.
+            .aria_position_in_set(self.step)
             .relative()
             .when(self.layout.is_horizontal(), |this| {
                 this.h_flex().flex_row_dir(cx)

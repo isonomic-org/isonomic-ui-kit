@@ -977,6 +977,13 @@ impl PopupMenu {
     }
 
     fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        // A held Enter repeats: only the first press chooses, so holding it on
+        // an item that opens a submenu does not also choose in the submenu.
+        if isonomic_ui_base::key_down_is_held(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        isonomic_ui_base::key_acted(window, cx);
         self.activate(&ClickEvent::default(), window, cx);
     }
 
@@ -1107,6 +1114,7 @@ impl PopupMenu {
             cx.stop_propagation();
             // A held key repeats: only the first press chooses.
             if !event.is_held {
+                isonomic_ui_base::key_acted(window, cx);
                 self.activate(&ClickEvent::default(), window, cx);
             }
             return;

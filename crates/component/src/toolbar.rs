@@ -4,8 +4,9 @@
 mod fit;
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    Anchor, AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use smallvec::SmallVec;
 use std::sync::Arc;
@@ -327,20 +328,24 @@ fn render_fit(
         _ => window.rem_size() * 0.5,
     };
     let state = window.use_keyed_state(part("fit"), cx, |_, _| FitState::default());
-    let (held, open, widest) = state.update(cx, |state, _| {
+    let total = items.len();
+    let (held, open, widest, slots) = state.update(cx, |state, cx| {
         let held = state.prepare(separators, gap);
-        (held, state.open, state.widest_rest())
+        let slots = state.slots(total, cx);
+        (held, state.open, state.widest_rest(), slots)
     });
-    let mut items = items.into_iter();
+    let mut items = items.into_iter().zip(slots).enumerate();
     let fitting = items
         .by_ref()
         .take(held)
-        .map(|item| item.into_element(size))
+        .map(|(_, (item, slot))| in_slot(item.into_element(size), &slot))
         .collect();
-    let rest: Vec<_> = items
-        .filter(|item| !matches!(item, ToolbarItem::Separator))
-        .map(|item| item.into_element(size))
-        .collect();
+    let (rest_ix, rest): (Vec<_>, Vec<_>) = items
+        .filter(|(_, (item, _))| !matches!(item, ToolbarItem::Separator))
+        .map(|(ix, (item, slot))| (ix, in_slot(item.into_element(size), &slot)))
+        .unzip();
+    state.update(cx, |state, _| state.set_rest(rest_ix));
+    let measured = state.clone();
     let opened = state.clone();
     let more = Popover::new(part("more"))
         .anchor(Anchor::TopRight)
@@ -362,18 +367,43 @@ fn render_fit(
         )
         // The arrow keys move between these too.
         .child(
-            BaseToolbar::new(part("rest"))
-                .disabled(disabled)
-                .flex_wrap()
-                .flex_row_dir(cx)
-                .items_center()
-                .gap_1()
-                // Groups wrap, but none is wider than its row.
-                .max_w(widest.max(px(260.)))
-                .children(rest),
+            BaseToolbar::new(part("rest")).disabled(disabled).child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .flex_row_dir(cx)
+                    .items_center()
+                    .gap_1()
+                    // Groups wrap, but none is wider than its row.
+                    .max_w(widest.max(px(260.)))
+                    .on_children_prepainted(move |bounds, window, cx| {
+                        let changed = measured.update(cx, |state, _| state.measure_rest(&bounds));
+                        if changed {
+                            // Laid out again at the new widest, next frame.
+                            let measured = measured.downgrade();
+                            window.defer(cx, move |_, cx| {
+                                measured.update(cx, |_, cx| cx.notify()).ok();
+                            });
+                        }
+                    })
+                    .children(rest),
+            ),
         )
         .into_any_element();
     Fit::new(fitting, more, state)
+}
+
+/// An item, with the focus handle that tells whether it holds focus.
+fn in_slot(item: AnyElement, slot: &FocusHandle) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .track_focus(slot)
+        // Only a control in it takes focus on a press, never the slot.
+        .on_any_mouse_down(|_, window, _| window.prevent_default())
+        .child(item)
+        .into_any_element()
 }
 
 #[cfg(test)]

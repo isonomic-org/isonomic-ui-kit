@@ -181,7 +181,8 @@ impl RenderOnce for ImageGrid {
                                 Role::Image
                             })
                             .aria_label(spoken)
-                            .aria_position_in_set(ix + 1)
+                            // Counted from zero; the platform layers add the one.
+                            .aria_position_in_set(ix)
                             .aria_size_of_set(total)
                             .rounded(radius)
                             .when_some(on_click, |this, on_click| {

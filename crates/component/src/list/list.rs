@@ -532,7 +532,8 @@ where
         div()
             .id(id)
             .role(Role::ListItem)
-            .aria_position_in_set(ix.row + 1)
+            // Counted from zero; the platform layers add the one.
+            .aria_position_in_set(ix.row)
             .aria_size_of_set(total_items)
             .aria_selected(selected)
             .w_full()

@@ -42,6 +42,7 @@ mod focus_trap;
 mod geometry;
 mod global_state;
 pub mod grid_layout;
+mod held_key;
 mod history;
 mod hover_card;
 mod index_path;
@@ -143,6 +144,7 @@ pub use global_state::{DeferredPopover, GlobalState};
 pub use grid_layout::{
     GridArea, GridItem, GridLayout, GridLayoutEvent, GridLayoutState, grid_drag_handle,
 };
+pub use held_key::{key_acted, key_down_is_held};
 pub use history::History;
 pub use hover_card::{HoverCard, HoverCardState};
 pub use index_path::IndexPath;
