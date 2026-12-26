@@ -208,8 +208,10 @@ impl RenderOnce for MediaListRow {
             .w_full()
             .min_w_0()
             .gap_2()
-            .px_2()
-            .py(px(if self.compact { 4. } else { 6. }))
+            // The 1 px the old inner focus border took stays as padding, so
+            // rows keep their size.
+            .px(px(9.))
+            .py(px(if self.compact { 5. } else { 7. }))
             .rounded(radius)
             // Keyboard focus draws the 2 px ring outside the row.
             .when(focused, |this| this.focus_ring_style(window, cx))

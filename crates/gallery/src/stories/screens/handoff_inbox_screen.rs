@@ -334,6 +334,8 @@ impl Render for HandoffInboxScreenStory {
                     .min_h_0()
                     .overflow_y_scroll()
                     .px_2()
+                    // Room for the focus ring outside the first and last row.
+                    .py(px(2.))
                     .child(v_flex().gap_1().children(rows)),
             );
 
