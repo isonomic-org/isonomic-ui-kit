@@ -769,7 +769,6 @@ impl DeepResearchProgress {
             .when(running && self.stoppable, |this| {
                 this.child(
                     Button::new(self.key("stop"))
-                        .small()
                         .outline()
                         .icon(Icon::new(AssetIcon::StopFilledAlt))
                         .label("Stop")
@@ -879,7 +878,7 @@ impl DeepResearchProgress {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(11.5))
+                                    .text_size(px(12.))
                                     .text_color(look::ink::muted(cx))
                                     .child(source.domain.clone()),
                             ),
@@ -958,7 +957,7 @@ impl DeepResearchProgress {
                     .h(px(24.))
                     .px(px(6.))
                     .justify_between()
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(look::ink::muted(cx))
                     .child("Sources")
                     .when(now.is_some(), |this| {
@@ -1265,7 +1264,7 @@ impl DeepResearchProgress {
                                                 .ml_auto()
                                                 .pl(px(6.))
                                                 .gap(px(3.))
-                                                .text_size(px(12.))
+                                                .text_size(px(13.))
                                                 .text_color(look::ink::muted(cx))
                                                 .when(dig, |this| {
                                                     this.group_hover(group.clone(), |s| {
@@ -1387,7 +1386,7 @@ impl DeepResearchProgress {
                     .h(px(24.))
                     .px(px(6.))
                     .gap(px(6.))
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(look::ink::muted(cx))
                     .child(Icon::new(AssetIcon::Report).size(px(13.)))
                     .child("Report"),
