@@ -88,6 +88,9 @@ impl RenderContext {
         Self {
             node: NodeContext {
                 style: Arc::new(style),
+                // An editor draws the person's own document, so its images
+                // load as they always have.
+                remote_images: true,
                 ..Default::default()
             },
         }
@@ -102,6 +105,14 @@ impl RenderContext {
         self
     }
 
+    /// Whether images the document names by address are loaded, over the
+    /// network or from disk. On by default here, since an editor draws the
+    /// person's own document; turn it off for a document from someone else.
+    pub fn with_remote_images(mut self, remote_images: bool) -> Self {
+        self.node.remote_images = remote_images;
+        self
+    }
+
     /// Resolves document image URIs. The host owns resource access policy.
     pub fn with_image_source<F>(mut self, resolver: F) -> Self
     where
@@ -111,7 +122,8 @@ impl RenderContext {
         self
     }
 
-    /// Handles link activation. Without a handler, links use App::open_url.
+    /// Handles link activation. Without a handler, `https:`, `http:` and
+    /// `mailto:` links open through App::open_url and other links do nothing.
     pub fn on_link_click<F>(mut self, handler: F) -> Self
     where
         F: Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
@@ -143,6 +155,7 @@ impl RenderContext {
             node: NodeContext {
                 style: Arc::new(style),
                 code_block_highlighter: defaults.and_then(|d| d.code_block_highlighter()),
+                remote_images: true,
                 ..Default::default()
             },
         }

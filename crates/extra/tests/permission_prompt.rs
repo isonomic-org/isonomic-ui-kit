@@ -362,3 +362,81 @@ fn the_wheel_scrolls_a_long_preview_inside_a_scrolling_thread(cx: &mut TestAppCo
     .unwrap();
     assert_eq!(thread.offset().y, px(0.), "the thread took the wheel");
 }
+
+/// A one-line command that wraps to far more than the preview's box.
+fn long_command() -> String {
+    "./scripts/publish --mirror ./build/ web-01:/srv/site/ && "
+        .chars()
+        .cycle()
+        .take(2000)
+        .collect()
+}
+
+fn says_read_first(cx: &mut TestAppContext, window: WindowHandle<Root>) -> bool {
+    cx.update_window(window.into(), |_, window, cx| {
+        // Tests have no frame loop: deliver the frame the prompt asked for
+        // once its preview was laid out.
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+        window.within("prompt").try_find("read-first").is_some()
+    })
+    .unwrap()
+}
+
+#[isonomic_ui::test]
+fn allow_waits_until_a_long_preview_was_scrolled_to_its_end(cx: &mut TestAppContext) {
+    let (window, answers) = open(cx, PermissionRisk::Risky, None, Some(long_command()));
+    cx.run_until_parked();
+    assert!(
+        says_read_first(cx, window),
+        "the card does not say why Allow waits"
+    );
+    let description = cx
+        .update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window
+                .find_by_label(LABEL)
+                .description()
+                .map(str::to_string)
+        })
+        .unwrap()
+        .unwrap_or_default();
+    assert!(
+        description.starts_with("Scroll to the end of the preview to allow."),
+        "{description}"
+    );
+
+    // The allow key does nothing yet, and puts the keyboard on the preview.
+    tab_to(cx, window, LABEL);
+    press(cx, window, "secondary-enter");
+    assert!(answers.borrow().is_empty(), "allowed unseen text");
+    let on_preview = cx
+        .update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.find_by_label("Command").focused()
+        })
+        .unwrap();
+    assert_eq!(on_preview, Some(true));
+
+    // Part way down is not enough.
+    press(cx, window, "pagedown");
+    press(cx, window, "secondary-enter");
+    assert!(answers.borrow().is_empty(), "allowed before the end");
+
+    for _ in 0..40 {
+        press(cx, window, "pagedown");
+    }
+    assert!(!says_read_first(cx, window), "still waits at the end");
+    press(cx, window, "secondary-enter");
+    assert_eq!(allowed(&answers), [(true, PermissionScope::Once)]);
+}
+
+#[isonomic_ui::test]
+fn a_preview_that_fits_lets_allow_work_at_once(cx: &mut TestAppContext) {
+    let (window, answers) = open(cx, PermissionRisk::Safe, None, Some("ls -la".into()));
+    cx.run_until_parked();
+    assert!(!says_read_first(cx, window));
+    tab_to(cx, window, LABEL);
+    press(cx, window, "enter");
+    assert_eq!(allowed(&answers), [(true, PermissionScope::Once)]);
+}

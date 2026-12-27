@@ -6,6 +6,9 @@
 //! The card names the action, says how risky it is and previews what will
 //! happen. Approve and Deny have shortcuts, a request can expire on its own,
 //! and once decided the card folds into one resolved row.
+//!
+//! A read-only card, for a view that cannot act such as an old chat opened to
+//! read, shows what was asked with no buttons, no shortcuts and no countdown.
 
 use std::{
     rc::Rc,
@@ -102,6 +105,7 @@ pub struct ApprovalCard {
     on_approve: Option<ApproveHandler>,
     on_deny: Option<DenyHandler>,
     on_edit: Option<Handler>,
+    read_only: bool,
     unanswered: Option<Unanswered>,
 }
 
@@ -129,6 +133,7 @@ impl ApprovalCard {
             on_approve: None,
             on_deny: None,
             on_edit: None,
+            read_only: false,
             unanswered: None,
         }
     }
@@ -245,6 +250,15 @@ impl ApprovalCard {
         self
     }
 
+    /// Draw the request for a view that cannot act on it, such as an old chat
+    /// opened to read: what was asked, with its details and preview, but no
+    /// buttons, no shortcuts and no countdown. A pending request stays drawn
+    /// as asked and never expires here. Off by default.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
     /// Show that nobody decided the request, and why: it expired or was
     /// withdrawn. The card folds to its resolved row with the cause, never
     /// drawn as a denial, and takes no input. Use it to draw such a request
@@ -352,7 +366,8 @@ impl RenderOnce for ApprovalCard {
 
             let counting = state.status == ApprovalStatus::Pending
                 && state.remaining.is_some()
-                && self.unanswered.is_none();
+                && self.unanswered.is_none()
+                && !self.read_only;
             if !counting {
                 state.countdown = None;
             } else if state.countdown.is_none() {
@@ -529,6 +544,7 @@ impl RenderOnce for ApprovalCard {
                 .flatten()
         };
         let has_preview = self.preview.is_some() || !self.details.is_empty();
+        let read_only = self.read_only;
         let on_fill = cx.theme().primary_foreground;
 
         card.on_hover({
@@ -541,6 +557,9 @@ impl RenderOnce for ApprovalCard {
             let approve = approve.clone();
             let deny = deny.clone();
             move |event, window, cx| {
+                if read_only {
+                    return;
+                }
                 let keystroke = &event.keystroke;
                 if keystroke.key == "enter" && keystroke.modifiers.secondary(cx) {
                     approve(window, cx);
@@ -628,89 +647,91 @@ impl RenderOnce for ApprovalCard {
                     })),
             )
         })
-        .child(
-            h_flex()
-                .flex_wrap()
-                .gap_x_3()
-                .gap_y_2()
-                .mt_4()
-                .pt(px(14.))
-                .border_t_1()
-                .border_color(hairline)
-                .when(self.allow_always, |this| {
-                    // Never narrower than its label: in a narrow card the
-                    // buttons move to a row of their own instead.
-                    this.child(
-                        div().flex_none().text_color(muted).child(
-                            Checkbox::new((self.id.clone(), "always"))
-                                .label(self.always_label)
-                                .checked(always)
-                                .disabled(self.busy)
-                                .on_click({
-                                    let state = state.clone();
-                                    move |checked, _, cx| {
-                                        state.update(cx, |state, cx| {
-                                            state.always = *checked;
-                                            cx.notify();
-                                        })
-                                    }
-                                }),
-                        ),
-                    )
-                })
-                .child(
-                    h_flex()
-                        .ml_auto()
-                        .max_w_full()
-                        .flex_wrap()
-                        .justify_end()
-                        .gap_1()
-                        .children(remaining.map(|left| {
-                            div()
-                                .flex_none()
-                                .text_caption()
-                                .text_color(if left <= URGENT_FROM { warning } else { quiet })
-                                .child(format!("Expires in {}", clock(left)))
-                        }))
-                        .when_some(self.on_edit, |this, on_edit| {
-                            this.child(
-                                Button::new((self.id.clone(), "edit"))
-                                    .ghost()
-                                    .small()
-                                    .label("Edit")
+        .when(!read_only, |this| {
+            this.child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_x_3()
+                    .gap_y_2()
+                    .mt_4()
+                    .pt(px(14.))
+                    .border_t_1()
+                    .border_color(hairline)
+                    .when(self.allow_always, |this| {
+                        // Never narrower than its label: in a narrow card the
+                        // buttons move to a row of their own instead.
+                        this.child(
+                            div().flex_none().text_color(muted).child(
+                                Checkbox::new((self.id.clone(), "always"))
+                                    .label(self.always_label)
+                                    .checked(always)
                                     .disabled(self.busy)
-                                    .on_click(move |_, window, cx| on_edit(window, cx)),
-                            )
-                        })
-                        .child(
-                            Button::new((self.id.clone(), "deny"))
-                                .ghost()
-                                .disabled(self.busy)
-                                .accessibility_label(self.deny_label.clone())
-                                .child(
-                                    h_flex()
-                                        .gap_1p5()
-                                        .child(self.deny_label)
-                                        .children(hint("escape")),
-                                )
-                                .on_click(move |_, window, cx| deny(window, cx)),
-                        )
-                        .child(
-                            Button::new((self.id.clone(), "approve"))
-                                .primary()
-                                .loading(self.busy)
-                                .accessibility_label(self.approve_label.clone())
-                                .child(h_flex().gap_1p5().child(self.approve_label).children(
-                                    hint("secondary-enter").map(|hint| {
-                                        // A key cap in the button's own ink, so
-                                        // it reads on the fill at full contrast.
-                                        hint.bg(on_fill.opacity(0.14)).text_color(on_fill)
+                                    .on_click({
+                                        let state = state.clone();
+                                        move |checked, _, cx| {
+                                            state.update(cx, |state, cx| {
+                                                state.always = *checked;
+                                                cx.notify();
+                                            })
+                                        }
                                     }),
-                                ))
-                                .on_click(move |_, window, cx| approve(window, cx)),
-                        ),
-                ),
-        )
+                            ),
+                        )
+                    })
+                    .child(
+                        h_flex()
+                            .ml_auto()
+                            .max_w_full()
+                            .flex_wrap()
+                            .justify_end()
+                            .gap_1()
+                            .children(remaining.map(|left| {
+                                div()
+                                    .flex_none()
+                                    .text_caption()
+                                    .text_color(if left <= URGENT_FROM { warning } else { quiet })
+                                    .child(format!("Expires in {}", clock(left)))
+                            }))
+                            .when_some(self.on_edit, |this, on_edit| {
+                                this.child(
+                                    Button::new((self.id.clone(), "edit"))
+                                        .ghost()
+                                        .small()
+                                        .label("Edit")
+                                        .disabled(self.busy)
+                                        .on_click(move |_, window, cx| on_edit(window, cx)),
+                                )
+                            })
+                            .child(
+                                Button::new((self.id.clone(), "deny"))
+                                    .ghost()
+                                    .disabled(self.busy)
+                                    .accessibility_label(self.deny_label.clone())
+                                    .child(
+                                        h_flex()
+                                            .gap_1p5()
+                                            .child(self.deny_label)
+                                            .children(hint("escape")),
+                                    )
+                                    .on_click(move |_, window, cx| deny(window, cx)),
+                            )
+                            .child(
+                                Button::new((self.id.clone(), "approve"))
+                                    .primary()
+                                    .loading(self.busy)
+                                    .accessibility_label(self.approve_label.clone())
+                                    .child(h_flex().gap_1p5().child(self.approve_label).children(
+                                        hint("secondary-enter").map(|hint| {
+                                            // A key cap in the button's own ink, so
+                                            // it reads on the fill at full contrast.
+                                            hint.bg(on_fill.opacity(0.14)).text_color(on_fill)
+                                        }),
+                                    ))
+                                    .on_click(move |_, window, cx| approve(window, cx)),
+                            ),
+                    ),
+            )
+        })
         .refine_style(&self.style)
     }
 }
