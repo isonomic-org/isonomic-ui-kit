@@ -1,7 +1,10 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Folder tree: nested folders and files that open and close, with guide lines for depth, counts beside folders, and a full keyboard path.
+//! Folder tree: nested folders and files that open and close in a card, with counts or dates beside rows, archived rows dimmed, and a full keyboard path.
+//!
+//! The card has a header (a title and a quieter name beside it) and a footer
+//! bar that shows the picked row's path, or a hint until one is picked.
 //!
 //! Up and Down move through what's showing. Right opens a folder, or steps
 //! into it when it's open; Left closes it, or steps out to its parent.
@@ -12,7 +15,8 @@ use std::collections::HashSet;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, look, press_fills, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, look, press_fills,
+    v_flex,
 };
 use isonomic_ui::{
     App, Context, ElementId, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
@@ -33,6 +37,10 @@ pub struct TreeNode {
     pub children: Vec<TreeNode>,
     /// A count shown beside it, such as unread items.
     pub count: Option<usize>,
+    /// A quiet note at the row's far end, such as "Today".
+    pub meta: Option<SharedString>,
+    /// Kept but put away: drawn dimmed, with "archived" after its name.
+    pub archived: bool,
 }
 
 impl TreeNode {
@@ -43,6 +51,8 @@ impl TreeNode {
             label: label.into(),
             children: Vec::new(),
             count: None,
+            meta: None,
+            archived: false,
         }
     }
 
@@ -57,12 +67,26 @@ impl TreeNode {
             label: label.into(),
             children,
             count: None,
+            meta: None,
+            archived: false,
         }
     }
 
     /// Show a count beside it.
     pub fn count(mut self, count: usize) -> Self {
         self.count = Some(count);
+        self
+    }
+
+    /// Show a quiet note at the row's far end, such as a date.
+    pub fn meta(mut self, meta: impl Into<SharedString>) -> Self {
+        self.meta = Some(meta.into());
+        self
+    }
+
+    /// Mark it archived: dimmed, with "archived" after its name.
+    pub fn archived(mut self) -> Self {
+        self.archived = true;
         self
     }
 
@@ -110,6 +134,22 @@ pub fn visible_rows(nodes: &[TreeNode], open: &HashSet<SharedString>) -> Vec<Tre
     out
 }
 
+/// The labels from the top of the tree down to the node `id`.
+pub fn path_to(nodes: &[TreeNode], id: &str) -> Vec<SharedString> {
+    for node in nodes {
+        if node.id == id {
+            return vec![node.label.clone()];
+        }
+        let below = path_to(&node.children, id);
+        if !below.is_empty() {
+            let mut path = vec![node.label.clone()];
+            path.extend(below);
+            return path;
+        }
+    }
+    Vec::new()
+}
+
 fn find<'a>(nodes: &'a [TreeNode], id: &str) -> Option<&'a TreeNode> {
     nodes.iter().find_map(|node| {
         if node.id == id {
@@ -135,6 +175,9 @@ pub struct FolderTree {
     open: HashSet<SharedString>,
     picked: Option<SharedString>,
     label: SharedString,
+    title: Option<SharedString>,
+    subtitle: Option<SharedString>,
+    hint: SharedString,
     focus: FocusHandle,
 }
 
@@ -158,6 +201,9 @@ impl FolderTree {
             open: HashSet::new(),
             picked: None,
             label: label.into(),
+            title: None,
+            subtitle: None,
+            hint: "Pick a file".into(),
             focus: cx.focus_handle().tab_stop(true),
         }
     }
@@ -165,6 +211,23 @@ impl FolderTree {
     /// Open these folders to start.
     pub fn opened(mut self, ids: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         self.open.extend(ids.into_iter().map(Into::into));
+        self
+    }
+
+    /// A title in the card's header, with a quieter name beside it.
+    pub fn title(
+        mut self,
+        title: impl Into<SharedString>,
+        subtitle: Option<impl Into<SharedString>>,
+    ) -> Self {
+        self.title = Some(title.into());
+        self.subtitle = subtitle.map(Into::into);
+        self
+    }
+
+    /// What the footer says until a row is picked. "Pick a file" by default.
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = hint.into();
         self
     }
 
@@ -241,7 +304,11 @@ impl Render for FolderTree {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
-        let line = theme.border;
+        let ink = theme.foreground;
+        let hairline = look::ink::hairline(cx);
+        let card_bg = theme.background;
+        let radius = theme.radius_lg;
+        let resting = look::surface::resting(cx);
         let picked_bg = theme.accent;
         let hover = look::ink::wash_strong(cx);
         let (_, held) = press_fills(isonomic_ui::transparent_black(), cx);
@@ -268,12 +335,17 @@ impl Render for FolderTree {
             let toggle_id = row.id.clone();
             let label = node.as_ref().map(|n| n.label.clone()).unwrap_or_default();
             let count = node.as_ref().and_then(|n| n.count);
+            let meta = node.as_ref().and_then(|n| n.meta.clone());
+            let archived = node.as_ref().is_some_and(|n| n.archived);
+            let lettered = label.ends_with(".md") || label.ends_with(".txt");
             h_flex()
                 .id(ElementId::Name(format!("tree-row-{}", row.id).into()))
-                .h(px(26.))
+                .h(px(28.))
+                .pl_1()
                 .pr_2()
-                .rounded(px(4.))
-                .text_body()
+                .rounded(px(6.))
+                .text_body_large()
+                .text_color(ink)
                 .cursor_pointer()
                 .when(picked, |this| this.bg(picked_bg))
                 .when(picked && focused, |this| this.border_1().border_color(ring))
@@ -285,10 +357,19 @@ impl Render for FolderTree {
                 .role(Role::TreeItem)
                 .aria_level(row.depth + 1)
                 .when(row.folder, |this| this.aria_expanded(open))
-                .aria_label(match (row.folder, open) {
-                    (true, true) => format!("{label}, folder, open"),
-                    (true, false) => format!("{label}, folder, closed"),
-                    _ => label.to_string(),
+                .aria_label({
+                    let mut spoken = match (row.folder, open) {
+                        (true, true) => format!("{label}, folder, open"),
+                        (true, false) => format!("{label}, folder, closed"),
+                        _ => label.to_string(),
+                    };
+                    if archived {
+                        spoken.push_str(", archived");
+                    }
+                    if let Some(meta) = &meta {
+                        spoken.push_str(&format!(", {meta}"));
+                    }
+                    spoken
                 })
                 .aria_selected(picked)
                 .on_click(
@@ -305,20 +386,15 @@ impl Render for FolderTree {
                         }
                     }),
                 )
-                .children((0..row.depth).map(|_| {
-                    div()
-                        .w(px(16.))
-                        .h_full()
-                        .flex()
-                        .justify_center()
-                        .child(div().w(px(1.)).h_full().bg(line))
-                }))
+                .child(div().flex_none().w(px(16. * row.depth as f32)))
                 .child(
                     div()
                         .id(ElementId::Name(format!("tree-chevron-{}", row.id).into()))
                         .w(px(16.))
+                        .mr_1()
                         .flex()
                         .justify_center()
+                        .when(archived, |this| this.opacity(0.5))
                         .when(row.folder, |this| {
                             this.child(
                                 Icon::new(if open {
@@ -338,27 +414,53 @@ impl Render for FolderTree {
                         }),
                 )
                 .child(
-                    Icon::new(if row.folder {
-                        IconName::Folder
-                    } else {
-                        IconName::File
-                    })
-                    .small()
-                    .text_color(quiet)
-                    .mr_1p5(),
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_2()
+                        .when(archived, |this| this.opacity(0.45))
+                        .child(
+                            Icon::new(match (row.folder, open) {
+                                (true, true) => IconName::FolderOpen,
+                                (true, false) => IconName::Folder,
+                                _ if lettered => IconName::FileText,
+                                _ => IconName::File,
+                            })
+                            .with_size(px(16.))
+                            .flex_none()
+                            .text_color(quiet),
+                        )
+                        .child(div().flex_1().min_w_0().truncate().child(if archived {
+                            format!("{label} \u{00b7} archived").into()
+                        } else {
+                            label
+                        })),
                 )
-                .child(div().flex_1().min_w_0().truncate().child(label))
+                .when_some(meta.filter(|_| !archived), |this, meta| {
+                    this.child(div().flex_none().text_body().text_color(quiet).child(meta))
+                })
                 .when_some(count, |this, count| {
                     this.child(
                         div()
-                            .text_caption()
+                            .flex_none()
+                            .text_body()
                             .text_color(quiet)
                             .child(count.to_string()),
                     )
                 })
         });
 
-        v_flex()
+        let footer: SharedString = match &self.picked {
+            Some(id) => path_to(&self.nodes, id)
+                .iter()
+                .map(|label| label.as_ref())
+                .collect::<Vec<_>>()
+                .join(" / ")
+                .into(),
+            None => self.hint.clone(),
+        };
+
+        let tree = v_flex()
             .id("folder-tree")
             .track_focus(&self.focus)
             // Until a row is picked the ring is the tree's own.
@@ -371,7 +473,55 @@ impl Render for FolderTree {
             .role(Role::Tree)
             .aria_label(self.label.clone())
             .on_key_down(cx.listener(Self::key_down))
-            .children(items)
+            .children(items);
+
+        v_flex()
+            .w_full()
+            .min_w(px(280.))
+            .rounded(radius)
+            .border_1()
+            .border_color(hairline)
+            .bg(card_bg)
+            .shadow(resting)
+            .overflow_hidden()
+            .when_some(self.title.clone(), |this, title| {
+                this.child(
+                    h_flex()
+                        .gap_2()
+                        .px_3p5()
+                        .pt_3p5()
+                        .pb_2()
+                        .child(
+                            div()
+                                .text_title()
+                                .font_medium()
+                                .text_color(ink)
+                                .child(title),
+                        )
+                        .when_some(self.subtitle.clone(), |this, subtitle| {
+                            this.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_body()
+                                    .text_color(quiet)
+                                    .child(subtitle),
+                            )
+                        }),
+                )
+            })
+            .child(div().px_2().pb(px(28.)).child(tree))
+            .child(
+                div()
+                    .px_3p5()
+                    .py_2p5()
+                    .border_t_1()
+                    .border_color(hairline)
+                    .text_body()
+                    .text_color(quiet)
+                    .truncate()
+                    .child(footer),
+            )
     }
 }
 
@@ -419,5 +569,13 @@ mod tests {
             Some("Q3 report.pdf")
         );
         assert_eq!(TreeNode::file("a", "A").count(3).count, Some(3));
+        assert_eq!(
+            path_to(&nodes, "harbor-q3"),
+            ["Clients", "Harbor Dental", "Q3 report.pdf"]
+        );
+        assert!(path_to(&nodes, "nope").is_empty());
+        let old = TreeNode::file("a", "A").archived().meta("Today");
+        assert!(old.archived);
+        assert_eq!(old.meta.as_deref(), Some("Today"));
     }
 }
