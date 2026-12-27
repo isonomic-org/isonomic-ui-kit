@@ -9,12 +9,14 @@ use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window, div, px,
 };
-use isonomic_ui_extra::score_rating::ScoreRating;
+use isonomic_ui_extra::score_rating::{RatingCard, ScoreRating};
 
 /// Rating a bookkeeper after a month-end close, and read-only scores for three firms.
 pub struct ScoreRatingStory {
     given: f32,
     half: f32,
+    run: f32,
+    helpful: Option<bool>,
 }
 
 impl ScoreRatingStory {
@@ -23,6 +25,8 @@ impl ScoreRatingStory {
         cx.new(|_| Self {
             given: 0.0,
             half: 3.5,
+            run: 4.0,
+            helpful: None,
         })
     }
 }
@@ -46,9 +50,34 @@ impl Render for ScoreRatingStory {
         let quiet = cx.theme().muted_foreground;
         let whole = cx.entity();
         let half = cx.entity();
+        let rate = cx.entity();
+        let voted = cx.entity();
         let row = |label: &'static str| div().w(px(220.)).text_sm().child(label);
         v_flex()
             .gap_4()
+            .child(
+                RatingCard::new("close-card", "Bookkeeping agent")
+                    .when("2m")
+                    .body(
+                        "The March close is done: 412 transactions matched, three invoices \
+                         waiting on receipts, and the payroll accrual moved to April.",
+                    )
+                    .vote(self.helpful)
+                    .on_vote(move |vote, _, cx| {
+                        voted.update(cx, |this, cx| {
+                            this.helpful = vote;
+                            cx.notify();
+                        })
+                    })
+                    .score(self.run)
+                    .on_change(move |score, _, cx| {
+                        rate.update(cx, |this, cx| {
+                            this.run = score;
+                            cx.notify();
+                        })
+                    })
+                    .average(4.5, 2184),
+            )
             .child(
                 h_flex()
                     .gap_3()
