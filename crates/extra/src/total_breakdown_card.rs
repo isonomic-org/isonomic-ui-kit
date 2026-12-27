@@ -12,11 +12,14 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::{ActiveTheme as _, Icon, IconName, StyledExt as _, h_flex, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, StyledExt as _, ThemeStyled as _, h_flex,
+    v_flex,
+};
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -210,7 +213,23 @@ fn part_strength(ix: usize) -> Option<f32> {
 struct CardState {
     /// The part the pointer is on, by the order the parts were given in.
     hovered: Option<usize>,
+    /// The part a click or Enter kept in the headline.
+    kept: Option<usize>,
     period: Option<SharedString>,
+}
+
+/// Where an arrow, Home or End key moves from position `at` in a run of
+/// `count`, or `None` for any other key. `forward` and `back` name the
+/// arrows that step.
+fn step(key: &str, at: usize, count: usize, forward: &str, back: &str) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    match key {
+        "home" => Some(0),
+        "end" => Some(last),
+        key if key == forward => Some((at + 1).min(last)),
+        key if key == back => Some(at.saturating_sub(1)),
+        _ => None,
+    }
 }
 
 impl RenderOnce for TotalBreakdownCard {
@@ -221,8 +240,6 @@ impl RenderOnce for TotalBreakdownCard {
         let fill = theme.background;
         let line = theme.border;
         let chip = theme.muted;
-        // A tint in the ring colour marks the part the keyboard is on.
-        let focus_tint = theme.ring.opacity(0.25);
         let accent = theme.info;
         let success = theme.success;
         let danger = theme.danger;
@@ -231,13 +248,50 @@ impl RenderOnce for TotalBreakdownCard {
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| CardState {
             hovered: None,
+            kept: None,
             period: None,
         });
-        let (hovered, kept_period) = {
+        let (hovered, kept, kept_period) = {
             let state = state.read(cx);
-            (state.hovered, state.period.clone())
+            (state.hovered, state.kept, state.period.clone())
         };
-        let hovered = hovered.filter(|ix| *ix < self.parts.len());
+        let count = self.parts.len();
+        let row_focus: Vec<FocusHandle> = (0..count)
+            .map(|ix| {
+                window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("row-focus-{ix}").into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let period_focus: Vec<FocusHandle> = (0..self.periods.len())
+            .map(|ix| {
+                window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("period-focus-{ix}").into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let keyboard = window.last_input_was_keyboard();
+        // The row the keyboard is on shows in the headline as if pointed at.
+        let focused_row = row_focus
+            .iter()
+            .position(|handle| handle.is_focused(window));
+        let hovered = hovered.or(focused_row).or(kept).filter(|ix| *ix < count);
         let period = self
             .period
             .clone()
@@ -272,51 +326,82 @@ impl RenderOnce for TotalBreakdownCard {
             }
         };
 
+        let periods: Vec<SharedString> = self.periods.iter().map(|(id, _)| id.clone()).collect();
+        let pick_period: Rc<dyn Fn(usize, &mut Window, &mut App)> = {
+            let state = state.clone();
+            let on_period_change = self.on_period_change.clone();
+            let current = period.clone();
+            Rc::new(move |ix, window, cx| {
+                let Some(id) = periods.get(ix).cloned() else {
+                    return;
+                };
+                if current.as_ref() == Some(&id) {
+                    return;
+                }
+                state.update(cx, |state, cx| {
+                    state.period = Some(id.clone());
+                    cx.notify();
+                });
+                if let Some(handler) = &on_period_change {
+                    handler(&id, window, cx);
+                }
+            })
+        };
         let switch = (!self.periods.is_empty()).then(|| {
+            let period_focus = Rc::new(period_focus);
             h_flex()
                 .flex_none()
-                .gap_0p5()
+                .gap_1()
                 .children(self.periods.iter().enumerate().map(|(ix, (id, label))| {
-                    let id = id.clone();
-                    let is_selected = period.as_ref() == Some(&id);
-                    let pick: Rc<dyn Fn(&mut Window, &mut App)> = {
-                        let state = state.clone();
-                        let on_period_change = self.on_period_change.clone();
-                        Rc::new(move |window, cx| {
-                            if is_selected {
-                                return;
-                            }
-                            state.update(cx, |state, cx| {
-                                state.period = Some(id.clone());
-                                cx.notify();
-                            });
-                            if let Some(handler) = &on_period_change {
-                                handler(&id, window, cx);
-                            }
-                        })
+                    let is_selected = period.as_ref() == Some(id);
+                    let handle = period_focus[ix].clone();
+                    let ring = keyboard && handle.is_focused(window);
+                    let rest = if is_selected {
+                        chip
+                    } else {
+                        isonomic_ui::transparent_black()
                     };
+                    let pick = pick_period.clone();
+                    let key_pick = pick_period.clone();
+                    let around = period_focus.clone();
                     div()
                         .id(("period", ix))
+                        .track_focus(&handle)
                         .role(Role::RadioButton)
                         .aria_label(label.clone())
                         .aria_selected(is_selected)
-                        .tab_index(0)
-                        .focus_visible(move |s| s.bg(focus_tint))
                         .flex()
                         .items_center()
-                        .h(px(24.))
+                        .h(px(26.))
                         .px_2()
                         .rounded(radius)
-                        .text_caption()
+                        .border_1()
+                        .border_color(line)
                         .cursor_pointer()
+                        .bg(rest)
+                        .press_tint_on(rest, cx)
                         .map(|this| {
                             if is_selected {
-                                this.bg(chip).font_medium()
+                                this.font_medium()
                             } else {
                                 this.text_color(quiet)
                             }
                         })
-                        .on_click(move |_, window, cx| pick(window, cx))
+                        .when(ring, |this| this.focus_ring_style(window, cx))
+                        .on_key_down(move |event, window, cx| {
+                            if event.keystroke.modifiers.modified() {
+                                return;
+                            }
+                            let key = event.keystroke.key.as_str();
+                            // Arrows move along the switch and pick, as in a
+                            // set of radio buttons.
+                            if let Some(next) = step(key, ix, around.len(), "right", "left") {
+                                around[next].focus(window, cx);
+                                key_pick(next, window, cx);
+                                cx.stop_propagation();
+                            }
+                        })
+                        .on_click(move |_, window, cx| pick(ix, window, cx))
                         .child(label.clone())
                 }))
         });
@@ -377,12 +462,49 @@ impl RenderOnce for TotalBreakdownCard {
                     format(values[ix]),
                     share(values[ix], total)
                 ))
+                .track_focus(&row_focus[ix])
+                .aria_selected(kept == Some(ix))
                 .gap_2()
-                .h(px(30.))
+                .h(px(32.))
                 .px_1()
                 .rounded(radius)
-                .when(hovered == Some(ix), |this| this.bg(chip))
+                .cursor_pointer()
+                .map(|this| {
+                    let rest = if hovered == Some(ix) {
+                        chip
+                    } else {
+                        isonomic_ui::transparent_black()
+                    };
+                    this.bg(rest).press_tint_on(rest, cx)
+                })
+                .when(keyboard && focused_row == Some(ix), |this| {
+                    this.focus_ring_style(window, cx)
+                })
                 .on_hover(hover(ix))
+                .on_key_down({
+                    let row_focus = row_focus.clone();
+                    let order = order.clone();
+                    move |event, window, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let at = order.iter().position(|&o| o == ix).unwrap_or(0);
+                        let key = event.keystroke.key.as_str();
+                        if let Some(next) = step(key, at, order.len(), "down", "up") {
+                            row_focus[order[next]].focus(window, cx);
+                            cx.stop_propagation();
+                        }
+                    }
+                })
+                .on_click({
+                    let state = state.clone();
+                    move |_, _, cx| {
+                        state.update(cx, |state, cx| {
+                            state.kept = (state.kept != Some(ix)).then_some(ix);
+                            cx.notify();
+                        })
+                    }
+                })
                 .child(div().flex_none().size_2().rounded(px(2.)).bg(colors[ix]))
                 .child(
                     div()
@@ -452,6 +574,7 @@ impl RenderOnce for TotalBreakdownCard {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
+                                    .text_base()
                                     .font_medium()
                                     .child(self.title),
                             )
@@ -464,7 +587,7 @@ impl RenderOnce for TotalBreakdownCard {
                                     .gap_2()
                                     .child(
                                         div()
-                                            .text_2xl()
+                                            .text_size(px(28.))
                                             .font_medium()
                                             .line_height(relative(1.2))
                                             .child(figure),
@@ -534,6 +657,17 @@ mod tests {
         assert_eq!(change_words(-3.), "3%");
         assert_eq!(change_words(0.), "0%");
         assert_eq!(change_words(12.96), "13%");
+    }
+
+    #[test]
+    fn arrows_step_and_stop_at_the_ends() {
+        assert_eq!(step("down", 0, 3, "down", "up"), Some(1));
+        assert_eq!(step("down", 2, 3, "down", "up"), Some(2));
+        assert_eq!(step("up", 0, 3, "down", "up"), Some(0));
+        assert_eq!(step("end", 0, 3, "down", "up"), Some(2));
+        assert_eq!(step("home", 2, 3, "down", "up"), Some(0));
+        assert_eq!(step("left", 1, 3, "down", "up"), None);
+        assert_eq!(step("down", 0, 0, "down", "up"), None);
     }
 
     #[test]
