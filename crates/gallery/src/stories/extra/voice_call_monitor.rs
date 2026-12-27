@@ -316,7 +316,7 @@ impl Render for VoiceCallMonitorStory {
         v_flex()
             .gap(px(40.))
             .pb(px(160.))
-            .child(div().max_w(px(760.)).child(self.live.clone()))
+            .child(div().max_w(px(480.)).child(self.live.clone()))
             .child(div().w(px(360.)).child(self.done.clone()))
             .child(
                 div()
