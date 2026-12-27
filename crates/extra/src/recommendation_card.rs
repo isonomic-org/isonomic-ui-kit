@@ -416,10 +416,11 @@ impl RenderOnce for RecommendationCard {
         let level = current.confidence.level();
         // Escape folds an open reason away, the way the heading does; with
         // the reason already folded it passes on to whatever holds the card.
+        let has_reason = writing || !current.reason.is_empty();
         let escape = {
             let state = state.clone();
             move |event: &isonomic_ui::KeyDownEvent, _: &mut Window, cx: &mut App| {
-                if event.keystroke.key != "escape" || !state.read(cx).open {
+                if event.keystroke.key != "escape" || !has_reason || !state.read(cx).open {
                     return;
                 }
                 state.update(cx, |state, cx| {

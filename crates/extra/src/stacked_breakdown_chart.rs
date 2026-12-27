@@ -602,7 +602,13 @@ impl RenderOnce for StackedBreakdownChart {
                                 "escape" => {
                                     // Only a readout on show is put away;
                                     // otherwise Escape passes on.
-                                    if state.read(cx).hushed == Some(ix) {
+                                    let shown = {
+                                        let state = state.read(cx);
+                                        state.hushed != Some(ix)
+                                            && (state.hovered == Some(ix)
+                                                || window.last_input_was_keyboard())
+                                    };
+                                    if !shown {
                                         return;
                                     }
                                     state.update(cx, |state, cx| {

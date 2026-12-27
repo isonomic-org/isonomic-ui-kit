@@ -504,12 +504,14 @@ impl RenderOnce for RunWindow {
                     // a short light bar; the start grip shows its bar while
                     // hovered or focused, so the agent's mark has the left end.
                     let is_end = handle == Handle::End;
+                    let keyed =
+                        movable && focus[ix].is_focused(window) && window.last_input_was_keyboard();
                     let bar = div()
                         .w(px(3.))
                         .h(px(18.))
                         .rounded_full()
                         .bg(on_window)
-                        .when(!movable || !is_end, |this| this.opacity(0.));
+                        .when((!movable || !is_end) && !keyed, |this| this.opacity(0.));
                     let group: SharedString = format!("run-window-grip-{ix}").into();
                     slider(handle, ix, words)
                         .group(group.clone())
