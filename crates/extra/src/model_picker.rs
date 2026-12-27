@@ -519,7 +519,7 @@ fn tile(model: &ModelOption, side: f32, cx: &App) -> isonomic_ui::Div {
             .border_1()
             .border_color(theme.border)
             .text_caption()
-            .text_color(theme.muted_foreground)
+            .text_color(theme.foreground)
             .child(initial(&model.name)),
     }
 }
@@ -1487,6 +1487,36 @@ mod tests {
         assert_eq!(step_active(Some(0), 4, "end"), Some(3));
         assert_eq!(step_active(Some(0), 4, "left"), None);
         assert_eq!(step_active(None, 0, "down"), None);
+    }
+
+    /// The letter is caption text, so 4.5:1 wherever the tile sits: a plain
+    /// row, an active or chosen row, and the trigger while its menu is open.
+    #[isonomic_ui::test]
+    fn a_tile_letter_reads_at_4_5_to_1(cx: &mut isonomic_ui::TestAppContext) {
+        use crate::contrast_color_picker::contrast_ratio;
+        use isonomic_ui::component::{Theme, ThemeMode};
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let model = ModelOption::new("a", "Atlas");
+                let ink = tile(&model, ROW_MARK, cx)
+                    .style()
+                    .text
+                    .color
+                    .expect("letter ink");
+                let theme = cx.theme();
+                let menu = theme.popover.to_rgb();
+                let lit_row = menu.blend(theme.muted.to_rgb());
+                let page = theme.background.to_rgb();
+                let open_trigger = page.blend(theme.secondary_active.to_rgb());
+                for ground in [menu, lit_row, open_trigger] {
+                    let painted = ground.blend(ink.to_rgb());
+                    let ratio = contrast_ratio(painted.into(), ground.into());
+                    assert!(ratio >= 4.5, "{mode:?}: {ratio:.2}:1");
+                }
+            });
+        }
     }
 
     #[test]
