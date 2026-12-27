@@ -21,8 +21,9 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, SharedString, Styled as _,
-    Subscription, Task, Window, div, prelude::FluentBuilder as _, px, relative,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 /// How long a repeated chip stays lit.
@@ -411,6 +412,8 @@ impl Render for TagInput {
         let accent = theme.info;
         let danger = theme.danger;
         let radius = theme.radius;
+        let hover_edge = theme.muted_foreground.opacity(0.5);
+        let (_, held_fill) = isonomic_ui::component::press_fills(fill, cx);
 
         let is_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let trouble = self.message.clone().or_else(|| self.error.clone());
@@ -449,7 +452,7 @@ impl Render for TagInput {
                             .justify_center()
                             .size_4()
                             .rounded_full_style(cx)
-                            .bg(fill)
+                            .bg(line)
                             .text_size(px(10.))
                             .text_color(quiet)
                             .child(initial(tag)),
@@ -501,6 +504,7 @@ impl Render for TagInput {
             })
             .child(
                 h_flex()
+                    .id("field")
                     .flex_wrap()
                     .gap_1()
                     .min_h(px(36.))
@@ -509,6 +513,12 @@ impl Render for TagInput {
                     .border_1()
                     .border_color(edge)
                     .bg(fill)
+                    // A resting field firms its edge under the pointer and
+                    // takes a faint wash while pressed, before focus lands.
+                    .when(!disabled && edge == line, |this| {
+                        this.hover(move |style| style.border_color(hover_edge))
+                            .active(move |style| style.border_color(hover_edge).bg(held_fill))
+                    })
                     // The field reads as text: a press anywhere lands in it.
                     .cursor_text()
                     .on_mouse_down(

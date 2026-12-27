@@ -17,7 +17,7 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, key_hint::KeyHint};
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, px,
 };
 
 /// Which platform's way of writing keys to use.
@@ -228,13 +228,17 @@ impl RenderOnce for ShortcutKeys {
                     .map(|k| key_cap(k, platform).1)
                     .collect::<Vec<_>>()
                     .join(" ");
+                // A cap a little larger than the bare hint, to sit beside a
+                // line of body text.
+                let cap =
+                    |hint: KeyHint| hint.h(px(22.)).min_w(px(22.)).px(px(6.)).text_size(px(13.));
                 let caps: Vec<KeyHint> = if joined {
-                    vec![KeyHint::text(joined_step(step, platform), spoken_step)]
+                    vec![cap(KeyHint::text(joined_step(step, platform), spoken_step))]
                 } else {
                     step.iter()
                         .map(|k| {
-                            let (cap, word) = key_cap(k, platform);
-                            KeyHint::text(cap, word)
+                            let (text, word) = key_cap(k, platform);
+                            cap(KeyHint::text(text, word))
                         })
                         .collect()
                 };

@@ -569,15 +569,15 @@ impl RenderOnce for StepTrail {
             };
             // The thread: a piece above the marker joins the step before, and
             // a piece below runs on to the next one.
-            let thread_color = |done: bool| if done { accent.opacity(0.5) } else { line };
+            let thread_color = |done: bool| if done { accent } else { line };
             let before_done = ix > 0 && self.steps[ix - 1].state == TrailState::Done;
             // A flat list has no thread: the marker sits centred on its row.
             let line_before = div()
-                .w(px(1.5))
+                .w(px(2.))
                 .h(px(if flat { 7. } else { 8. }))
                 .when(ix > 0 && !flat, |this| this.bg(thread_color(before_done)));
             let line_after = div()
-                .w(px(1.5))
+                .w(px(2.))
                 .flex_1()
                 .min_h(px(if flat { 0. } else { 8. }))
                 .when(!last && !flat, |this| {
@@ -688,6 +688,7 @@ impl RenderOnce for StepTrail {
                 )
                 .children(right.map(|right| div().flex_none().max_w(relative(0.4)).child(right)));
 
+            let branch = quiet.opacity(0.35);
             let substeps = open.then(|| {
                 let running_sub = step
                     .substeps
@@ -732,15 +733,36 @@ impl RenderOnce for StepTrail {
                             SubstepState::Pending => line,
                         };
                         h_flex()
-                            .h(px(24.))
+                            .h(px(26.))
                             .gap_2()
-                            .text_caption()
+                            .text_body()
+                            // The branch: a line down through the sub-steps,
+                            // each one a dot on it.
                             .child(
                                 div()
+                                    .relative()
                                     .w(px(16.))
+                                    .h_full()
                                     .flex()
+                                    .items_center()
                                     .justify_center()
-                                    .child(div().size(px(5.)).rounded_full().bg(dot)),
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .bottom_0()
+                                            .left(px(7.5))
+                                            .w(px(1.))
+                                            .bg(branch),
+                                    )
+                                    .child(
+                                        div()
+                                            .size(px(7.))
+                                            .rounded_full()
+                                            .border_1()
+                                            .border_color(fill)
+                                            .bg(dot),
+                                    ),
                             )
                             .child(
                                 div()
@@ -962,7 +984,7 @@ impl RenderOnce for StepTrail {
             .when(flat, |this| this.bg(look::ink::wash(cx)))
             .rounded(radius_lg)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.3))
             .children(header)
             .child(

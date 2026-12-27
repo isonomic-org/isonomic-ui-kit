@@ -243,7 +243,8 @@ impl RenderOnce for StatusBadge {
                 if tag {
                     this.rounded(px(4.))
                 } else {
-                    this.rounded_full()
+                    // A soft rectangle rather than a pill.
+                    this.rounded(px(if medium { 6. } else { 5. }))
                 }
             })
             .bg(bg)

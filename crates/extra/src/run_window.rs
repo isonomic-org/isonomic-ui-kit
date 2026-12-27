@@ -10,10 +10,8 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
-    avatar::Avatar,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, avatar::Avatar,
+    button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, Bounds, ElementId, InteractiveElement as _, IntoElement,
@@ -128,6 +126,17 @@ pub fn status(label: &str, start: u32, end: u32, now: Option<u32>) -> String {
         Some(now) if now < end => format!("{label} · {length} · running, {} left", span(end - now)),
         Some(_) => format!("{label} · {length} · ended"),
         None => format!("{label} · {length} · {} to {}", clock(start), clock(end)),
+    }
+}
+
+/// When the window runs, for the right of the line under the ruler:
+/// "Starts in 25m", "Running, 40m left", "Ended" or "09:00 to 10:00".
+fn when_line(start: u32, end: u32, now: Option<u32>) -> String {
+    match now {
+        Some(now) if now < start => format!("Starts in {}", span(start - now)),
+        Some(now) if now < end => format!("Running, {} left", span(end - now)),
+        Some(_) => "Ended".to_string(),
+        None => format!("{} to {}", clock(start), clock(end)),
     }
 }
 
@@ -282,7 +291,8 @@ impl RenderOnce for RunWindow {
             .is_some_and(|now| now >= self.start && now < self.end);
 
         let theme = cx.theme();
-        let (from, to) = (theme.red, theme.yellow);
+        // Pink into red, as the window's colours.
+        let (from, to) = (theme.red.blend(theme.magenta.opacity(0.55)), theme.red);
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let track = theme.foreground.opacity(0.05);
@@ -347,8 +357,8 @@ impl RenderOnce for RunWindow {
                 .overflow_hidden()
                 .bg(linear_gradient(
                     90.,
-                    linear_color_stop(from.opacity(0.55), 0.),
-                    linear_color_stop(to.opacity(0.55), 1.),
+                    linear_color_stop(from.opacity(0.8), 0.),
+                    linear_color_stop(to.opacity(0.8), 1.),
                 ))
                 .when_some(behind, |this, behind| {
                     this.child(
@@ -393,7 +403,8 @@ impl RenderOnce for RunWindow {
                     h_flex()
                         .absolute()
                         .inset_0()
-                        .px_2()
+                        .pl_2()
+                        .pr(px(GRIP + 6.))
                         .gap_2()
                         .items_center()
                         .children(mark)
@@ -403,7 +414,7 @@ impl RenderOnce for RunWindow {
                                     .min_w_0()
                                     .truncate()
                                     .text_label()
-                                    .text_color(ink)
+                                    .text_color(on_window)
                                     .child(name),
                             )
                         }),
@@ -432,6 +443,10 @@ impl RenderOnce for RunWindow {
                     } else {
                         isonomic_ui::CursorStyle::ResizeLeftRight
                     })
+                    // A light wash while hovered and a stronger one while
+                    // held, over the window's own colours.
+                    .hover(move |style| style.bg(on_window.opacity(0.16)))
+                    .active(move |style| style.bg(on_window.opacity(0.32)))
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         let size = if event.keystroke.modifiers.shift {
                             30
@@ -485,19 +500,33 @@ impl RenderOnce for RunWindow {
                 ]
                 .into_iter()
                 .map(|(handle, ix, at, words)| {
+                    // The end grip sits just inside the window's right end as
+                    // a short light bar; the start grip shows its bar while
+                    // hovered or focused, so the agent's mark has the left end.
+                    let is_end = handle == Handle::End;
+                    let keyed =
+                        movable && focus[ix].is_focused(window) && window.last_input_was_keyboard();
+                    let bar = div()
+                        .w(px(3.))
+                        .h(px(18.))
+                        .rounded_full()
+                        .bg(on_window)
+                        .when((!movable || !is_end) && !keyed, |this| this.opacity(0.));
+                    let group: SharedString = format!("run-window-grip-{ix}").into();
                     slider(handle, ix, words)
+                        .group(group.clone())
                         .absolute()
-                        .top(px(8.))
-                        .bottom(px(8.))
+                        .top_0()
+                        .bottom_0()
                         .left(isonomic_ui::relative(at))
-                        .ml(px(-GRIP / 2.))
+                        .ml(px(if is_end { -GRIP - 2. } else { 2. }))
                         .w(px(GRIP))
+                        .rounded(px(4.))
                         .flex()
+                        .items_center()
                         .justify_center()
-                        .child(div().w(px(3.)).h_full().rounded_full().bg(if movable {
-                            on_window
-                        } else {
-                            on_window.opacity(0.0)
+                        .child(bar.when(movable, |this| {
+                            this.group_hover(group, |style| style.opacity(1.))
                         }))
                 }),
             );
@@ -560,16 +589,29 @@ impl RenderOnce for RunWindow {
         // they are not too close to the window's.
         let short = end - start <= (high - low) / 6;
         let near = |a: u32, b: u32| a.abs_diff(b) < (high - low) / 8;
+        // A short mark under each time, pointing down at its place.
+        let mark = |fraction: f32, strong: bool| {
+            div()
+                .absolute()
+                .bottom_0()
+                .left(isonomic_ui::relative(fraction))
+                .ml(px(if fraction >= 1. { -1. } else { 0. }))
+                .w(px(1.))
+                .h(px(4.))
+                .bg(if strong { ink } else { tick_ink })
+        };
         let times = div()
             .relative()
-            .h(px(18.))
+            .h(px(24.))
             .text_caption()
             .text_color(quiet)
             .when(!near(low, start), |this| {
                 this.child(div().absolute().left_0().child(clock(low)))
+                    .child(mark(0., false))
             })
             .when(!near(high, end), |this| {
                 this.child(div().absolute().right_0().child(clock(high)))
+                    .child(mark(1., false))
             })
             .map(|this| {
                 let at = |fraction: f32, text: String| {
@@ -592,27 +634,41 @@ impl RenderOnce for RunWindow {
                 if short {
                     let mid = (left + right) / 2.;
                     this.child(at(mid, format!("{}–{}", clock(start), clock(end))))
+                        .child(mark(mid, true))
                 } else {
                     this.child(at(left, clock(start)))
                         .child(at(right, clock(end)))
+                        .child(mark(left, true))
+                        .child(mark(right, true))
                 }
             });
 
-        let line = status(&self.label, start, end, self.now);
+        let footer = h_flex()
+            .justify_between()
+            .gap_3()
+            .text_caption()
+            .text_color(quiet)
+            .child(
+                h_flex()
+                    .min_w_0()
+                    .child(div().truncate().text_color(ink).child(self.label.clone()))
+                    .child(div().flex_none().child(format!(" · {}", span(end - start)))),
+            )
+            .child(div().flex_none().child(when_line(start, end, self.now)));
         let action = self.on_action.clone().map(|handler| {
             Button::new(part("action"))
-                .ghost()
-                .small()
+                .outline()
                 .label(self.action_label.clone())
+                .child(Icon::new(CatalogIcon::ArrowRight).size(px(14.)))
                 .on_click(move |_, window, cx| handler(window, cx))
                 .into_any_element()
         });
 
         shell(cx)
             .id(self.id.clone())
-            .max_w(px(420.))
+            .max_w(px(500.))
             .child(shell_header(
-                Some(Icon::new(CatalogIcon::Calendar)),
+                Some(Icon::new(CatalogIcon::Calendar).text_color(from)),
                 self.title.clone(),
                 None,
                 action,
@@ -625,7 +681,7 @@ impl RenderOnce for RunWindow {
                     .gap_2()
                     .child(times)
                     .child(ruler)
-                    .child(div().text_caption().text_color(quiet).child(line)),
+                    .child(footer),
             )
             .refine_style(&self.style)
     }
@@ -674,5 +730,8 @@ mod tests {
             "Run · 1h · running, 40m left"
         );
         assert_eq!(status("Run", 540, 600, Some(610)), "Run · 1h · ended");
+        assert_eq!(when_line(540, 600, Some(515)), "Starts in 25m");
+        assert_eq!(when_line(540, 600, Some(560)), "Running, 40m left");
+        assert_eq!(when_line(540, 600, None), "09:00 to 10:00");
     }
 }

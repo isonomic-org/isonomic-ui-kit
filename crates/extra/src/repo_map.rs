@@ -24,7 +24,7 @@ use crate::common::{panel, pixel_mark, shell, shell_header};
 const HEIGHT: f32 = 320.;
 const NARROW_HEIGHT: f32 = 420.;
 const NARROW: f32 = 480.;
-const FOLDER_HEAD: f32 = 18.;
+const FOLDER_HEAD: f32 = 20.;
 const GAP: f32 = 3.;
 const MARK: f32 = 18.;
 
@@ -473,7 +473,7 @@ impl RenderOnce for RepoMap {
                 let added: u32 = file.edits.iter().map(|e| e.added).sum();
                 let removed: u32 = file.edits.iter().map(|e| e.removed).sum();
                 let name = file.path.rsplit('/').next().unwrap_or("").to_string();
-                let roomy = *w > 64. && *h > 30.;
+                let roomy = *w > 64. && *h > 28.;
                 let fill = match (tint, eds.is_empty()) {
                     (Some(c), false) => c.opacity(0.32),
                     (Some(c), true) => c.opacity(0.16),
@@ -525,21 +525,21 @@ impl RenderOnce for RepoMap {
                         this.child(
                             v_flex()
                                 .absolute()
-                                .left(px(5.))
-                                .right(px(5.))
-                                .top(px(3.))
+                                .left(px(7.))
+                                .right(px(6.))
+                                .top(px(5.))
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_eyebrow()
+                                        .text_label()
                                         .text_color(ink)
                                         .child(name.clone()),
                                 )
-                                .when(added + removed > 0 && *h > 44., |this| {
+                                .when(added + removed > 0 && *h > 48., |this| {
                                     this.child(
                                         h_flex()
                                             .gap_1()
-                                            .text_eyebrow()
+                                            .text_caption()
                                             .child(
                                                 div()
                                                     .text_color(theme.green)
@@ -610,9 +610,9 @@ impl RenderOnce for RepoMap {
                         div()
                             .px(px(GAP + 2.))
                             .h(px(FOLDER_HEAD))
-                            .pt(px(2.))
+                            .pt(px(1.))
                             .truncate()
-                            .text_eyebrow()
+                            .text_caption()
                             .text_color(quiet)
                             .child(if name.is_empty() {
                                 "/".to_string()
