@@ -17,8 +17,8 @@ use std::time::{Duration, SystemTime};
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
-    StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     avatar::Avatar,
     button::{Button, ButtonVariants as _},
     h_flex,
@@ -299,7 +299,6 @@ impl Render for CommentThread {
         let radius_lg = theme.radius_lg;
         let mono = theme.mono_font_family.clone();
         let now = SystemTime::now();
-        let can_send = !self.working && !self.input.read(cx).value().trim().is_empty();
 
         let meta = |author: &ThreadAuthor, time: Option<String>| {
             h_flex()
@@ -493,6 +492,7 @@ impl Render for CommentThread {
                     .id("messages")
                     .gap_3()
                     .p_4()
+                    .min_h(px(180.))
                     .max_h(px(320.))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
@@ -508,8 +508,12 @@ impl Render for CommentThread {
                     .pb_2()
                     .child(
                         div()
+                            .id("reply-field")
                             .flex_1()
                             .min_w_0()
+                            .rounded(radius)
+                            .press_tint(cx)
+                            .cursor_text()
                             .child(Input::new(&self.input).appearance(false)),
                     )
                     .child(
@@ -517,7 +521,6 @@ impl Render for CommentThread {
                             .small()
                             .icon(IconName::ArrowUp)
                             .accessibility_label("Send reply")
-                            .disabled(!can_send)
                             .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
                     ),
             )
