@@ -206,15 +206,32 @@ pub(crate) fn handle_link_click(
 ) {
     if let Some(handler) = handler {
         handler(&url, &event, window, cx);
-    } else if match &event {
+    } else if opens_link(&event) && is_web_or_mail_link(&url) {
+        cx.open_url(&url);
+    }
+}
+
+/// Whether `event` is a click that opens a link: a left or middle mouse
+/// button, a key, or a tap that is not a long press.
+fn opens_link(event: &ClickEvent) -> bool {
+    match event {
         ClickEvent::Mouse(click) => {
             matches!(click.up.button, MouseButton::Left | MouseButton::Middle)
         }
         ClickEvent::Keyboard(_) => true,
         ClickEvent::Touch(click) => !click.long_press,
-    } {
-        cx.open_url(&url);
     }
+}
+
+/// Whether `url` is an `https:`, `http:` or `mailto:` link, the only kinds
+/// a [`TextView`] opens on its own.
+pub(crate) fn is_web_or_mail_link(url: &str) -> bool {
+    let Some((scheme, _)) = url.trim_start().split_once(':') else {
+        return false;
+    };
+    ["https", "http", "mailto"]
+        .iter()
+        .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
 }
 
 /// A text view that can render Markdown or HTML.
@@ -231,6 +248,21 @@ pub(crate) fn handle_link_click(
 /// - Customization of the complex style (some simple styles will be supported)
 /// - As a Markdown editor or viewer (If you want to like this, you must fork your version).
 /// - As a HTML viewer, we not support CSS, we only support basic HTML tags for used to as a content reader.
+///
+/// ## Text the app did not write
+///
+/// By default a text view reaches outside the app only as far as is safe for
+/// text from anyone (a model's reply, a shared document, a message):
+///
+/// - An image is drawn only when the text carries it as a `data:` URL. An
+///   image at an address is not fetched, since the request would tell
+///   whoever holds the address that the text was read. Call
+///   [`TextView::remote_images`] for text the app trusts, or
+///   [`TextView::image_source`] to load images its own way.
+/// - A click opens only `https:`, `http:` and `mailto:` links. `file:` links
+///   and other apps' own schemes are drawn as links but do nothing. Call
+///   [`TextView::open_any_link`] for text the app trusts, or
+///   [`TextView::on_link_click`] to decide per link.
 ///
 /// See also [`MarkdownElement`], [`HtmlElement`]
 #[derive(Clone)]
@@ -258,6 +290,7 @@ pub struct TextView {
     table_actions: Option<Arc<TableActionsFn>>,
     link_click_handler: Option<Arc<LinkClickHandlerFn>>,
     link_hook: Option<Arc<LinkFn>>,
+    remote_images: bool,
     link_tooltip: Option<Arc<LinkTooltipFn>>,
     task_toggle_handler: Option<Arc<TaskToggleHandlerFn>>,
     image_source: Option<Arc<ImageSourceFn>>,
@@ -316,6 +349,7 @@ impl TextView {
             table_actions: None,
             link_click_handler: None,
             link_hook: None,
+            remote_images: false,
             link_tooltip: None,
             task_toggle_handler: None,
             image_source: None,
@@ -351,6 +385,7 @@ impl TextView {
             table_actions: None,
             link_click_handler: None,
             link_hook: None,
+            remote_images: false,
             link_tooltip: None,
             task_toggle_handler: None,
             image_source: None,
@@ -386,6 +421,7 @@ impl TextView {
             table_actions: None,
             link_click_handler: None,
             link_hook: None,
+            remote_images: false,
             link_tooltip: None,
             task_toggle_handler: None,
             image_source: None,
@@ -393,6 +429,31 @@ impl TextView {
             markdown_extensions: Arc::default(),
             motion: None,
         }
+    }
+
+    /// Load images the text names by address, over the network or from
+    /// disk, as well as those it carries as `data:` URLs.
+    ///
+    /// Off by default, since fetching an image tells whoever holds its
+    /// address that the text was read. Turn it on only for text the app
+    /// trusts. [`TextView::image_source`], when set, decides instead.
+    pub fn remote_images(mut self, remote_images: bool) -> Self {
+        self.remote_images = remote_images;
+        self
+    }
+
+    /// Open every link on a click, whatever its scheme, `file:` and other
+    /// apps' own schemes included.
+    ///
+    /// Without it a click opens only `https:`, `http:` and `mailto:` links.
+    /// Use it only for text the app trusts. This sets the click handler, so
+    /// a later [`TextView::on_link_click`] replaces it.
+    pub fn open_any_link(self) -> Self {
+        self.on_link_click(|url, event, _, cx| {
+            if opens_link(event) {
+                cx.open_url(url);
+            }
+        })
     }
 
     /// Overrides the source of every document image, including embedded data URLs.
@@ -596,7 +657,8 @@ impl TextView {
     /// Handle pointer events on rendered links.
     ///
     /// The handler receives the resolved URL and the original GPUI click event.
-    /// Without a handler, links open through App::open_url.
+    /// Without a handler, `https:`, `http:` and `mailto:` links open through
+    /// App::open_url and other links do nothing.
     pub fn on_link_click<F>(mut self, handler: F) -> Self
     where
         F: Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
@@ -998,6 +1060,7 @@ impl Element for TextView {
             state.link_tooltip = self.link_tooltip.clone();
             state.task_toggle_handler = self.task_toggle_handler.clone();
             state.image_source = self.image_source.clone();
+            state.remote_images = self.remote_images;
             state.set_markdown_extensions(self.markdown_extensions.clone(), cx);
             if let Some(motion) = &self.motion {
                 state.set_motion(motion.clone());
