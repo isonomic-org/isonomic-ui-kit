@@ -20,6 +20,7 @@ use isonomic_ui::{
 };
 
 use super::{Question, QuestionAnswer, Row, rows};
+use crate::chat_thread::CHAT_COLUMN_WIDTH;
 use crate::common::{Unanswered, unanswered_note};
 
 /// What became of a question.
@@ -185,8 +186,9 @@ impl RenderOnce for AnsweredQuestion {
         v_flex()
             .id(self.id)
             .test_support()
+            // As wide as the question it answered: the chat column.
             .w_full()
-            .max_w(px(600.))
+            .max_w(CHAT_COLUMN_WIDTH)
             .gap_2()
             .p_3()
             .rounded(radius_lg)
