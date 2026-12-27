@@ -242,20 +242,25 @@ impl RenderOnce for LabelledField {
                             .text_caption()
                             .child(match &self.error {
                                 Some(error) => h_flex()
+                                    .debug_selector(|| "labelled-field-note".into())
                                     .flex_1()
+                                    .min_w_0()
                                     .gap_1()
                                     .text_color(danger)
-                                    .child(Icon::new(IconName::CircleAlert).xsmall())
-                                    .child(error.clone())
+                                    .child(Icon::new(IconName::CircleAlert).xsmall().flex_none())
+                                    .child(div().min_w_0().child(error.clone()))
                                     .into_any_element(),
                                 None => div()
+                                    .debug_selector(|| "labelled-field-note".into())
                                     .flex_1()
+                                    .min_w_0()
                                     .text_color(quiet)
                                     .children(self.hint.clone())
                                     .into_any_element(),
                             })
                             .children(count.map(|(words, over)| {
                                 div()
+                                    .flex_none()
                                     .text_color(if over { danger } else { quiet })
                                     .child(words)
                             })),
