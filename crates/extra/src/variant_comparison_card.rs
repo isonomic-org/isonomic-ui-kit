@@ -11,6 +11,7 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -440,8 +441,9 @@ impl RenderOnce for VariantComparisonCard {
                 .flex_none()
                 .px_1p5()
                 .rounded(px(5.))
-                .bg(color.opacity(0.14))
+                .bg(color.opacity(0.12))
                 .text_label_small()
+                .text_color(color)
                 .child(lift_words(lift))
         };
 
@@ -498,19 +500,16 @@ impl RenderOnce for VariantComparisonCard {
                     // The pressable sets a tight line height; give the two
                     // lines their own so they never overlap.
                     .line_height(relative(1.4))
-                    .child(div().w_full().truncate().font_medium().child(self.title))
+                    .child(div().w_full().truncate().text_title().child(self.title))
                     .child(
                         h_flex()
                             .gap_2()
-                            .text_caption()
+                            .text_body()
                             .children(self.status.map(|(label, tone)| {
                                 h_flex()
                                     .flex_none()
-                                    .gap_1()
-                                    .px_1p5()
-                                    .rounded(px(5.))
-                                    .bg(tone.tint(cx))
-                                    .font_medium()
+                                    .gap_1p5()
+                                    .text_color(tone.color(cx))
                                     .child(
                                         div()
                                             .size(px(6.))
@@ -533,22 +532,17 @@ impl RenderOnce for VariantComparisonCard {
                         .gap_1()
                         .px_1p5()
                         .rounded(px(5.))
-                        .bg(success.opacity(0.14))
-                        .text_label_small()
+                        .h(px(26.))
+                        .px_2()
+                        .rounded(px(6.))
+                        .bg(success.opacity(0.12))
+                        .text_label()
+                        .text_color(success)
                         .child(self.variants[ix].key.clone())
+                        .child(Icon::new(CatalogIcon::TrendingUp).xsmall())
                         .child(lift_words(lift)),
                 )
-            }))
-            .child(
-                Icon::new(if open {
-                    IconName::ChevronUp
-                } else {
-                    IconName::ChevronDown
-                })
-                .xsmall()
-                .flex_none()
-                .text_color(quiet),
-            );
+            }));
 
         let card = v_flex()
             .id(self.id.clone())
@@ -557,7 +551,7 @@ impl RenderOnce for VariantComparisonCard {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.45))
             .shadow(resting_shadow(cx))
             .child(head);
@@ -585,15 +579,16 @@ impl RenderOnce for VariantComparisonCard {
                         .focus_visible(move |style| style.bg(focus_tint))
                         .flex()
                         .items_center()
-                        .h(px(26.))
-                        .px_2()
+                        .h(px(30.))
+                        .px_2p5()
                         .rounded(radius)
+                        .border_1()
                         .cursor_pointer()
                         .map(|this| {
                             if ix == metric_ix {
-                                this.bg(chip).font_medium()
+                                this.bg(chip).border_color(chip).font_medium()
                             } else {
-                                this.text_color(quiet).press_tint(cx)
+                                this.border_color(line).text_color(quiet).press_tint(cx)
                             }
                         })
                         .on_click(move |_, window, cx| {
@@ -815,7 +810,7 @@ impl RenderOnce for VariantComparisonCard {
                 .py_2()
                 .border_t_1()
                 .border_color(line)
-                .text_caption()
+                .text_body()
                 .text_color(quiet)
                 .child(div().flex_1().min_w_0().map(|this| match about {
                     Some(about) => this.child(about),
