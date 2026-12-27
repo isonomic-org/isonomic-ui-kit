@@ -27,7 +27,9 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, pixel_mark, resting_shadow, round_corners, wire_light, wire_stroke};
+use crate::common::{
+    KeyStopExt as _, Tone, pixel_mark, resting_shadow, round_corners, wire_light, wire_stroke,
+};
 
 /// What a node stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -336,6 +338,7 @@ impl RenderOnce for AgentNetworkGraph {
         let fill = theme.background;
         let line = look::ink::hairline(cx);
         let chip = fill.blend(look::ink::wash_strong(cx));
+        let held = chip.blend(look::ink::wash_strong(cx));
         let palette = look::data_palette(cx);
         let still = cx.reduce_motion();
         let accent = theme.primary;
@@ -458,6 +461,7 @@ impl RenderOnce for AgentNetworkGraph {
                     .gap_1()
                     .cursor_pointer()
                     .group("node")
+                    .key_stop(cx)
                     .when(!near, |this| this.opacity(0.35))
                     .role(Role::Button)
                     .aria_label(format!(
@@ -475,6 +479,10 @@ impl RenderOnce for AgentNetworkGraph {
                     })
                     .child(
                         div()
+                            .id(ElementId::NamedChild(
+                                self.id.clone().into(),
+                                format!("tile-{}", node.id).into(),
+                            ))
                             .size(px(NODE))
                             .flex()
                             .items_center()
@@ -489,6 +497,7 @@ impl RenderOnce for AgentNetworkGraph {
                             .shadow(look::surface::resting(cx))
                             .when(is_selected, |this| this.border_2().border_color(accent))
                             .group_hover("node", |this| this.bg(chip))
+                            .group_active("node", |this| this.bg(held))
                             .map(|this| match node.kind {
                                 NetworkNodeKind::Agent => this.child(pixel_mark(
                                     ElementId::NamedChild(
@@ -639,7 +648,9 @@ impl RenderOnce for AgentNetworkGraph {
                     .m_1()
                     .h(px(self.height))
                     .rounded(radius_lg)
-                    .when(is_focused, |this| this.focus_ring_style(window, cx))
+                    .when(is_focused && window.last_input_was_keyboard(), |this| {
+                        this.focus_ring_style(window, cx)
+                    })
                     // A click on empty space clears the selection. It sits on
                     // its own layer, which has no role, so the group is not
                     // announced as something to press.
