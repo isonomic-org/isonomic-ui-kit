@@ -6,7 +6,9 @@
 //! Days run across, hours down. A scheduled session is a tile in its slot;
 //! a session still to place waits in the "To schedule" column on the left.
 //! Dragging a session onto a slot schedules it there; dragging it back to
-//! the column unschedules it. Each day has a cap on hours of sessions,
+//! the column unschedules it. From the keyboard, Tab reaches each session:
+//! Enter places a waiting one, the arrows move a placed one a day or an
+//! hour, and Escape sends it back. Each day has a cap on hours of sessions,
 //! shown as a bar in its header, and a day past its cap turns red. The
 //! Auto and Manual switch asks the owner to place everything.
 
@@ -18,12 +20,15 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    App, AppContext as _, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Render, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, lifted_shadow, pixel_mark, resting_shadow};
+use crate::common::{
+    KeyStopExt as _, Tone, focus_ring_shadow, lifted_shadow, pixel_mark, resting_shadow,
+};
 
 /// One session to run.
 #[derive(Debug, Clone, PartialEq)]
@@ -126,6 +131,50 @@ pub fn clashes(sessions: &[ScheduledSession], id: &str, hours: u32, slot: (usize
             && s.slot
                 .is_some_and(|(d, h)| d == slot.0 && h < slot.1 + hours && slot.1 < h + s.hours)
     })
+}
+
+/// Where a key moves a session, if it moves: `Some(None)` sends it back to
+/// the tray, `Some(Some(slot))` places it. A waiting session goes to the
+/// first slot that fits with Enter, Space or the right arrow; a placed one
+/// steps a day with the side arrows and an hour with up and down, and goes
+/// back with Escape, Delete or Backspace. A step that would clash, run past
+/// the hours shown or go over the day's cap does nothing.
+pub fn key_move(
+    sessions: &[ScheduledSession],
+    id: &str,
+    key: &str,
+    days: usize,
+    hours: (u32, u32),
+    cap: u32,
+) -> Option<Option<(usize, u32)>> {
+    let s = sessions.iter().find(|s| s.id.as_ref() == id)?;
+    let fits = |day: usize, hour: u32| {
+        let already = s.slot.is_some_and(|(d, _)| d == day);
+        let load = day_load(sessions, day) + if already { 0 } else { s.hours };
+        day < days
+            && hour >= hours.0
+            && hour + s.hours <= hours.1
+            && load <= cap
+            && !clashes(sessions, id, s.hours, (day, hour))
+    };
+    match (s.slot, key) {
+        (None, "enter" | "space" | "right") => (0..days)
+            .flat_map(|day| (hours.0..hours.1).map(move |hour| (day, hour)))
+            .find(|(day, hour)| fits(*day, *hour))
+            .map(Some),
+        (None, _) => None,
+        (Some(_), "escape" | "delete" | "backspace") => Some(None),
+        (Some((day, hour)), key) => {
+            let to = match key {
+                "left" => (day.checked_sub(1)?, hour),
+                "right" => (day + 1, hour),
+                "up" => (day, hour.checked_sub(1)?),
+                "down" => (day, hour + 1),
+                _ => return None,
+            };
+            fits(to.0, to.1).then_some(Some(to))
+        }
+    }
 }
 
 /// A session as it is drawn: its icon and name, then who runs it, then what
@@ -337,6 +386,26 @@ impl RenderOnce for RunScheduleBoard {
             )
             .read(cx)
             .clone();
+        let tile_focus: std::collections::HashMap<SharedString, FocusHandle> = self
+            .sessions
+            .iter()
+            .map(|s| {
+                let handle = window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("tile-focus-{}", s.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                (s.id.clone(), handle)
+            })
+            .collect();
+        let (tile_hover, tile_held) =
+            isonomic_ui::component::press_fills(cx.theme().background, cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let card = theme.background;
@@ -364,11 +433,30 @@ impl RenderOnce for RunScheduleBoard {
                 session: s.clone(),
             };
             let id = s.id.clone();
+            let place = self.on_place.clone();
+            let all = sessions.clone();
+            let moved = s.id.clone();
+            let (days, hours, cap) = (self.days.len(), self.hours, self.cap);
+            let tile_focus = tile_focus.get(&s.id).cloned();
             div()
                 .id(ElementId::NamedChild(
                     self.id.clone().into(),
                     format!("session-{}", s.id).into(),
                 ))
+                .when_some(tile_focus.clone(), |this, focus| this.track_focus(&focus))
+                .key_stop(cx)
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if !tile_focus.as_ref().is_some_and(|f| f.is_focused(window)) {
+                        return;
+                    }
+                    let key = event.keystroke.key.as_str();
+                    if let Some(to) = key_move(&all, &moved, key, days, hours, cap) {
+                        if let Some(place) = &place {
+                            place(&moved, to, window, cx);
+                        }
+                        cx.stop_propagation();
+                    }
+                })
                 .debug_selector(move || format!("schedule-tile-{id}"))
                 .pt(px(5.))
                 .pr(px(8.))
@@ -378,8 +466,11 @@ impl RenderOnce for RunScheduleBoard {
                 .bg(card)
                 .shadow(resting.clone())
                 .cursor_grab()
-                .hover(|this| this.shadow(look::surface::resting_hover(cx)))
-                .active(|this| this.cursor_grabbing())
+                .hover({
+                    let lifted = look::surface::resting_hover(cx);
+                    move |this| this.shadow(lifted).bg(tile_hover)
+                })
+                .active(move |this| this.cursor_grabbing().bg(tile_held))
                 .overflow_hidden()
                 .when(tall, |this| this.h(px(ROW * s.hours as f32 - 4.)))
                 .role(Role::Group)
@@ -636,6 +727,7 @@ impl RenderOnce for RunScheduleBoard {
         let auto = self.on_auto.clone();
         let auto_key = self.on_auto.clone();
         let auto_on = self.auto;
+        let ring = focus_ring_shadow(false, cx);
         let segment = |label: &'static str, selected: bool| {
             div()
                 .flex()
@@ -670,7 +762,7 @@ impl RenderOnce for RunScheduleBoard {
             .hover(|this| this.bg(ink.opacity(0.1)))
             .active(|this| this.bg(ink.opacity(0.15)))
             .track_focus(&focus)
-            .focus_visible(|this| this.border_1().border_color(info))
+            .focus_visible(move |this| this.shadow(vec![ring]))
             .on_click(move |_, window, cx| {
                 if let Some(auto) = &auto {
                     auto(window, cx);
@@ -856,6 +948,23 @@ mod tests {
         auto_place(&mut sessions, 2, (9, 17), 4);
         assert_eq!(sessions[1].slot, Some((1, 9)));
         assert_eq!(sessions[2].slot, Some((1, 11)));
+    }
+
+    #[test]
+    fn keys_move_a_session_where_it_fits() {
+        let sessions = vec![
+            ScheduledSession::new("a", "A", 2).at(0, 9),
+            ScheduledSession::new("b", "B", 1).at(1, 9),
+            ScheduledSession::new("c", "C", 1),
+        ];
+        let go = |id, key| key_move(&sessions, id, key, 2, (9, 12), 3);
+        assert_eq!(go("a", "down"), Some(Some((0, 10))));
+        assert_eq!(go("a", "up"), None, "before the first hour");
+        assert_eq!(go("a", "right"), None, "clashes with b");
+        assert_eq!(go("b", "left"), None, "clashes with a");
+        assert_eq!(go("a", "escape"), Some(None));
+        assert_eq!(go("c", "enter"), Some(Some((0, 11))));
+        assert_eq!(go("c", "escape"), None, "nothing to undo");
     }
 
     #[test]
