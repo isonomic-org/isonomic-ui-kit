@@ -22,8 +22,8 @@ use isonomic_ui_extra::prompt_composer::{
 };
 
 /// A chip in the composer's toolbar that asks for approval before acting.
-struct ApprovalChip {
-    on: bool,
+pub(crate) struct ApprovalChip {
+    pub(crate) on: bool,
 }
 
 impl Render for ApprovalChip {

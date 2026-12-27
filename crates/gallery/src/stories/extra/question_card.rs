@@ -11,7 +11,9 @@ use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Subscription, Window, div, px,
 };
-use isonomic_ui_extra::prompt_composer::PromptComposer;
+use isonomic_ui_extra::prompt_composer::{ComposerChoice, PromptComposer};
+
+use super::prompt_composer::ApprovalChip;
 use isonomic_ui_extra::question_card::{
     Question, QuestionAnswer, QuestionCard, QuestionCardEvent, QuestionLayout, QuestionOption,
 };
@@ -144,6 +146,20 @@ impl QuestionCardStory {
             });
 
             let composer = cx.new(|cx| PromptComposer::new("Ask for anything\u{2026}", window, cx));
+            // The composer as in a chat: an approval chip and the model.
+            composer.update(cx, |composer, cx| {
+                composer.set_comfortable(true, cx);
+                composer.set_models(
+                    vec![
+                        ComposerChoice::new("auto", "Auto").note("Picks per message"),
+                        ComposerChoice::new("deep", "Ledger Deep").note("Careful reviews"),
+                    ],
+                    Some("auto".into()),
+                    cx,
+                );
+                let chip = cx.new(|_| ApprovalChip { on: false });
+                composer.set_leading_slot(Some(chip.into()), cx);
+            });
             Self {
                 card,
                 composer,
