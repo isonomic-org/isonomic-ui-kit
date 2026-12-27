@@ -811,6 +811,10 @@ impl RenderOnce for ApprovalCard {
                             .gap_1()
                             .children(remaining.map(|left| {
                                 div()
+                                    .id((self.id.clone(), "expires"))
+                                    .test_support()
+                                    .role(Role::Timer)
+                                    .aria_label(format!("Expires in {}", clock(left)))
                                     .flex_none()
                                     .text_caption()
                                     .text_color(if left <= URGENT_FROM { warning } else { quiet })
