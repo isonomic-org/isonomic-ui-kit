@@ -187,7 +187,7 @@ role 1 extra/src/task_cell_grid.rs::render
 role 1 extra/src/thinking_indicator.rs::render
 role 2 extra/src/tool_call_card.rs::render
 role 1 extra/src/tool_reach_map.rs::render
-role 2 extra/src/trace_timeline.rs::render
+role 1 extra/src/trace_timeline.rs::render
 role 1 extra/src/usage_meter/summary.rs::render
 role 2 extra/src/variant_comparison_card.rs::render
 role 1 extra/src/voice_call_monitor.rs::render
@@ -306,7 +306,7 @@ name 6 extra/src/task_board.rs::render_panel
 name 1 extra/src/task_cell_grid.rs::render
 name 1 extra/src/tool_reach_map.rs::render
 name 1 extra/src/tool_server_list.rs::render
-name 2 extra/src/trace_timeline.rs::render
+name 1 extra/src/trace_timeline.rs::render
 name 1 extra/src/usage_meter.rs::render
 name 1 extra/src/usage_meter/summary.rs::render
 name 1 extra/src/verification_code_field.rs::render
