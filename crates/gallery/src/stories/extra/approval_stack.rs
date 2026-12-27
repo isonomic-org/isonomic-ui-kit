@@ -4,13 +4,12 @@
 //! Gallery story for the approval stack.
 
 use crate::Story;
-use isonomic_ui::component::v_flex;
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window,
+    App, AppContext as _, Context, Entity, IntoElement, Render, SharedString, Window,
 };
 use isonomic_ui_extra::approval_stack::{
-    ApprovalStack, GrantScope, PendingRequest, RequestRisk, grant_note, reject_note,
+    ApprovalStack, DecidedRequest, DiffLine, GrantScope, PendingRequest, RequestRisk,
+    StackDecision, grant_note, reject_note,
 };
 
 /// One undoable step: the requests it took off, where they were, and the
@@ -18,6 +17,7 @@ use isonomic_ui_extra::approval_stack::{
 struct Step {
     taken: Vec<(usize, PendingRequest)>,
     note: SharedString,
+    decision: StackDecision,
 }
 
 /// A deck and a queue of requests that the story owns.
@@ -36,7 +36,12 @@ impl Pile {
     }
 
     /// Take these requests off and remember how to put them back.
-    fn take(&mut self, ids: &[SharedString], note: impl Fn(&[SharedString]) -> String) {
+    fn take(
+        &mut self,
+        ids: &[SharedString],
+        decision: StackDecision,
+        note: impl Fn(&[SharedString]) -> String,
+    ) {
         let mut taken = Vec::new();
         let mut actions = Vec::new();
         for id in ids {
@@ -50,6 +55,7 @@ impl Pile {
             self.history.push(Step {
                 taken,
                 note: note(&actions).into(),
+                decision,
             });
         }
     }
@@ -70,73 +76,57 @@ impl Pile {
     fn note(&self) -> Option<SharedString> {
         self.history.last().map(|step| step.note.clone())
     }
+
+    /// Everything decided, newest first.
+    fn decided_list(&self) -> Vec<DecidedRequest> {
+        self.history
+            .iter()
+            .rev()
+            .flat_map(|step| {
+                step.taken.iter().map(move |(_, request)| {
+                    DecidedRequest::new(
+                        request.action.clone(),
+                        request.from.clone(),
+                        step.decision,
+                        "just now",
+                    )
+                })
+            })
+            .collect()
+    }
 }
 
-/// Requests from bookkeeping assistants and from a coding assistant's tools.
-/// The deck grants with a scope; the queue triages by risk and acts on many
-/// at once. Every step can be undone.
+/// Requests a coding assistant and its helpers wait on while launching a
+/// pricing page. Every step can be undone.
 pub struct ApprovalStackStory {
     deck: Pile,
-    queue: Pile,
-}
-
-/// Tool calls a coding assistant waits on, in the order they came.
-fn tool_requests() -> Vec<PendingRequest> {
-    vec![
-        PendingRequest::new(
-            "read",
-            "Code assistant",
-            "Read src/pump.rs",
-            RequestRisk::Low,
-        )
-        .asked("just now"),
-        PendingRequest::new(
-            "push",
-            "Code assistant",
-            "Force-push to the release branch",
-            RequestRisk::High,
-        )
-        .asked("1 min ago"),
-        PendingRequest::new(
-            "install",
-            "Code assistant",
-            "Install two packages from the registry",
-            RequestRisk::Medium,
-        )
-        .asked("1 min ago"),
-        PendingRequest::new(
-            "tests",
-            "Code assistant",
-            "Run the test suite",
-            RequestRisk::Low,
-        )
-        .asked("2 min ago"),
-        PendingRequest::new(
-            "drop",
-            "Code assistant",
-            "Drop the staging database table",
-            RequestRisk::High,
-        )
-        .asked("3 min ago"),
-        PendingRequest::new(
-            "fetch",
-            "Code assistant",
-            "Fetch the pump vendor's manual",
-            RequestRisk::Medium,
-        )
-        .asked("4 min ago"),
-        PendingRequest::new(
-            "list",
-            "Code assistant",
-            "List files in the docs folder",
-            RequestRisk::Low,
-        )
-        .asked("4 min ago"),
-    ]
 }
 
 fn requests() -> Vec<PendingRequest> {
     vec![
+        PendingRequest::new(
+            "prices",
+            "Coder",
+            "Change prices in pricing.rs",
+            RequestRisk::High,
+        )
+        .kind("File change")
+        .asked("1m ago")
+        .summary("Changes what customers pay from Monday")
+        .diff(
+            "src/billing/pricing.rs",
+            vec![
+                DiffLine::Same("pub const PLANS: [Plan; 2] = [".into()),
+                DiffLine::Removed("    Plan::new(\"pro\", 8, \"usd\"),".into()),
+                DiffLine::Added("    Plan::new(\"pro\", 10, \"usd\"),".into()),
+                DiffLine::Removed("    Plan::new(\"team\", 12, \"usd\"),".into()),
+                DiffLine::Added("    Plan::new(\"team\", 15, \"usd\").min_seats(3),".into()),
+                DiffLine::Same("];".into()),
+            ],
+        )
+        .detail("Branch", "launch-pricing")
+        .detail("Tests", "41 passed, 0 failed")
+        .holds(["Deploy to production", "Post to the launch channel"]),
         PendingRequest::new(
             "pay",
             "Payables assistant",
@@ -184,10 +174,20 @@ fn requests() -> Vec<PendingRequest> {
 impl ApprovalStackStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self {
-            deck: Pile::new(requests()),
-            queue: Pile::new(tool_requests()),
-        })
+        let mut deck = Pile::new(requests());
+        deck.waiting.insert(
+            0,
+            PendingRequest::new(
+                "migrate",
+                "Coder",
+                "Run the database migration",
+                RequestRisk::Medium,
+            ),
+        );
+        deck.take(&["migrate".into()], StackDecision::Approve, |actions| {
+            format!("Approved: {}", actions.join(", "))
+        });
+        cx.new(|_| Self { deck })
     }
 }
 
@@ -208,36 +208,31 @@ impl Story for ApprovalStackStory {
 impl Render for ApprovalStackStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
-        let pile = move |queue: bool| {
+        let pile = move || {
             let view = view.clone();
             move |cx: &mut App, change: &dyn Fn(&mut Pile)| {
                 view.update(cx, |this, cx| {
-                    change(if queue {
-                        &mut this.queue
-                    } else {
-                        &mut this.deck
-                    });
+                    change(&mut this.deck);
                     cx.notify();
                 })
             }
         };
-        let stack = |queue: bool, data: &Pile| {
-            let decide = pile(queue);
-            let grant = pile(queue);
-            let reject = pile(queue);
-            let undo = pile(queue);
-            ApprovalStack::new(
-                if queue { "tool-queue" } else { "approvals" },
-                data.waiting.clone(),
-            )
+        let (decide, grant, reject, undo) = (pile(), pile(), pile(), pile());
+        let data = &self.deck;
+        ApprovalStack::new("approvals", data.waiting.clone())
+            .goal("Launch the new pricing page")
+            .run_status(if data.waiting.is_empty() {
+                "Running".to_string()
+            } else {
+                format!("Paused \u{2013} {} steps wait on you", data.waiting.len())
+            })
             .decided(data.decided())
             .note(data.note())
-            .grant_scopes(true)
-            .queue(queue)
+            .history(data.decided_list())
             .on_decide(move |id, decision, _, cx| {
                 let id = id.clone();
                 decide(cx, &move |pile| {
-                    pile.take(std::slice::from_ref(&id), |actions| {
+                    pile.take(std::slice::from_ref(&id), decision, |actions| {
                         format!(
                             "{}: {}",
                             isonomic_ui_extra::approval_stack::decision_words(decision),
@@ -249,18 +244,17 @@ impl Render for ApprovalStackStory {
             .on_grant(move |ids, scope: GrantScope, _, cx| {
                 let ids = ids.to_vec();
                 grant(cx, &move |pile| {
-                    pile.take(&ids, |actions| grant_note(actions, scope))
+                    pile.take(&ids, StackDecision::Approve, |actions| {
+                        grant_note(actions, scope)
+                    })
                 })
             })
             .on_reject_many(move |ids, _, cx| {
                 let ids = ids.to_vec();
-                reject(cx, &move |pile| pile.take(&ids, reject_note))
+                reject(cx, &move |pile| {
+                    pile.take(&ids, StackDecision::Reject, reject_note)
+                })
             })
             .on_undo(move |_, cx| undo(cx, &|pile| pile.undo()))
-        };
-        v_flex()
-            .gap_6()
-            .child(stack(false, &self.deck))
-            .child(stack(true, &self.queue))
     }
 }
