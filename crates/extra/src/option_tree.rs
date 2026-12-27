@@ -292,10 +292,12 @@ fn node(
     tree: &OptionTree,
     paint: &Paint,
     branch: &Branch,
+    root: &SharedString,
     number: Option<usize>,
     cx: &App,
 ) -> AnyElement {
     let chosen = tree.chosen.as_ref() == Some(&branch.id);
+    let root_chosen = tree.chosen.as_ref() == Some(root);
     let top = number.is_some();
     let flag = match branch.risk {
         BranchRisk::None => None,
@@ -376,14 +378,25 @@ fn node(
         }))
         .child(words)
         .map(|this| {
+            let pick = tree.on_pick.clone();
+            // A step further down picks the way it belongs to.
+            let id = root.clone();
             if !top {
+                let wash = look::ink::wash(cx);
                 return this
-                    .role(Role::Group)
-                    .bg(look::ink::wash(cx))
+                    .role(Role::Button)
+                    .aria_selected(root_chosen)
+                    .bg(wash)
+                    .cursor_pointer()
+                    .press_tint_on(wash, cx)
+                    .key_stop(cx)
+                    .on_click(move |_, window, cx| {
+                        if let Some(pick) = &pick {
+                            pick(&id, window, cx);
+                        }
+                    })
                     .into_any_element();
             }
-            let pick = tree.on_pick.clone();
-            let id = branch.id.clone();
             this.role(Role::Button)
                 .aria_selected(chosen)
                 .bg(paint.fill)
@@ -412,7 +425,7 @@ fn node(
         .iter()
         .map(|child| {
             (
-                node(tree, paint, child, None, cx),
+                node(tree, paint, child, root, None, cx),
                 child.recommended || chosen,
                 false,
             )
@@ -462,7 +475,7 @@ impl RenderOnce for OptionTree {
             .map(|(ix, option)| {
                 let chosen = self.chosen.as_ref() == Some(&option.id);
                 (
-                    node(&self, &paint, option, Some(ix), cx),
+                    node(&self, &paint, option, &option.id, Some(ix), cx),
                     chosen || (self.chosen.is_none() && option.recommended),
                     self.chosen.is_some() && !chosen,
                 )
