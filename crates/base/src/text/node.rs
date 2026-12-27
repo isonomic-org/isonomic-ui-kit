@@ -2180,8 +2180,11 @@ struct TableColumnWidths {
 struct TableTextStyles {
     head: gpui::TextStyle,
     body: gpui::TextStyle,
+    /// The first cell of a body row, with `style.table_lead_cell` over it.
+    lead: gpui::TextStyle,
     head_refinement: TextStyleRefinement,
     body_refinement: TextStyleRefinement,
+    lead_refinement: TextStyleRefinement,
 }
 
 impl TableTextStyles {
@@ -2191,27 +2194,37 @@ impl TableTextStyles {
         head_refinement.refine(&style.table_head().text);
         head_refinement.refine(&style.table_cell().text);
         body_refinement.refine(&style.table_cell().text);
+        let mut lead_refinement = body_refinement.clone();
+        lead_refinement.refine(&style.table_lead_cell().text);
         let mut head = window.text_style();
         let mut body = head.clone();
+        let mut lead = head.clone();
         head.refine(&head_refinement);
         body.refine(&body_refinement);
+        lead.refine(&lead_refinement);
         Self {
             head,
             body,
+            lead,
             head_refinement,
             body_refinement,
+            lead_refinement,
         }
     }
 
-    fn row(&self, row_ix: usize) -> &gpui::TextStyle {
-        if row_ix == 0 { &self.head } else { &self.body }
+    fn cell(&self, row_ix: usize, col_ix: usize) -> &gpui::TextStyle {
+        match (row_ix, col_ix) {
+            (0, _) => &self.head,
+            (_, 0) => &self.lead,
+            _ => &self.body,
+        }
     }
 
-    fn row_refinement(&self, row_ix: usize) -> &TextStyleRefinement {
-        if row_ix == 0 {
-            &self.head_refinement
-        } else {
-            &self.body_refinement
+    fn cell_refinement(&self, row_ix: usize, col_ix: usize) -> &TextStyleRefinement {
+        match (row_ix, col_ix) {
+            (0, _) => &self.head_refinement,
+            (_, 0) => &self.lead_refinement,
+            _ => &self.body_refinement,
         }
     }
 }
@@ -3688,7 +3701,7 @@ fn measure_table_columns_and_words(
     for &(row_ix, ix) in &measured.custom_cells {
         let cell = &table.children[row_ix].children[ix];
         let items = cell.children.inline_flow_items(None, &[], &[], node_cx, cx);
-        let style = text_styles.row_refinement(row_ix).clone();
+        let style = text_styles.cell_refinement(row_ix, ix).clone();
         let width = window.with_text_style(Some(style), |window| {
             super::inline_flow::intrinsic_width(&items, window, cx)
         });
@@ -3716,9 +3729,9 @@ fn measure_table_text_columns(
     let mut word_w = vec![0.0_f32; col_count];
     let mut custom_cells = Vec::new();
     for (row_ix, row) in table.children.iter().enumerate() {
-        let text_style = text_styles.row(row_ix);
-        let font_size = text_style.font_size.to_pixels(window.rem_size());
         for (ix, cell) in row.children.iter().enumerate() {
+            let text_style = text_styles.cell(row_ix, ix);
+            let font_size = text_style.font_size.to_pixels(window.rem_size());
             let Some(slot) = col_w.get_mut(ix) else {
                 continue;
             };
@@ -4608,6 +4621,9 @@ impl BlockNode {
                             .px_3()
                             .py(px(7.))
                             .refine_style(&style.table_cell())
+                            .when(ix == 0 && row_ix > 0, |this| {
+                                this.refine_style(style.table_lead_cell())
+                            })
                             .children(content)
                             .into_any_element(),
                     )

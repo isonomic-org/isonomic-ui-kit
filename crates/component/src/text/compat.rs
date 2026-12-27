@@ -55,6 +55,9 @@ pub struct TextView {
     bullet_marker: StyleRefinement,
     /// The same for a numbered list's markers alone.
     ordered_marker: StyleRefinement,
+    /// Over the cell style, for the first cell of each table body row.
+    /// Kept off [`TextViewStyle`], whose fields callers fill in by name.
+    table_lead_cell: Option<StyleRefinement>,
 }
 
 impl Styled for TextView {
@@ -75,6 +78,7 @@ impl TextView {
             list_marker: StyleRefinement::default(),
             bullet_marker: StyleRefinement::default(),
             ordered_marker: StyleRefinement::default(),
+            table_lead_cell: None,
         }
     }
     /// Creates a text view that parses `text` as Markdown.
@@ -89,6 +93,7 @@ impl TextView {
             list_marker: StyleRefinement::default(),
             bullet_marker: StyleRefinement::default(),
             ordered_marker: StyleRefinement::default(),
+            table_lead_cell: None,
         }
     }
     /// Creates a text view that parses `text` as HTML.
@@ -103,6 +108,7 @@ impl TextView {
             list_marker: StyleRefinement::default(),
             bullet_marker: StyleRefinement::default(),
             ordered_marker: StyleRefinement::default(),
+            table_lead_cell: None,
         }
     }
     /// Overrides the source of every document image, including embedded data URLs.
@@ -120,6 +126,15 @@ impl TextView {
     /// Sets the style, folded onto the one derived from the active theme.
     pub fn style(mut self, style: TextViewStyle) -> Self {
         self.text_style = Some(style);
+        self
+    }
+    /// Sets extra style for the first cell of each table body row, over
+    /// the cell style.
+    ///
+    /// Like [`TextView::style`], it gives the view a full style, so the text
+    /// no longer takes its colour from the surface it sits on.
+    pub fn table_lead_cell(mut self, style: StyleRefinement) -> Self {
+        self.table_lead_cell = Some(style);
         self
     }
     /// Aligns every paragraph that sets no alignment of its own: start,
@@ -395,7 +410,13 @@ impl Element for TextView {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut inner = self.inner.clone();
-        if let Some(style) = self.text_style.clone() {
+        // A lead cell needs a resolved style to go over, so it resolves the
+        // theme's own when the caller set none.
+        let text_style = self
+            .text_style
+            .clone()
+            .or_else(|| self.table_lead_cell.is_some().then(TextViewStyle::default));
+        if let Some(style) = text_style {
             // `request_layout` runs every frame, so this asks whether the
             // caller ever replaced the theme -- a pointer comparison against
             // the shared default -- rather than comparing two whole themes
@@ -409,10 +430,13 @@ impl Element for TextView {
                     &style.highlight_theme,
                 ));
             }
-            inner = inner.style(resolve_component_style(
-                crate::ActiveTheme::theme(cx),
-                style,
-            ));
+            let mut resolved = resolve_component_style(crate::ActiveTheme::theme(cx), style);
+            if let Some(lead) = self.table_lead_cell.as_ref() {
+                let mut refined = resolved.table_lead_cell().clone();
+                refined.refine(lead);
+                resolved = resolved.with_table_lead_cell(refined);
+            }
+            inner = inner.style(resolved);
         }
         let motion = self.motion.clone().or_else(|| {
             self.stream_fade.map(|fade| {
