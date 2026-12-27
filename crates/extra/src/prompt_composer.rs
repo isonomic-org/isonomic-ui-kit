@@ -1182,9 +1182,9 @@ impl Render for PromptComposer {
                 }
             }))
             .w_full()
-            // Compact: 92 px with one line. The text starts 14 px in and its
-            // first line 18 px down, in line with the tools under it; 10 px
-            // at the sides of the tools and below them.
+            // Compact: 92 px with one line. The text starts 14 px in, in line
+            // with the tools under it, and its line 10 px down; 10 px at the
+            // sides of the tools and below them.
             .gap(px(18.))
             .pt(px(8.))
             .px(px(10.))

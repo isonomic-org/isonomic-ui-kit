@@ -152,7 +152,14 @@ impl MessageScrollerState {
 
         let neighbor = old_range.start.checked_sub(1);
         let touches_start = old_range.start == 0;
-        let handles: Vec<FocusHandle> = (0..count).map(|_| cx.focus_handle()).collect();
+        // Rows replaced in place keep their handles, so a focused row that is
+        // out of view and gets updated keeps being drawn.
+        let kept = old_range.len().min(count);
+        let handles: Vec<FocusHandle> = self.row_focus[old_range.start..old_range.start + kept]
+            .iter()
+            .cloned()
+            .chain((kept..count).map(|_| cx.focus_handle()))
+            .collect();
         Rc::make_mut(&mut self.row_focus).splice(old_range.clone(), handles.iter().cloned());
         self.list_state
             .splice_focusable(old_range, handles.into_iter().map(Some));
@@ -844,6 +851,32 @@ mod tests {
             bounds.top() >= viewport.top() && bounds.bottom() <= viewport.bottom()
         });
         assert!(shown, "the focused row is not in view");
+    }
+
+    #[gpui::test]
+    fn test_a_focused_row_stays_drawn_when_scrolled_away_and_updated(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (state, cx) = button_rows(cx);
+        cx.update(|window, cx| window.focus_prev(cx));
+        draw(cx);
+        let focused_row = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                let state = state.read(cx);
+                state
+                    .row_focus
+                    .iter()
+                    .position(|handle| handle.contains_focused(window, cx))
+            })
+        };
+        assert_eq!(focused_row(cx), Some(29));
+        cx.update(|_, cx| state.update(cx, |state, cx| state.scroll_to_item(0, cx)));
+        draw(cx);
+        assert_eq!(focused_row(cx), Some(29), "scrolling away lost focus");
+        // A streamed update replaces the row in place.
+        cx.update(|_, cx| state.update(cx, |state, cx| state.splice(29..30, 1, cx)));
+        draw(cx);
+        assert_eq!(focused_row(cx), Some(29), "updating the row lost focus");
     }
 
     #[gpui::test]
