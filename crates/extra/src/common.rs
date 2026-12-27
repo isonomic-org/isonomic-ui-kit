@@ -10,9 +10,10 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, TextRole as _, h_flex, look, skeleton::Skeleton,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity, Hsla,
-    InteractiveElement, IntoElement, ParentElement as _, PathBuilder, Pixels, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity,
+    FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement as _, PathBuilder, Pixels,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, point,
+    prelude::FluentBuilder as _, px,
 };
 
 /// The meaning a status carries, resolved to theme colors.
@@ -133,17 +134,29 @@ pub fn figure_beside(
                         h_flex()
                             .gap_1()
                             .mb_1()
-                            .px_1p5()
-                            .rounded(px(5.))
-                            .shadow(look::surface::resting(cx))
+                            .h(px(22.))
+                            .px_2()
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(look::ink::hairline(cx))
+                            .bg(theme.background)
                             .text_eyebrow()
                             .child(tag.into())
-                            .children(
-                                tag_value
-                                    .map(|(value, color)| div().text_color(color).child(value)),
-                            ),
+                            .children(tag_value.map(|(value, color)| {
+                                h_flex()
+                                    .gap_1()
+                                    .child(div().text_color(theme.muted_foreground).child("\u{b7}"))
+                                    .child(div().text_color(color).child(value))
+                            })),
                     )
-                    .child(div().text_subheading().whitespace_nowrap().child(value))
+                    .child(
+                        div()
+                            .text_size(px(18.))
+                            .line_height(px(26.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .whitespace_nowrap()
+                            .child(value),
+                    )
                     .child(
                         div()
                             .text_caption()

@@ -3,15 +3,15 @@
 
 //! Latency range: how fast an agent answers, hour by hour. Every hour is a
 //! bar from its median (p50) to its 95th percentile (p95); the part above a
-//! target turns pink to orange, and the latest hour stands out in blue.
+//! target turns coral, warming to orange, and the latest hour stands out in blue.
 
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, button::Button, h_flex,
-    v_flex,
+    ActiveTheme as _, Colorize as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
+    button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
@@ -260,7 +260,10 @@ impl RenderOnce for LatencyRange {
             .collect();
 
         let theme = cx.theme();
-        let (cyan, blue, pink, orange) = (theme.cyan, theme.blue, theme.magenta, theme.yellow);
+        let (cyan, blue, pink) = (theme.cyan, theme.blue, theme.magenta);
+        // Time over the target runs coral, warming to orange at the tip.
+        let coral = theme.red.mix_oklab(theme.magenta, 0.7);
+        let coral_top = theme.red.mix_oklab(theme.yellow, 0.7);
         let quiet = theme.muted_foreground;
         let grid = theme.foreground.opacity(0.06);
         let cut = theme.background;
@@ -353,8 +356,8 @@ impl RenderOnce for LatencyRange {
                                                     .rounded(px(BAR / 2.))
                                                     .bg(linear_gradient(
                                                         0.,
-                                                        linear_color_stop(orange, 1.),
-                                                        linear_color_stop(pink, 0.),
+                                                        linear_color_stop(coral_top, 1.),
+                                                        linear_color_stop(coral, 0.),
                                                     )),
                                             )
                                         })
