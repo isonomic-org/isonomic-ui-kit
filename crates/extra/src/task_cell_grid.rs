@@ -10,6 +10,7 @@
 
 use std::{rc::Rc, time::Duration};
 
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
@@ -329,6 +330,12 @@ struct GridState {
     pinned: Option<usize>,
     /// The state the grid is filtered to.
     only: Option<CellStatus>,
+    /// Escape let go of the cell the keyboard was on; the next arrow
+    /// brings it back.
+    escaped: bool,
+    /// The first task was put under the cursor by reaching the grid from
+    /// the keyboard, so leaving the grid lets go of it.
+    auto: bool,
     focus: FocusHandle,
 }
 
@@ -345,7 +352,7 @@ impl RenderOnce for TaskCellGrid {
             (theme.info, theme.warning, theme.success, theme.danger);
         let tone = move |status: CellStatus| -> Hsla {
             match status {
-                CellStatus::Queued => quiet.opacity(0.25),
+                CellStatus::Queued => quiet.opacity(0.16),
                 CellStatus::Running => info,
                 CellStatus::Retrying => warning,
                 CellStatus::Done => success,
@@ -353,17 +360,69 @@ impl RenderOnce for TaskCellGrid {
             }
         };
 
+        // Cells are pale washes of their state's colour, edged a little
+        // stronger, so a full grid stays calm.
+        let cell_fill = move |status: CellStatus| {
+            tone(status).opacity(if status == CellStatus::Queued {
+                0.5
+            } else {
+                0.14
+            })
+        };
+        let cell_line = move |status: CellStatus| {
+            tone(status).opacity(if status == CellStatus::Queued {
+                0.9
+            } else {
+                0.35
+            })
+        };
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| GridState {
             active: None,
             pinned: None,
             only: None,
+            escaped: false,
+            auto: false,
             focus: cx.focus_handle().tab_stop(true),
         });
-        let (active, pinned, only, focus) = {
+        let (mut active, pinned, only, escaped, auto, focus) = {
             let state = state.read(cx);
-            (state.active, state.pinned, state.only, state.focus.clone())
+            (
+                state.active,
+                state.pinned,
+                state.only,
+                state.escaped,
+                state.auto,
+                state.focus.clone(),
+            )
         };
         let total = self.tasks.len();
+        let is_focused = focus.is_focused(window);
+        // Reaching the grid from the keyboard puts the first task under the
+        // cursor, so its details show; leaving it forgets that Escape let go.
+        if is_focused
+            && window.last_input_was_keyboard()
+            && active.is_none()
+            && pinned.is_none()
+            && !escaped
+            && total > 0
+        {
+            active = Some(0);
+            state.update(cx, |state, _| {
+                state.active = Some(0);
+                state.auto = true;
+            });
+        } else if !is_focused && (escaped || auto) {
+            if auto && active == Some(0) {
+                active = None;
+            }
+            state.update(cx, |state, _| {
+                state.escaped = false;
+                if state.auto && state.active == Some(0) {
+                    state.active = None;
+                }
+                state.auto = false;
+            });
+        }
         let active = active.filter(|ix| *ix < total);
         let pinned = pinned.filter(|ix| *ix < total);
         let shown = pinned.or(active);
@@ -392,7 +451,6 @@ impl RenderOnce for TaskCellGrid {
         let select = Rc::new(select);
 
         let cells = self.tasks.iter().enumerate().map(|(ix, task)| {
-            let color = tone(task.status);
             let faded = only.is_some_and(|only| only != task.status);
             let is_shown = shown == Some(ix);
             div()
@@ -400,12 +458,12 @@ impl RenderOnce for TaskCellGrid {
                 .size(px(CELL))
                 .rounded(px(3.))
                 .border_1()
-                .border_color(if is_shown { ink } else { color.opacity(0.6) })
-                .bg(color.opacity(if task.status == CellStatus::Queued {
-                    0.6
+                .border_color(if is_shown {
+                    ink
                 } else {
-                    0.3
-                }))
+                    cell_line(task.status)
+                })
+                .bg(cell_fill(task.status))
                 .when(faded, |this| this.opacity(0.2))
                 .cursor_pointer()
                 .on_hover({
@@ -495,7 +553,6 @@ impl RenderOnce for TaskCellGrid {
                 }))
         });
 
-        let is_focused = focus.is_focused(window);
         let grid = div()
             .id((self.id.clone(), "grid"))
             .track_focus(&focus)
@@ -525,15 +582,24 @@ impl RenderOnce for TaskCellGrid {
                             select(next, window, cx);
                         }
                         "escape" => {
-                            let had = state.update(cx, |state, cx| {
-                                let had = state.pinned.is_some();
+                            let (had, had_pin) = state.update(cx, |state, cx| {
+                                let had_pin = state.pinned.is_some();
+                                let had = had_pin || state.active.is_some();
                                 state.pinned = None;
                                 state.active = None;
-                                cx.notify();
-                                had
+                                state.escaped = true;
+                                if had {
+                                    cx.notify();
+                                }
+                                (had, had_pin)
                             });
-                            if had {
+                            if had_pin {
                                 select(None, window, cx);
+                            }
+                            // Nothing was open: let Escape reach whatever
+                            // holds the grid.
+                            if !had {
+                                return;
                             }
                         }
                         key => {
@@ -543,6 +609,8 @@ impl RenderOnce for TaskCellGrid {
                             // A kept-open task moves along with the arrows.
                             let moved_pin = state.update(cx, |state, cx| {
                                 state.active = Some(next);
+                                state.escaped = false;
+                                state.auto = false;
                                 cx.notify();
                                 state
                                     .pinned
@@ -586,25 +654,43 @@ impl RenderOnce for TaskCellGrid {
                             let status = *status;
                             let is_on = only == Some(status);
                             let state = state.clone();
-                            let (hover_fade, hover_on_hover) =
-                                isonomic_ui::component::look::tracked_hover(
-                                    ("filter-hover", ix),
-                                    true,
-                                    window,
+                            let chip_focus = window
+                                .use_keyed_state(
+                                    ElementId::NamedChild(
+                                        self.id.clone().into(),
+                                        format!("filter-focus-{ix}").into(),
+                                    ),
                                     cx,
-                                );
+                                    |_, cx| cx.focus_handle().tab_stop(true),
+                                )
+                                .read(cx)
+                                .clone();
+                            let ring = chip_focus.is_focused(window);
+                            let rest = if is_on {
+                                chip
+                            } else {
+                                isonomic_ui::transparent_black()
+                            };
                             Some(
                                 h_flex()
-                                    .id(("filter", ix))
+                                    .id(ElementId::NamedChild(
+                                        self.id.clone().into(),
+                                        format!("filter-{ix}").into(),
+                                    ))
+                                    .track_focus(&chip_focus)
+                                    .role(Role::Button)
+                                    .aria_label(format!("Show only {}, {count}", status.words()))
+                                    .aria_selected(is_on)
                                     .gap_1p5()
                                     .h(px(24.))
                                     .px_1p5()
                                     .rounded(radius)
                                     .cursor_pointer()
                                     .text_caption()
-                                    .bg(crate::common::faded(chip, hover_fade))
-                                    .on_hover(hover_on_hover)
-                                    .when(is_on, |this| this.bg(chip).font_medium())
+                                    .bg(rest)
+                                    .press_tint_on(rest, cx)
+                                    .when(is_on, |this| this.font_medium())
+                                    .when(ring, |this| this.focus_ring_style(window, cx))
                                     .on_click(move |_, _, cx| {
                                         state.update(cx, |state, cx| {
                                             state.only =
@@ -612,7 +698,14 @@ impl RenderOnce for TaskCellGrid {
                                             cx.notify();
                                         })
                                     })
-                                    .child(div().size_2().rounded(px(2.)).bg(tone(status)))
+                                    .child(
+                                        div()
+                                            .size(px(10.))
+                                            .rounded(px(3.))
+                                            .border_1()
+                                            .border_color(cell_line(status))
+                                            .bg(cell_fill(status)),
+                                    )
                                     .child(
                                         div()
                                             .font_medium()
@@ -662,7 +755,7 @@ impl RenderOnce for TaskCellGrid {
                             .flex_none()
                             .gap_1()
                             .child(div().font_medium().child(done.to_string()))
-                            .child(div().text_color(quiet).child(format!("of {total}"))),
+                            .child(div().text_color(quiet).child(format!("/ {total}"))),
                     )
                     .child(
                         div()

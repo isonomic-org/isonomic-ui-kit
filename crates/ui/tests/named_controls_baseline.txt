@@ -186,7 +186,7 @@ role 2 extra/src/step_trail.rs::render
 role 3 extra/src/streamed_answer.rs::render
 role 4 extra/src/task_board.rs::render_bar
 role 5 extra/src/task_board.rs::render_panel
-role 2 extra/src/task_cell_grid.rs::render
+role 1 extra/src/task_cell_grid.rs::render
 role 1 extra/src/thinking_indicator.rs::render
 role 2 extra/src/tool_call_card.rs::render
 role 1 extra/src/tool_reach_map.rs::render
@@ -308,7 +308,7 @@ name 3 extra/src/streamed_answer.rs::render
 name 1 extra/src/tag_input.rs::render
 name 5 extra/src/task_board.rs::render_bar
 name 6 extra/src/task_board.rs::render_panel
-name 2 extra/src/task_cell_grid.rs::render
+name 1 extra/src/task_cell_grid.rs::render
 name 1 extra/src/tool_reach_map.rs::render
 name 1 extra/src/tool_server_list.rs::render
 name 4 extra/src/trace_timeline.rs::render
