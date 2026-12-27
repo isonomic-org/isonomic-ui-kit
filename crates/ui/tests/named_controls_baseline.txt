@@ -119,7 +119,6 @@ role 1 extra/src/agent_finder.rs::render_list
 role 1 extra/src/agent_message_stream.rs::render
 role 1 extra/src/agent_network_graph.rs::render
 role 1 extra/src/agent_run_tree.rs::render
-role 1 extra/src/agent_timing.rs::render
 role 1 extra/src/app_directory.rs::render
 role 1 extra/src/approval_card.rs::render
 role 1 extra/src/artifact_panel.rs::render
@@ -236,7 +235,6 @@ name 1 extra/src/agent_finder.rs::render_list
 name 1 extra/src/agent_message_stream.rs::render
 name 1 extra/src/agent_network_graph.rs::render
 name 1 extra/src/agent_run_tree.rs::render
-name 1 extra/src/agent_timing.rs::render
 name 2 extra/src/app_directory.rs::render
 name 1 extra/src/approval_card.rs::render
 name 1 extra/src/artifact_panel.rs::render
