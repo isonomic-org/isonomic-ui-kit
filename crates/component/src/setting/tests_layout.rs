@@ -24,6 +24,8 @@ impl Render for LayoutHost {
                 .panel(true)
                 .column_width(SETTINGS_COLUMN_WIDTH)
                 .breadcrumb(true)
+                .breadcrumb_root("Settings")
+                .large_title(true)
                 .flat_sidebar(true)
                 .search_hint(|_, _| div().child("⌘F").debug_selector(|| "search-hint".into())),
         )
@@ -134,4 +136,27 @@ fn the_sidebar_is_272_wide_with_a_30_px_search(cx: &mut TestAppContext) {
     let (_, cx) = setup(cx);
     let search = cx.debug_bounds("settings-search").expect("the search");
     assert_eq!(search.size.height, px(30.));
+}
+
+#[gpui::test]
+fn a_page_is_headed_by_a_large_title_under_its_breadcrumb(cx: &mut TestAppContext) {
+    let (host, cx) = setup(cx);
+    // A top-level page has the root crumb too.
+    let crumbs = cx
+        .debug_bounds("settings-breadcrumb")
+        .expect("a breadcrumb");
+    let title = cx.debug_bounds("settings-title").expect("a title");
+    assert_eq!(title.size.height, px(32.));
+    assert!(title.top() >= crumbs.bottom());
+
+    // On a sub-page the root crumb goes back to the outermost page.
+    open(&host, "members", cx);
+    assert!(cx.debug_bounds("settings-back").is_none());
+    let crumbs = cx.debug_bounds("settings-breadcrumb").unwrap();
+    cx.simulate_click(
+        gpui::point(crumbs.left() + px(8.), crumbs.center().y),
+        Default::default(),
+    );
+    draw(cx);
+    cx.update(|_, cx| assert!(host.read(cx).selection.read(cx).sub_pages().is_empty()));
 }

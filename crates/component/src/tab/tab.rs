@@ -46,6 +46,9 @@ pub(super) const WINDOW_TAB_RADIUS: Pixels = px(8.);
 /// Room between two [`TabVariant::Folder`] tabs, holding their separator.
 pub(super) const FOLDER_TAB_GAP: Pixels = px(4.);
 
+/// How far a disabled segmented control fades, like a disabled button.
+pub(super) const DISABLED_SEGMENT_OPACITY: f32 = 0.4;
+
 /// Geometry of [`TabVariant::Folder`].
 #[derive(Clone, Copy)]
 pub(super) struct FolderTabMetrics {
@@ -417,14 +420,21 @@ impl TabVariant {
                 },
                 ..Default::default()
             },
+            // A disabled segmented tab keeps its look, the selected one the
+            // raised white chip, and the tab or the whole bar fades instead.
             TabVariant::Segmented => TabStyle {
-                fg: cx.theme().muted_foreground,
-                bg: cx.theme().tokens.tab_bar.into(),
+                fg: if selected {
+                    cx.theme().tab_active_foreground
+                } else {
+                    cx.theme().tab_foreground
+                },
+                bg: cx.theme().transparent.into(),
                 inner_bg: if selected {
                     cx.theme().tokens.background.into()
                 } else {
                     cx.theme().transparent.into()
                 },
+                shadow: selected,
                 ..Default::default()
             },
             TabVariant::Underline => TabStyle {
@@ -623,6 +633,9 @@ pub struct Tab {
     /// Whether the [`super::TabBar`] reports the pointer over this tab. Kept
     /// there rather than in a hover group, which would replace the caller's.
     pub(super) hovered: bool,
+    /// Set by a segmented [`super::TabBar`] whose tabs are all disabled: the
+    /// bar fades as a whole, so the tab does not fade again.
+    pub(super) bar_dimmed: bool,
     pub(super) max_width: Option<Pixels>,
     pub(super) on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
 }
@@ -678,6 +691,7 @@ impl Default for Tab {
             indicator_epoch: 0,
             separator: false,
             hovered: false,
+            bar_dimmed: false,
             prefix: None,
             suffix: None,
             count: None,
@@ -1123,6 +1137,13 @@ impl RenderOnce for Tab {
                 _ => this.text_label(),
             })
             .rounded(radius)
+            .when(
+                self.disabled
+                    && self.variant == TabVariant::Segmented
+                    && !self.window
+                    && !self.bar_dimmed,
+                |this| this.opacity(DISABLED_SEGMENT_OPACITY),
+            )
             .when(folder, |this| {
                 this.px(metrics.padding_x).pb(metrics.top_padding)
             })
