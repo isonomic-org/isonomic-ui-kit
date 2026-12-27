@@ -132,6 +132,7 @@ impl RenderOnce for OtpInput {
 
             let is_input_focused = ix == cursor_ix && is_focused;
             let focus_visible = is_input_focused && !self.disabled && self.focus_ring_enabled;
+            // `hovers` is built from the same cell count, one per cell.
             let (fade, on_hover) = hovers[ix].take().expect("one hover per cell");
             let cell_shadow =
                 crate::look::surface::field_for(fade, focus_visible, false, self.disabled, cx);

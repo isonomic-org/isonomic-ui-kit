@@ -45,8 +45,12 @@ impl SettingFieldRender for BoolField {
         _: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let checked = get_value::<bool>(&field, cx);
-        let set_value = set_value::<bool>(&field, cx);
+        // A field that holds no `bool` shows nothing rather than failing.
+        let (Some(checked), Some(set_value)) =
+            (get_value::<bool>(&field, cx), set_value::<bool>(&field, cx))
+        else {
+            return gpui::Empty.into_any_element();
+        };
 
         div()
             .refine_style(style)

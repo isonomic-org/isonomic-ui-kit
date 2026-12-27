@@ -33,12 +33,9 @@ impl Default for MotionTokens {
             duration_normal: Duration::from_millis(200),
             duration_slow: Duration::from_millis(320),
             duration_long: Duration::from_millis(600),
-            easing_enter: Easing::cubic_bezier(0.22, 1.0, 0.36, 1.0)
-                .expect("static enter curve is valid"),
-            easing_exit: Easing::cubic_bezier(0.4, 0.0, 1.0, 1.0)
-                .expect("static exit curve is valid"),
-            easing_move: Easing::cubic_bezier(0.2, 0.0, 0.0, 1.0)
-                .expect("static move curve is valid"),
+            easing_enter: Easing::cubic_bezier(0.22, 1.0, 0.36, 1.0).unwrap_or(Easing::Linear),
+            easing_exit: Easing::cubic_bezier(0.4, 0.0, 1.0, 1.0).unwrap_or(Easing::Linear),
+            easing_move: Easing::cubic_bezier(0.2, 0.0, 0.0, 1.0).unwrap_or(Easing::Linear),
             spring_control: Spring::new(Duration::from_millis(180)),
             spring_move: Spring::new(Duration::from_millis(280))
                 .with_damping(0.85)

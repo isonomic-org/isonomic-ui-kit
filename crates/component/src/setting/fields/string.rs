@@ -52,9 +52,13 @@ where
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let value = get_value::<T>(&field, cx);
+        // A field that holds no `T` shows nothing rather than failing.
+        let (Some(value), Some(set_value)) =
+            (get_value::<T>(&field, cx), set_value::<T>(&field, cx))
+        else {
+            return gpui::Empty.into_any_element();
+        };
         let value: SharedString = value.into();
-        let set_value = set_value::<T>(&field, cx);
 
         let state_entity = window.use_keyed_state(
             SharedString::from(format!(

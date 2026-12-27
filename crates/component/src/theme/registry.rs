@@ -12,6 +12,8 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
+// The default theme is compiled in, and `the_bundled_default_theme_parses`
+// reads it, so the `expect`s on it below fail the tests rather than an app.
 const DEFAULT_THEME: &str = include_str!("./default-theme.json");
 pub(crate) static DEFAULT_THEME_COLORS: LazyLock<
     HashMap<ThemeMode, (Arc<ThemeColor>, Arc<HighlightTheme>)>,
@@ -295,5 +297,19 @@ impl ThemeRegistry {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bundled_default_theme_parses() {
+        let themes = serde_json::from_str::<ThemeSet>(DEFAULT_THEME)
+            .expect("default-theme.json parses")
+            .themes;
+        assert!(themes.iter().any(|theme| theme.mode.is_dark()));
+        assert!(themes.iter().any(|theme| !theme.mode.is_dark()));
     }
 }

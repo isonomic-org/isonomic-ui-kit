@@ -246,6 +246,7 @@ impl Element for TriggerFocus {
                     .clone();
                 (focus_handle, Some(state))
             });
+        // GPUI lays an element out once per frame, and `build` is only taken here.
         let build = self.build.take().expect("TriggerFocus is laid out once");
         let mut child = build(focus_handle.clone(), window, cx);
         let layout_id = child.request_layout(window, cx);

@@ -548,6 +548,8 @@ impl DiffFile {
     pub fn conflicts(&self) -> &[DiffConflict] {
         &self.inner.conflicts
     }
+    /// Called only on a file just built and not yet cloned, so the `Arc`
+    /// has one owner.
     pub(crate) fn with_conflicts(mut self, conflicts: Vec<DiffConflict>) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("a newly built file is not shared")

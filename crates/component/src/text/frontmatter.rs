@@ -71,13 +71,18 @@ impl MarkdownPlugin for FrontmatterPlugin {
     }
 
     fn render(&self, node: &MarkdownNode, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let frontmatter = node.data::<Frontmatter>().expect("frontmatter node data");
+        // `parse` builds every node of this plugin with `Frontmatter` data;
+        // a node without it shows an empty list.
+        let entries = node
+            .data::<Frontmatter>()
+            .map(|frontmatter| frontmatter.entries.as_slice())
+            .unwrap_or_default();
 
         DescriptionList::horizontal()
             .label_width(gpui::rems(12.))
             .columns(1)
             .children(
-                frontmatter.entries.iter().map(|entry| {
+                entries.iter().map(|entry| {
                     DescriptionItem::new(entry.key.clone()).value(entry.value.clone())
                 }),
             )

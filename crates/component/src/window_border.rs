@@ -180,6 +180,7 @@ impl RenderOnce for WindowBorder {
                 .children(children)
                 .into_any_element();
         }
+        // Safe: `uses_client_border` returned above for anything else.
         let Decorations::Client { tiling } = decorations else {
             unreachable!("client border requires client decorations");
         };

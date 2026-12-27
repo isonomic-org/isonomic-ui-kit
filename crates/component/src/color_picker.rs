@@ -33,9 +33,9 @@ fn color_palettes() -> Vec<Vec<Hsla>> {
         ($color:tt) => {
             DEFAULT_COLORS
                 .$color
-                .keys()
-                .sorted()
-                .map(|k| DEFAULT_COLORS.$color.get(k).map(|c| c.hsla).unwrap())
+                .iter()
+                .sorted_by_key(|(k, _)| **k)
+                .map(|(_, c)| c.hsla)
                 .collect::<Vec<_>>()
         };
     }

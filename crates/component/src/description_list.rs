@@ -227,8 +227,10 @@ impl DescriptionList {
                 rows.push(vec![]);
                 current_span = 0;
             }
-            let last_group = rows.last_mut().unwrap();
-            last_group.push(item);
+            // A row was pushed above whenever there was none.
+            if let Some(last_group) = rows.last_mut() {
+                last_group.push(item);
+            }
             current_span += span;
         }
         // Remove last empty rows if it exists

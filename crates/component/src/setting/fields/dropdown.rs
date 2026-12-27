@@ -58,8 +58,12 @@ where
         _: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let old_value = get_value::<T>(&field, cx);
-        let set_value = set_value::<T>(&field, cx);
+        // A field that holds no `T` shows nothing rather than failing.
+        let (Some(old_value), Some(set_value)) =
+            (get_value::<T>(&field, cx), set_value::<T>(&field, cx))
+        else {
+            return gpui::Empty.into_any_element();
+        };
         let dropdown_options = self.options.clone();
         let scrollable = self.scrollable;
 

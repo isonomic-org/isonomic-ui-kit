@@ -36,8 +36,12 @@ impl InputGroupButtonElement {
 }
 
 pub(super) fn unwrapped_element(mut element: &mut AnyElement) -> &mut AnyElement {
+    // Checked then taken in two steps, as the borrow checker can't yet see
+    // that a `while let` here gives the borrow back when it fails.
     while element.downcast_mut::<AnyElement>().is_some() {
-        element = element.downcast_mut::<AnyElement>().unwrap();
+        element = element
+            .downcast_mut::<AnyElement>()
+            .expect("checked just above");
     }
     element
 }
@@ -69,10 +73,12 @@ impl Element for InputGroupButtonElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, AnyElement) {
+        // GPUI lays an element out once per frame, and the button is only
+        // taken here.
         let mut element = self
             .button
             .take()
-            .expect("input group button already rendered")
+            .expect("input group button is laid out once")
             .render_in_group(self.disabled, window, cx);
         (element.request_layout(window, cx), element)
     }

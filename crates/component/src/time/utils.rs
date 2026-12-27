@@ -3,16 +3,19 @@
 
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 
+// Only the tests count a month's days now; the grid below just steps on
+// from the 1st.
+#[cfg(test)]
 trait NaiveDateExt {
     fn days_in_month(&self) -> i32;
     fn is_leap_year(&self) -> bool;
 }
 
+#[cfg(test)]
 impl NaiveDateExt for chrono::NaiveDate {
     fn days_in_month(&self) -> i32 {
         let month = self.month();
         match month {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
             4 | 6 | 9 | 11 => 30,
             2 => {
                 if self.is_leap_year() {
@@ -21,7 +24,8 @@ impl NaiveDateExt for chrono::NaiveDate {
                     28
                 }
             }
-            _ => panic!("Invalid month: {}", month),
+            // `month()` is always 1 to 12, so this is 1, 3, 5, 7, 8, 10 or 12.
+            _ => 31,
         }
     }
 
@@ -43,8 +47,9 @@ pub(crate) fn days_in_month(year: i32, month: u32, first_day: Weekday) -> Vec<Ve
         month = 12;
     }
 
-    let date = NaiveDate::from_ymd_opt(year, month, 1).unwrap();
-    let num_days = date.days_in_month();
+    let Some(date) = NaiveDate::from_ymd_opt(year, month, 1) else {
+        return Vec::new();
+    };
     let start_weekday =
         (date.weekday().num_days_from_sunday() + 7 - first_day.num_days_from_sunday()) % 7;
 
@@ -58,28 +63,16 @@ pub(crate) fn days_in_month(year: i32, month: u32, first_day: Weekday) -> Vec<Ve
     for n in 0..5 {
         let mut week_days = vec![];
         for weekday in 0..7 {
-            let (mut y, mut m) = (year, month);
-
-            // If the day is less than the start weekday, we need to go back to the previous month.
-            if n == 0 && weekday < start_weekday {
-                m = if m == 1 { 12 } else { m - 1 };
-                y = if m == 1 { year - 1 } else { y };
-            }
-
             // If start_weekday is 3, and n is 0 and weekday is 3, then day is 1.
             // If start_weekday is 3, and n is 1 and weekday is 4, then day is 9.
+            // Days before the 1st and past the month's end belong to the
+            // months either side.
             let day = n * 7 + weekday as i32 - start_weekday as i32;
 
-            // If the day is greater than the number of days in the month, we need to go to the next month.
-            if day > num_days {
-                m = if m == 12 { 1 } else { m + 1 };
-                y = if m == 1 { year + 1 } else { y };
-            }
-
-            #[allow(clippy::expect_fun_call)]
-            let date = date
-                .checked_add_signed(Duration::days(day as i64))
-                .expect(&format!("invalid date {}-{} days {}", y, m, day));
+            // A grid that runs past the dates `chrono` can hold shows nothing.
+            let Some(date) = date.checked_add_signed(Duration::days(day as i64)) else {
+                return Vec::new();
+            };
             week_days.push(date);
         }
 

@@ -232,7 +232,9 @@ impl DiffFile {
                                 conflict.current_lines.end = ix + 1;
                             } else if let Some(base) = &mut conflict.base {
                                 base.end = next;
-                                conflict.base_lines.as_mut().unwrap().end = ix + 1;
+                                if let Some(lines) = conflict.base_lines.as_mut() {
+                                    lines.end = ix + 1;
+                                }
                             }
                             conflict.incoming = next..next;
                             conflict.incoming_lines = ix + 2..ix + 2;
