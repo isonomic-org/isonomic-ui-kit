@@ -32,6 +32,10 @@ use isonomic_ui::{
 
 use crate::common::{panel, shell};
 
+mod task_card;
+
+pub use task_card::{TASK_CARD_HEIGHT, TaskCard};
+
 /// Turns from the same side this close together share one header, in seconds.
 const GROUP_WITHIN: i64 = 5 * 60;
 /// How close to the end still counts as following the conversation.

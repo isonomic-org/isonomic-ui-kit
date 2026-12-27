@@ -15,7 +15,8 @@ use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, ScrollHandle,
     Styled as _, Window, div, point, px,
 };
-use isonomic_ui_extra::chat_thread::{ChatThread, Density, Speaker, ThreadMessage};
+use isonomic_ui_extra::chat_thread::{ChatThread, Density, Speaker, TaskCard, ThreadMessage};
+use isonomic_ui_extra::common::Tone;
 use isonomic_ui_extra::message_action_bar::MessageActionBar;
 
 /// Thursday 12 March 2026, 09:00 UTC: the made-up present of this story.
@@ -135,7 +136,8 @@ impl ChatThreadStory {
                 Speaker::Assistant,
                 "Thirty-eight euros with the chain.",
                 NOW - 19 * MINUTE,
-            ),
+            )
+            .below(TaskCard::new("order-chain", "Order the chain").state("Working", Tone::Info)),
             ThreadMessage::new("reply", Speaker::Assistant, reply, NOW - 2 * MINUTE)
                 .streaming(writing),
         ];

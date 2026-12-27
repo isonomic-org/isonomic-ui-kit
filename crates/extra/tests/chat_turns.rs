@@ -7,7 +7,10 @@ use isonomic_ui::{
     Context, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
     TestAppContext, Window, div, px,
 };
-use isonomic_ui_extra::chat_thread::{ChatThread, Speaker, ThreadMessage};
+use isonomic_ui_extra::chat_thread::{
+    ChatThread, Speaker, TASK_CARD_HEIGHT, TaskCard, ThreadMessage,
+};
+use isonomic_ui_extra::common::Tone;
 
 struct Thread(Speaker, bool);
 
@@ -80,4 +83,29 @@ fn a_run_of_replies_is_stamped_once_under_its_last_turn(cx: &mut TestAppContext)
     // Only the last turn has a row under it: it holds the run's one time.
     let below = run.debug_bounds("chat-turn-below").expect("a stamp");
     assert!(below.top() > px(40.), "{below:?}");
+}
+
+struct Linked;
+
+impl Render for Linked {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(720.)).h(px(320.)).child(ChatThread::new(
+            "linked",
+            vec![
+                ThreadMessage::new("one", Speaker::Assistant, "Started it.", 0)
+                    .below(TaskCard::new("task", "Close March").state("Working", Tone::Info)),
+            ],
+        ))
+    }
+}
+
+#[isonomic_ui::test]
+fn a_task_card_under_a_reply_is_forty_high(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (_, linked) = cx.add_window_view(|_, _| Linked);
+    linked.update(|window, cx| window.draw(cx).clear(cx));
+    let card = linked.debug_bounds("task-card").expect("a task card");
+    let below = linked.debug_bounds("chat-turn-below").expect("the row");
+    assert_eq!(card.size.height, px(TASK_CARD_HEIGHT), "{card:?}");
+    assert!(card.top() >= below.top() && card.bottom() <= below.bottom());
 }
