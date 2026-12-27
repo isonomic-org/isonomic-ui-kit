@@ -508,6 +508,32 @@ fn arguments_words(open: bool, fields: usize) -> String {
     )
 }
 
+/// The group's line from what its calls did, as in "Read plans.pdf,
+/// searched the web", when each call says what it did and there are few
+/// enough to read in one line.
+fn summary_label<'a>(summaries: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    let summaries: Vec<&str> = summaries.into_iter().collect::<Option<_>>()?;
+    if summaries.is_empty() || summaries.len() > 3 {
+        return None;
+    }
+    let mut words = Vec::with_capacity(summaries.len());
+    for (ix, summary) in summaries.into_iter().enumerate() {
+        let summary = summary.trim();
+        if summary.is_empty() {
+            return None;
+        }
+        // Later parts join the sentence, so they start in lower case.
+        let mut chars = summary.chars();
+        let first = chars.next()?;
+        words.push(if ix == 0 {
+            summary.to_string()
+        } else {
+            first.to_lowercase().chain(chars).collect()
+        });
+    }
+    Some(words.join(", "))
+}
+
 fn count_label(count: usize) -> String {
     match count {
         1 => "Used 1 tool".into(),
@@ -1162,7 +1188,10 @@ impl ToolCallGroup {
         self
     }
 
-    /// Set the label shown once nothing is running. Defaults to "Used 3 tools".
+    /// Set the label shown once nothing is running. Defaults to what the
+    /// calls did, from their summaries ("Read plans.pdf, searched the
+    /// web"), when each of up to three calls has one; "Used 4 tools"
+    /// otherwise.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -1280,9 +1309,11 @@ impl RenderOnce for ToolCallGroup {
         let title = if running {
             self.running_label.clone()
         } else {
-            self.label
-                .clone()
-                .unwrap_or_else(|| count_label(self.calls.len()).into())
+            self.label.clone().unwrap_or_else(|| {
+                summary_label(self.calls.iter().map(|call| call.summary.as_deref()))
+                    .unwrap_or_else(|| count_label(self.calls.len()))
+                    .into()
+            })
         };
 
         // Read as one line: "Used 4 tools, 1 failed, 3.1s".

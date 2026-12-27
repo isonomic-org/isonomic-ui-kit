@@ -151,3 +151,19 @@ fn a_group_adds_up_only_complete_durations() {
     assert_eq!(count_label(1), "Used 1 tool");
     assert_eq!(count_label(3), "Used 3 tools");
 }
+
+#[test]
+fn a_group_reads_what_its_calls_did() {
+    assert_eq!(
+        summary_label([Some("Read plans.pdf"), Some("Searched the web")]).as_deref(),
+        Some("Read plans.pdf, searched the web")
+    );
+    // A call that says nothing, too many calls, or none: the count instead.
+    assert_eq!(summary_label([Some("Read plans.pdf"), None]), None);
+    assert_eq!(
+        summary_label([Some("a"), Some("b"), Some("c"), Some("d")]),
+        None
+    );
+    assert_eq!(summary_label([Some("  ")]), None);
+    assert_eq!(summary_label(Vec::<Option<&str>>::new()), None);
+}

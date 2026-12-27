@@ -40,6 +40,9 @@ use isonomic_ui::{
 
 /// How long the row says thanks before it folds away.
 const THANKS_FOR: Duration = Duration::from_millis(1600);
+/// How strong the bar rests before the pointer comes near: faint enough to
+/// stay out of the way, firm enough that its quietest icon keeps 3:1.
+const REST_OPACITY: f32 = 0.85;
 
 /// One of the actions the bar can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -818,7 +821,7 @@ impl RenderOnce for MessageActionBar {
                         // firmer and reads as the muted ink, past 4.5:1, at rest.
                         .text_color({
                             let ink = look::ink::muted(cx);
-                            ink.alpha((ink.a / 0.85).min(1.))
+                            ink.alpha((ink.a / REST_OPACITY).min(1.))
                         })
                         .child(format!("{} / {count}", version + 1)),
                 ))
@@ -1153,7 +1156,7 @@ impl RenderOnce for MessageActionBar {
                         // Pointing at the bar fades it up; the message's own
                         // hover group still lights it as before. At rest the
                         // icons keep 3:1, the least an icon may show.
-                        this.opacity(0.85 + 0.15 * lit_fade)
+                        this.opacity(REST_OPACITY + (1. - REST_OPACITY) * lit_fade)
                             .when_some(self.hover_group.clone(), |this, group| {
                                 this.group_hover(group, |this| this.opacity(1.))
                             })
@@ -1167,6 +1170,27 @@ impl RenderOnce for MessageActionBar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn the_quietest_icon_keeps_three_to_one_at_rest(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::init);
+        cx.update(|cx| {
+            // The quiet pager arrows are the faintest marks on the bar.
+            let page = cx.theme().background.to_rgb();
+            let quiet = cx.theme().muted_foreground.to_rgb();
+            let a = REST_OPACITY * cx.theme().muted_foreground.a;
+            let mix = |ink: f32, under: f32| ink * a + under * (1. - a);
+            let arrow = isonomic_ui::Rgba {
+                r: mix(quiet.r, page.r),
+                g: mix(quiet.g, page.g),
+                b: mix(quiet.b, page.b),
+                a: 1.,
+            };
+            let ratio =
+                crate::contrast_color_picker::contrast_ratio(arrow.into(), cx.theme().background);
+            assert!(ratio >= 3., "quiet icon at {ratio}:1");
+        });
+    }
 
     #[test]
     fn pressing_the_cast_vote_takes_it_back() {
