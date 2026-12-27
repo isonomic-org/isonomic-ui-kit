@@ -4208,7 +4208,23 @@ impl BlockNode {
                     .when(ix > 0, |this| this.pt(body * 0.25))
                     .when(*spread, |this| this.child(div()))
                     .children({
-                        let mut items: Vec<Div> = Vec::with_capacity(children.len());
+                        let mut items: Vec<Div> = Vec::with_capacity(children.len().max(1));
+
+                        // An item without words ("12.", "-") still draws its
+                        // marker, on a line of its own, as browsers do.
+                        if children.is_empty() {
+                            items.push(Self::render_list_item_row(
+                                div().min_h(window.line_height()).into_any_element(),
+                                ix,
+                                options,
+                                *checked,
+                                task_toggle.clone(),
+                                &node_cx.style,
+                                window.line_height(),
+                                indent,
+                                rtl,
+                            ));
+                        }
 
                         for (child_ix, child) in children.iter().enumerate() {
                             match child {

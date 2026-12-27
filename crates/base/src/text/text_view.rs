@@ -2793,6 +2793,36 @@ mod tests {
         }
     }
 
+    /// The fitted box around `source`, drawn and measured.
+    fn fitted_bubble(source: &str, cx: &mut TestAppContext) -> Bounds<Pixels> {
+        let (_, cx) = cx.add_window_view(|_, cx| FittedListTestRoot {
+            text_view: cx.new(|cx| TextViewState::markdown(source, cx)),
+            width: px(300.),
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.debug_bounds("fitted-list").unwrap()
+    }
+
+    #[gpui::test]
+    fn a_list_item_without_words_draws_its_marker(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        // "12" is a paragraph; "12." is an empty item of a numbered list.
+        let paragraph = fitted_bubble("12", cx);
+        let padding = px(32.);
+        for source in ["12.", "7)", "-"] {
+            let item = fitted_bubble(source, cx);
+            assert!(
+                item.size.width > padding,
+                "{source:?} must draw its marker: {item:?}"
+            );
+            assert_eq!(
+                item.size.height, paragraph.size.height,
+                "{source:?} takes one line, as \"12\" does"
+            );
+        }
+    }
+
     fn fitted_list_bounds(
         source: &str,
         width: f32,
