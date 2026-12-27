@@ -4,7 +4,7 @@
 //! Gallery story for the reaction bar.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, IconName, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, Icon, IconName, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div,
@@ -55,7 +55,11 @@ impl Render for ReactionBarStory {
                             .noun("vote", "votes")
                             .count(41),
                     )
-                    .reaction(Reaction::new("open", IconName::ExternalLink, "Open"))
+                    .reaction(Reaction::new(
+                        "share",
+                        Icon::new(isonomic_ui::assets::IconName::Send),
+                        "Share",
+                    ))
                     .on_react(move |key, state, _, cx| {
                         let line = format!(
                             "{key}: {} at {}",
