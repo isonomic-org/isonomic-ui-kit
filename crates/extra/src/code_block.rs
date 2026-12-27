@@ -331,7 +331,6 @@ impl RenderOnce for CodeBlock {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
-        let faint = theme.muted_foreground.opacity(0.6);
         // One quiet surface: the header over a hairline, the code under it.
         let surface = look::ink::tray(cx);
         let hairline = look::ink::hairline(cx);
@@ -417,7 +416,8 @@ impl RenderOnce for CodeBlock {
                 .w(GUTTER)
                 .h(LINE_HEIGHT)
                 .pr(px(12.))
-                .text_color(faint)
+                // A marked line's wash takes the muted ink under 4.5:1.
+                .text_color(if is_marked(ix) { ink } else { quiet })
                 .text_right()
                 .child((ix + 1).to_string())
         };
@@ -646,6 +646,30 @@ fn header(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contrast_color_picker::contrast_ratio;
+
+    /// Line numbers are text to read: 4.5:1 on the block, and on a marked
+    /// line, where they take the full ink.
+    #[isonomic_ui::test]
+    fn line_numbers_read_at_4_5_to_1(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::component::{Theme, ThemeMode};
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let theme = cx.theme();
+                let surface = theme
+                    .background
+                    .to_rgb()
+                    .blend(look::ink::tray(cx).to_rgb());
+                let marked = surface.blend(theme.info.opacity(0.1).to_rgb());
+                for (ink, ground) in [(theme.muted_foreground, surface), (theme.foreground, marked)] {
+                    let ratio = contrast_ratio(ink, ground.into());
+                    assert!(ratio >= 4.5, "{mode:?}: {ratio:.2}:1");
+                }
+            });
+        }
+    }
 
     fn colored(range: Range<usize>) -> (Range<usize>, HighlightStyle) {
         (range, HighlightStyle::default())
