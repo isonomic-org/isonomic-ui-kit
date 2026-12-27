@@ -3,7 +3,7 @@
 
 //! Labelled field: any control with its label, a required or optional mark, a hint, an error and a character count, laid out the same way everywhere.
 //!
-//! The label sits above the control with "Required" or "Optional" beside
+//! The label sits above the control with a quiet star or "Optional" beside
 //! it, and an optional description under the label. Under the control, an
 //! error replaces the hint while there is one, in the danger colour, and a
 //! count shows when there's a limit, turning red past it. The field passes its
@@ -21,9 +21,9 @@ use isonomic_ui::component::{
     look, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, BoxShadow, ElementId, InteractiveElement as _, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, point, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::Tone;
@@ -179,6 +179,15 @@ impl RenderOnce for LabelledField {
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
         let danger = Tone::Danger.color(cx);
+        let radius = theme.radius;
+        let ring = look::ink::wash_strong(cx);
+        let edge = move |spread: f32| BoxShadow {
+            color: ring,
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(spread),
+            inset: false,
+        };
         let name = field_name(
             &self.label,
             self.required,
@@ -215,13 +224,14 @@ impl RenderOnce for LabelledField {
             .aria_label(name)
             .child(
                 h_flex()
-                    .gap_2()
+                    .gap_1p5()
                     .child(div().font_medium().child(self.label.clone()))
                     .children(self.required.map(|required| {
-                        div()
-                            .text_caption()
-                            .text_color(if required { danger } else { quiet })
-                            .child(if required { "Required" } else { "Optional" })
+                        div().text_caption().text_color(quiet).child(if required {
+                            "*"
+                        } else {
+                            "Optional"
+                        })
                     })),
             )
             .children(self.description.clone().map(|description| {
@@ -231,7 +241,16 @@ impl RenderOnce for LabelledField {
                     .text_color(look::ink::subtle(cx))
                     .child(description)
             }))
-            .children(control)
+            .children(control.map(|control| {
+                // The field's edge firms under the pointer and again while it
+                // is pressed, around whichever control it holds.
+                div()
+                    .id("control")
+                    .rounded(radius)
+                    .hover(move |this| this.shadow(vec![edge(1.)]))
+                    .active(move |this| this.shadow(vec![edge(2.)]))
+                    .child(control)
+            }))
             .children(self.children)
             .when(
                 self.error.is_some() || self.hint.is_some() || count.is_some(),
