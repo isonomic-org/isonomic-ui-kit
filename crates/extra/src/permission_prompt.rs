@@ -1147,10 +1147,9 @@ impl RenderOnce for PermissionPrompt {
                                 .id((self.id.clone(), "scopes"))
                                 .role(Role::RadioGroup)
                                 .aria_label("How long")
-                                .gap_1()
-                                .p_0p5()
-                                .rounded(radius)
-                                .bg(chip)
+                                // Each choice is its own pill: the picked one
+                                // white and edged, the rest a soft gray.
+                                .gap_2()
                                 .children(scopes.iter().enumerate().map(|(ix, option)| {
                                     let picked = *option == scope;
                                     div()
@@ -1181,7 +1180,9 @@ impl RenderOnce for PermissionPrompt {
                                                     .shadow(resting_shadow(cx))
                                                     .press_tint_on(fill, cx)
                                             } else {
-                                                this.text_color(quiet).press_tint(cx)
+                                                this.bg(chip)
+                                                    .text_color(quiet)
+                                                    .press_tint_on(chip, cx)
                                             }
                                         })
                                         .on_click(pick(*option))
