@@ -104,8 +104,10 @@ pub enum ReduceMotionPreference {
 ///
 /// [`ReduceMotionPreference::System`] releases application ownership, resumes
 /// the last known system value and calls [`apply_system_reduce_motion`] through
-/// the existing platform mechanism. If no system value is known, the current
-/// flag is kept until a reading arrives. On Linux, an existing portal listener
+/// the existing platform mechanism. If no system value is known, motion is
+/// allowed, GPUI's own default, until a reading arrives: a platform that never
+/// answers (a Linux session without the portal) must not keep a choice the
+/// application just cleared. On Linux, an existing portal listener
 /// supplies updates; selecting System does not restart it or force a new read.
 ///
 /// System also releases ownership taken through [`App::set_reduce_motion`].
@@ -123,8 +125,12 @@ pub fn set_reduce_motion_preference(preference: ReduceMotionPreference, cx: &mut
             state.overridden = false;
             // Release both explicit ownership and the legacy value-comparison guard.
             state.applied = Some(current);
-            let system = state.system;
-            apply_preference(system, cx);
+            // With no reading yet, the system's answer is GPUI's own default,
+            // motion allowed: the value the flag had before any choice. A
+            // reading that lands later still replaces it.
+            let reduce = state.system.unwrap_or(false);
+            state.applied = Some(reduce);
+            cx.set_reduce_motion(reduce);
             apply_system_reduce_motion(cx);
         }
     }
@@ -302,14 +308,32 @@ mod tests {
     }
 
     #[gpui::test]
-    fn clearing_without_a_system_reading_keeps_the_flag_until_one_arrives(cx: &mut TestAppContext) {
+    fn clearing_without_a_system_reading_allows_motion_until_one_arrives(cx: &mut TestAppContext) {
         cx.update(|cx| {
             set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
             apply_preference(None, cx);
             set_reduce_motion_preference(ReduceMotionPreference::System, cx);
+            assert!(!cx.reduce_motion());
+            apply_preference(Some(true), cx);
             assert!(cx.reduce_motion());
             apply_preference(Some(false), cx);
             assert!(!cx.reduce_motion());
+        });
+    }
+
+    #[gpui::test]
+    fn resetting_a_reduce_choice_with_no_reading_turns_reduce_motion_off(cx: &mut TestAppContext) {
+        // Settings > Appearance > Reset on a computer whose preference is never
+        // read (Desktop #273): the switch must go off at once, not on restart.
+        cx.update(|cx| {
+            set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
+            assert!(cx.reduce_motion());
+            set_reduce_motion_preference(ReduceMotionPreference::System, cx);
+            assert!(!cx.reduce_motion());
+            // A legacy direct choice made after the reset is still kept.
+            cx.set_reduce_motion(true);
+            apply_preference(Some(false), cx);
+            assert!(cx.reduce_motion());
         });
     }
 

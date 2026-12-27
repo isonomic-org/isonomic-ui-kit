@@ -4,7 +4,7 @@
 use std::{ops::Range, rc::Rc};
 
 use crate::{
-    ActiveTheme as _, Icon, IconName, Sizable, Size, StyledExt,
+    ActiveTheme as _, Icon, IconName, ResizableState, Sizable, Size, StyledExt,
     empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle},
     group_box::GroupBoxVariant,
     h_resizable,
@@ -26,6 +26,15 @@ const STACKED_LAYOUT_MAX_WIDTH: Pixels = px(480.);
 
 /// The default width of the Settings sidebar.
 pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(272.);
+
+/// The text size the sidebar's width and resize range are given for.
+const SIDEBAR_BASE_TEXT_SIZE: Pixels = px(16.);
+
+/// How much wider than asked the sidebar is drawn at `font_size`: in step with
+/// text larger than 16 px, never narrower than asked.
+pub(super) fn sidebar_text_scale(font_size: Pixels) -> f32 {
+    (font_size / SIDEBAR_BASE_TEXT_SIZE).max(1.)
+}
 
 /// The width of the centred column a page's header and groups keep to; see
 /// [`Settings::column_width`].
@@ -156,6 +165,10 @@ impl Settings {
     }
 
     /// Set the width of the sidebar, default is [`SETTINGS_SIDEBAR_WIDTH`] (272px).
+    ///
+    /// The width, and the range of [`Self::sidebar_size_range`], are for the
+    /// default 16 px text: with larger text in the theme both grow in step, so
+    /// page names keep fitting.
     pub fn sidebar_width(mut self, width: impl Into<Pixels>) -> Self {
         self.sidebar_width = width.into();
         self
@@ -629,7 +642,12 @@ impl RenderOnce for Settings {
         let options = RenderOptions::new()
             .with_size(self.size)
             .with_group_variant(self.group_variant);
-        let sidebar_size_range = self.sidebar_size_range.clone();
+        // The sidebar's page names grow with the text size, so its width does
+        // too: at the default 16 px text it is the width asked for.
+        let text_scale = sidebar_text_scale(cx.theme().font_size);
+        let sidebar_size_range =
+            self.sidebar_size_range.start * text_scale..self.sidebar_size_range.end * text_scale;
+        let sidebar_width = self.sidebar_width * text_scale;
         let sidebar = self
             .render_sidebar(&state, &filter, window, cx)
             .into_any_element();
@@ -639,10 +657,37 @@ impl RenderOnce for Settings {
             let theme = cx.theme();
             (theme.sidebar, theme.background, theme.border)
         };
+        // When the text size changes while the sidebar has a width of its own,
+        // from a drag or an earlier frame, scale that width with the text.
+        let resizable_state = window.use_keyed_state(
+            SharedString::from(format!("{}-sidebar", self.id)),
+            cx,
+            |_, _| ResizableState::default(),
+        );
+        let drawn_scale = window.use_keyed_state(
+            SharedString::from(format!("{}-sidebar-text-scale", self.id)),
+            cx,
+            |_, _| text_scale,
+        );
+        let previous_scale = *drawn_scale.read(cx);
+        if previous_scale != text_scale {
+            drawn_scale.update(cx, |scale, _| *scale = text_scale);
+            // After this frame, which gives the panel its new resize range.
+            let resizable_state = resizable_state.clone();
+            window.defer(cx, move |window, cx| {
+                resizable_state.update(cx, |state, cx| {
+                    if let Some(&width) = state.sizes().first() {
+                        state.resize_panel(0, width * (text_scale / previous_scale), window, cx);
+                    }
+                });
+                window.refresh();
+            });
+        }
         let resizable = h_resizable(self.id.clone())
+            .with_state(&resizable_state)
             .child(
                 resizable_panel()
-                    .size(self.sidebar_width)
+                    .size(sidebar_width)
                     .size_range(sidebar_size_range)
                     .child(sidebar),
             )

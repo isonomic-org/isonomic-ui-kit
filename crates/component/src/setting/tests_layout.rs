@@ -160,3 +160,28 @@ fn a_page_is_headed_by_a_large_title_under_its_breadcrumb(cx: &mut TestAppContex
     draw(cx);
     cx.update(|_, cx| assert!(host.read(cx).selection.read(cx).sub_pages().is_empty()));
 }
+
+#[gpui::test]
+fn the_sidebar_grows_with_larger_text(cx: &mut TestAppContext) {
+    assert_eq!(super::sidebar_text_scale(px(14.)), 1.);
+    assert_eq!(super::sidebar_text_scale(px(20.)), 1.25);
+    let (_, cx) = setup(cx);
+    let width = |cx: &mut VisualTestContext| {
+        cx.debug_bounds("settings-search")
+            .expect("the search")
+            .size
+            .width
+    };
+    let default = width(cx);
+    // Larger text, as Desktop's Appearance page sets it: 16 px + 4.
+    cx.update(|_, cx| crate::Theme::global_mut(cx).font_size = px(20.));
+    draw(cx);
+    draw(cx);
+    // The sidebar and its padding, which follows the text size, grow alike.
+    assert_eq!(width(cx), default * 1.25);
+    // And back.
+    cx.update(|_, cx| crate::Theme::global_mut(cx).font_size = px(16.));
+    draw(cx);
+    draw(cx);
+    assert_eq!(width(cx), default);
+}

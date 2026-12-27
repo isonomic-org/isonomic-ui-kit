@@ -9,6 +9,7 @@ mod page;
 mod row;
 mod selection;
 mod settings;
+mod tab_edges;
 
 pub use fields::*;
 pub use group::*;

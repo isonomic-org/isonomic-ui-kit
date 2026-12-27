@@ -396,3 +396,127 @@ fn the_page_list_is_reached_with_tab_and_opened_with_enter(cx: &mut TestAppConte
     }
     panic!("no Tab stop opened the Billing page");
 }
+
+/// A row with a control of its own in the Tab order, and the handles of all
+/// such rows by name.
+type Handles = Rc<std::cell::RefCell<Vec<(String, gpui::FocusHandle)>>>;
+
+fn focusable(name: String, handles: &Handles, cx: &mut TestAppContext) -> SettingItem {
+    let handle = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    handles.borrow_mut().push((name.clone(), handle.clone()));
+    SettingItem::render(move |_, _, _| {
+        div()
+            .id(SharedString::from(name.clone()))
+            .h(px(40.))
+            .track_focus(&handle)
+            .child(name.clone())
+    })
+}
+
+fn focused_row(handles: &Handles, cx: &mut VisualTestContext) -> Option<String> {
+    cx.update(|window, _| {
+        handles
+            .borrow()
+            .iter()
+            .find(|(_, handle)| handle.is_focused(window))
+            .map(|(name, _)| name.clone())
+    })
+}
+
+fn tab(forward: bool, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        if forward {
+            window.focus_next(cx)
+        } else {
+            window.focus_prev(cx)
+        }
+    });
+    // A row below the fold comes into the Tab order a frame after the scroll.
+    for _ in 0..4 {
+        draw(cx);
+    }
+}
+
+#[gpui::test]
+fn tab_reaches_every_row_of_a_long_page_and_back(cx: &mut TestAppContext) {
+    let handles: Handles = Default::default();
+    let groups = (0..20)
+        .map(|ix| {
+            SettingGroup::new()
+                .title(format!("Group {ix}"))
+                .item(focusable(format!("row-{ix}"), &handles, cx))
+        })
+        .collect::<Vec<_>>();
+    let pages = vec![SettingPage::new("Advanced").groups(groups)];
+    let (_host, cx) = setup(pages, cx);
+    let first = handles.borrow()[0].1.clone();
+    cx.update(|window, cx| window.focus(&first, cx));
+    draw(cx);
+
+    // Tab from the first row to the last, through any other stops between.
+    let walk = |forward: bool, until: &str, cx: &mut VisualTestContext| {
+        let mut seen = vec![focused_row(&handles, cx).unwrap()];
+        for _ in 0..80 {
+            tab(forward, cx);
+            if let Some(name) = focused_row(&handles, cx)
+                && seen.last() != Some(&name)
+            {
+                seen.push(name.clone());
+                if name == until {
+                    break;
+                }
+            }
+        }
+        seen
+    };
+    let all = (0..20).map(|ix| format!("row-{ix}")).collect::<Vec<_>>();
+    assert_eq!(
+        walk(true, "row-19", cx),
+        all,
+        "Tab walks every row in order"
+    );
+
+    // Shift+Tab walks back up to the first.
+    let mut reversed = all;
+    reversed.reverse();
+    assert_eq!(walk(false, "row-0", cx), reversed);
+}
+
+#[gpui::test]
+fn tab_into_a_scrolled_page_starts_at_its_top(cx: &mut TestAppContext) {
+    let handles: Handles = Default::default();
+    let groups = (0..20)
+        .map(|ix| SettingGroup::new().item(focusable(format!("row-{ix}"), &handles, cx)))
+        .collect::<Vec<_>>();
+    let pages = vec![SettingPage::new("Advanced").groups(groups)];
+    let (host, cx) = setup(pages, cx);
+    // Walk to the last row, so the page is scrolled to its end.
+    let first = handles.borrow()[0].1.clone();
+    cx.update(|window, cx| window.focus(&first, cx));
+    draw(cx);
+    for _ in 0..80 {
+        tab(true, cx);
+        if focused_row(&handles, cx).as_deref() == Some("row-19") {
+            break;
+        }
+    }
+    assert_eq!(focused_row(&handles, cx).as_deref(), Some("row-19"));
+
+    // From the search field, Tab comes into the page at its first row.
+    let search = cx.update(|_, cx| {
+        let state = host.read(cx).state.clone().unwrap();
+        let input = state.read(cx).search_input.clone();
+        gpui::Focusable::focus_handle(input.read(cx), cx)
+    });
+    cx.update(|window, cx| window.focus(&search, cx));
+    draw(cx);
+    let mut reached = None;
+    for _ in 0..60 {
+        tab(true, cx);
+        if let Some(name) = focused_row(&handles, cx) {
+            reached = Some(name);
+            break;
+        }
+    }
+    assert_eq!(reached.as_deref(), Some("row-0"));
+}

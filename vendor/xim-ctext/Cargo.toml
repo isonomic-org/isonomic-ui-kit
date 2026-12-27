@@ -1,0 +1,22 @@
+# A copy of xim-ctext 0.3.0 (https://github.com/Riey/xim-rs, MIT) whose
+# decoder reads every COMPOUND_TEXT segment an input method sends, instead of
+# failing on Chinese and Korean text. GPUI's X11 input method client panics
+# when decoding fails, so the failure quit the app. The workspace patches the
+# crates.io release with this copy; apps that build the kit apply the same
+# patch.
+[package]
+name = "xim-ctext"
+description = "compound text en/decoder"
+version = "0.3.0"
+authors = ["Riey <creeper844@gmail.com>"]
+repository = "https://github.com/Riey/xim-rs"
+edition = "2018"
+license = "MIT"
+autobins = false
+
+[dependencies]
+encoding_rs = "0.8.28"
+
+[features]
+default = ["std"]
+std = []
