@@ -145,7 +145,9 @@ impl ThreadMessage {
         self
     }
 
-    /// Show this element instead of the text: a card, a list, a table.
+    /// Show this element instead of the text: a card, a list, a table. It
+    /// is set like the text, in the serif inside the bubble, so actions,
+    /// reactions and task or file chips go in [`below`](Self::below).
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.rich = Some(content.into_any_element());
         self
@@ -740,6 +742,7 @@ impl RenderOnce for ChatThread {
             });
             let article = h_flex()
                 .id(turn("turn"))
+                .debug_selector(|| "chat-turn".into())
                 .test_support()
                 .relative()
                 .items_start()

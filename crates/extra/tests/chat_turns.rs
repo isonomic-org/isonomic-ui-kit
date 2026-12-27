@@ -85,6 +85,36 @@ fn a_run_of_replies_is_stamped_once_under_its_last_turn(cx: &mut TestAppContext)
     assert!(below.top() > px(40.), "{below:?}");
 }
 
+struct Asked;
+
+impl Render for Asked {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(720.)).h(px(320.)).child(ChatThread::new(
+            "asked",
+            vec![
+                ThreadMessage::new("one", Speaker::Person, "Close March.", 0)
+                    .below(div().w(px(28.)).h(px(28.)).debug_selector(|| "edit".into())),
+            ],
+        ))
+    }
+}
+
+#[isonomic_ui::test]
+fn a_persons_actions_sit_under_the_bubble_which_keeps_to_its_text(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (_, asked) = cx.add_window_view(|_, _| Asked);
+    asked.update(|window, cx| window.draw(cx).clear(cx));
+    let turn = asked.debug_bounds("chat-turn").expect("the turn");
+    let below = asked
+        .debug_bounds("chat-turn-below")
+        .expect("a row under the bubble");
+    // One line in the bubble is 42 high: 20 of text, 10 above and below, and
+    // the 1px edge. The row starts 4 under it and is 28 high.
+    assert_eq!(below.top() - turn.top(), px(46.), "{turn:?} {below:?}");
+    assert_eq!(below.size.height, px(28.));
+    assert_eq!(turn.size.height, px(74.), "{turn:?}");
+}
+
 struct Linked;
 
 impl Render for Linked {
