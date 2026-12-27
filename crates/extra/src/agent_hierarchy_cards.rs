@@ -3,10 +3,13 @@
 
 //! Agent hierarchy cards: a lead assistant and the helpers it handed work to, as a tree of cards.
 //!
-//! Each card says who the assistant is, what it's doing now, how many steps
-//! it has taken and what it has spent. Helpers hang below the card that
-//! started them, joined by lines, and any branch can be folded away. The
-//! owner keeps which branches are folded and which card is selected.
+//! Each card says who the assistant is, a status pill, what it's doing now,
+//! how much of its context it has used (a thin bar in the assistant's hue
+//! with "36k / 200k") and the tools it holds. The lead's helpers stand in a
+//! row under it, joined by orthogonal lines; deeper helpers hang in a column
+//! under theirs, joined by an elbow from the left. Any branch can be folded
+//! away. The owner keeps which branches are folded and which card is
+//! selected. A header can name the task, with how many are working.
 
 use isonomic_ui::component::spinner::Spinner;
 use std::rc::Rc;
@@ -78,6 +81,10 @@ pub struct AgentNode {
     pub spent: Option<SharedString>,
     /// The helpers it started, in the order it started them.
     pub helpers: Vec<AgentNode>,
+    /// Context used and the budget, in tokens.
+    pub context: Option<(u32, u32)>,
+    /// The tools it holds, as icons.
+    pub tools: Vec<IconName>,
 }
 
 impl AgentNode {
@@ -95,6 +102,8 @@ impl AgentNode {
             steps: 0,
             spent: None,
             helpers: Vec::new(),
+            context: None,
+            tools: Vec::new(),
         }
     }
 
@@ -108,6 +117,18 @@ impl AgentNode {
     pub fn progress(mut self, steps: u32, spent: impl Into<SharedString>) -> Self {
         self.steps = steps;
         self.spent = Some(spent.into());
+        self
+    }
+
+    /// Set how much of its context it has used, out of its budget.
+    pub fn context(mut self, used: u32, budget: u32) -> Self {
+        self.context = Some((used, budget.max(1)));
+        self
+    }
+
+    /// Set the tools it holds, shown as small icons.
+    pub fn tools(mut self, tools: impl IntoIterator<Item = IconName>) -> Self {
+        self.tools = tools.into_iter().collect();
         self
     }
 
@@ -151,6 +172,15 @@ impl AgentNode {
     }
 }
 
+/// A token count short, as the context bar writes it: "960", "12k", "1.2M".
+pub fn tokens_short(tokens: u32) -> String {
+    match tokens {
+        0..=999 => tokens.to_string(),
+        1_000..=999_999 => format!("{}k", (tokens as f32 / 1000.).round()),
+        _ => format!("{:.1}M", tokens as f32 / 1_000_000.),
+    }
+}
+
 type NodeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// A lead assistant and its helpers as a tree of cards.
@@ -163,6 +193,7 @@ pub struct AgentHierarchyCards {
     selected: Option<SharedString>,
     on_select: Option<NodeHandler>,
     on_toggle: Option<NodeHandler>,
+    title: Option<SharedString>,
 }
 
 impl AgentHierarchyCards {
@@ -176,7 +207,14 @@ impl AgentHierarchyCards {
             selected: None,
             on_select: None,
             on_toggle: None,
+            title: None,
         }
+    }
+
+    /// Name the task in a header above the tree.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
     }
 
     /// The assistants whose helpers are folded away.
@@ -221,16 +259,24 @@ struct Paint {
     quiet: Hsla,
     fill: Hsla,
     line: Hsla,
+    wire: Hsla,
     accent: Hsla,
+    track: Hsla,
     radius: isonomic_ui::Pixels,
+    hues: [Hsla; 5],
 }
+
+/// How far a column of deeper helpers sits in from its parent's left edge,
+/// and how far down a card its elbow joins.
+const COLUMN_IN: f32 = 22.;
+const ELBOW_DOWN: f32 = 22.;
 
 struct Ctx<'a> {
     tree: &'a AgentHierarchyCards,
     paint: Paint,
 }
 
-fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
+fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> AnyElement {
     let paint = &ctx.paint;
     let tree = ctx.tree;
     let tone = node.state.tone();
@@ -243,28 +289,54 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
     let toggle = tree.on_toggle.clone();
     let id = node.id.clone();
     let toggle_id = node.id.clone();
-    let working = matches!(node.state, AgentState::Working(_));
-    let mark = match &node.state {
-        AgentState::Done => Icon::new(IconName::CircleCheck)
-            .xsmall()
-            .text_color(tone_color)
-            .into_any_element(),
-        AgentState::Failed(_) => Icon::new(IconName::CircleX)
-            .xsmall()
-            .text_color(tone_color)
-            .into_any_element(),
-        AgentState::Waiting(_) => Icon::new(IconName::Time)
-            .xsmall()
-            .text_color(tone_color)
-            .into_any_element(),
-        AgentState::Working(_) => Spinner::new().xsmall().color(tone_color).into_any_element(),
-        AgentState::Idle => div()
-            .size(px(8.))
-            .rounded_full()
-            .border_1()
-            .border_color(paint.line)
-            .into_any_element(),
+    let leaf = depth >= 2 && node.helpers.is_empty();
+    let (pill_mark, pill_word) = match &node.state {
+        AgentState::Working(_) => (
+            Spinner::new().xsmall().color(tone_color).into_any_element(),
+            "Working",
+        ),
+        AgentState::Waiting(_) => (
+            Icon::new(IconName::Time)
+                .xsmall()
+                .text_color(tone_color)
+                .into_any_element(),
+            "Waiting",
+        ),
+        AgentState::Done => (
+            Icon::new(IconName::CircleCheck)
+                .xsmall()
+                .text_color(tone_color)
+                .into_any_element(),
+            "Done",
+        ),
+        AgentState::Failed(_) => (
+            Icon::new(IconName::CircleX)
+                .xsmall()
+                .text_color(tone_color)
+                .into_any_element(),
+            "Failed",
+        ),
+        AgentState::Idle => (
+            div()
+                .size(px(4.))
+                .rounded_full()
+                .bg(paint.quiet)
+                .into_any_element(),
+            "Idle",
+        ),
     };
+    let idle = matches!(node.state, AgentState::Idle);
+    let pill = h_flex()
+        .flex_none()
+        .gap_1()
+        .h(px(18.))
+        .px_1p5()
+        .rounded(px(4.))
+        .bg(tint)
+        .text_caption()
+        .text_color(if idle { paint.quiet } else { tone_color })
+        .child(pill_mark)
+        .when(!(leaf && idle), |this| this.child(pill_word));
     let danger = Tone::Danger.color(cx);
     let mut waiting = 0;
     let mut failed = 0;
@@ -273,6 +345,86 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
         waiting += w;
         failed += f;
     }
+    let doing = match &node.state {
+        AgentState::Idle if depth < 2 => SharedString::from("Waiting for work"),
+        state => state.words(),
+    };
+    let doing_color = match node.state {
+        AgentState::Waiting(_) | AgentState::Failed(_) => tone_color,
+        AgentState::Idle => paint.quiet,
+        _ => paint.ink,
+    };
+    let context = node.context.map(|(used, budget)| {
+        let share = (used as f32 / budget as f32).clamp(0., 1.);
+        h_flex()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .h(px(3.))
+                    .rounded_full()
+                    .bg(paint.track)
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .bg(hue)
+                            .w(isonomic_ui::relative(share.max(0.02))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_caption()
+                    .text_color(paint.quiet)
+                    .child(format!("{} / {}", tokens_short(used), tokens_short(budget))),
+            )
+    });
+    let fold = (helpers > 0).then(|| {
+        h_flex()
+            .id(ElementId::NamedChild(
+                tree.id.clone().into(),
+                format!("fold-{}", node.id).into(),
+            ))
+            .gap_0p5()
+            .px_1()
+            .h(px(18.))
+            .rounded(px(4.))
+            .text_caption()
+            .text_color(paint.quiet)
+            .cursor_pointer()
+            .press_tint(cx)
+            .key_stop(cx)
+            .role(Role::Button)
+            .aria_label(format!(
+                "{} {helpers} helpers of {}",
+                if is_folded { "Show" } else { "Hide" },
+                node.name
+            ))
+            .aria_expanded(!is_folded)
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                if let Some(toggle) = &toggle {
+                    toggle(&toggle_id, window, cx);
+                }
+            })
+            .child(
+                Icon::new(if is_folded {
+                    IconName::ChevronRight
+                } else {
+                    IconName::ChevronDown
+                })
+                .xsmall(),
+            )
+            .child(match (is_folded, failed, waiting) {
+                (true, f, _) if f > 0 => format!("{helpers}, {f} failed"),
+                (true, _, w) if w > 0 => format!("{helpers}, {w} waiting"),
+                _ => helpers.to_string(),
+            })
+            .when(is_folded && failed > 0, |this| this.text_color(danger))
+    });
+    let has_foot =
+        !node.tools.is_empty() || fold.is_some() || (context.is_none() && node.steps > 0);
 
     v_flex()
         .id(ElementId::NamedChild(
@@ -281,8 +433,10 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
         ))
         .w(px(208.))
         .flex_none()
-        .gap_1p5()
-        .p_2p5()
+        .gap_2()
+        .px_2p5()
+        .pt_2p5()
+        .pb_2()
         .rounded(paint.radius)
         .border_1()
         .border_color(if is_selected {
@@ -295,19 +449,19 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
         .shadow(resting_shadow(cx))
         .press_tint_on(paint.fill, cx)
         .key_stop(cx)
-        .when(depth == 0, |this| {
-            this.border_t_2().border_color(if is_selected {
-                paint.accent
-            } else {
-                tone_color
-            })
-        })
         .role(Role::TreeItem)
         .aria_label(format!(
-            "{}, {}, {}{}",
+            "{}, {}, {}{}{}",
             node.name,
             node.role,
             node.state.words(),
+            node.context
+                .map(|(used, budget)| format!(
+                    ", {} of {} context",
+                    tokens_short(used),
+                    tokens_short(budget)
+                ))
+                .unwrap_or_default(),
             if helpers > 0 {
                 format!(
                     ", {helpers} helpers{}",
@@ -326,105 +480,143 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
         })
         .child(
             h_flex()
+                .items_start()
                 .gap_2()
                 .child(
                     div()
-                        .size(px(24.))
+                        .mt_0p5()
+                        .size(px(20.))
                         .flex_none()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(6.))
-                        .bg(tint)
-                        .child(Icon::new(IconName::Bot).xsmall().text_color(tone_color)),
+                        .rounded(px(5.))
+                        .border_1()
+                        .border_color(paint.line)
+                        .child(Icon::new(IconName::Bot).xsmall().text_color(hue)),
                 )
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().truncate().font_medium().child(node.name.clone()))
                         .child(
                             div()
                                 .truncate()
-                                .text_caption()
-                                .text_color(paint.quiet)
-                                .child(node.role.clone()),
-                        ),
-                ),
-        )
-        .child(
-            h_flex()
-                .gap_1p5()
-                .text_caption()
-                .child(div().flex_none().child(mark))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(if working { paint.ink } else { tone_color })
-                        .child(node.state.words()),
-                ),
-        )
-        .child(
-            h_flex()
-                .gap_2()
-                .text_caption()
-                .text_color(paint.quiet)
-                .child(format!("{} steps", node.steps))
-                .children(node.spent.clone())
-                .child(div().flex_1())
-                .when(helpers > 0, |this| {
-                    this.child(
-                        h_flex()
-                            .id(ElementId::NamedChild(
-                                tree.id.clone().into(),
-                                format!("fold-{}", node.id).into(),
-                            ))
-                            .gap_0p5()
-                            .px_1()
-                            .rounded(px(4.))
-                            .cursor_pointer()
-                            .press_tint(cx)
-                            .key_stop(cx)
-                            .role(Role::Button)
-                            .aria_label(format!(
-                                "{} {helpers} helpers of {}",
-                                if is_folded { "Show" } else { "Hide" },
-                                node.name
-                            ))
-                            .aria_expanded(!is_folded)
-                            .on_click(move |_, window, cx| {
-                                cx.stop_propagation();
-                                if let Some(toggle) = &toggle {
-                                    toggle(&toggle_id, window, cx);
-                                }
-                            })
-                            .child(
-                                Icon::new(if is_folded {
-                                    IconName::ChevronRight
-                                } else {
-                                    IconName::ChevronDown
-                                })
-                                .xsmall(),
+                                .text_body_large()
+                                .font_medium()
+                                .child(node.name.clone()),
+                        )
+                        .when(!leaf, |this| {
+                            this.child(
+                                div()
+                                    .truncate()
+                                    .text_caption()
+                                    .text_color(paint.quiet)
+                                    .child(node.role.clone()),
                             )
-                            .child(match (is_folded, failed, waiting) {
-                                (true, f, _) if f > 0 => format!("{helpers}, {f} failed"),
-                                (true, _, w) if w > 0 => format!("{helpers}, {w} waiting"),
-                                _ => helpers.to_string(),
-                            })
-                            .when(is_folded && failed > 0, |this| this.text_color(danger)),
-                    )
-                }),
+                        }),
+                )
+                .child(pill),
         )
+        .child(
+            div()
+                .truncate()
+                .text_body()
+                .text_color(doing_color)
+                .child(doing),
+        )
+        .children(context)
+        .when(has_foot, |this| {
+            this.child(
+                h_flex()
+                    .gap_1()
+                    .h(px(18.))
+                    .text_caption()
+                    .text_color(paint.quiet)
+                    .children(node.tools.iter().map(|tool| {
+                        Icon::new(tool.clone())
+                            .with_size(px(12.))
+                            .text_color(paint.ink)
+                    }))
+                    .when(node.context.is_none() && node.steps > 0, |this| {
+                        this.child(format!("{} steps", node.steps))
+                            .children(node.spent.clone())
+                    })
+                    .child(div().flex_1())
+                    .children(fold),
+            )
+        })
         .into_any_element()
 }
 
-fn branch(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement {
-    let line = ctx.paint.line;
+/// A small ring where a line leaves a card.
+fn junction(paint: &Paint) -> isonomic_ui::Div {
+    div()
+        .size(px(7.))
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .border_color(paint.wire)
+        .bg(paint.fill)
+}
+
+/// Deeper helpers in a column under their parent, each joined by an elbow
+/// from one line down the left.
+fn column(ctx: &Ctx, helpers: &[AgentNode], depth: usize, hue: Hsla, cx: &mut App) -> AnyElement {
+    let wire = ctx.paint.wire;
+    let count = helpers.len();
+    v_flex()
+        .pl(px(COLUMN_IN))
+        .child(div().ml(px(-3.)).child(junction(&ctx.paint)))
+        .children(helpers.iter().enumerate().map(|(ix, helper)| {
+            let last = ix + 1 == count;
+            h_flex()
+                .relative()
+                .items_start()
+                .pt_2()
+                // The line runs on past this row to the next one.
+                .when(!last, |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .bottom_0()
+                            .w(px(1.))
+                            .bg(wire),
+                    )
+                })
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(10.))
+                        .h(px(ELBOW_DOWN + 8.))
+                        .mt(px(-8.))
+                        .border_l_1()
+                        .border_b_1()
+                        .border_color(wire)
+                        .rounded_bl(px(6.)),
+                )
+                .child(branch(ctx, helper, depth + 1, hue, cx))
+        }))
+        .into_any_element()
+}
+
+fn branch(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> AnyElement {
+    let wire = ctx.paint.wire;
     let show_helpers = !node.helpers.is_empty() && !ctx.tree.folded.contains(&node.id);
     let count = node.helpers.len();
-    let top = card(ctx, node, depth, cx);
+    let top = card(ctx, node, depth, hue, cx);
+    if depth > 0 {
+        return v_flex()
+            .items_start()
+            .child(top)
+            .when(show_helpers, |this| {
+                this.child(column(ctx, &node.helpers, depth, hue, cx))
+            })
+            .into_any_element();
+    }
+    let hues = ctx.paint.hues;
     let helpers: Vec<_> = if show_helpers {
         node.helpers
             .iter()
@@ -432,17 +624,59 @@ fn branch(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement
             .map(|(ix, helper)| {
                 let first = ix == 0;
                 let last = ix + 1 == count;
-                v_flex()
-                    .items_center()
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .items_start()
-                            .child(div().flex_1().h(px(1.)).when(!first, |this| this.bg(line)))
-                            .child(div().w(px(1.)).h(px(14.)).bg(line))
-                            .child(div().flex_1().h(px(1.)).when(!last, |this| this.bg(line))),
-                    )
-                    .child(div().px_1p5().child(branch(ctx, helper, depth + 1, cx)))
+                let hue = hues[(ix + 1) % hues.len()];
+                // The bus runs across the top; each helper drops from it,
+                // the outer two round their corner.
+                let side = |edge: bool| {
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .when(edge, |this| this.border_t_1().border_color(wire))
+                };
+                let corner = div().flex_none().h_full().border_color(wire);
+                let drop = h_flex().w_full().h(px(18.)).map(|this| {
+                    if first {
+                        this.child(side(false))
+                            .child(
+                                corner
+                                    .w(px(8.))
+                                    .border_t_1()
+                                    .border_l_1()
+                                    .rounded_tl(px(6.)),
+                            )
+                            .child(side(true))
+                    } else if last {
+                        this.child(side(true))
+                            .child(
+                                corner
+                                    .w(px(8.))
+                                    .border_t_1()
+                                    .border_r_1()
+                                    .rounded_tr(px(6.)),
+                            )
+                            .child(side(false))
+                    } else {
+                        this.child(side(true))
+                            .child(corner.w(px(1.)).bg(wire))
+                            .child(side(true))
+                    }
+                });
+                let drop = if count == 1 {
+                    h_flex()
+                        .w_full()
+                        .h(px(18.))
+                        .justify_center()
+                        .child(div().w(px(1.)).h_full().bg(wire))
+                } else {
+                    drop
+                };
+                v_flex().child(drop).child(div().px_1p5().child(branch(
+                    ctx,
+                    helper,
+                    depth + 1,
+                    hue,
+                    cx,
+                )))
             })
             .collect()
     } else {
@@ -452,7 +686,8 @@ fn branch(ctx: &Ctx, node: &AgentNode, depth: usize, cx: &mut App) -> AnyElement
         .items_center()
         .child(top)
         .when(show_helpers, |this| {
-            this.child(div().w(px(1.)).h(px(14.)).bg(line))
+            this.child(junction(&ctx.paint).mt(px(-3.)))
+                .child(div().w(px(1.)).h(px(10.)).bg(wire))
                 .child(h_flex().items_start().children(helpers))
         })
         .into_any_element()
@@ -466,8 +701,17 @@ impl RenderOnce for AgentHierarchyCards {
             quiet: theme.muted_foreground,
             fill: theme.background,
             line: theme.border,
+            wire: theme.blue.opacity(0.35),
             accent: theme.primary,
+            track: theme.muted,
             radius: theme.radius_lg,
+            hues: [
+                theme.blue,
+                theme.magenta,
+                theme.cyan,
+                theme.green,
+                theme.yellow,
+            ],
         };
         let quiet = paint.quiet;
         let tally = self.root.tally();
@@ -486,7 +730,8 @@ impl RenderOnce for AgentHierarchyCards {
         let id = self.id.clone();
         let style = self.style.clone();
         let ctx = Ctx { tree: &self, paint };
-        let tree = branch(&ctx, &self.root, 0, cx);
+        let lead_hue = ctx.paint.hues[0];
+        let tree = branch(&ctx, &self.root, 0, lead_hue, cx);
 
         v_flex()
             .id(id.clone())
@@ -498,13 +743,43 @@ impl RenderOnce for AgentHierarchyCards {
             .aria_label(format!("{total} assistants, {summary}"))
             .child(
                 h_flex()
-                    .gap_2()
-                    .text_caption()
-                    .text_color(quiet)
-                    .child(format!("{total} assistants"))
-                    .when(!summary.is_empty(), |this| {
-                        this.child("\u{b7}").child(summary.clone())
-                    }),
+                    .gap_3()
+                    .px_2()
+                    .when_some(self.title.clone(), |this, title| {
+                        this.child(
+                            h_flex()
+                                .gap_2()
+                                .child(Icon::new(IconName::Folder).small().text_color(quiet))
+                                .child(div().text_body_large().font_medium().child(title)),
+                        )
+                    })
+                    .child(div().flex_1())
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .text_body()
+                            .when(tally[0] > 0, |this| {
+                                this.child(
+                                    div()
+                                        .font_medium()
+                                        .text_color(ctx.paint.ink)
+                                        .child(format!("{} working", tally[0])),
+                                )
+                            })
+                            .when(tally[1] + tally[2] > 0, |this| {
+                                this.child(
+                                    div().text_color(quiet).child(
+                                        [(tally[1], "waiting"), (tally[2], "failed")]
+                                            .into_iter()
+                                            .filter(|(n, _)| *n > 0)
+                                            .map(|(n, word)| format!("{n} {word}"))
+                                            .collect::<Vec<_>>()
+                                            .join(", "),
+                                    ),
+                                )
+                            })
+                            .child(div().text_color(quiet).child(format!("{total} assistants"))),
+                    ),
             )
             .child(
                 div()
@@ -541,6 +816,13 @@ mod tests {
         assert_eq!(root.count(), 4);
         assert_eq!(root.tally(), [1, 1, 1, 1]);
         assert_eq!(root.helpers[0].count(), 2);
+    }
+
+    #[test]
+    fn tokens_read_short() {
+        assert_eq!(tokens_short(960), "960");
+        assert_eq!(tokens_short(36_000), "36k");
+        assert_eq!(tokens_short(1_200_000), "1.2M");
     }
 
     #[test]
