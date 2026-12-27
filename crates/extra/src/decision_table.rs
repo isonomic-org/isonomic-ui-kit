@@ -792,7 +792,7 @@ impl DecisionTable {
             .border_color(look::ink::hairline(cx))
             .text_body_large()
             .cursor_pointer()
-            .when(matched, |d| d.bg(theme.success.opacity(0.12)))
+            .when(matched, |d| d.bg(theme.info.opacity(0.08)))
             .when(checking, |d| d.bg(look::ink::wash(cx)))
             .when(!matched && !checking, |d| {
                 d.hover(|s| s.bg(look::ink::wash(cx)))
@@ -813,11 +813,10 @@ impl DecisionTable {
                     div()
                         .absolute()
                         .left_0()
-                        .top(px(6.))
-                        .bottom(px(6.))
+                        .top_0()
+                        .bottom_0()
                         .w(px(2.))
-                        .rounded(px(1.))
-                        .bg(theme.success),
+                        .bg(theme.info),
                 )
             })
             .child(
