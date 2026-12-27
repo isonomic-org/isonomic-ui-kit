@@ -22,6 +22,7 @@ pub struct CostBreakdownWaterfallStory {
 fn run() -> Vec<CostStep> {
     vec![
         CostStep::new("plan", "Plan the close", 1_850, 6_400)
+            .model("Opus 5.5")
             .split(5_100, 1_300)
             .time(Duration::from_millis(2900)),
         CostStep::new("recon", "Reconciler", 900, 3_100)
@@ -29,26 +30,32 @@ fn run() -> Vec<CostStep> {
             .time(Duration::from_millis(1400))
             .child(
                 CostStep::new("cards", "Card matcher", 11_200, 41_800)
+                    .model("Haiku 5.5")
                     .split(38_200, 3_600)
                     .time(Duration::from_millis(21400)),
             )
             .child(
                 CostStep::new("bank", "Bank matcher", 6_300, 22_900)
+                    .model("Haiku 5.5")
                     .split(20_900, 2_000)
                     .time(Duration::from_millis(12800)),
             )
             .child(
                 CostStep::new("post", "Post matches", 420, 1_500)
+                    .model("Haiku 5.5")
                     .split(1_300, 200)
                     .time(Duration::from_millis(900)),
             ),
         CostStep::new("payables", "Payables assistant", 4_100, 14_700)
+            .model("Sonnet 5.6")
             .split(12_800, 1_900)
             .time(Duration::from_millis(8600)),
         CostStep::new("reminders", "Draft reminders", 3_600, 12_900)
+            .model("Haiku 5.5")
             .split(9_400, 3_500)
             .time(Duration::from_millis(11200)),
         CostStep::new("note", "Write the close note", 1_200, 4_300)
+            .model("Opus 5.5")
             .split(2_900, 1_400)
             .time(Duration::from_millis(4100))
             .running(true),
