@@ -6,9 +6,9 @@
 //! The document is laid out word by word. Each collaborator, person or
 //! assistant, has a colour: their selection is tinted in it, their cursor
 //! is a bar of it with their name on a flag, and their suggestions show the
-//! words they'd remove struck through beside the words they'd add. The
-//! header shows everyone present, and a list at the side holds every open
-//! suggestion with accept and reject buttons.
+//! words they'd remove struck through beside the words they'd add, with
+//! small accept and reject buttons after them. The header shows everyone
+//! present and can accept every suggestion at once.
 
 use std::rc::Rc;
 
@@ -20,7 +20,7 @@ use isonomic_ui::component::{
     h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, BoxShadow, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, PathBuilder, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px,
@@ -288,6 +288,13 @@ impl RenderOnce for LiveCursorsOverlay {
                             .unwrap_or(0);
                         let end = suggestion.words.1.min(words.len() - 1);
                         let old = words[ix..=end].join(" ");
+                        let name = self
+                            .people
+                            .get(who)
+                            .map(|p| p.name.clone())
+                            .unwrap_or_default();
+                        let (accept, reject) = (self.on_resolve.clone(), self.on_resolve.clone());
+                        let (a_id, r_id) = (suggestion.id.clone(), suggestion.id.clone());
                         pieces.push(
                             h_flex()
                                 .gap_1()
@@ -302,6 +309,40 @@ impl RenderOnce for LiveCursorsOverlay {
                                         .text_color(color(who))
                                         .child(suggestion.replacement.clone()),
                                 )
+                                .child(
+                                    Button::new(ElementId::NamedChild(
+                                        self.id.clone().into(),
+                                        format!("accept-{}", suggestion.id).into(),
+                                    ))
+                                    .xsmall()
+                                    .ghost()
+                                    .icon(IconName::Check)
+                                    .accessibility_label(format!("Accept {name}'s suggestion"))
+                                    .on_click(
+                                        move |_, window, cx| {
+                                            if let Some(accept) = &accept {
+                                                accept(&a_id, true, window, cx);
+                                            }
+                                        },
+                                    ),
+                                )
+                                .child(
+                                    Button::new(ElementId::NamedChild(
+                                        self.id.clone().into(),
+                                        format!("reject-{}", suggestion.id).into(),
+                                    ))
+                                    .xsmall()
+                                    .ghost()
+                                    .icon(IconName::Close)
+                                    .accessibility_label(format!("Reject {name}'s suggestion"))
+                                    .on_click(
+                                        move |_, window, cx| {
+                                            if let Some(reject) = &reject {
+                                                reject(&r_id, false, window, cx);
+                                            }
+                                        },
+                                    ),
+                                )
                                 .into_any_element(),
                         );
                         for after in marks[ix..=end].iter().flat_map(|m| m.cursors_after.iter()) {
@@ -313,7 +354,8 @@ impl RenderOnce for LiveCursorsOverlay {
                     let mark = &marks[ix];
                     pieces.push(
                         div()
-                            .px_px()
+                            .mx(px(-1.5))
+                            .px(px(1.5))
                             .rounded(px(2.))
                             .when_some(mark.selected_by, |this, who| {
                                 this.bg(color(who).opacity(0.22))
@@ -329,9 +371,9 @@ impl RenderOnce for LiveCursorsOverlay {
                 h_flex()
                     .flex_wrap()
                     .items_end()
-                    .gap_x(px(4.))
-                    .gap_y(px(6.))
-                    .line_height(px(22.))
+                    .gap_x(px(3.5))
+                    .gap_y(px(4.))
+                    .text_message()
                     .children(pieces)
                     .into_any_element()
             })
@@ -495,84 +537,6 @@ impl RenderOnce for LiveCursorsOverlay {
                 }))
         });
 
-        let suggestion_rows: Vec<_> = self
-            .suggestions
-            .iter()
-            .map(|s| {
-                let who = self.people.iter().position(|c| c.id == s.who).unwrap_or(0);
-                let name = self
-                    .people
-                    .get(who)
-                    .map(|p| p.name.clone())
-                    .unwrap_or_default();
-                let words: Vec<&str> = self
-                    .paragraphs
-                    .get(s.paragraph)
-                    .map(|p| p.split_whitespace().collect())
-                    .unwrap_or_default();
-                let old = words
-                    .get(s.words.0..=s.words.1.min(words.len().saturating_sub(1)))
-                    .map(|w| w.join(" "))
-                    .unwrap_or_default();
-                let (accept, reject) = (self.on_resolve.clone(), self.on_resolve.clone());
-                let (a_id, r_id) = (s.id.clone(), s.id.clone());
-                v_flex()
-                    .gap_1()
-                    .p_2()
-                    .rounded(radius)
-                    .bg(fill)
-                    .shadow(look::surface::resting(cx))
-                    .text_caption()
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .child(div().size(px(6.)).rounded_full().bg(color(who)))
-                            .child(div().font_medium().child(name)),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .gap_1()
-                            .child(div().line_through().text_color(quiet).child(old))
-                            .child("\u{2192}")
-                            .child(div().text_color(ink).child(s.replacement.clone())),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_1()
-                            .justify_end()
-                            .child(
-                                Button::new(ElementId::NamedChild(
-                                    self.id.clone().into(),
-                                    format!("reject-{}", s.id).into(),
-                                ))
-                                .xsmall()
-                                .ghost()
-                                .label("Reject")
-                                .on_click(move |_, window, cx| {
-                                    if let Some(reject) = &reject {
-                                        reject(&r_id, false, window, cx);
-                                    }
-                                }),
-                            )
-                            .child(
-                                Button::new(ElementId::NamedChild(
-                                    self.id.clone().into(),
-                                    format!("accept-{}", s.id).into(),
-                                ))
-                                .xsmall()
-                                .primary()
-                                .label("Accept")
-                                .on_click(move |_, window, cx| {
-                                    if let Some(accept) = &accept {
-                                        accept(&a_id, true, window, cx);
-                                    }
-                                }),
-                            ),
-                    )
-            })
-            .collect();
-
         v_flex()
             .id(self.id.clone())
             .w_full()
@@ -587,48 +551,24 @@ impl RenderOnce for LiveCursorsOverlay {
                     .shadow(resting_shadow(cx))
                     .child(bar)
                     .child(
-                        h_flex()
-                            .items_stretch()
-                            .flex_wrap()
+                        v_flex()
+                            .w_full()
+                            // Room under each paragraph for a pointer's words.
+                            .gap(px(34.))
+                            .px_10()
+                            .pt_8()
+                            .pb(px(56.))
                             .child(
-                                v_flex()
-                                    .flex_grow(3.)
-                                    .w(px(420.))
-                                    .max_w_full()
-                                    // Room under each paragraph for a pointer's words.
-                                    .gap(px(34.))
-                                    .px_6()
-                                    .pt_6()
-                                    .pb(px(56.))
-                                    .child(
-                                        div()
-                                            .mb(px(-18.))
-                                            .text_heading_small()
-                                            .child(self.title.clone()),
-                                    )
-                                    .map(|this| match table {
-                                        Some(table) => this.child(table),
-                                        None => this.children(paragraphs),
-                                    }),
+                                div()
+                                    .mb(px(-18.))
+                                    .text_size(px(20.))
+                                    .line_height(px(28.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(self.title.clone()),
                             )
-                            .when(!self.suggestions.is_empty(), |this| {
-                                this.child(
-                                    v_flex()
-                                        .flex_grow(1.)
-                                        .w(px(220.))
-                                        .max_w_full()
-                                        .gap_3()
-                                        .p_4()
-                                        .border_l_1()
-                                        .border_color(line)
-                                        .child(div().text_label_small().text_color(quiet).child(
-                                            match self.suggestions.len() {
-                                                1 => "1 suggestion".to_string(),
-                                                n => format!("{n} suggestions"),
-                                            },
-                                        ))
-                                        .children(suggestion_rows),
-                                )
+                            .map(|this| match table {
+                                Some(table) => this.child(table),
+                                None => this.children(paragraphs),
                             }),
                     ),
             )
