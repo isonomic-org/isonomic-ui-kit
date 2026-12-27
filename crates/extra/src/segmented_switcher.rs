@@ -9,18 +9,21 @@
 //! on, wrapping at the ends; the row is one tab stop. Segments can carry a
 //! count, such as how many invoices are unpaid, and can be turned off one at
 //! a time. With `fill` the segments share the full width equally.
+//!
+//! Besides the joined track it comes as separate outlined pills and as an
+//! underlined row, and Up and Down move like Left and Right.
 
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable, Size, StyledExt as _, h_flex,
-    tab::{Tab, TabBar},
+    tab::{Tab, TabBar, TabVariant},
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 /// One choice.
@@ -29,6 +32,7 @@ pub struct Segment {
     label: SharedString,
     icon: Option<IconName>,
     count: Option<usize>,
+    badge: Option<SharedString>,
     disabled: bool,
 }
 
@@ -39,8 +43,15 @@ impl Segment {
             label: label.into(),
             icon: None,
             count: None,
+            badge: None,
             disabled: false,
         }
+    }
+
+    /// Show a short note after the label, such as "Save 20%".
+    pub fn badge(mut self, badge: impl Into<SharedString>) -> Self {
+        self.badge = Some(badge.into());
+        self
     }
 
     /// Lead with an icon.
@@ -114,6 +125,27 @@ pub fn step_segment(selected: usize, enabled: &[bool], key: &str) -> Option<usiz
 
 type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
+/// How the choices are drawn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// Joined in one track with a raised pill on the chosen one.
+    Track,
+    /// Separate outlined pills.
+    Pills,
+    /// A plain row with a line under the chosen one.
+    Underline,
+}
+
+impl Look {
+    fn variant(self) -> TabVariant {
+        match self {
+            Look::Track => TabVariant::Segmented,
+            Look::Pills => TabVariant::Outline,
+            Look::Underline => TabVariant::Underline,
+        }
+    }
+}
+
 /// A row of joined choices.
 #[derive(IntoElement)]
 pub struct SegmentedSwitcher {
@@ -122,6 +154,7 @@ pub struct SegmentedSwitcher {
     segments: Vec<Segment>,
     selected: usize,
     fill: bool,
+    look: Look,
     size: Size,
     label: SharedString,
     on_select: Option<SelectHandler>,
@@ -136,6 +169,7 @@ impl SegmentedSwitcher {
             segments,
             selected,
             fill: false,
+            look: Look::Track,
             size: Size::default(),
             label: "Choices".into(),
             on_select: None,
@@ -145,6 +179,18 @@ impl SegmentedSwitcher {
     /// Share the full width equally.
     pub fn fill(mut self) -> Self {
         self.fill = true;
+        self
+    }
+
+    /// Draw the choices as separate outlined pills.
+    pub fn pills(mut self) -> Self {
+        self.look = Look::Pills;
+        self
+    }
+
+    /// Draw the choices as a plain row with a line under the chosen one.
+    pub fn underline(mut self) -> Self {
+        self.look = Look::Underline;
         self
     }
 
@@ -180,16 +226,22 @@ impl RenderOnce for SegmentedSwitcher {
         let small = matches!(self.size, Size::XSmall | Size::Small);
         let on_chip = cx.theme().muted;
         let off_chip = cx.theme().popover.opacity(0.6);
+        let badge_fill = cx.theme().secondary;
+        let badge_ink = cx.theme().foreground;
         let fill = self.fill;
+        let look = self.look;
 
         let tabs = self.segments.into_iter().enumerate().map(|(ix, segment)| {
             let on = ix == selected;
+            let live = on && !segment.disabled;
+            let disabled = segment.disabled;
             Tab::new()
                 .aria_label(segment_label(&segment.label, segment.count))
                 .disabled(segment.disabled)
                 .when(fill, |tab| tab.flex_1())
                 .child(
                     h_flex()
+                        .id(("segment", ix))
                         .gap(if small { px(4.) } else { px(6.) })
                         .when_some(segment.icon, |this, icon| {
                             this.child(Icon::new(icon).with_size(if small {
@@ -210,13 +262,30 @@ impl RenderOnce for SegmentedSwitcher {
                                     .text_center()
                                     .child(short_count(count)),
                             )
-                        }),
+                        })
+                        .when_some(segment.badge, |this, badge| {
+                            this.child(
+                                div()
+                                    .px_1p5()
+                                    .rounded(px(4.))
+                                    .bg(badge_fill)
+                                    .text_color(badge_ink)
+                                    .text_badge()
+                                    .child(badge),
+                            )
+                        })
+                        // The chosen segment answers the pointer too: its label
+                        // dims a little while hovered. Any segment that is on
+                        // dims more while held, so a press reads apart from a
+                        // hover.
+                        .when(live, |this| this.hover(|style| style.opacity(0.8)))
+                        .when(!disabled, |this| this.active(|style| style.opacity(0.6))),
                 )
         });
 
         let pick = self.on_select.clone();
         let bar = TabBar::new(self.id.clone())
-            .segmented()
+            .with_variant(look.variant())
             .activate_on_focus(true)
             .with_size(self.size)
             .selected_index(selected)
@@ -240,6 +309,26 @@ impl RenderOnce for SegmentedSwitcher {
             .when(fill, |this| this.w_full())
             .role(Role::Group)
             .aria_label(self.label.clone())
+            // Up and Down move like Left and Right: the row hands them on as
+            // the arrow its tabs already rove with.
+            .on_key_down(|event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let forward = match event.keystroke.key.as_str() {
+                    "down" => true,
+                    "up" => false,
+                    _ => return,
+                };
+                let rtl = isonomic_ui::base::LayoutDirection::global(cx).is_rtl();
+                let key = if forward != rtl { "right" } else { "left" };
+                cx.stop_propagation();
+                window.defer(cx, move |window, cx| {
+                    if let Ok(keystroke) = Keystroke::parse(key) {
+                        window.dispatch_keystroke(keystroke, cx);
+                    }
+                });
+            })
             .child(bar)
             .refine_style(&self.style)
     }
