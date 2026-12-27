@@ -597,7 +597,6 @@ impl Input {
             })
             .xsmall()
             .text()
-            .tab_stop(false)
             .on_click({
                 let state = state.clone();
                 move |_, window, cx| state.toggle_masked(window, cx)

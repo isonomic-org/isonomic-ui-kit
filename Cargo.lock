@@ -4525,6 +4525,7 @@ version = "0.1.0"
 dependencies = [
  "automod",
  "isonomic-ui",
+ "isonomic-ui-extra",
  "isonomic-ui-replay",
 ]
 

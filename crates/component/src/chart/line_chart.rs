@@ -7,7 +7,6 @@ use gpui::{
     AnyElement, App, Bounds, ElementId, Hsla, IntoElement, Pixels, Point, SharedString, Size,
     Window, point, px,
 };
-use isonomic_ui_macros::IntoPlot;
 
 use crate::{
     ActiveTheme,
@@ -21,17 +20,18 @@ use crate::{
 
 use super::{
     AXIS_GAP, ChartAppear, HOVER_DOT_SIZE, HOVER_HALO_SIZE, PointAxes, TooltipContent, ValueExtent,
-    axis_point_count, build_point_x_labels, caller_id, labeled_items, pinned_plot_mask,
-    point_range, point_value_scale, reveal_mask,
+    accessible_chart, axis_point_count, build_point_x_labels, caller_id, labeled_items,
+    pinned_plot_mask, point_range, point_value_scale, reveal_mask,
 };
 
-#[derive(IntoPlot)]
 pub struct LineChart<T, X, Y>
 where
     T: 'static,
     X: PartialEq + Into<SharedString> + 'static,
     Y: PlotValue,
 {
+    accessibility_label: Option<SharedString>,
+    accessibility_description: Option<SharedString>,
     data: Vec<T>,
     x: Option<Rc<dyn Fn(&T) -> X>>,
     y: Option<Rc<dyn Fn(&T) -> Y>>,
@@ -75,6 +75,8 @@ where
             point_count: None,
             axes: PointAxes::default(),
             id: caller_id(),
+            accessibility_label: None,
+            accessibility_description: None,
             interactive: true,
             appear: ChartAppear::default(),
             name: None,
@@ -90,6 +92,22 @@ where
     /// state and one path cache. The id must be unique among those siblings.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = id.into();
+        self
+    }
+
+    /// Name this chart for a screen reader, such as "Visitors by month".
+    ///
+    /// The chart is an image to assistive technology, and is called "Chart"
+    /// until it is named. The series name in the tooltip is a different thing.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Say what the chart shows, such as its trend or its highest value, for
+    /// a screen reader to read after the name.
+    pub fn accessibility_description(mut self, description: impl Into<SharedString>) -> Self {
+        self.accessibility_description = Some(description.into());
         self
     }
 
@@ -372,6 +390,22 @@ where
         );
 
         Some((x, y, extent))
+    }
+}
+
+impl<T, X, Y> IntoElement for LineChart<T, X, Y>
+where
+    T: 'static,
+    X: PartialEq + Into<SharedString> + 'static,
+    Y: PlotValue,
+{
+    type Element = AnyElement;
+
+    fn into_element(self) -> Self::Element {
+        let id = self.id.clone();
+        let label = self.accessibility_label.clone();
+        let description = self.accessibility_description.clone();
+        accessible_chart(self, id, label, description)
     }
 }
 

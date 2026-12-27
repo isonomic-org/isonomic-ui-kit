@@ -950,6 +950,16 @@ impl ImageNode {
     }
 }
 
+/// The source of an image that is not loaded: it fails at once, so the
+/// image takes no room and nothing is fetched.
+fn blocked_image() -> ImageSource {
+    ImageSource::Custom(Arc::new(|_, _| {
+        Some(Err(gpui::ImageCacheError::Other(Arc::new(
+            anyhow::anyhow!("images at an address are not loaded; see TextView::remote_images"),
+        ))))
+    }))
+}
+
 impl std::fmt::Debug for ImageNode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ImageNode")
@@ -2864,6 +2874,9 @@ pub(crate) struct NodeContext {
     pub(crate) code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
     pub(crate) table_actions: Option<Arc<TableActionsFn>>,
     pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
+    /// Whether images named by address are loaded. When `false` only images
+    /// carried as `data:` URLs are drawn, unless `image_source` decides.
+    pub(crate) remote_images: bool,
     pub(crate) link_click_handler: Option<Arc<LinkClickHandlerFn>>,
     /// Replaces each link before it is drawn; links are kept as written when
     /// `None`.
@@ -2918,7 +2931,11 @@ impl NodeContext {
     fn image_source(&self, image: &ImageNode) -> ImageSource {
         match &self.image_source {
             Some(resolve) => resolve(&image.url),
-            None => image.source(),
+            None => match image.source() {
+                source @ ImageSource::Image(_) => source,
+                source if self.remote_images => source,
+                _ => blocked_image(),
+            },
         }
     }
 
@@ -4191,7 +4208,23 @@ impl BlockNode {
                     .when(ix > 0, |this| this.pt(body * 0.25))
                     .when(*spread, |this| this.child(div()))
                     .children({
-                        let mut items: Vec<Div> = Vec::with_capacity(children.len());
+                        let mut items: Vec<Div> = Vec::with_capacity(children.len().max(1));
+
+                        // An item without words ("12.", "-") still draws its
+                        // marker, on a line of its own, as browsers do.
+                        if children.is_empty() {
+                            items.push(Self::render_list_item_row(
+                                div().min_h(window.line_height()).into_any_element(),
+                                ix,
+                                options,
+                                *checked,
+                                task_toggle.clone(),
+                                &node_cx.style,
+                                window.line_height(),
+                                indent,
+                                rtl,
+                            ));
+                        }
 
                         for (child_ix, child) in children.iter().enumerate() {
                             match child {
@@ -6900,6 +6933,41 @@ mod tests {
             panic!("expected an embedded image");
         };
         assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn only_carried_images_load_unless_the_app_allows_more() {
+        use gpui::{ImageSource, Resource};
+
+        fn source(url: &str, remote_images: bool) -> ImageSource {
+            let cx = NodeContext {
+                remote_images,
+                ..Default::default()
+            };
+            cx.image_source(&ImageNode {
+                url: url.into(),
+                ..Default::default()
+            })
+        }
+
+        for url in [
+            "https://example.invalid/a.png",
+            "file:///etc/hosts",
+            "./images/a.png",
+        ] {
+            assert!(
+                matches!(source(url, false), ImageSource::Custom(_)),
+                "{url} is not loaded by default"
+            );
+            assert!(
+                matches!(source(url, true), ImageSource::Resource(Resource::Uri(_))),
+                "{url} loads when the app allows it"
+            );
+        }
+        assert!(matches!(
+            source("data:image/png;base64,iVBORw0KGgo=", false),
+            ImageSource::Image(_)
+        ));
     }
 
     /// Images with nothing between them share a line, as a browser draws
