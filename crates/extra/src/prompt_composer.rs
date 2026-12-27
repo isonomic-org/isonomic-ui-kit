@@ -1010,6 +1010,8 @@ impl Render for PromptComposer {
                 })
         });
 
+        let comfortable = self.comfortable;
+        let below = self.apps_below;
         let folder = (!self.folders.is_empty()).then(|| {
             let current = self
                 .folder
@@ -1022,7 +1024,7 @@ impl Render for PromptComposer {
             let entity = entity.clone();
             Button::new("folder")
                 .ghost()
-                .small()
+                .map(|b| if comfortable { b } else { b.small() })
                 .disabled(disabled)
                 .icon(IconName::Folder)
                 .label(current.clone())
@@ -1052,12 +1054,47 @@ impl Render for PromptComposer {
             let apps = self.apps.clone();
             let entity = entity.clone();
             let label = format!("Apps {on}/{}", apps.len());
+            // In the tray under the composer the apps read as an invitation
+            // with a small mark for each app that is on.
+            let marks: Vec<SharedString> = apps
+                .iter()
+                .filter(|(_, on)| *on)
+                .map(|(app, _)| {
+                    app.label
+                        .chars()
+                        .next()
+                        .map(String::from)
+                        .unwrap_or_default()
+                        .into()
+                })
+                .collect();
+            let chip = cx.theme().muted;
+            let ink = cx.theme().foreground;
             Button::new("apps")
                 .ghost()
-                .small()
+                .map(|b| if comfortable { b } else { b.small() })
                 .disabled(disabled)
-                .icon(IconName::LayoutDashboard)
-                .label(label)
+                .map(|b| {
+                    if below {
+                        b.child(h_flex().gap_2().child("Connect apps").child(
+                            h_flex().gap_1().children(marks.into_iter().map(|mark| {
+                                div()
+                                    .size(px(16.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(4.))
+                                    .bg(chip)
+                                    .text_size(px(10.))
+                                    .font_weight(isonomic_ui::FontWeight::SEMIBOLD)
+                                    .text_color(ink)
+                                    .child(mark)
+                            })),
+                        ))
+                    } else {
+                        b.icon(IconName::LayoutDashboard).label(label)
+                    }
+                })
                 .accessibility_label(format!("Apps, {on} of {} on", apps.len()))
                 .dropdown_menu(move |mut menu, _, _| {
                     menu = menu.label("Apps the assistant may use");
@@ -1092,7 +1129,7 @@ impl Render for PromptComposer {
             let entity = entity.clone();
             Button::new("model")
                 .ghost()
-                .small()
+                .map(|b| if comfortable { b } else { b.small() })
                 .when(!comfortable, |this| this.h(px(TOOL_BUTTON)))
                 .disabled(disabled)
                 .label(current.clone())
@@ -1312,7 +1349,7 @@ impl Render for PromptComposer {
                     .child(
                         Textarea::new(&self.field)
                             .appearance(false)
-                            .small()
+                            .map(|t| if comfortable { t } else { t.small() })
                             .disabled(disabled || readonly)
                             .aria_label("Message"),
                     ),
