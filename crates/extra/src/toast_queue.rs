@@ -20,7 +20,7 @@ use isonomic_ui::base::LogicalStyledExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     spinner::Spinner,
