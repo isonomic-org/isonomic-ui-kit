@@ -921,6 +921,15 @@ impl Render for AppDirectory {
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_app_shows_the_monogram_of_its_name_until_given_a_mark() {
+        let app = DirectoryApp::new("relay", "Relay", "Relay Labs", "Alerts.", "chat");
+        assert!(!app.mark.has_logo());
+        assert_eq!(app.mark.monogram(), "R");
+        let app = app.mark(MakerMark::new("relay").logo("logos/relay.svg"));
+        assert!(app.mark.has_logo());
+    }
+
     fn apps() -> Vec<DirectoryApp> {
         vec![
             DirectoryApp::new(

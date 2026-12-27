@@ -512,18 +512,23 @@ fn maker_mark(model: &ModelOption) -> Option<MakerMark> {
 
 /// The mark in front of a model's name: the maker's mark, or a bare icon.
 fn tile(model: &ModelOption, side: f32, cx: &App) -> AnyElement {
-    match (maker_mark(model), &model.icon) {
-        (Some(mark), _) => mark.with_size(Size::Size(px(side))).into_any_element(),
-        (None, Some(icon)) => div()
+    match maker_mark(model) {
+        Some(mark) => mark.with_size(Size::Size(px(side))).into_any_element(),
+        // No mark only when the model has an icon of its own.
+        None => div()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .size(px(side))
             .text_color(cx.theme().foreground)
-            .child(Icon::new(icon.clone()).with_size(Size::Size(px(side))))
+            .children(
+                model
+                    .icon
+                    .clone()
+                    .map(|icon| Icon::new(icon).with_size(Size::Size(px(side)))),
+            )
             .into_any_element(),
-        (None, None) => div().size(px(side)).flex_none().into_any_element(),
     }
 }
 
@@ -1491,9 +1496,6 @@ mod tests {
         assert_eq!(step_active(Some(0), 4, "left"), None);
         assert_eq!(step_active(None, 0, "down"), None);
     }
-
-    /// The letter is caption text, so 4.5:1 wherever the tile sits: a plain
-    /// row, an active or chosen row, and the trigger while its menu is open.
 
     #[test]
     fn a_more_models_row_takes_the_footer_only_when_it_was_not_asked_for() {

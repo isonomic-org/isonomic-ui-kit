@@ -40,7 +40,7 @@ fn categories() -> Vec<AppCategory> {
     ]
 }
 
-fn apps(_cx: &App) -> Vec<DirectoryApp> {
+fn apps() -> Vec<DirectoryApp> {
     vec![
         DirectoryApp::new(
             "relay",
@@ -145,7 +145,7 @@ impl AppDirectoryStory {
         cx.new(|cx: &mut Context<Self>| {
             let build =
                 |id: &str, view: &str, window: &mut Window, cx: &mut Context<AppDirectory>| {
-                    let apps = apps(cx);
+                    let apps = apps();
                     AppDirectory::new(id.to_string(), window, cx)
                         .subtitle("Connect the tools your team already works in.")
                         .learn_more("Learn more")
