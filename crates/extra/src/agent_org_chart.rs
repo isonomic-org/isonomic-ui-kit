@@ -983,6 +983,7 @@ impl AgentOrgChart {
             })
             .opacity(fade * grown)
             .cursor_pointer()
+            .press_tint_on(tray, cx)
             .when(focused, |this| this.border_2().border_color(theme.ring))
             .on_hover(move |hovered, _, cx| {
                 let hovered = *hovered;
