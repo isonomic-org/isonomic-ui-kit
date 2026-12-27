@@ -53,9 +53,9 @@ impl Render for TotalBreakdownCardStory {
             .gap_4()
             .child(
                 TotalBreakdownCard::new("expenses", "Expenses by category")
-                    .period("week", "Week")
-                    .period("month", "Month")
-                    .period("quarter", "Quarter")
+                    .period("week", "7d")
+                    .period("month", "30d")
+                    .period("quarter", "90d")
                     .selected_period(self.period.clone())
                     .change(change)
                     .total_label("Paid out")

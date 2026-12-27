@@ -22,6 +22,7 @@ use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _};
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
@@ -449,6 +450,40 @@ pub fn spoken_card(
     out.join(", ")
 }
 
+/// Where focus goes from the card at `col`, `row` of `layout` for an arrow,
+/// Home or End key: up and down within the column, left and right to the
+/// nearest column with cards, at the same height or the last card.
+pub fn step_card(
+    layout: &[Vec<SharedString>],
+    col: usize,
+    row: usize,
+    key: &str,
+) -> Option<(usize, usize)> {
+    let here = layout.get(col)?;
+    let last = here.len().checked_sub(1)?;
+    match key {
+        "up" => Some((col, row.saturating_sub(1))),
+        "down" => Some((col, (row + 1).min(last))),
+        "home" => Some((col, 0)),
+        "end" => Some((col, last)),
+        "left" | "right" => {
+            let mut at = col;
+            loop {
+                at = if key == "left" {
+                    at.checked_sub(1)?
+                } else {
+                    at + 1
+                };
+                let cards = layout.get(at)?;
+                if let Some(end) = cards.len().checked_sub(1) {
+                    return Some((at, row.min(end)));
+                }
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Carried while a card is dragged.
 #[derive(Clone)]
 struct DraggedTask {
@@ -504,6 +539,8 @@ pub struct TaskBoard {
     title_field: Option<Entity<InputState>>,
     dragging: Option<SharedString>,
     cards: HashMap<SharedString, FocusHandle>,
+    /// The cards on screen, column by column, for the arrow keys.
+    layout: Vec<Vec<SharedString>>,
     focus: FocusHandle,
     width: Rc<Cell<f32>>,
     _search: Subscription,
@@ -543,6 +580,7 @@ impl TaskBoard {
             title_field: None,
             dragging: None,
             cards: HashMap::new(),
+            layout: Vec::new(),
             focus: cx.focus_handle(),
             width: Rc::new(Cell::new(0.)),
             _search: sub,
@@ -1189,6 +1227,7 @@ impl TaskBoard {
             .pb(px(10.))
             .rounded(px(10.))
             .bg(Self::card_fill(cx))
+            .press_tint_on(Self::card_fill(cx), cx)
             .shadow(Self::card_shadow(hover, cx))
             .cursor_grab()
             .when(dragging, |d| d.opacity(0.4))
@@ -1197,7 +1236,7 @@ impl TaskBoard {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_task(Some(open_id.clone()), window, cx);
             }))
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 let keys = &event.keystroke;
                 if keys.modifiers.alt {
                     match keys.key.as_str() {
@@ -1211,6 +1250,24 @@ impl TaskBoard {
                         }
                         _ => {}
                     }
+                    return;
+                }
+                if keys.modifiers.modified() {
+                    return;
+                }
+                // The arrows walk the cards: up and down a column, across to
+                // the next column.
+                let Some((col, row)) = this.layout.iter().enumerate().find_map(|(c, cards)| {
+                    cards.iter().position(|id| id == &key_id).map(|r| (c, r))
+                }) else {
+                    return;
+                };
+                if let Some((c, r)) = step_card(&this.layout, col, row, keys.key.as_str()) {
+                    if let Some(handle) = this.cards.get(&this.layout[c][r]) {
+                        handle.clone().focus(window, cx);
+                        cx.notify();
+                    }
+                    cx.stop_propagation();
                 }
             }))
             .on_drag(dragged, move |dragged, _, _, cx| {
@@ -1323,9 +1380,12 @@ impl TaskBoard {
             );
         {
             let style = column.style();
+            // Four columns share a 960 px page, as in a sprint view; a
+            // narrow board scrolls sideways instead of squeezing them.
             style.flex_grow = Some(1.);
-            style.flex_shrink = Some(0.);
-            style.flex_basis = Some(px(272.).into());
+            style.flex_shrink = Some(1.);
+            style.flex_basis = Some(px(200.).into());
+            style.min_size.width = Some(px(184.).into());
         }
         column.into_any_element()
     }
@@ -1602,6 +1662,16 @@ impl Render for TaskBoard {
             .cloned()
             .collect();
         let statuses = self.statuses.clone();
+        self.layout = statuses
+            .iter()
+            .map(|status| {
+                shown
+                    .iter()
+                    .filter(|t| t.status == status.id)
+                    .map(|t| t.id.clone())
+                    .collect()
+            })
+            .collect();
         let columns: Vec<AnyElement> = statuses
             .iter()
             .map(|status| {
@@ -1743,6 +1813,23 @@ mod tests {
         assert!(!move_to(&mut all, "c", &"todo".into()));
         assert!(move_to(&mut all, "a", &"done".into()));
         assert_eq!(all.last().map(|t| t.id.as_ref()), Some("a"));
+    }
+
+    #[test]
+    fn arrows_walk_columns_and_skip_empty_ones() {
+        let ids = |v: &[&str]| {
+            v.iter()
+                .map(|s| SharedString::from(s.to_string()))
+                .collect()
+        };
+        let layout: Vec<Vec<SharedString>> = vec![ids(&["a", "b", "c"]), ids(&[]), ids(&["d"])];
+        assert_eq!(step_card(&layout, 0, 0, "down"), Some((0, 1)));
+        assert_eq!(step_card(&layout, 0, 2, "down"), Some((0, 2)));
+        assert_eq!(step_card(&layout, 0, 2, "right"), Some((2, 0)));
+        assert_eq!(step_card(&layout, 2, 0, "left"), Some((0, 0)));
+        assert_eq!(step_card(&layout, 0, 1, "left"), None);
+        assert_eq!(step_card(&layout, 0, 0, "end"), Some((0, 2)));
+        assert_eq!(step_card(&layout, 0, 0, "tab"), None);
     }
 
     #[test]

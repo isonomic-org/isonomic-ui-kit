@@ -20,10 +20,9 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, look,
-    tab::{Tab, TabBar},
     tooltip::Tooltip,
     v_flex,
 };
@@ -34,6 +33,7 @@ use isonomic_ui::{
 };
 
 use crate::common::{Tone, resting_shadow};
+use crate::toggle_button_set::{PressMode, ToggleButtonSet, ToggleItem};
 
 /// One span of a trace.
 #[derive(Debug, Clone, PartialEq)]
@@ -464,6 +464,7 @@ type MetricHandler = Rc<dyn Fn(TraceMetric, &mut Window, &mut App)>;
 pub struct TraceTimeline {
     id: ElementId,
     style: StyleRefinement,
+    title: Option<SharedString>,
     spans: Vec<TraceSpan>,
     now: u32,
     open: Vec<SharedString>,
@@ -484,6 +485,7 @@ impl TraceTimeline {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
+            title: None,
             spans,
             now: now.max(1),
             open: Vec::new(),
@@ -497,6 +499,12 @@ impl TraceTimeline {
             breakdown: None,
             on_breakdown: None,
         }
+    }
+
+    /// Name the run in the heading, such as the task it worked on.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
     }
 
     /// The spans unfolded.
@@ -641,23 +649,34 @@ impl RenderOnce for TraceTimeline {
             }
             count(&self.spans)
         };
+        let (span_count, failures) = {
+            fn walk(spans: &[TraceSpan]) -> (usize, usize) {
+                spans.iter().fold((0, 0), |(n, f), s| {
+                    let (cn, cf) = walk(&s.children);
+                    (n + 1 + cn, f + usize::from(s.failed) + cf)
+                })
+            }
+            walk(&self.spans)
+        };
         let zoom_to = self.on_zoom.clone();
 
         // The header's view switch.
         let view_switch = self.on_view.clone().map(|on_view| {
-            TabBar::new(part("view".into()))
-                .segmented()
-                .small()
-                .selected_index(
-                    TraceView::EVERY
-                        .iter()
-                        .position(|v| *v == self.view)
-                        .unwrap_or(0),
-                )
-                .on_click(move |ix: &usize, window, cx| {
-                    on_view(TraceView::EVERY[(*ix).min(1)], window, cx)
-                })
-                .children(TraceView::EVERY.iter().map(|v| Tab::new().label(v.words())))
+            ToggleButtonSet::new(
+                part("view".into()),
+                TraceView::EVERY
+                    .iter()
+                    .map(|v| ToggleItem::text(v.words()))
+                    .collect(),
+                TraceView::EVERY.iter().map(|v| *v == self.view).collect(),
+            )
+            .segmented(true)
+            .mode(PressMode::ExactlyOne)
+            .label("View")
+            .on_change(move |next, window, cx| {
+                let ix = next.iter().position(|on| *on).unwrap_or(0);
+                on_view(TraceView::EVERY[ix.min(1)], window, cx)
+            })
         });
 
         // The trail back out of a zoom.
@@ -687,18 +706,22 @@ impl RenderOnce for TraceTimeline {
                             .px_1()
                             .rounded(px(4.))
                             .text_color(if here { ink } else { quiet })
-                            .role(if here { Role::ListItem } else { Role::Link })
+                            // Where the zoom is now reads as a label; the
+                            // steps back out are links.
+                            .role(if here { Role::Label } else { Role::Link })
                             .aria_label(if here {
                                 format!("{label}, zoomed here")
                             } else {
                                 format!("Zoom out to {label}")
                             })
                             .when(!here && zoom_to.is_some(), |this| {
-                                this.cursor_pointer().on_click(move |_, window, cx| {
-                                    if let Some(zoom_to) = &zoom_to {
-                                        zoom_to(target.as_ref(), window, cx);
-                                    }
-                                })
+                                this.cursor_pointer().press_tint(cx).on_click(
+                                    move |_, window, cx| {
+                                        if let Some(zoom_to) = &zoom_to {
+                                            zoom_to(target.as_ref(), window, cx);
+                                        }
+                                    },
+                                )
                             })
                             .child(label);
                         let sep = (ix > 0).then(|| div().text_color(quiet).child("/"));
@@ -720,32 +743,14 @@ impl RenderOnce for TraceTimeline {
                         let is_open = self.open.contains(&span.id);
                         let is_selected = self.selected.as_ref() == Some(&span.id);
                         let has_children = !span.children.is_empty();
-                        let color = if span.failed { danger } else { accent };
+                        let color = if span.failed {
+                            danger
+                        } else {
+                            depth_color(depth, cx)
+                        };
                         let select = self.on_select.clone();
                         let toggle = self.on_toggle.clone();
                         let (id, toggle_id) = (span.id.clone(), span.id.clone());
-                        let hovered = window.use_keyed_state(
-                            part(format!("hover-{}", span.id)),
-                            cx,
-                            |_, _| false,
-                        );
-                        let fade = look::hover_fade(
-                            part(format!("fade-{}", span.id)),
-                            *hovered.read(cx),
-                            window,
-                            cx,
-                        );
-                        let fold_hovered = window.use_keyed_state(
-                            part(format!("fold-hover-{}", span.id)),
-                            cx,
-                            |_, _| false,
-                        );
-                        let fold_fade = look::hover_fade(
-                            part(format!("fold-fade-{}", span.id)),
-                            *fold_hovered.read(cx),
-                            window,
-                            cx,
-                        );
                         let rest = if is_selected { chip } else { chip.opacity(0.) };
                         let (bar_from, bar_to) = (span.start.max(w0), end.min(w1));
                         let bar = (bar_to > bar_from || (end == span.start && span.start >= w0))
@@ -758,8 +763,10 @@ impl RenderOnce for TraceTimeline {
                                     .w(relative(
                                         (bar_to.saturating_sub(bar_from) as f32 / wide).max(0.004),
                                     ))
-                                    .rounded(px(2.))
-                                    .bg(color.opacity(if is_selected { 0.9 } else { 0.55 }))
+                                    .rounded(px(3.))
+                                    .border_1()
+                                    .border_color(color.opacity(0.5))
+                                    .bg(color.opacity(if is_selected { 0.5 } else { 0.22 }))
                                     .when(span.end.is_none(), |this| {
                                         this.border_r_2().border_color(color)
                                     })
@@ -773,17 +780,8 @@ impl RenderOnce for TraceTimeline {
                             .cursor_pointer()
                             .tab_index(0)
                             .focus_visible(move |s| s.border_2().border_color(ring))
-                            .bg(look::mix(
-                                rest,
-                                chip.opacity(0.6),
-                                if is_selected { 0. } else { fade },
-                            ))
-                            .on_hover(move |over, _, cx| {
-                                hovered.update(cx, |state, cx| {
-                                    *state = *over;
-                                    cx.notify();
-                                })
-                            })
+                            .bg(rest)
+                            .press_tint_on(rest, cx)
                             .role(Role::ListItem)
                             .aria_label(format!(
                                 "{}, {}{}",
@@ -816,17 +814,14 @@ impl RenderOnce for TraceTimeline {
                                             .justify_center()
                                             .when(has_children, |this| {
                                                 this.rounded(px(4.))
-                                                    .bg(look::mix(
-                                                        line.opacity(0.),
-                                                        line,
-                                                        fold_fade,
-                                                    ))
-                                                    .on_hover(move |over, _, cx| {
-                                                        fold_hovered.update(cx, |state, cx| {
-                                                            *state = *over;
-                                                            cx.notify();
-                                                        })
+                                                    .role(Role::Button)
+                                                    .aria_label(if is_open {
+                                                        format!("Fold {}", span.label)
+                                                    } else {
+                                                        format!("Unfold {}", span.label)
                                                     })
+                                                    .aria_expanded(is_open)
+                                                    .press_tint(cx)
                                                     .on_click(move |_, window, cx| {
                                                         cx.stop_propagation();
                                                         if let Some(toggle) = &toggle {
@@ -1173,23 +1168,23 @@ impl RenderOnce for TraceTimeline {
                         )
                         .when_some(on_metric, |this, on_metric| {
                             this.child(
-                                TabBar::new(part("metric".into()))
-                                    .segmented()
-                                    .small()
-                                    .selected_index(
-                                        TraceMetric::EVERY
-                                            .iter()
-                                            .position(|m| *m == metric)
-                                            .unwrap_or(0),
-                                    )
-                                    .on_click(move |ix: &usize, window, cx| {
-                                        on_metric(TraceMetric::EVERY[(*ix).min(2)], window, cx)
-                                    })
-                                    .children(
-                                        TraceMetric::EVERY
-                                            .iter()
-                                            .map(|m| Tab::new().label(m.words())),
-                                    ),
+                                ToggleButtonSet::new(
+                                    part("metric".into()),
+                                    TraceMetric::EVERY
+                                        .iter()
+                                        .map(|m| ToggleItem::text(m.words()))
+                                        .collect(),
+                                    TraceMetric::EVERY.iter().map(|m| *m == metric).collect(),
+                                )
+                                .segmented(true)
+                                .mode(PressMode::ExactlyOne)
+                                .label("Breakdown by")
+                                .on_change(
+                                    move |next, window, cx| {
+                                        let ix = next.iter().position(|on| *on).unwrap_or(0);
+                                        on_metric(TraceMetric::EVERY[ix.min(2)], window, cx)
+                                    },
+                                ),
                             )
                         }),
                 )
@@ -1270,40 +1265,72 @@ impl RenderOnce for TraceTimeline {
             .shadow(resting_shadow(cx))
             .child(
                 h_flex()
-                    .gap_3()
+                    .gap_2()
                     .px_4()
                     .py_2p5()
                     .border_b_1()
                     .border_color(line)
                     .child(Icon::new(IconName::Network).small().text_color(quiet))
+                    .child(div().flex_none().font_medium().child("Trace"))
                     .child(
                         div()
                             .flex_1()
-                            .font_medium()
-                            .child(format!("{} so far", span_time(now))),
+                            .min_w_0()
+                            .truncate()
+                            .text_color(quiet)
+                            .children(self.title.clone()),
                     )
                     .when(running > 0, |this| {
+                        // Still running: a live tag in the accent.
                         this.child(
-                            div()
+                            h_flex()
+                                .id(part("live".into()))
+                                .role(Role::Status)
+                                .aria_label(format!("Live, {running} running"))
+                                .flex_none()
+                                .gap_1()
+                                .h(px(22.))
+                                .px_2()
+                                .rounded(px(6.))
+                                .bg(accent.opacity(0.08))
                                 .text_caption()
+                                .font_medium()
                                 .text_color(accent)
-                                .child(format!("{running} running")),
+                                .child(div().size(px(6.)).rounded_full().bg(accent))
+                                .child("Live"),
                         )
                     })
-                    .child(
-                        div()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(format!("{all_tokens} tokens")),
-                    )
-                    .child(
-                        div()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(cost_words(all_cost)),
-                    )
                     .children(view_switch),
             )
+            .child({
+                let stat = |label: &'static str, value: String, last: bool| {
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_0p5()
+                        .px_4()
+                        .py_2p5()
+                        .when(!last, |this| this.border_r_1().border_color(line))
+                        .child(div().text_eyebrow().text_color(quiet).child(label))
+                        .child(div().text_base().truncate().child(value))
+                };
+                h_flex()
+                    .id(part("stats".into()))
+                    .role(Role::Group)
+                    .aria_label(format!(
+                        "{} so far, {}, {all_tokens} tokens, {span_count} spans, {running} running, {failures} failed",
+                        span_time(now),
+                        cost_words(all_cost)
+                    ))
+                    .border_b_1()
+                    .border_color(line)
+                    .child(stat("DURATION", span_time(now), false))
+                    .child(stat("COST", cost_words(all_cost), false))
+                    .child(stat("TOKENS", token_words(all_tokens), false))
+                    .child(stat("SPANS", span_count.to_string(), false))
+                    .child(stat("RUNNING", running.to_string(), false))
+                    .child(stat("ERRORS", failures.to_string(), true))
+            })
             .children(crumbs)
             .child(body)
             .children(breakdown)

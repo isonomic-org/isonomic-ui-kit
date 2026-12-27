@@ -87,7 +87,7 @@ impl Render for TaskCellGridStory {
                     .job("Match 180 receipts to payments")
                     .tasks((0..180).map(sample))
                     .workers(12)
-                    .columns(32)
+                    .columns(34)
                     .now(Duration::from_secs(14))
                     .on_select(move |id, _, cx| {
                         let line = match id {
