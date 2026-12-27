@@ -6,15 +6,15 @@
 use crate::Story;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, TextRole as _,
-    button::{Button, ButtonRounded},
+    ActiveTheme as _, Disableable as _, Icon, IconName, TextRole as _,
+    button::{Button, ButtonRounded, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
     v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, div, px,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_extra::catch_up_summary::{CatchUpItem, CatchUpKind, CatchUpSummary};
 
@@ -64,10 +64,16 @@ const DETAILS: &[(&str, &str)] = &[
 impl CatchUpSummaryStory {
     /// Create the story view.
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|cx| Self {
-            folded: false,
-            opened: None,
-            reply: cx.new(|cx| InputState::new(window, cx).placeholder("Reply to the assistant…")),
+        cx.new(|cx| {
+            let reply =
+                cx.new(|cx| InputState::new(window, cx).placeholder("Reply to the assistant…"));
+            // Repaint as the reply is typed, so the send button fills in.
+            cx.observe(&reply, |_, _, cx| cx.notify()).detach();
+            Self {
+                folded: false,
+                opened: None,
+                reply,
+            }
         })
     }
 }
@@ -90,6 +96,7 @@ impl Render for CatchUpSummaryStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let fold = cx.entity();
         let open = cx.entity();
+        let typed = !self.reply.read(cx).value().is_empty();
         let theme = cx.theme();
         v_flex()
             .w_full()
@@ -143,6 +150,7 @@ impl Render for CatchUpSummaryStory {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.background)
+                    .shadow_sm()
                     .child(
                         div()
                             .flex_1()
@@ -150,10 +158,17 @@ impl Render for CatchUpSummaryStory {
                             .child(Input::new(&self.reply).appearance(false)),
                     )
                     .child(
+                        // A filled round send: gray until there is a reply.
                         Button::new("send")
+                            .primary()
                             .icon(IconName::ArrowUp)
                             .rounded(ButtonRounded::Size(px(14.)))
-                            .accessibility_label("Send"),
+                            .accessibility_label("Send")
+                            .disabled(!typed)
+                            .when(!typed, |this| {
+                                this.bg(theme.muted_foreground.opacity(0.55))
+                                    .text_color(theme.background)
+                            }),
                     ),
             )
             .child(
