@@ -38,7 +38,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     Anchor, AnyElement, App, AppContext as _, Context, Edges, ElementId, Entity, FocusHandle,
-    Focusable as _, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
+    Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
     ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
 };
@@ -440,6 +440,12 @@ fn initial(name: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The ink of a tile's letter: caption text, so it needs 4.5:1 on the menu,
+/// on the active row and on a filled chosen row. The muted ink falls short.
+fn letter_ink(cx: &App) -> Hsla {
+    cx.theme().foreground
+}
+
 /// The small square in front of a model's name.
 fn tile(model: &ModelOption, cx: &App) -> isonomic_ui::Div {
     let theme = cx.theme();
@@ -453,7 +459,7 @@ fn tile(model: &ModelOption, cx: &App) -> isonomic_ui::Div {
         .border_1()
         .border_color(theme.border)
         .text_caption()
-        .text_color(theme.muted_foreground)
+        .text_color(letter_ink(cx))
         .map(|this| match model.icon.clone() {
             Some(icon) => this.child(Icon::new(icon).xsmall()),
             None => this.child(initial(&model.name)),
@@ -1297,6 +1303,29 @@ mod tests {
         assert_eq!(step_active(Some(0), 4, "end"), Some(3));
         assert_eq!(step_active(Some(0), 4, "left"), None);
         assert_eq!(step_active(None, 0, "down"), None);
+    }
+
+    /// The letter is caption text, so 4.5:1 on every fill a row can take.
+    #[isonomic_ui::test]
+    fn a_tile_letter_reads_at_4_5_to_1_on_every_row(cx: &mut isonomic_ui::TestAppContext) {
+        use crate::contrast_color_picker::contrast_ratio;
+        use isonomic_ui::component::{Theme, ThemeMode};
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let theme = cx.theme();
+                let menu = theme.popover.to_rgb();
+                // The fill of an active or chosen row, and the two stacked.
+                let filled = menu.blend(theme.muted.to_rgb());
+                let twice = filled.blend(theme.muted.to_rgb());
+                for ground in [menu, filled, twice] {
+                    let ink = ground.blend(letter_ink(cx).to_rgb());
+                    let ratio = contrast_ratio(ink.into(), ground.into());
+                    assert!(ratio >= 4.5, "{mode:?}: {ratio:.2}:1");
+                }
+            });
+        }
     }
 
     #[test]
