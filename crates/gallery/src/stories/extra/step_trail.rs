@@ -11,7 +11,9 @@ use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div,
 };
-use isonomic_ui_extra::step_trail::{StepTrail, SubstepState, TrailState, TrailStep, TrailSubstep};
+use isonomic_ui_extra::step_trail::{
+    StepTrail, SubstepState, TrailFile, TrailFinding, TrailState, TrailStep, TrailSubstep,
+};
 
 /// How a person answered the payment step.
 #[derive(Clone, Copy, PartialEq)]
@@ -132,6 +134,25 @@ impl Render for StepTrailStory {
                             cx.notify();
                         })
                     }),
+            )
+            // The flat check-list a task's detail uses: steps, what it found
+            // and the files it made.
+            .child(
+                StepTrail::new("close-trail")
+                    .flat(true)
+                    .step(TrailStep::new("pull", "Pull March bank lines").done(secs(8)))
+                    .step(TrailStep::new("match", "Match card payments").done(secs(51)))
+                    .step(TrailStep::new("draft", "Draft the close note").done(secs(14)))
+                    .finding(
+                        TrailFinding::new("Three card payments have no receipt")
+                            .source("Card feed"),
+                    )
+                    .finding(
+                        TrailFinding::new("Rent was paid twice in March")
+                            .source("Bank feed")
+                            .source("Ledger"),
+                    )
+                    .file(TrailFile::new("note", "march-close-note.md").detail("4 KB")),
             )
             .child(
                 div()
