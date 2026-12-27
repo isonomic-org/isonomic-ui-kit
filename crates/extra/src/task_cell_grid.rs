@@ -364,16 +364,16 @@ impl RenderOnce for TaskCellGrid {
         // stronger, so a full grid stays calm.
         let cell_fill = move |status: CellStatus| {
             tone(status).opacity(if status == CellStatus::Queued {
-                0.5
+                0.35
             } else {
-                0.14
+                0.1
             })
         };
         let cell_line = move |status: CellStatus| {
             tone(status).opacity(if status == CellStatus::Queued {
-                0.9
+                0.55
             } else {
-                0.35
+                0.2
             })
         };
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| GridState {
