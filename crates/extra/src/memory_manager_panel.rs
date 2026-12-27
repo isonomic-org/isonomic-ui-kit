@@ -20,6 +20,11 @@
 //! Rows sit under a heading for their scope and can be marked pinned, new or
 //! paused. A last row adds something new, and the footer holds Undo for a
 //! few seconds after something is forgotten.
+//!
+//! The switch and the New memory row can each be hidden, for an owner that
+//! keeps neither. A bare panel drops its own title and card and fills the
+//! page it sits on; its search, tabs and footer line can be hidden too, so a
+//! page with its own head drives the list with `set_query` and `set_scope`.
 
 use std::{
     cell::RefCell,
@@ -304,6 +309,16 @@ pub struct MemoryManagerPanel {
     confirm_forget: bool,
     /// Whether the assistant reads any of this.
     in_use: bool,
+    /// Whether the header shows the switch that turns memory off.
+    show_in_use: bool,
+    /// Whether the last row offers to add a new memory.
+    show_add: bool,
+    /// Drawn flat and full width, without its own title or card.
+    bare: bool,
+    /// Whether the search field and scope tabs show.
+    show_toolbar: bool,
+    /// Whether the footer line under the list shows.
+    show_footer: bool,
     /// The field a new memory is typed into, while it is open.
     adding: Option<(Entity<InputState>, Subscription)>,
     /// The New memory row, which takes the focus back from that field.
@@ -345,6 +360,11 @@ impl MemoryManagerPanel {
             edit_scope: None,
             confirm_forget: false,
             in_use: true,
+            show_in_use: true,
+            show_add: true,
+            bare: false,
+            show_toolbar: true,
+            show_footer: true,
             adding: None,
             add_focus: cx.focus_handle().tab_stop(true),
             _search_events: search_events,
@@ -369,6 +389,108 @@ impl MemoryManagerPanel {
     /// to.
     pub fn set_in_use(&mut self, in_use: bool, cx: &mut Context<Self>) {
         self.in_use = in_use;
+        cx.notify();
+    }
+
+    /// Show or hide the "Use memory" switch. Shown by default. Hide it when
+    /// the owner has no way to turn memory off; when shown, each flip sends
+    /// [`MemoryEvent::Used`].
+    pub fn in_use_switch(mut self, shown: bool) -> Self {
+        self.show_in_use = shown;
+        self
+    }
+
+    /// Show or hide the "Use memory" switch after the panel is made.
+    pub fn set_in_use_switch(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.show_in_use = shown;
+        cx.notify();
+    }
+
+    /// Show or hide the "New memory" row. Shown by default. Hide it when the
+    /// owner keeps nothing typed in; when shown, each memory typed sends
+    /// [`MemoryEvent::Added`].
+    pub fn add_row(mut self, shown: bool) -> Self {
+        self.show_add = shown;
+        self
+    }
+
+    /// Show or hide the "New memory" row after the panel is made.
+    pub fn set_add_row(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.show_add = shown;
+        if !shown {
+            self.adding = None;
+        }
+        cx.notify();
+    }
+
+    /// Draw the panel bare: no title of its own, no card around it, full
+    /// width, the list filling the height it is given. For a page that
+    /// already has its own head with the title, count and actions.
+    pub fn bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        self
+    }
+
+    /// Draw the panel bare, or as a card, after it is made.
+    pub fn set_bare(&mut self, bare: bool, cx: &mut Context<Self>) {
+        self.bare = bare;
+        cx.notify();
+    }
+
+    /// Show or hide the panel's own search field and scope tabs. Shown by
+    /// default. A page with its own search and tabs hides them and drives
+    /// the list with [`Self::set_query`] and [`Self::set_scope`].
+    pub fn toolbar(mut self, shown: bool) -> Self {
+        self.show_toolbar = shown;
+        self
+    }
+
+    /// Show or hide the search field and scope tabs after the panel is made.
+    pub fn set_toolbar(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.show_toolbar = shown;
+        cx.notify();
+    }
+
+    /// Show or hide the footer line under the list. Shown by default. Undo
+    /// still shows there for a few seconds after something is forgotten.
+    pub fn footer(mut self, shown: bool) -> Self {
+        self.show_footer = shown;
+        self
+    }
+
+    /// Show or hide the footer line after the panel is made.
+    pub fn set_footer(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.show_footer = shown;
+        cx.notify();
+    }
+
+    /// Narrow the list to items matching this text, as the panel's own
+    /// search field does.
+    pub fn set_query(
+        &mut self,
+        query: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let query = query.into();
+        self.search
+            .update(cx, |search, cx| search.set_value(query, window, cx));
+        cx.notify();
+    }
+
+    /// Open the field for a new memory, as the "New memory" row does, for a
+    /// page whose own button ("Remember") adds one. Works with the row
+    /// hidden too.
+    pub fn open_new_memory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.adding.is_none() {
+            self.start_adding(window, cx);
+        }
+    }
+
+    /// Turn memory on or off, as the switch does, and say so.
+    fn turn_in_use(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.in_use = on;
+        cx.emit(MemoryEvent::Used(on));
         cx.notify();
     }
 
@@ -992,134 +1114,170 @@ impl Render for MemoryManagerPanel {
             }
         };
         let add = match self.adding.as_ref().map(|(field, _)| field.clone()) {
-            Some(field) => div()
-                .px_1()
-                .py_1()
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
-                        this.adding = None;
-                        this.add_focus.focus(window, cx);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }
-                }))
-                .child(
-                    Input::new(&field)
-                        .id("memory-new")
-                        .small()
-                        .aria_label("New memory"),
-                )
-                .into_any_element(),
-            None => h_flex()
-                .id("memory-add")
-                .role(Role::Button)
-                .aria_label("New memory")
-                .gap_2()
-                .px_2p5()
-                .py_2()
-                .rounded(px(8.))
-                .cursor_pointer()
-                .press_tint(cx)
-                .key_stop(cx)
-                .track_focus(&self.add_focus)
-                .text_color(quiet)
-                .child(Icon::new(IconName::Plus).xsmall())
-                .child("New memory")
-                .on_click(cx.listener(|this, _, window, cx| this.start_adding(window, cx)))
-                .into_any_element(),
-        };
-
-        v_flex()
-            .w_full()
-            .max_w(px(512.))
-            .rounded(cx.theme().radius_lg)
-            .bg(cx.theme().background)
-            .shadow(resting_shadow(cx))
-            .text_color(ink)
-            .text_body()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .pl_4()
-                    .pr_3()
-                    .pt_3()
-                    .pb_2()
-                    .child(div().text_title().child("Memory"))
-                    .child(count)
-                    .child(div().flex_1())
-                    .child(div().text_caption().text_color(quiet).child("Use memory"))
+            Some(field) => Some(
+                div()
+                    .px_1()
+                    .py_1()
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.key == "escape" {
+                            this.adding = None;
+                            this.add_focus.focus(window, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
                     .child(
-                        Switch::new("memory-in-use")
+                        Input::new(&field)
+                            .id("memory-new")
                             .small()
-                            .checked(in_use)
-                            .accessibility_label("Use memory")
-                            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                                this.in_use = *on;
-                                cx.emit(MemoryEvent::Used(*on));
-                                cx.notify();
-                            })),
-                    ),
+                            .aria_label("New memory"),
+                    )
+                    .into_any_element(),
+            ),
+            None if self.show_add => Some(
+                h_flex()
+                    .id("memory-add")
+                    .role(Role::Button)
+                    .aria_label("New memory")
+                    .gap_2()
+                    .px_2p5()
+                    .py_2()
+                    .rounded(px(8.))
+                    .cursor_pointer()
+                    .press_tint(cx)
+                    .key_stop(cx)
+                    .track_focus(&self.add_focus)
+                    .text_color(quiet)
+                    .child(Icon::new(IconName::Plus).xsmall())
+                    .child("New memory")
+                    .on_click(cx.listener(|this, _, window, cx| this.start_adding(window, cx)))
+                    .into_any_element(),
+            ),
+            None => None,
+        };
+        let bare = self.bare;
+        let switch = self.show_in_use.then(|| {
+            h_flex()
+                .flex_none()
+                .gap_2()
+                .child(div().text_caption().text_color(quiet).child("Use memory"))
+                .child(
+                    Switch::new("memory-in-use")
+                        .small()
+                        .checked(in_use)
+                        .accessibility_label("Use memory")
+                        .on_change(cx.listener(|this, on: &bool, _, cx| {
+                            this.turn_in_use(*on, cx);
+                        })),
+                )
+        });
+        // The card's own head; a bare panel leaves the title to its page.
+        let (head, toolbar_switch) = if bare {
+            (None, switch)
+        } else {
+            let head = h_flex()
+                .gap_2()
+                .pl_4()
+                .pr_3()
+                .pt_3()
+                .pb_2()
+                .child(div().text_title().child("Memory"))
+                .child(count)
+                .child(div().flex_1())
+                .children(switch);
+            (Some(head), None)
+        };
+        let search = self.show_toolbar.then(|| {
+            div().flex_1().min_w(px(140.)).child(
+                Input::new(&self.search)
+                    .small()
+                    .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
+                    .cleanable(true),
             )
-            .child(
+        });
+        let scope_tabs = scope_tabs.filter(|_| self.show_toolbar);
+        let toolbar =
+            (search.is_some() || forget.is_some() || toolbar_switch.is_some()).then(|| {
                 h_flex()
                     .flex_wrap()
+                    .items_center()
                     .gap_2()
-                    .px_3()
+                    .when(!bare, |this| this.px_3())
+                    .when(bare || head.is_none(), |this| this.pt_3())
                     .pb_3()
                     .border_b_1()
                     .border_color(look::ink::hairline(cx))
                     .children(scope_tabs)
-                    .child(
-                        div().flex_1().min_w(px(140.)).child(
-                            Input::new(&self.search)
-                                .small()
-                                .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
-                                .cleanable(true),
-                        ),
-                    )
-                    .children(forget),
-            )
-            .child(
-                v_flex()
-                    .id("memory-list")
-                    .px_1p5()
-                    .pb_1()
-                    .max_h(px(400.))
-                    .overflow_y_scroll()
-                    .when(!in_use, |this| this.opacity(0.5))
-                    .children(rows)
-                    .children(empty),
-            )
-            .child(div().px_1p5().pb_1().child(add))
-            .child(
-                h_flex()
-                    .justify_between()
-                    .gap_3()
-                    .min_h(px(40.))
-                    .py_1()
-                    .pl_4()
-                    .pr_1p5()
-                    .border_t_1()
-                    .border_color(look::ink::hairline(cx))
-                    .text_caption()
-                    .text_color(quiet)
-                    .child(div().min_w_0().child(footer))
-                    .children(undo.map(|gone| {
-                        let id = gone.id.clone();
-                        Button::new("memory-undo")
-                            .small()
-                            .icon(IconName::Undo2)
-                            .label("Undo forget")
-                            .accessibility_label(format!("Undo forget: {}", gone.text))
-                            .pressable(true)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.removed = None;
-                                this._undo_timer = None;
-                                cx.emit(MemoryEvent::Undo(id.clone()));
-                                cx.notify();
-                            }))
-                    })),
-            )
+                    .children(search)
+                    // With the search hidden, the rest keeps to the end.
+                    .when(!self.show_toolbar, |this| this.child(div().flex_1()))
+                    .children(forget)
+                    .children(toolbar_switch)
+            });
+        let undo = undo.map(|gone| {
+            let id = gone.id.clone();
+            Button::new("memory-undo")
+                .small()
+                .icon(IconName::Undo2)
+                .label("Undo forget")
+                .accessibility_label(format!("Undo forget: {}", gone.text))
+                .pressable(true)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.removed = None;
+                    this._undo_timer = None;
+                    cx.emit(MemoryEvent::Undo(id.clone()));
+                    cx.notify();
+                }))
+        });
+        // Undo keeps its line for a few seconds even with the footer hidden.
+        let footer = (self.show_footer || undo.is_some()).then(|| {
+            h_flex()
+                .justify_between()
+                .gap_3()
+                .min_h(px(40.))
+                .py_1()
+                .when(!bare, |this| this.pl_4().pr_1p5())
+                .when(bare, |this| this.px_2p5())
+                .border_t_1()
+                .border_color(look::ink::hairline(cx))
+                .text_caption()
+                .text_color(quiet)
+                .child(
+                    div()
+                        .min_w_0()
+                        .when(self.show_footer, |this| this.child(footer)),
+                )
+                .children(undo)
+        });
+        // A bare list scrolls with its last row, so the add row goes inside.
+        let (inner_add, outer_add) = if bare { (add, None) } else { (None, add) };
+        let list = v_flex()
+            .id("memory-list")
+            .when(!bare, |this| this.px_1p5().max_h(px(400.)))
+            .when(bare, |this| this.flex_1().min_h_0())
+            .pb_1()
+            .overflow_y_scroll()
+            .when(!in_use, |this| this.opacity(0.5))
+            .children(rows)
+            .children(empty)
+            .children(inner_add);
+
+        v_flex()
+            .w_full()
+            .text_color(ink)
+            .text_body()
+            .when(!bare, |this| {
+                this.max_w(px(512.))
+                    .rounded(cx.theme().radius_lg)
+                    .bg(cx.theme().background)
+                    .shadow(resting_shadow(cx))
+            })
+            .when(bare, |this| this.h_full())
+            .children(head)
+            .children(toolbar)
+            .child(list)
+            .children(outer_add.map(|add| div().px_1p5().pb_1().child(add)))
+            .children(footer)
     }
 }
 
@@ -1205,5 +1363,120 @@ mod tests {
         assert_eq!(count_words(1), "memory");
         assert_eq!(count_words(0), "memories");
         assert_eq!(count_words(12), "memories");
+    }
+
+    struct Page(Entity<MemoryManagerPanel>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(806.)).h(px(600.)).child(self.0.clone())
+        }
+    }
+
+    fn page(
+        cx: &mut isonomic_ui::TestAppContext,
+        make: impl FnOnce(MemoryManagerPanel) -> MemoryManagerPanel + 'static,
+    ) -> (
+        Entity<MemoryManagerPanel>,
+        &mut isonomic_ui::VisualTestContext,
+    ) {
+        cx.update(isonomic_ui::init);
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            let items = vec![
+                MemoryItem::new("a", "Year end is December", "Setup").scope("Business"),
+                MemoryItem::new("b", "Maya approves", "Approvals").scope("About you"),
+            ];
+            Page(cx.new(|cx| make(MemoryManagerPanel::new(items, window, cx))))
+        });
+        let panel = page.read_with(cx, |page, _| page.0.clone());
+        (panel, cx)
+    }
+
+    fn events(
+        panel: &Entity<MemoryManagerPanel>,
+        cx: &mut isonomic_ui::VisualTestContext,
+    ) -> Rc<RefCell<Vec<MemoryEvent>>> {
+        let seen: Rc<RefCell<Vec<MemoryEvent>>> = Rc::default();
+        let sink = seen.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(panel, move |_, event: &MemoryEvent, _| {
+                sink.borrow_mut().push(event.clone())
+            })
+            .detach();
+        });
+        seen
+    }
+
+    #[isonomic_ui::test]
+    fn the_switch_and_new_memory_row_can_be_hidden(cx: &mut isonomic_ui::TestAppContext) {
+        let (panel, cx) = page(cx, |panel| panel.in_use_switch(false).add_row(false));
+        panel.read_with(cx, |panel, _| {
+            assert!(!panel.show_in_use);
+            assert!(!panel.show_add);
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        // Shown again later, both draw.
+        panel.update(cx, |panel, cx| {
+            panel.set_in_use_switch(true, cx);
+            panel.set_add_row(true, cx);
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        panel.read_with(cx, |panel, _| assert!(panel.show_in_use && panel.show_add));
+    }
+
+    #[isonomic_ui::test]
+    fn the_switch_and_a_typed_memory_reach_the_owner(cx: &mut isonomic_ui::TestAppContext) {
+        let (panel, cx) = page(cx, |panel| panel);
+        let seen = events(&panel, cx);
+        panel.update(cx, |panel, cx| panel.turn_in_use(false, cx));
+        panel.read_with(cx, |panel, _| assert!(!panel.in_use));
+        // The page's own button opens the field, with the row hidden too.
+        panel.update_in(cx, |panel, window, cx| {
+            panel.set_add_row(false, cx);
+            panel.set_scope(Some("About you".into()), cx);
+            panel.open_new_memory(window, cx);
+        });
+        let field = panel.read_with(cx, |panel, _| {
+            panel.adding.as_ref().map(|(field, _)| field.clone())
+        });
+        let field = field.expect("the field opens");
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        field.update_in(cx, |field, window, cx| {
+            field.set_value("Likes short replies", window, cx);
+            cx.emit(InputEvent::PressEnter {
+                secondary: false,
+                shift: false,
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            *seen.borrow(),
+            [
+                MemoryEvent::Used(false),
+                MemoryEvent::Added {
+                    text: "Likes short replies".into(),
+                    scope: Some("About you".into()),
+                },
+            ]
+        );
+    }
+
+    #[isonomic_ui::test]
+    fn a_bare_panel_draws_without_its_own_chrome(cx: &mut isonomic_ui::TestAppContext) {
+        let (panel, cx) = page(cx, |panel| {
+            panel
+                .bare(true)
+                .toolbar(false)
+                .footer(false)
+                .in_use_switch(false)
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        // The page's own search drives the list.
+        panel.update_in(cx, |panel, window, cx| panel.set_query("maya", window, cx));
+        panel.read_with(cx, |panel, cx| {
+            assert_eq!(panel.search.read(cx).value().as_str(), "maya");
+            assert!(panel.bare && !panel.show_toolbar && !panel.show_footer);
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 }
