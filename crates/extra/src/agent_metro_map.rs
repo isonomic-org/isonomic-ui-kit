@@ -7,12 +7,11 @@
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
-use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
+    ActiveTheme as _, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, FocusHandle, Hsla,
@@ -21,9 +20,7 @@ use isonomic_ui::{
     div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{
-    panel, pixel_mark, round_corners, shell, shell_header, stretch, wire_light, wire_stroke,
-};
+use crate::common::{panel, pixel_mark, round_corners, stretch, wire_light, wire_stroke};
 
 type StationHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type SelectHandler = Rc<dyn Fn(Option<&MetroSelection>, &mut Window, &mut App)>;
@@ -36,11 +33,11 @@ const ROW_GAP: f32 = 78.;
 const COL_MIN: f32 = 72.;
 const COL_MAX: f32 = 168.;
 /// Distance between lines that run side by side, and a line's width.
-const SPREAD: f32 = 5.;
-const LINE_W: f32 = 4.;
+const SPREAD: f32 = 3.;
+const LINE_W: f32 = 2.;
 /// A station's radius, and an interchange's.
-const STOP_R: f32 = 7.;
-const HUB_R: f32 = 9.;
+const STOP_R: f32 = 5.;
+const HUB_R: f32 = 6.;
 /// A train's size, and the space between trains at one station.
 const TRAIN: f32 = 18.;
 const LABEL_H: f32 = 18.;
@@ -861,10 +858,12 @@ impl RenderOnce for AgentMetroMap {
                         let dim = lit.as_ref().is_some_and(|l| !l[r]);
                         let behind = ahead[r].is_none_or(|a| leg.leg < a);
                         let strength = match (behind, dim) {
-                            (true, false) => 1.,
-                            (false, false) => 0.3,
-                            (true, true) => 0.18,
-                            (false, true) => 0.08,
+                            // Lines stay pale and thin so the stations and
+                            // their names carry the map.
+                            (true, false) => 0.5,
+                            (false, false) => 0.22,
+                            (true, true) => 0.12,
+                            (false, true) => 0.06,
                         };
                         let points: Vec<(f32, f32)> = round_corners(&leg.points, 14.)
                             .into_iter()
@@ -918,7 +917,7 @@ impl RenderOnce for AgentMetroMap {
             let ring = match s.status {
                 Some(StationStatus::Waiting) => amber,
                 Some(StationStatus::Failed) => red,
-                None if hub || through[ix].is_empty() => ink.opacity(0.75),
+                None if hub || through[ix].is_empty() => ink.opacity(0.45),
                 None => {
                     let line = through[ix][0];
                     if passed(ix) || self.lines[routes[line].source].status == LineStatus::Done {
@@ -956,7 +955,7 @@ impl RenderOnce for AgentMetroMap {
                 .size(px(r * 2.))
                 .rounded_full()
                 .bg(fill)
-                .border(px(if hub { 3. } else { 2.5 }))
+                .border(px(1.5))
                 .border_color(ring)
                 .opacity(if dim { 0.3 } else { 1. })
                 .cursor_pointer()
@@ -1376,33 +1375,30 @@ impl RenderOnce for AgentMetroMap {
             .text_color(if waiting > 0 { amber } else { quiet })
             .child(summary)
             .into_any_element();
-        let head = div()
-            .child(format!(
-                "{} {}, {} stations",
-                routes.len(),
-                if routes.len() == 1 { "line" } else { "lines" },
-                count
-            ))
-            .into_any_element();
-
-        shell(cx)
+        panel(cx)
             .id(self.id.clone())
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::Flow)),
-                self.title.clone().unwrap_or("Run".into()),
-                Some(head),
-                Some(aside),
-                cx,
-            ))
+            .w_full()
+            .border_1()
+            .border_color(look::ink::hairline(cx))
+            .p_5()
+            .v_flex()
+            .gap_3()
             .child(
-                panel(cx)
-                    .p_4()
-                    .v_flex()
+                h_flex()
                     .gap_3()
-                    .child(legend)
-                    .child(map)
-                    .children(details),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_title()
+                            .child(self.title.clone().unwrap_or("Run".into())),
+                    )
+                    .child(aside),
             )
+            .child(legend)
+            .child(map)
+            .children(details)
             .refine_style(&self.style)
     }
 }
