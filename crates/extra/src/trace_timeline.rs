@@ -6,7 +6,8 @@
 //! The left side is the span tree: each span indented under the one that
 //! started it, foldable. The right side lines each span up as a bar on one
 //! time axis, so overlaps and waits show at a glance; running spans reach
-//! the live edge. Each row ends with its duration, tokens and cost. The
+//! the live edge. Each bar ends with its duration and cost, over gridlines
+//! at round times and, while live, a marker at the present moment. The
 //! selected span's figures and share of the whole show underneath.
 //!
 //! Opt-in extras: a flame graph view (every span a block, stacked by
@@ -305,6 +306,34 @@ pub fn flame_blocks(spans: &[TraceSpan], window: (u32, u32), now: u32) -> Vec<Fl
     }
     let mut out = Vec::new();
     walk(spans, window, now, 0, &mut out);
+    out
+}
+
+/// Round times along the axis from `from` to `to`, as fractions of it and
+/// their labels: about four steps of 1, 2 or 5 times a power of ten.
+pub fn axis_ticks(from: u32, to: u32) -> Vec<(f32, SharedString)> {
+    let wide = to.saturating_sub(from).max(1);
+    let rough = wide as f64 / 4.;
+    let power = 10f64.powf(rough.log10().floor());
+    let step = [1., 2., 5., 10.]
+        .into_iter()
+        .map(|m| m * power)
+        .find(|s| *s >= rough)
+        .unwrap_or(10. * power)
+        .max(1.) as u32;
+    let mut at = from.div_ceil(step) * step;
+    let mut out = Vec::new();
+    while at <= to {
+        let label = if step >= 1000 && step % 1000 == 0 {
+            format!("{}s", at / 1000)
+        } else if step >= 100 && at >= 1000 {
+            format!("{:.1}s", at as f32 / 1000.)
+        } else {
+            format!("{at}ms")
+        };
+        out.push(((at - from) as f32 / wide as f32, label.into()));
+        at += step;
+    }
     out
 }
 
@@ -735,6 +764,37 @@ impl RenderOnce for TraceTimeline {
 
         let body = match self.view {
             TraceView::Timeline => {
+                let ticks = axis_ticks(w0, w1);
+                let live_at =
+                    (running > 0 && now >= w0 && now <= w1).then(|| (now - w0) as f32 / wide);
+                let grid_line = look::ink::hairline(cx);
+                let accent = theme.info;
+                let grid = {
+                    let ticks = ticks.clone();
+                    move || {
+                        ticks
+                            .iter()
+                            .map(|(t, _)| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left(relative(*t))
+                                    .w_px()
+                                    .bg(grid_line)
+                            })
+                            .chain(live_at.map(|t| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left(relative(t))
+                                    .w_px()
+                                    .bg(accent.opacity(0.7))
+                            }))
+                            .collect::<Vec<_>>()
+                    }
+                };
                 let rows: Vec<_> = trace_rows(roots, &self.open)
                     .into_iter()
                     .map(|(span, depth)| {
@@ -784,11 +844,13 @@ impl RenderOnce for TraceTimeline {
                             .press_tint_on(rest, cx)
                             .role(Role::ListItem)
                             .aria_label(format!(
-                                "{}, {}{}",
+                                "{}, {}, {} tokens, {}{}",
                                 span.label,
                                 span.end
                                     .map(|e| span_time(e - span.start))
                                     .unwrap_or_else(|| "running".into()),
+                                token_words(tokens),
+                                cost_words(cost),
                                 if span.failed { ", failed" } else { "" }
                             ))
                             .aria_selected(is_selected)
@@ -848,64 +910,95 @@ impl RenderOnce for TraceTimeline {
                                             .child(span.label.clone()),
                                     ),
                             )
-                            .child(div().relative().flex_1().h(px(12.)).children(bar))
-                            .child(
+                            .child({
+                                // The figures sit just past the bar's end,
+                                // or tuck inside it when it reaches the edge.
+                                let reach = (bar_to.saturating_sub(w0)) as f32 / wide;
+                                let figures = format!(
+                                    "{} · {}",
+                                    span.end
+                                        .map(|e| span_time(e - span.start))
+                                        .unwrap_or_else(|| "running".into()),
+                                    cost_words(cost)
+                                );
                                 div()
-                                    .w(px(58.))
-                                    .flex_none()
-                                    .text_right()
-                                    .text_caption()
-                                    .text_color(quiet)
+                                    .relative()
+                                    .flex_1()
+                                    .h_full()
+                                    .children(grid())
                                     .child(
-                                        span.end
-                                            .map(|e| span_time(e - span.start))
-                                            .unwrap_or_else(|| "running".into()),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .w(px(52.))
-                                    .flex_none()
-                                    .text_right()
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child(token_words(tokens)),
-                            )
-                            .child(
-                                div()
-                                    .w(px(52.))
-                                    .flex_none()
-                                    .text_right()
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child(cost_words(cost)),
-                            )
+                                        div()
+                                            .absolute()
+                                            .left_0()
+                                            .right_0()
+                                            .top(px(8.))
+                                            .h(px(12.))
+                                            .children(bar),
+                                    )
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .bottom_0()
+                                            .flex()
+                                            .items_center()
+                                            .whitespace_nowrap()
+                                            .text_caption()
+                                            .text_color(quiet)
+                                            .map(|this| {
+                                                if reach > 0.8 {
+                                                    this.right(relative(1. - reach)).pr_1p5()
+                                                } else {
+                                                    this.left(relative(reach)).pl_1p5()
+                                                }
+                                            })
+                                            .child(figures),
+                                    )
+                            })
                     })
                     .collect();
                 v_flex()
                     .child(
                         h_flex()
+                            .h(px(30.))
                             .gap_2()
                             .px_4()
-                            .pt_2()
+                            .border_b_1()
+                            .border_color(grid_line)
                             .text_caption()
                             .text_color(quiet)
-                            .child(div().w(px(200.)).flex_none().child("Span"))
+                            .child(div().w(px(200.)).flex_none().child("SPAN"))
                             .child(
-                                h_flex()
+                                div()
+                                    .relative()
                                     .flex_1()
-                                    .child(div().flex_1().child(if w0 == 0 {
-                                        "0".to_string()
-                                    } else {
-                                        span_time(w0)
+                                    .h_full()
+                                    .children(grid())
+                                    .children(ticks.iter().map(|(t, label)| {
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .bottom_0()
+                                            .left(relative(*t))
+                                            .pl_1()
+                                            .flex()
+                                            .items_center()
+                                            .whitespace_nowrap()
+                                            .child(label.clone())
                                     }))
-                                    .child(span_time(w1)),
-                            )
-                            .child(div().w(px(58.)).flex_none().text_right().child("Time"))
-                            .child(div().w(px(52.)).flex_none().text_right().child("Tokens"))
-                            .child(div().w(px(52.)).flex_none().text_right().child("Cost")),
+                                    .children(live_at.map(|t| {
+                                        div()
+                                            .absolute()
+                                            .bottom(px(-3.))
+                                            .left(relative(t))
+                                            .ml(px(-2.5))
+                                            .size(px(6.))
+                                            .rounded_full()
+                                            .bg(accent)
+                                    })),
+                            ),
                     )
-                    .child(v_flex().p_2().gap_px().children(rows))
+                    .child(v_flex().px_2().pb_2().children(rows))
                     .into_any_element()
             }
             TraceView::Flame => {
