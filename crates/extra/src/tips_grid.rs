@@ -200,7 +200,7 @@ impl RenderOnce for TipsGrid {
             let is_done = done.contains(&key);
             let action = if is_done {
                 h_flex()
-                    .h(px(28.))
+                    .h(px(32.))
                     .gap_1p5()
                     .font_medium()
                     .text_color(success)
@@ -212,7 +212,6 @@ impl RenderOnce for TipsGrid {
                 let on_action = tip.on_action;
                 let button_id = ElementId::NamedChild(grid_id.clone().into(), key.clone());
                 Button::new(button_id)
-                    .small()
                     .map(|this| {
                         if tip.primary {
                             this.primary()
@@ -242,7 +241,7 @@ impl RenderOnce for TipsGrid {
                 .border_color(line)
                 .child(div().font_medium().child(tip.title))
                 .child(div().flex_1().text_color(quiet).children(tip.description))
-                .child(h_flex().mt_2().child(action))
+                .child(h_flex().mt_3().child(action))
         });
         let cells: Vec<_> = cells.collect();
 
@@ -253,15 +252,15 @@ impl RenderOnce for TipsGrid {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
-            .line_height(relative(1.5))
+            .text_body_large()
+            .line_height(relative(1.45))
             .shadow(resting_shadow(cx))
             .child(
                 h_flex()
                     .flex_none()
                     .justify_between()
                     .gap_3()
-                    .h(px(48.))
+                    .h(px(50.))
                     .px_4()
                     .border_b_1()
                     .border_color(line)
@@ -269,14 +268,14 @@ impl RenderOnce for TipsGrid {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_base()
+                            .text_size(px(17.))
                             .font_medium()
                             .child(self.title),
                     )
                     .child(
                         div()
                             .flex_none()
-                            .text_caption()
+                            .text_body()
                             .text_color(quiet)
                             .child(format!("{done_count}/{total} done")),
                     ),
@@ -287,7 +286,13 @@ impl RenderOnce for TipsGrid {
                     .p_3()
                     .max_h(self.max_height)
                     .overflow_y_scroll()
-                    .child(div().grid().grid_cols(self.columns).gap_2().children(cells)),
+                    .child(
+                        div()
+                            .grid()
+                            .grid_cols(self.columns)
+                            .gap_2p5()
+                            .children(cells),
+                    ),
             )
             .when_some(self.on_close, |this, on_close| {
                 this.child(
@@ -300,7 +305,6 @@ impl RenderOnce for TipsGrid {
                         .child(
                             Button::new((self.id.clone(), "close"))
                                 .outline()
-                                .small()
                                 .label(self.close_label)
                                 .on_click(move |_, window, cx| on_close(window, cx)),
                         ),
