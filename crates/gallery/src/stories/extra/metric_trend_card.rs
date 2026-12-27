@@ -70,7 +70,6 @@ impl Render for MetricTrendCardStory {
                         "Late fees",
                         [150., 400., 250., 500., 350., 100., 50.],
                     ))
-                    .default_point(4)
                     .footer("Four customer groups, payments received per day"),
             )
             .child(

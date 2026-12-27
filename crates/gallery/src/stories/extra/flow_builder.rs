@@ -152,7 +152,8 @@ impl Story for FlowBuilderStory {
 impl Render for FlowBuilderStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let story = cx.entity();
-        let (add, remove, select, moved, test) = (
+        let (add, remove, select, moved, test, deselect) = (
+            story.clone(),
             story.clone(),
             story.clone(),
             story.clone(),
@@ -199,6 +200,12 @@ impl Render for FlowBuilderStory {
                     .on_move(move |id, up, _, cx| {
                         moved.update(cx, |this, cx| {
                             move_step(&mut this.steps, id, up);
+                            cx.notify();
+                        })
+                    })
+                    .on_deselect(move |_, cx| {
+                        deselect.update(cx, |this, cx| {
+                            this.selected = None;
                             cx.notify();
                         })
                     })

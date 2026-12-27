@@ -29,9 +29,10 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    Context, EventEmitter, ExternalPaths, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathPromptOptions, Render, SharedString, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, Bounds, Context, EventEmitter, ExternalPaths, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, PathPromptOptions, Pixels, Point,
+    Render, SharedString, Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, px,
+    relative,
 };
 
 use crate::common::resting_shadow;
@@ -603,6 +604,143 @@ fn summary(items: &[UploadItem]) -> String {
     }
 }
 
+/// The labels on the two fanned pages: the first two accepted types, short
+/// and upper case, or PDF and PNG when any type goes.
+fn fan_badges(accept: &[SharedString]) -> [SharedString; 2] {
+    let mut names = accept
+        .iter()
+        .filter(|entry| !entry.contains('/'))
+        .map(|entry| normalize(entry).to_uppercase())
+        .filter(|name| !name.is_empty());
+    let first = names.next().unwrap_or_else(|| "PDF".into());
+    let second = names.next().unwrap_or_else(|| "PNG".into());
+    [first.into(), second.into()]
+}
+
+/// `p` turned by `angle` radians about `about`.
+fn turn(p: Point<Pixels>, about: Point<Pixels>, angle: f32) -> Point<Pixels> {
+    let (sin, cos) = angle.sin_cos();
+    let (x, y) = (p.x - about.x, p.y - about.y);
+    point(about.x + x * cos - y * sin, about.y + x * sin + y * cos)
+}
+
+/// One page with its corner folded, tilted by `angle` about its centre,
+/// with a tinted label band near its foot.
+fn paint_page(
+    bounds: Bounds<Pixels>,
+    angle: f32,
+    (fill, edge, tint): (Hsla, Hsla, Hsla),
+    window: &mut Window,
+) {
+    let o = bounds.origin;
+    let (w, h) = (bounds.size.width, bounds.size.height);
+    let fold = px(8.);
+    let about = point(o.x + w / 2., o.y + h / 2.);
+    let at = |x: Pixels, y: Pixels| turn(point(o.x + x, o.y + y), about, angle);
+    let outline = [
+        at(px(0.), px(0.)),
+        at(w - fold, px(0.)),
+        at(w, fold),
+        at(w, h),
+        at(px(0.), h),
+    ];
+    let mut page = PathBuilder::fill();
+    page.move_to(outline[0]);
+    for p in &outline[1..] {
+        page.line_to(*p);
+    }
+    page.close();
+    if let Ok(path) = page.build() {
+        window.paint_path(path, fill);
+    }
+    let mut border = PathBuilder::stroke(px(1.));
+    border.move_to(outline[0]);
+    for p in &outline[1..] {
+        border.line_to(*p);
+    }
+    border.close();
+    border.move_to(at(w - fold, px(0.)));
+    border.line_to(at(w - fold, fold));
+    border.line_to(at(w, fold));
+    if let Ok(path) = border.build() {
+        window.paint_path(path, edge);
+    }
+    let mut band = PathBuilder::fill();
+    let (top, bottom) = (h * 0.56, h * 0.8);
+    band.move_to(at(px(3.), top));
+    band.line_to(at(w - px(3.), top));
+    band.line_to(at(w - px(3.), bottom));
+    band.line_to(at(px(3.), bottom));
+    band.close();
+    if let Ok(path) = band.build() {
+        window.paint_path(path, tint.opacity(0.16));
+    }
+}
+
+/// Two file pages fanned out behind a raised upload tile.
+fn file_fan(badges: [SharedString; 2], cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    let (fill, edge, quiet) = (theme.background, theme.border, theme.muted_foreground);
+    let tints = [theme.danger, theme.magenta];
+    let tilt = 0.22_f32;
+    let page = |ix: usize, label: SharedString| {
+        let angle = if ix == 0 { -tilt } else { tilt };
+        let tint = tints[ix];
+        div()
+            .absolute()
+            .top(px(10.))
+            .when(ix == 0, |this| this.left(px(2.)))
+            .when(ix == 1, |this| this.right(px(2.)))
+            .w(px(30.))
+            .h(px(36.))
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        paint_page(bounds, angle, (fill, edge, tint), window)
+                    },
+                )
+                .size_full(),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(19.))
+                    .flex()
+                    .justify_center()
+                    .text_size(px(7.))
+                    .line_height(px(9.))
+                    .font_medium()
+                    .text_color(tint)
+                    .child(label),
+            )
+    };
+    let [first, second] = badges;
+    div()
+        .relative()
+        .w(px(92.))
+        .h(px(50.))
+        .child(page(0, first))
+        .child(page(1, second))
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left(px(29.))
+                .size(px(34.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.))
+                .bg(fill)
+                .shadow(resting_shadow(cx))
+                .text_color(quiet)
+                .child(Icon::new(isonomic_ui::assets::IconName::Upload).size(px(16.))),
+        )
+}
+
 impl Render for FileDropzone {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -638,6 +776,9 @@ impl Render for FileDropzone {
             .filter(|item| item.status != UploadStatus::Rejected)
             .count();
         let is_focused = self.focus.is_focused(window);
+        // The two pages fanned out behind the upload tile wear the first two
+        // accepted types, or PDF and PNG when any type goes.
+        let badges = fan_badges(&self.rules.accept);
 
         let rows = self.items.iter().map(|item| {
             let id = item.id;
@@ -689,6 +830,7 @@ impl Render for FileDropzone {
                                     div()
                                         .min_w_0()
                                         .truncate()
+                                        .text_body_large()
                                         .font_medium()
                                         .child(item.name.clone()),
                                 )
@@ -704,7 +846,7 @@ impl Render for FileDropzone {
                         .child(
                             div()
                                 .truncate()
-                                .text_caption()
+                                .text_body()
                                 .text_color(detail_color)
                                 .child(detail),
                         )
@@ -790,6 +932,16 @@ impl Render for FileDropzone {
         });
 
         v_flex()
+            .id("file-dropzone")
+            // Escape lets go of the keyboard: the focus ring goes and Tab
+            // starts again from the top. Nothing was open, so the key still
+            // reaches whatever holds the drop zone.
+            .on_key_down(cx.listener(|_, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                    window.blur(cx);
+                    cx.notify();
+                }
+            }))
             .w_full()
             .max_w(px(520.))
             .overflow_hidden()
@@ -835,17 +987,7 @@ impl Render for FileDropzone {
                                 .rounded(radius)
                                 .cursor_pointer()
                                 .when(is_focused, |this| this.focus_ring_style(window, cx))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .size(px(44.))
-                                        .rounded(px(16.))
-                                        .bg(isonomic_ui::component::look::ink::wash_strong(cx))
-                                        .text_color(quiet)
-                                        .child(Icon::new(IconName::ArrowUp).size(px(20.))),
-                                )
+                                .child(file_fan(badges, cx))
                                 .child(
                                     v_flex()
                                         .items_center()

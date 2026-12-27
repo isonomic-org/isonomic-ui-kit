@@ -11,6 +11,7 @@
 
 use std::{rc::Rc, time::Duration};
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
@@ -220,14 +221,18 @@ impl Styled for FallbackRouteView {
 }
 
 /// Width of the request and response nodes.
-const END_W: f32 = 140.;
+const END_W: f32 = 156.;
 /// Height of the request and response nodes.
 const END_H: f32 = 52.;
 /// Width of the space the links curve across.
 const LINK_W: f32 = 48.;
 /// Size of one target card.
 const CARD_W: f32 = 332.;
-const CARD_H: f32 = 60.;
+const CARD_H: f32 = 70.;
+/// Segments in the meter along a target card's foot.
+const METER: usize = 36;
+/// Space between the dots of the tray's grid.
+const DOT_STEP: f32 = 12.;
 /// Space between target cards.
 const CARD_GAP: f32 = 10.;
 
@@ -237,6 +242,34 @@ fn tries(attempt: &RouteAttempt) -> usize {
         AttemptStatus::Waiting | AttemptStatus::Skipped => 0,
         _ => 1,
     })
+}
+
+/// How many of the meter's segments are lit for a target: a few per try
+/// while it is trying, all of them once it has answered or failed.
+fn meter_lit(status: AttemptStatus, tries: usize) -> usize {
+    match status {
+        AttemptStatus::Trying => (5 * tries.max(1)).min(METER),
+        AttemptStatus::Answered | AttemptStatus::Failed => METER,
+        AttemptStatus::Waiting | AttemptStatus::Skipped => 0,
+    }
+}
+
+/// Paint the tray's dot grid: a quiet backdrop for the flow.
+fn paint_dots(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+    let step = px(DOT_STEP);
+    let size = px(1.5);
+    let mut y = bounds.top() + step / 2.;
+    while y < bounds.bottom() {
+        let mut x = bounds.left() + step / 2.;
+        while x < bounds.right() {
+            window.paint_quad(isonomic_ui::fill(
+                Bounds::new(point(x, y), isonomic_ui::size(size, size)),
+                color,
+            ));
+            x += step;
+        }
+        y += step;
+    }
 }
 
 /// Paint an S-shaped link from one point to another, level at both ends.
@@ -272,6 +305,8 @@ impl RenderOnce for FallbackRouteView {
         let idle_link = ink.opacity(0.14);
         let tray = look::ink::tray(cx);
         let resting = resting_shadow(cx);
+        let dots = ink.opacity(0.07);
+        let wash = look::ink::wash(cx);
 
         let statuses: Vec<AttemptStatus> =
             self.attempts.iter().map(|attempt| attempt.status).collect();
@@ -345,43 +380,61 @@ impl RenderOnce for FallbackRouteView {
         .w(px(LINK_W))
         .h_full();
 
-        // The request and the response sit on small cards at either end.
+        // The request and the response sit on small cards at either end, each
+        // with its mark in a tile.
         let end_node = |selector: &'static str,
                         name: &'static str,
                         detail: SharedString,
-                        mono_detail: bool| {
-            v_flex()
+                        mono_detail: bool,
+                        icon: CatalogIcon| {
+            h_flex()
                 .debug_selector(move || selector.into())
                 .flex_none()
-                .justify_center()
                 .w(px(END_W))
                 .min_h(px(END_H))
-                .px_3()
-                .gap(px(2.))
+                .px_2p5()
+                .gap_2()
                 .rounded(radius_lg)
                 .bg(card_bg)
                 .shadow(resting.clone())
                 .child(
                     div()
-                        .text_label()
-                        .line_height(px(16.))
-                        .text_color(strong)
-                        .child(name),
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(24.))
+                        .rounded(px(7.))
+                        .bg(wash)
+                        .text_color(subtle)
+                        .child(Icon::new(icon).size(px(14.))),
                 )
                 .child(
-                    div()
-                        .truncate()
-                        .text_color(subtle)
-                        .map(|this| {
-                            if mono_detail {
-                                this.font_family(mono.clone())
-                                    .text_size(px(10.))
-                                    .line_height(px(11.))
-                            } else {
-                                this.text_size(px(11.)).line_height(px(14.))
-                            }
-                        })
-                        .child(detail),
+                    v_flex()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_label()
+                                .line_height(px(16.))
+                                .text_color(strong)
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_color(subtle)
+                                .map(|this| {
+                                    if mono_detail {
+                                        this.font_family(mono.clone())
+                                            .text_size(px(10.))
+                                            .line_height(px(11.))
+                                    } else {
+                                        this.text_size(px(11.)).line_height(px(14.))
+                                    }
+                                })
+                                .child(detail),
+                        ),
                 )
         };
 
@@ -456,14 +509,21 @@ impl RenderOnce for FallbackRouteView {
                             .text_color(badge_ink)
                             .child((ix + 1).to_string()),
                     );
-                let strip = (0..tries(attempt)).map(|_| {
-                    div().size(px(5.)).rounded(px(1.)).bg(match attempt.status {
-                        AttemptStatus::Failed => danger,
-                        AttemptStatus::Trying => accent,
-                        AttemptStatus::Answered => success,
-                        _ => idle_link,
+                // A meter along the card's foot: lit as far as the target got.
+                let lit = meter_lit(attempt.status, tries(attempt));
+                let lit_color = match attempt.status {
+                    AttemptStatus::Failed => danger.opacity(0.55),
+                    AttemptStatus::Trying => accent,
+                    AttemptStatus::Answered => success.opacity(0.7),
+                    _ => idle_link,
+                };
+                let meter = h_flex().gap(px(2.)).h(px(4.)).children((0..METER).map(|n| {
+                    div().flex_1().h_full().rounded(px(1.)).bg(if n < lit {
+                        lit_color
+                    } else {
+                        idle_link.opacity(0.5)
                     })
-                });
+                }));
                 let label = format!(
                     "{} {}, {}",
                     attempt.name,
@@ -480,11 +540,12 @@ impl RenderOnce for FallbackRouteView {
                     .role(Role::Group)
                     .aria_label(label)
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap(px(10.))
                     .w_full()
                     .h(px(CARD_H))
                     .px_3()
+                    .pt(px(12.))
                     .rounded(radius_lg)
                     .bg(card_bg)
                     .shadow(resting.clone())
@@ -547,7 +608,8 @@ impl RenderOnce for FallbackRouteView {
                                     .line_height(px(14.))
                                     .text_color(color)
                                     .child(words),
-                            ),
+                            )
+                            .child(div().mt(px(6.)).child(meter)),
                     )
                     .child(
                         v_flex()
@@ -568,8 +630,7 @@ impl RenderOnce for FallbackRouteView {
                                             .clone()
                                             .map(|cost| div().text_color(faint).child(cost)),
                                     ),
-                            )
-                            .child(h_flex().gap(px(2.)).h(px(5.)).children(strip)),
+                            ),
                     )
                     .into_any_element()
             })
@@ -651,17 +712,27 @@ impl RenderOnce for FallbackRouteView {
             .child(
                 h_flex()
                     .debug_selector(|| "fallback-flow".into())
+                    .relative()
                     .items_center()
                     .p_4()
                     .rounded(radius_lg + px(2.))
                     .bg(tray_ground(card_bg, tray))
                     .border(px(0.5))
                     .border_color(look::ink::hairline(cx))
+                    .child(
+                        canvas(
+                            |_, _, _| {},
+                            move |bounds, _, window, _| paint_dots(bounds, dots, window),
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
                     .child(end_node(
                         "fallback-request",
                         "Request",
                         self.route.clone().unwrap_or_default(),
                         true,
+                        CatalogIcon::Split,
                     ))
                     .child(links_in)
                     .child(
@@ -673,7 +744,13 @@ impl RenderOnce for FallbackRouteView {
                             .children(attempts),
                     )
                     .child(links_out)
-                    .child(end_node("fallback-response", "Response", answer, false)),
+                    .child(end_node(
+                        "fallback-response",
+                        "Response",
+                        answer,
+                        false,
+                        CatalogIcon::Chat,
+                    )),
             )
             .refine_style(&self.style)
     }

@@ -28,6 +28,7 @@ impl IntegrationPickerStory {
             let picker = cx.new(|cx| {
                 IntegrationPicker::new("Isonomic", window, cx)
                     .with_back(true)
+                    .section("Integrations")
                     .service(
                         Integration::new("bank", "Bankfeed", "Banking")
                             .domain("bankfeed.example")

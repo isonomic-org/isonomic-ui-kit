@@ -11,6 +11,7 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -20,12 +21,12 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{Tone, pixel_mark, resting_shadow};
 
 /// How a conflict is to be resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,25 +152,75 @@ impl RenderOnce for MergeConflictMatrix {
         let success = Tone::Success.color(cx);
         let danger = Tone::Danger.color(cx);
         let (conflicts, resolved) = conflict_counts(&self.files);
-        let cell_w = px(92.);
+        let cell_w = px(116.);
         let path_w = px(220.);
         let choice_w = px(160.);
 
+        // The key to the cells' colours stands where the file column's
+        // heading would.
+        let key = |word: &'static str, color: Hsla| {
+            h_flex()
+                .flex_none()
+                .gap_1()
+                .child(
+                    div()
+                        .w(px(12.))
+                        .h(px(6.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(color.opacity(0.45))
+                        .bg(color.opacity(0.16)),
+                )
+                .child(word)
+        };
         let header = h_flex()
             .h(px(34.))
             .border_b_1()
             .border_color(line)
-            .text_label_small()
+            .text_caption()
             .text_color(quiet)
-            .child(div().w(path_w).flex_none().px_3().child("File"))
-            .children(self.branches.iter().map(|(_, name)| {
-                div()
-                    .w(cell_w)
+            .child(
+                h_flex()
+                    .w(path_w)
                     .flex_none()
+                    .gap_3()
+                    .px_3()
+                    .child(key("Changed", accent))
+                    .child(key("Conflict", warning))
+                    .child(key("Kept", success)),
+            )
+            .children(self.branches.iter().enumerate().map(|(bx, (_, name))| {
+                h_flex()
+                    .w(cell_w)
+                    .h_full()
+                    .flex_none()
+                    .gap_1p5()
                     .px_2()
-                    .truncate()
-                    .font_family(mono.clone())
-                    .child(name.clone())
+                    .border_l_1()
+                    .border_color(line)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(18.))
+                            .rounded(px(5.))
+                            .border_1()
+                            .border_color(line)
+                            .child(pixel_mark(
+                                ElementId::NamedChild(
+                                    self.id.clone().into(),
+                                    format!("branch-mark-{bx}").into(),
+                                ),
+                                name,
+                                ink.opacity(0.7),
+                                false,
+                                true,
+                                2.,
+                            )),
+                    )
+                    .child(div().min_w_0().truncate().child(name.clone()))
             }))
             .child(div().w(choice_w).flex_none().px_2().child("Resolution"));
 
@@ -183,35 +234,44 @@ impl RenderOnce for MergeConflictMatrix {
                     .touches
                     .iter()
                     .map(|touch| {
-                        div().w(cell_w).flex_none().px_1().child(match touch {
-                            Some(t) => h_flex()
-                                .h(px(22.))
-                                .gap_1()
-                                .px_1p5()
-                                .rounded(px(4.))
-                                .bg(if conflict {
-                                    warning.opacity(0.16)
-                                } else {
-                                    accent.opacity(0.1)
-                                })
-                                .text_caption()
-                                .child(div().text_color(success).child(format!("+{}", t.added)))
-                                .child(
-                                    div()
-                                        .text_color(danger)
-                                        .child(format!("\u{2212}{}", t.removed)),
-                                )
-                                .into_any_element(),
-                            None => div()
-                                .h(px(22.))
-                                .flex()
-                                .items_center()
-                                .px_1p5()
-                                .text_caption()
-                                .text_color(line)
-                                .child("\u{b7}")
-                                .into_any_element(),
-                        })
+                        div()
+                            .w(cell_w)
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .flex_none()
+                            .px_1()
+                            .border_l_1()
+                            .border_color(line)
+                            .child(match touch {
+                                Some(t) => h_flex()
+                                    .h(px(22.))
+                                    .gap_1()
+                                    .px_1p5()
+                                    .rounded(px(4.))
+                                    .bg(if conflict {
+                                        warning.opacity(0.16)
+                                    } else {
+                                        accent.opacity(0.1)
+                                    })
+                                    .text_caption()
+                                    .child(div().text_color(success).child(format!("+{}", t.added)))
+                                    .child(
+                                        div()
+                                            .text_color(danger)
+                                            .child(format!("\u{2212}{}", t.removed)),
+                                    )
+                                    .into_any_element(),
+                                None => div()
+                                    .h(px(22.))
+                                    .flex()
+                                    .items_center()
+                                    .px_1p5()
+                                    .text_caption()
+                                    .text_color(line)
+                                    .child("\u{b7}")
+                                    .into_any_element(),
+                            })
                     })
                     .collect();
                 let choice = if conflict {
@@ -321,14 +381,26 @@ impl RenderOnce for MergeConflictMatrix {
                             } else {
                                 div().w(px(12.)).into_any_element()
                             })
-                            .child(
-                                div()
+                            .child({
+                                // The folder reads quieter than the file's name.
+                                let (folder, name) = match file.path.rfind('/') {
+                                    Some(at) => file.path.split_at(at + 1),
+                                    None => ("", file.path.as_ref()),
+                                };
+                                h_flex()
                                     .min_w_0()
-                                    .truncate()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
                                     .text_caption()
                                     .font_family(mono.clone())
-                                    .child(file.path.clone()),
-                            ),
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .text_color(quiet)
+                                            .child(folder.to_string()),
+                                    )
+                                    .child(div().min_w_0().truncate().child(name.to_string()))
+                            }),
                     )
                     .children(cells)
                     .child(div().w(choice_w).flex_none().px_2().child(choice))
@@ -351,6 +423,12 @@ impl RenderOnce for MergeConflictMatrix {
                     .py_2p5()
                     .border_b_1()
                     .border_color(line)
+                    .child(
+                        Icon::new(CatalogIcon::Merge)
+                            .small()
+                            .flex_none()
+                            .text_color(quiet),
+                    )
                     .child(div().flex_1().font_medium().child(format!(
                         "{} files across {} branches",
                         self.files.len(),
@@ -383,7 +461,7 @@ impl RenderOnce for MergeConflictMatrix {
                     .overflow_x_scroll()
                     .child(
                         v_flex()
-                            .min_w(px(220. + 160. + 92. * self.branches.len() as f32))
+                            .min_w(px(220. + 160. + 116. * self.branches.len() as f32))
                             .child(header)
                             .children(rows),
                     ),

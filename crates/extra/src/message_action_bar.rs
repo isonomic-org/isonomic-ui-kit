@@ -33,8 +33,8 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ClickEvent, ElementId, FocusHandle, Focusable as _, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 
@@ -1112,8 +1112,27 @@ impl RenderOnce for MessageActionBar {
                 })
         });
 
+        // Escape stops a reading; with nothing going, it lets go of the
+        // keyboard so the focus ring goes.
+        let escape = {
+            let toggle_speak = toggle_speak.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                if playing {
+                    toggle_speak(&ClickEvent::default(), window, cx);
+                    cx.stop_propagation();
+                } else {
+                    // Nothing to stop, so the key still reaches the page.
+                    window.blur(cx);
+                    window.refresh();
+                }
+            }
+        };
         v_flex()
             .id(self.id.clone())
+            .on_key_down(escape)
             .text_color(ink)
             .text_body()
             .line_height(relative(1.45))

@@ -14,11 +14,12 @@
 //! asks for. [`insert_step`], [`remove_step`] and [`move_step`] apply those
 //! requests to a list of steps for the owner.
 //!
-//! Keyboard: the flow is a Tab stop. Up and Down select steps in reading
-//! order, Alt with Up or Down moves the selected step, Delete removes it and
-//! Enter runs the test.
+//! Keyboard: the flow and each step are Tab stops. Up and Down select steps
+//! in reading order and move the keyboard with them, Alt with Up or Down
+//! moves the selected step, Delete removes it, Enter on a step selects it,
+//! Enter on the flow runs the test and Escape lets go of the selection.
 
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
@@ -31,8 +32,8 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
+    Animation, AnimationExt as _, App, ElementId, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Transformation, Window, div,
     percentage, prelude::FluentBuilder as _, px, relative,
 };
@@ -252,6 +253,7 @@ struct Handlers {
     select: Option<IdHandler>,
     moved: Option<MoveHandler>,
     test: Option<TestHandler>,
+    deselect: Option<TestHandler>,
 }
 
 /// An automation's steps from top to bottom.
@@ -335,6 +337,12 @@ impl FlowBuilder {
         self
     }
 
+    /// Run when Escape lets go of the selected step.
+    pub fn on_deselect(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.handlers.deselect = Some(Rc::new(handler));
+        self
+    }
+
     /// Run when Test is pressed.
     pub fn on_test(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.handlers.test = Some(Rc::new(handler));
@@ -367,6 +375,8 @@ struct Ctx<'a> {
     testing: bool,
     handlers: &'a Handlers,
     paint: Paint,
+    /// Each step's Tab stop, by step id.
+    stops: &'a HashMap<SharedString, FocusHandle>,
 }
 
 impl Ctx<'_> {
@@ -464,8 +474,20 @@ impl Ctx<'_> {
         };
         let faded = matches!(step.run, StepRun::Skipped | StepRun::Waiting);
         let name = format!("{} {}", step.kind.word(), step.title);
+        let stop = self.stops.get(&step.id).cloned();
+        let is_focused = stop.as_ref().is_some_and(|stop| stop.is_focused(window));
+        // How far the step got in the last test, drawn along its foot.
+        let (meter, meter_color, took) = match &step.run {
+            StepRun::Running => (0.5, paint.accent, "\u{2026}"),
+            StepRun::Passed(_) => (1., paint.success, "Done"),
+            StepRun::Failed(_) => (1., paint.danger, "Failed"),
+            StepRun::Idle | StepRun::Waiting | StepRun::Skipped => (0., paint.quiet, "\u{2013}"),
+        };
+        // Enter and Space on a focused step come in as a click, so the
+        // step's own click handler picks it; nothing else listens for them.
         div()
             .id(self.child_id(format!("step-{}", step.id)))
+            .when_some(stop, |this, stop| this.track_focus(&stop))
             .w(px(260.))
             .max_w_full()
             .flex()
@@ -483,7 +505,7 @@ impl Ctx<'_> {
             .cursor_pointer()
             .press_tint_on(paint.fill, cx)
             .when(faded, |this| this.opacity(0.55))
-            .when(is_selected, |this| this.focus_ring_style(window, cx))
+            .when(is_focused, |this| this.focus_ring_style(window, cx))
             .role(Role::Button)
             .aria_label(name)
             .aria_selected(is_selected)
@@ -549,7 +571,33 @@ impl Ctx<'_> {
                             .text_color(color)
                             .line_clamp(2)
                             .child(text)
-                    })),
+                    }))
+                    .child(
+                        h_flex()
+                            .mt_1p5()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .h(px(3.))
+                                    .rounded_full()
+                                    .bg(paint.chip)
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(meter))
+                                            .rounded_full()
+                                            .bg(meter_color),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_caption()
+                                    .text_color(paint.quiet)
+                                    .child(took),
+                            ),
+                    ),
             )
     }
 
@@ -654,6 +702,23 @@ impl RenderOnce for FlowBuilder {
             .clone();
         let is_focused = focus.is_focused(window);
         let order = reading_order(&self.steps);
+        let stops: HashMap<SharedString, FocusHandle> = order
+            .iter()
+            .map(|step| {
+                let stop = window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("stop-{step}").into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                (step.clone(), stop)
+            })
+            .collect();
         let count = order.len();
         let failed = order
             .iter()
@@ -671,6 +736,8 @@ impl RenderOnce for FlowBuilder {
             let selected = self.selected.clone();
             let steps = self.steps.clone();
             let testing = self.testing;
+            let stops = stops.clone();
+            let focus = focus.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 let key = event.keystroke.key.as_str();
                 let alt = event.keystroke.modifiers.alt;
@@ -693,6 +760,17 @@ impl RenderOnce for FlowBuilder {
                         };
                         if let (Some(id), Some(select)) = (order.get(next), &handlers.select) {
                             select(id, window, cx);
+                            // The keyboard goes along when it was on a step.
+                            if !focus.is_focused(window)
+                                && let Some(stop) = stops.get(id)
+                            {
+                                stop.focus(window, cx);
+                            }
+                        }
+                    }
+                    "escape" if selected.is_some() && handlers.deselect.is_some() => {
+                        if let Some(deselect) = &handlers.deselect {
+                            deselect(window, cx);
                         }
                     }
                     "delete" | "backspace" if !testing => {
@@ -702,7 +780,7 @@ impl RenderOnce for FlowBuilder {
                             remove(id, window, cx);
                         }
                     }
-                    "enter" if !testing => {
+                    "enter" if !testing && focus.is_focused(window) => {
                         if let Some(test) = &handlers.test {
                             test(window, cx);
                         }
@@ -719,6 +797,7 @@ impl RenderOnce for FlowBuilder {
             testing: self.testing,
             handlers: &self.handlers,
             paint,
+            stops: &stops,
         };
         let flow = ctx
             .lane(&self.steps, None, true, window, cx)
