@@ -8,8 +8,8 @@
 //! the steps of a sequence. Each step shows as key caps; a screen reader
 //! hears it in words, such as "Command K, then P".
 //!
-//! Caps are the base key cap. A joined hint puts each step in one cap, the
-//! way a menu writes it: "⌘⇧P" on a Mac, "Ctrl+Shift+P" elsewhere. The
+//! Caps are the base key cap. By default each step sits in one cap: "⌘⇧P"
+//! on a Mac, "Ctrl Shift P" elsewhere; it can show one cap per key. The
 //! platform defaults to the one the build runs on and can be set, so a
 //! settings page can show each platform's keys side by side.
 
@@ -158,13 +158,12 @@ impl ShortcutKeys {
             style: StyleRefinement::default(),
             shortcuts: vec![shortcut.into()],
             platform: KeyPlatform::current(),
-            joined: false,
+            joined: true,
         }
     }
 
-    /// Put each step's keys in one cap, the way a menu writes a shortcut:
-    /// "⌘⇧P" on a Mac, "Ctrl+Shift+P" elsewhere. Off by default: one cap
-    /// per key.
+    /// Put each step's keys in one cap: "⌘⇧P" on a Mac, "Ctrl Shift P"
+    /// elsewhere. On by default; turn it off for one cap per key.
     pub fn joined(mut self, joined: bool) -> Self {
         self.joined = joined;
         self
@@ -233,7 +232,17 @@ impl RenderOnce for ShortcutKeys {
                 let cap =
                     |hint: KeyHint| hint.h(px(22.)).min_w(px(22.)).px(px(6.)).text_size(px(13.));
                 let caps: Vec<KeyHint> = if joined {
-                    vec![cap(KeyHint::text(joined_step(step, platform), spoken_step))]
+                    // In one cap the keys are spaced apart, as a key sheet
+                    // writes them; a Mac's symbols sit together.
+                    let text = if platform == KeyPlatform::Mac {
+                        joined_step(step, platform)
+                    } else {
+                        step.iter()
+                            .map(|k| key_cap(k, platform).0)
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    };
+                    vec![cap(KeyHint::text(text, spoken_step))]
                 } else {
                     step.iter()
                         .map(|k| {
