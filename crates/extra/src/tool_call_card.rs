@@ -1163,6 +1163,31 @@ impl RenderOnce for ToolCallCard {
             .text_color(ink)
             .text_body()
             .line_height(relative(1.45))
+            .on_key_down({
+                let state = state.clone();
+                let on_open_change = self.on_open_change.clone();
+                let controlled = self.open.is_some();
+                move |event, window, cx| {
+                    // Escape anywhere in an open card folds it and puts focus
+                    // back on its head; with nothing open it goes on to
+                    // whatever holds the card.
+                    if event.keystroke.key != "escape" || !open {
+                        return;
+                    }
+                    if !controlled {
+                        state.update(cx, |state, cx| {
+                            state.open = false;
+                            state.auto_opened = false;
+                            cx.notify();
+                        });
+                    }
+                    if let Some(handler) = &on_open_change {
+                        handler(false, window, cx);
+                    }
+                    focus.focus(window, cx);
+                    cx.stop_propagation();
+                }
+            })
             .child(head)
             .children(preview)
             .children(body)
@@ -1430,6 +1455,21 @@ impl RenderOnce for ToolCallGroup {
             .text_color(ink)
             .text_body()
             .line_height(relative(1.45))
+            .on_key_down({
+                let state = state.clone();
+                move |event, window, cx| {
+                    // Escape in an open list folds it and puts focus back on
+                    // its head; only then does it stop there.
+                    if event.keystroke.key == "escape" && open {
+                        state.update(cx, |state, cx| {
+                            state.open = false;
+                            cx.notify();
+                        });
+                        focus.focus(window, cx);
+                        cx.stop_propagation();
+                    }
+                }
+            })
             .child(h_flex().child(head))
             .when(open || height > 0., |this| {
                 // The reveal clips, so leave the cards' shadows room inside it.
