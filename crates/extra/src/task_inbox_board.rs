@@ -15,12 +15,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, look, v_flex,
 };
+use isonomic_ui::component::{PressTintExt as _, TextRole as _};
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window,
@@ -426,17 +426,6 @@ impl RenderOnce for TaskInboxBoard {
             }
         };
 
-        let hovers: Vec<(f32, Rc<isonomic_ui::component::look::HoverListener>)> = (0..tasks.len())
-            .map(|ix| {
-                let (fade, listener) = isonomic_ui::component::look::tracked_hover(
-                    ("inbox-task-hover", ix),
-                    true,
-                    window,
-                    cx,
-                );
-                (fade, Rc::new(listener))
-            })
-            .collect();
         let card = |ix: usize, task: &InboxTask, compact: bool| {
             let is_open = open.as_ref() == Some(&task.id);
             let color = tone(task.status);
@@ -595,23 +584,19 @@ impl RenderOnce for TaskInboxBoard {
                 });
             let ui_toggle = ui.clone();
             let id = task.id.clone();
-            let (hover_fade, hover_listener) = hovers[ix].clone();
-            let hover_on_hover =
-                move |h: &bool, w: &mut Window, cx: &mut App| hover_listener(h, w, cx);
             v_flex()
                 .id(("inbox-task", ix))
                 .gap_1()
                 .p_3()
                 .rounded(radius + px(2.))
-                .bg(look::mix(fill, fill.blend(ink.opacity(0.03)), hover_fade))
+                .bg(fill)
+                .press_tint_on(fill, cx)
                 .shadow(resting_shadow(cx))
                 .cursor_pointer()
                 .key_stop(cx)
                 .role(Role::Button)
                 .aria_label(format!("{}, {}", task.title, state_words(task)))
                 .aria_expanded(is_open)
-                .active(|this| this.bg(fill.blend(ink.opacity(0.06))))
-                .on_hover(hover_on_hover)
                 .on_click(move |_, _, cx| {
                     ui_toggle.update(cx, |ui, cx| {
                         ui.open = Some(if is_open {
