@@ -368,3 +368,31 @@ fn a_page_lists_its_rows(cx: &mut TestAppContext) {
     assert_eq!(motion.group_title, Some(&"Motion".into()));
     assert_eq!(motion.item.element_id(), None);
 }
+
+#[gpui::test]
+fn the_page_list_is_reached_with_tab_and_opened_with_enter(cx: &mut TestAppContext) {
+    let pages = vec![
+        SettingPage::new("Profile").group(SettingGroup::new().item(tagged("profile"))),
+        SettingPage::new("Billing").group(SettingGroup::new().item(tagged("billing"))),
+    ];
+    let (host, cx) = setup(pages, cx);
+    // Walk the Tab order, pressing Enter at each stop, until a page opens.
+    for _ in 0..12 {
+        cx.update(|window, cx| window.focus_next(cx));
+        draw(cx);
+        // Down, then up: a keyboard click fires on the release.
+        let keystroke = gpui::Keystroke::parse("enter").unwrap();
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        draw(cx);
+        if page_ix(&host, cx) == 1 {
+            assert!(shown("billing", cx));
+            return;
+        }
+    }
+    panic!("no Tab stop opened the Billing page");
+}
