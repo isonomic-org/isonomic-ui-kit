@@ -525,7 +525,7 @@ impl RenderOnce for JobQueueView {
                 };
                 h_flex()
                     .id(child_id(format!("job-{}", job.id)))
-                    .group(group.clone())
+                    .group(group)
                     .gap_1p5()
                     .pl_2()
                     .pr_0p5()

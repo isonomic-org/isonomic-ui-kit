@@ -879,7 +879,7 @@ impl RenderOnce for RateLimitScheduler {
         }));
 
         let key_focus = chart_focus.clone();
-        let key_state = cursor_state.clone();
+        let key_state = cursor_state;
         let y_label = |k: f32, color: Hsla| {
             div()
                 .absolute()

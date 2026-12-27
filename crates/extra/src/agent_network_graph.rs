@@ -569,7 +569,7 @@ impl RenderOnce for AgentNetworkGraph {
             let ids: Vec<SharedString> = self.nodes.iter().map(|n| n.id.clone()).collect();
             let selected = selected.clone();
             let select = self.on_select.clone();
-            let node_stops = node_stops.clone();
+            let node_stops = node_stops;
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 if event.keystroke.modifiers.modified() || ids.is_empty() {
                     return;

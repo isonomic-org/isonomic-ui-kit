@@ -443,7 +443,6 @@ impl RenderOnce for EditTimeline {
             let click_seek = self.on_seek.clone();
             let key_focus = focus.clone();
             let nudge = (length / 20).max(1);
-            let area = area.clone();
             h_flex()
                 .gap_2()
                 .items_start()

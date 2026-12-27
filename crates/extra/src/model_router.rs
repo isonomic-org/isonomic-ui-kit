@@ -644,7 +644,6 @@ impl ModelRouter {
             .aria_label("Strategy")
             .gap(px(2.))
             .on_key_down({
-                let ids = ids.clone();
                 let entity = entity.clone();
                 let stops = stops.clone();
                 move |ev: &KeyDownEvent, window, cx| {

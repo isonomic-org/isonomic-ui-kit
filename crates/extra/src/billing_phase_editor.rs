@@ -969,14 +969,12 @@ impl BillingPhaseEditor {
                         h_flex()
                             .gap_1()
                             .child(div().w(px(108.)).children(
-                                self.input(&Field::ItemPrice(pid.clone(), iid.clone())).map(
-                                    |input| {
-                                        input
-                                            .appearance(false)
-                                            .prefix(div().child(self.currency.clone()))
-                                            .accessibility_label(format!("Price of {named}"))
-                                    },
-                                ),
+                                self.input(&Field::ItemPrice(pid, iid)).map(|input| {
+                                    input
+                                        .appearance(false)
+                                        .prefix(div().child(self.currency.clone()))
+                                        .accessibility_label(format!("Price of {named}"))
+                                }),
                             ))
                             .child(div().text_color(quiet).child(if item.quantity == 1 {
                                 format!("/ {}", item.repeats.per())

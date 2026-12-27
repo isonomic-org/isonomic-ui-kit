@@ -567,7 +567,7 @@ impl RenderOnce for AssignmentBoard {
         let open_id = open_lanes.first().map(|l| l.id.clone());
         let unassigned = {
             let assign = self.on_assign.clone();
-            let drop_lane = open_id.clone();
+            let drop_lane = open_id;
             v_flex()
                 .id(child_id("unassigned".into()))
                 .w(px(240.))
