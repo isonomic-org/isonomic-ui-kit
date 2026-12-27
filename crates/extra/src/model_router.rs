@@ -21,25 +21,25 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::base::motion::transition;
+use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::rolling_number::RollingNumber;
 use isonomic_ui::component::spinner::Spinner;
 use isonomic_ui::component::switch::Switch;
-use isonomic_ui::component::tab::{Tab, TabBar};
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, look, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, PressTintExt as _, Sizable as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, Context, ElementId, EventEmitter, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
+    IntoElement, KeyDownEvent, ParentElement as _, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
+    px,
 };
 
-use crate::common::{ease_out, over, wire_port, wire_stroke};
+use crate::common::{KeyStopExt as _, ease_out, over, wire_port, wire_stroke};
 
 /// Below this width the strategy switch moves under the cost and the table
 /// drops its latency column.
@@ -621,21 +621,68 @@ impl ModelRouter {
             .unwrap_or(0);
         let ids: Vec<SharedString> = self.strategies.iter().map(|s| s.id.clone()).collect();
         let entity = cx.entity().downgrade();
-        TabBar::new(self.key("strategy"))
-            .segmented()
-            .small()
-            .activate_on_focus(true)
-            .selected_index(selected)
-            .children(
-                self.strategies
-                    .iter()
-                    .map(|s| Tab::new().label(s.label.clone())),
-            )
-            .on_click(move |ix: &usize, _, cx| {
-                if let Some(id) = ids.get(*ix).cloned() {
-                    _ = entity.update(cx, |this, cx| this.set_strategy(id, cx));
+        let count = ids.len();
+        let on_fill = look::ink::wash_strong(cx);
+        // Plain words, the chosen one on a soft pill; the arrows, Home and
+        // End move the choice along.
+        h_flex()
+            .id(self.key("strategy"))
+            .role(Role::TabList)
+            .aria_label("Strategy")
+            .gap(px(2.))
+            .on_key_down({
+                let ids = ids.clone();
+                let entity = entity.clone();
+                move |ev: &KeyDownEvent, _, cx| {
+                    if count == 0 {
+                        return;
+                    }
+                    let next = match ev.keystroke.key.as_str() {
+                        "left" => selected.saturating_sub(1),
+                        "right" => (selected + 1).min(count - 1),
+                        "home" => 0,
+                        "end" => count - 1,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    if next != selected
+                        && let Some(id) = ids.get(next).cloned()
+                    {
+                        _ = entity.update(cx, |this, cx| this.set_strategy(id, cx));
+                    }
                 }
             })
+            .children(self.strategies.iter().enumerate().map(|(ix, s)| {
+                let on = ix == selected;
+                let id = s.id.clone();
+                let entity = entity.clone();
+                div()
+                    .id(self.key(format!("strategy-{}", s.id)))
+                    .role(Role::Tab)
+                    .aria_label(s.label.clone())
+                    .aria_selected(on)
+                    .h(px(28.))
+                    .px(px(10.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(7.))
+                    .text_body()
+                    .when(on, |this| {
+                        this.bg(on_fill)
+                            .text_color(look::ink::strong(cx))
+                            .press_tint_on(on_fill, cx)
+                    })
+                    .when(!on, |this| {
+                        this.text_color(look::ink::subtle(cx)).press_tint(cx)
+                    })
+                    .key_stop(cx)
+                    .pressable(true)
+                    .on_click(move |_, _, cx| {
+                        let id = id.clone();
+                        _ = entity.update(cx, |this, cx| this.set_strategy(id, cx));
+                    })
+                    .child(s.label.clone())
+            }))
             .into_any_element()
     }
 
@@ -780,7 +827,6 @@ impl ModelRouter {
                     .aria_label(spoken_route(m, share))
                     .h(px(32.))
                     .rounded(px(6.))
-                    .hover(|this| this.bg(look::ink::wash_strong(cx)))
                     .opacity(self.fade(ix))
                     .on_hover(
                         cx.listener(move |this, on: &bool, _, cx| this.set_hovered(ix, *on, cx)),
