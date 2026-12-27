@@ -535,7 +535,7 @@ impl Render for AgentMessageStream {
                                 h_flex()
                                     .gap_4()
                                     .justify_between()
-                                    .child(div().text_label_small().child(self.name(from)))
+                                    .child(div().text_label().child(self.name(from)))
                                     .child(
                                         div()
                                             .flex_none()
@@ -562,7 +562,7 @@ impl Render for AgentMessageStream {
                                 (None, Some(to)) => this.child(addressed(to)),
                                 (None, None) => this,
                             })
-                            .child(div().line_height(relative(1.45)).child(text))
+                            .child(div().text_message().child(text))
                             .when(!extras.is_empty(), |this| {
                                 this.child(h_flex().flex_wrap().gap_1p5().pt_0p5().children(extras))
                             });
@@ -593,7 +593,7 @@ impl Render for AgentMessageStream {
         let picker = (!found.is_empty()).then(|| {
             v_flex()
                 .absolute()
-                .bottom(px(48.))
+                .bottom(px(76.))
                 .left(px(8.))
                 .w(px(220.))
                 .p_1()
@@ -629,9 +629,21 @@ impl Render for AgentMessageStream {
         });
 
         let count = found.len();
+        let audience: SharedString = {
+            let text = self.field.read(cx).value();
+            let named: Vec<String> = mentions_in(&self.people, &text)
+                .iter()
+                .map(|id| format!("@{}", self.handle(id)))
+                .collect();
+            if named.is_empty() {
+                "to everyone".into()
+            } else {
+                format!("to {}", named.join(", ")).into()
+            }
+        };
         v_flex()
             .w_full()
-            .max_w(px(620.))
+            .max_w(px(720.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
@@ -670,7 +682,7 @@ impl Render for AgentMessageStream {
                     .id("stream-log")
                     .px_3()
                     .py_1()
-                    .max_h(px(440.))
+                    .max_h(px(520.))
                     .overflow_y_scroll()
                     .children(rows)
                     .when(shown.is_empty(), |this| {
@@ -678,14 +690,17 @@ impl Render for AgentMessageStream {
                     }),
             )
             .child(
-                h_flex()
+                v_flex()
                     .relative()
-                    .items_end()
-                    .gap_2()
-                    .px_2()
-                    .py_2()
-                    .border_t_1()
+                    .m_3()
+                    .mt_2()
+                    .px_1()
+                    .pt_1()
+                    .pb_1p5()
+                    .rounded(radius_lg)
+                    .border_1()
                     .border_color(line)
+                    .bg(fill)
                     .capture_key_down(cx.listener(
                         move |this, event: &isonomic_ui::KeyDownEvent, _, cx| {
                             if count == 0 {
@@ -707,19 +722,39 @@ impl Render for AgentMessageStream {
                         },
                     ))
                     .child(
-                        div().flex_1().min_w_0().child(
+                        div().w_full().min_w_0().child(
                             Textarea::new(&self.field)
                                 .appearance(false)
                                 .aria_label("Message to the stream"),
                         ),
                     )
                     .child(
-                        Button::new("stream-send")
-                            .small()
-                            .primary()
-                            .icon(IconName::ArrowUp)
-                            .accessibility_label("Send to the stream")
-                            .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
+                        h_flex()
+                            .gap_2()
+                            .pl_2()
+                            .pr_0p5()
+                            .pt_1()
+                            .child(Icon::new(CatalogIcon::AtSign).small().text_color(quiet))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_caption()
+                                    .text_color(quiet)
+                                    .child(audience),
+                            )
+                            .child(
+                                Button::new("stream-send")
+                                    .small()
+                                    .primary()
+                                    .rounded(px(999.))
+                                    .icon(IconName::ArrowUp)
+                                    .accessibility_label("Send to the stream")
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| this.send(window, cx)),
+                                    ),
+                            ),
                     )
                     .children(picker),
             )
