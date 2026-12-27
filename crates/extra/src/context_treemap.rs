@@ -7,20 +7,82 @@
 //! gets a column as wide as its share of the budget, split into boxes for
 //! its items; free space fills the rest. A switch shows the same budget
 //! after compaction, where items that would shrink are drawn at their
-//! smaller size and the space won back shows as free. Selecting a box names
-//! it and its size underneath.
+//! smaller size and the space won back shows as free, hatched. Selecting a
+//! box names it and its size underneath.
+//!
+//! The header names the context, can carry an agent picker (each agent with
+//! its own budget), and reads the budget used as "41.7k / 200k" with a
+//! percentage chip.
 
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::{ActiveTheme as _, PressTintExt as _, StyledExt as _, h_flex, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    button::{Button, ButtonVariants as _},
+    h_flex, look,
+    menu::{DropdownMenu as _, PopupMenuItem},
+    v_flex,
+};
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    PathBuilder, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{KeyStopExt as _, resting_shadow};
+
+/// How far apart the free area's hatch lines are.
+const HATCH: f32 = 9.;
+
+/// Diagonal hatching across `bounds`, rising left to right.
+fn paint_hatch(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let at = |x: f32, y: f32| point(bounds.left() + px(x), bounds.top() + px(y));
+    let mut lines = PathBuilder::stroke(px(1.));
+    let mut start = HATCH;
+    while start < w + h {
+        // From the left or bottom edge up to the top or right edge.
+        let (x0, y0) = if start <= h {
+            (0., start)
+        } else {
+            (start - h, h)
+        };
+        let (x1, y1) = if start <= w {
+            (start, 0.)
+        } else {
+            (w, start - w)
+        };
+        lines.move_to(at(x0, y0));
+        lines.line_to(at(x1, y1));
+        start += HATCH;
+    }
+    if let Ok(path) = lines.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// An agent the context can be shown for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextAgent {
+    /// Identifies it.
+    pub id: SharedString,
+    /// Its name.
+    pub name: SharedString,
+    /// Its context budget in tokens.
+    pub budget: u32,
+}
+
+impl ContextAgent {
+    /// An agent with a budget.
+    pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>, budget: u32) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            budget,
+        }
+    }
+}
 
 /// One item in the context.
 #[derive(Debug, Clone, PartialEq)]
@@ -93,6 +155,7 @@ pub fn tokens_words(tokens: u32) -> String {
 
 type SelectHandler = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
 type ViewHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type AgentHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// A context budget as nested boxes.
 #[derive(IntoElement)]
@@ -105,6 +168,9 @@ pub struct ContextTreemap {
     selected: Option<SharedString>,
     on_select: Option<SelectHandler>,
     on_view: Option<ViewHandler>,
+    agents: Vec<ContextAgent>,
+    agent: Option<SharedString>,
+    on_agent: Option<AgentHandler>,
 }
 
 impl ContextTreemap {
@@ -119,6 +185,9 @@ impl ContextTreemap {
             selected: None,
             on_select: None,
             on_view: None,
+            agents: Vec::new(),
+            agent: None,
+            on_agent: None,
         }
     }
 
@@ -143,6 +212,22 @@ impl ContextTreemap {
         self
     }
 
+    /// Agents to pick between in the header, and the one shown.
+    pub fn agents(mut self, agents: Vec<ContextAgent>, shown: impl Into<SharedString>) -> Self {
+        self.agents = agents;
+        self.agent = Some(shown.into());
+        self
+    }
+
+    /// Run with the agent picked in the header.
+    pub fn on_agent(
+        mut self,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_agent = Some(Rc::new(handler));
+        self
+    }
+
     /// Run when the before and after switch is clicked, with the view wanted.
     pub fn on_view(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_view = Some(Rc::new(handler));
@@ -163,16 +248,12 @@ impl RenderOnce for ContextTreemap {
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let line = theme.border;
+        let hairline = look::ink::hairline(cx);
         let chip = theme.muted;
-        let radius = theme.radius;
         let radius_lg = theme.radius_lg;
-        let palette: [Hsla; 5] = [
-            theme.primary,
-            theme.success,
-            theme.warning,
-            theme.info,
-            theme.danger,
-        ];
+        let palette: [Hsla; 5] = [quiet, theme.cyan, theme.magenta, theme.blue, theme.green];
+        let tray = look::ink::tray(cx);
+        let blue = theme.blue;
 
         let after = self.after;
         let groups = kinds(&self.blocks, after);
@@ -188,6 +269,12 @@ impl RenderOnce for ContextTreemap {
             .enumerate()
             .map(|(gx, (kind, total))| {
                 let color = palette[gx % palette.len()];
+                // Text in the hue, darkened toward the ink so it reads.
+                let text = if gx == 0 {
+                    ink
+                } else {
+                    color.blend(ink.opacity(0.35))
+                };
                 let items: Vec<_> = self
                     .blocks
                     .iter()
@@ -216,19 +303,20 @@ impl RenderOnce for ContextTreemap {
                             .flex_grow(size as f32)
                             .min_h(px(4.))
                             .overflow_hidden()
-                            .p_1()
+                            .px_2()
+                            .py_1p5()
                             .border_1()
-                            .border_color(fill)
-                            .rounded(px(3.))
-                            .bg(color.opacity(if is_selected {
-                                0.55
+                            .border_color(color.opacity(if is_selected { 0.7 } else { 0.3 }))
+                            .rounded(px(6.))
+                            .bg(fill.blend(color.opacity(if is_selected {
+                                0.18
                             } else {
-                                0.28 + 0.17 * block_fade
-                            }))
+                                0.07 + 0.06 * block_fade
+                            })))
                             .on_hover(block_hover)
-                            .when(shrank, |this| this.border_dashed().border_color(color))
+                            .when(shrank, |this| this.border_dashed())
                             .cursor_pointer()
-                            .active(|style| style.bg(color.opacity(0.62)))
+                            .active(move |style| style.bg(fill.blend(color.opacity(0.22))))
                             .key_stop_inside(cx)
                             .role(Role::Button)
                             .aria_label(format!(
@@ -245,10 +333,21 @@ impl RenderOnce for ContextTreemap {
                             })
                             .child(
                                 div()
+                                    .text_body()
+                                    .truncate()
+                                    .text_color(text)
+                                    .child(block.label.clone()),
+                            )
+                            .child(
+                                div()
                                     .text_caption()
                                     .truncate()
-                                    .text_color(ink)
-                                    .child(block.label.clone()),
+                                    .text_color(text.opacity(0.75))
+                                    .child(format!(
+                                        "{} \u{00b7} {}",
+                                        tokens_words(size),
+                                        block.kind
+                                    )),
                             )
                     })
                     .collect();
@@ -257,7 +356,7 @@ impl RenderOnce for ContextTreemap {
                     .flex_grow(*total as f32)
                     .min_w(px(18.))
                     .h_full()
-                    .gap_0()
+                    .gap_1()
                     .children(items)
             })
             .collect();
@@ -313,48 +412,198 @@ impl RenderOnce for ContextTreemap {
             })
             .unwrap_or_else(|| "Select a box to see its size.".into());
 
+        let agent = self
+            .agent
+            .as_ref()
+            .and_then(|id| self.agents.iter().find(|a| &a.id == id))
+            .cloned();
+        let picker = agent.map(|agent| {
+            let agents = self.agents.clone();
+            let shown = agent.id.clone();
+            let handler = self.on_agent.clone();
+            Button::new(ElementId::NamedChild(
+                self.id.clone().into(),
+                "agent".into(),
+            ))
+            .ghost()
+            .small()
+            .accessibility_label(format!("Agent: {}", agent.name))
+            .child(
+                h_flex()
+                    .gap_1p5()
+                    .child(
+                        Icon::new(IconName::Asterisk)
+                            .xsmall()
+                            .text_color(theme_danger(cx)),
+                    )
+                    .child(
+                        div()
+                            .text_body_large()
+                            .text_color(quiet)
+                            .child(agent.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .px_1()
+                            .rounded(px(4.))
+                            .bg(chip)
+                            .text_caption()
+                            .font_medium()
+                            .text_color(quiet)
+                            .child(tokens_words(agent.budget).replace(".0", "")),
+                    )
+                    .child(Icon::new(IconName::ChevronDown).xsmall().text_color(quiet)),
+            )
+            .dropdown_menu(move |menu, _, _| {
+                agents.iter().fold(menu, |menu, agent| {
+                    let handler = handler.clone();
+                    let id = agent.id.clone();
+                    menu.item(
+                        PopupMenuItem::new(agent.name.clone())
+                            .checked(agent.id == shown)
+                            .on_click(move |_, window, cx| {
+                                if let Some(handler) = &handler {
+                                    handler(&id, window, cx);
+                                }
+                            }),
+                    )
+                })
+            })
+        });
+        let percent = (used as f32 / self.budget as f32 * 100.).round() as u32;
+
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .max_w(px(760.))
-            .rounded(radius_lg)
-            .bg(fill)
+            .max_w(px(700.))
+            .gap_2()
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
             .child(
                 h_flex()
                     .gap_2()
                     .flex_wrap()
-                    .px_4()
-                    .py_2p5()
-                    .border_b_1()
-                    .border_color(line)
                     .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w(px(160.))
-                            .child(div().font_medium().child(format!(
-                                "{} of {} tokens",
-                                tokens_words(used),
-                                tokens_words(self.budget)
-                            )))
+                        div().size(px(14.)).rounded(px(3.)).bg(blue).child(
+                            div()
+                                .ml(px(7.))
+                                .h_full()
+                                .rounded_r(px(3.))
+                                .bg(blue.opacity(0.5)),
+                        ),
+                    )
+                    .child(div().text_body_large().font_medium().child("Context"))
+                    .children(picker)
+                    .child(div().flex_1())
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .text_body()
                             .child(
                                 div()
-                                    .text_caption()
-                                    .text_color(if over { theme_danger(cx) } else { quiet })
-                                    .child(if over {
-                                        format!("Over by {}", tokens_words(used - self.budget))
-                                    } else if after {
-                                        format!("Compaction wins back {}", tokens_words(saved))
-                                    } else {
-                                        format!(
-                                            "{} free, compaction could win back {}",
-                                            tokens_words(free),
-                                            tokens_words(saved)
-                                        )
-                                    }),
-                            ),
+                                    .text_color(if over { theme_danger(cx) } else { ink })
+                                    .font_medium()
+                                    .child(tokens_words(used)),
+                            )
+                            .child(div().text_color(quiet).child(format!(
+                                "/ {}",
+                                tokens_words(self.budget).replace(".0", "")
+                            ))),
+                    )
+                    .child(
+                        div()
+                            .px_1p5()
+                            .rounded(px(5.))
+                            .bg(chip)
+                            .text_caption()
+                            .font_medium()
+                            .text_color(if over { theme_danger(cx) } else { quiet })
+                            .child(format!("{percent}%")),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .p_1()
+                    .h(px(280.))
+                    .gap_1()
+                    .rounded(radius_lg)
+                    .border_1()
+                    .border_color(hairline)
+                    .bg(fill)
+                    .shadow(resting_shadow(cx))
+                    .children(columns)
+                    .when(free > 0, |this| {
+                        this.child(
+                            div()
+                                .id(ElementId::NamedChild(self.id.clone().into(), "free".into()))
+                                .relative()
+                                .flex_basis(relative(free as f32 / scale))
+                                .flex_grow(free as f32)
+                                .h_full()
+                                .overflow_hidden()
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_dashed()
+                                .border_color(line)
+                                .bg(tray)
+                                .cursor_pointer()
+                                .press_tint(cx)
+                                .key_stop_inside(cx)
+                                .role(Role::Button)
+                                .aria_label(format!("Free, {} tokens", tokens_words(free)))
+                                .on_click(move |_, window, cx| {
+                                    if let Some(select) = &select_free {
+                                        select(None, window, cx);
+                                    }
+                                })
+                                .child(
+                                    canvas(
+                                        |_, _, _| {},
+                                        move |bounds, _, window, _| {
+                                            paint_hatch(bounds, line.opacity(0.6), window)
+                                        },
+                                    )
+                                    .absolute()
+                                    .inset_0(),
+                                )
+                                .child(
+                                    v_flex()
+                                        .relative()
+                                        .px_2()
+                                        .py_1p5()
+                                        .child(div().text_body().text_color(quiet).child("Free"))
+                                        .child(
+                                            div()
+                                                .text_caption()
+                                                .text_color(quiet.opacity(0.75))
+                                                .child(tokens_words(free)),
+                                        ),
+                                ),
+                        )
+                    }),
+            )
+            .child(
+                h_flex()
+                    .gap_3()
+                    .flex_wrap()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(200.))
+                            .text_body()
+                            .text_color(quiet)
+                            .child(if self.selected.is_some() {
+                                detail
+                            } else if over {
+                                format!("Over by {}", tokens_words(used - self.budget))
+                            } else if after {
+                                format!("After compaction: {} won back.", tokens_words(saved))
+                            } else {
+                                format!(
+                                    "Compaction could win back {}; compare before and after here.",
+                                    tokens_words(saved)
+                                )
+                            }),
                     )
                     .child(
                         h_flex()
@@ -367,46 +616,8 @@ impl RenderOnce for ContextTreemap {
             )
             .child(
                 h_flex()
-                    .m_3()
-                    .h(px(240.))
-                    .gap_0p5()
-                    .children(columns)
-                    .when(free > 0, |this| {
-                        this.child(
-                            div()
-                                .id(ElementId::NamedChild(self.id.clone().into(), "free".into()))
-                                .flex_basis(relative(free as f32 / scale))
-                                .flex_grow(free as f32)
-                                .h_full()
-                                .rounded(radius)
-                                .border_1()
-                                .border_dashed()
-                                .border_color(line)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_caption()
-                                .text_color(quiet)
-                                .cursor_pointer()
-                                .press_tint(cx)
-                                .key_stop_inside(cx)
-                                .role(Role::Button)
-                                .aria_label(format!("Free, {} tokens", tokens_words(free)))
-                                .on_click(move |_, window, cx| {
-                                    if let Some(select) = &select_free {
-                                        select(None, window, cx);
-                                    }
-                                })
-                                .child(format!("Free {}", tokens_words(free))),
-                        )
-                    }),
-            )
-            .child(
-                h_flex()
                     .flex_wrap()
                     .gap_3()
-                    .px_4()
-                    .pb_2()
                     .text_caption()
                     .text_color(quiet)
                     .children(groups.iter().enumerate().map(|(gx, (kind, total))| {
@@ -416,20 +627,10 @@ impl RenderOnce for ContextTreemap {
                                 div()
                                     .size(px(8.))
                                     .rounded(px(2.))
-                                    .bg(palette[gx % palette.len()].opacity(0.6)),
+                                    .bg(palette[gx % palette.len()].opacity(0.5)),
                             )
                             .child(format!("{kind} {}", tokens_words(*total)))
                     })),
-            )
-            .child(
-                div()
-                    .px_4()
-                    .py_2()
-                    .border_t_1()
-                    .border_color(line)
-                    .text_caption()
-                    .text_color(quiet)
-                    .child(detail),
             )
             .refine_style(&self.style)
     }

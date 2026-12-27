@@ -7,13 +7,14 @@ use crate::Story;
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, Render, SharedString, Window,
 };
-use isonomic_ui_extra::context_treemap::{ContextBlock, ContextTreemap};
+use isonomic_ui_extra::context_treemap::{ContextAgent, ContextBlock, ContextTreemap};
 
 /// A bookkeeping assistant's context in the middle of a close. The story
 /// keeps the view and the selection.
 pub struct ContextTreemapStory {
     after: bool,
     selected: Option<SharedString>,
+    agent: SharedString,
 }
 
 fn blocks() -> Vec<ContextBlock> {
@@ -39,6 +40,7 @@ impl ContextTreemapStory {
         cx.new(|_| Self {
             after: false,
             selected: Some("ledger".into()),
+            agent: "closer".into(),
         })
     }
 }
@@ -60,8 +62,27 @@ impl Story for ContextTreemapStory {
 impl Render for ContextTreemapStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let select = cx.entity();
+        let pick = cx.entity();
+        let budget = if self.agent == "closer" {
+            160_000
+        } else {
+            200_000
+        };
         let view = cx.entity();
-        ContextTreemap::new("close-context", blocks(), 160_000)
+        ContextTreemap::new("close-context", blocks(), budget)
+            .agents(
+                vec![
+                    ContextAgent::new("closer", "Month-end closer", 160_000),
+                    ContextAgent::new("auditor", "Audit helper", 200_000),
+                ],
+                self.agent.clone(),
+            )
+            .on_agent(move |id, _, cx| {
+                pick.update(cx, |this, cx| {
+                    this.agent = id.clone();
+                    cx.notify();
+                })
+            })
             .after(self.after)
             .selected(self.selected.clone())
             .on_select(move |id, _, cx| {
