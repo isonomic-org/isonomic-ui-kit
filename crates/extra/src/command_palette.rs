@@ -12,7 +12,7 @@
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, StyledExt as _, h_flex,
+    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, h_flex,
     input::{Input, InputEvent, InputState},
     key_hint::KeyHint,
     look, v_flex,
@@ -26,7 +26,7 @@ use isonomic_ui::{
 
 use isonomic_ui::TestSupportExt as _;
 
-use crate::common::lifted_shadow;
+use crate::common::{KeyStopExt as _, focus_ring_shadow, lifted_shadow};
 
 /// One command.
 #[derive(Debug, Clone, PartialEq)]
@@ -400,7 +400,7 @@ impl CommandPalette {
 }
 
 impl Render for CommandPalette {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -413,6 +413,7 @@ impl Render for CommandPalette {
         let row_height = self.options.row_height;
         let field_focus = self.field.focus_handle(cx);
         let hold_focus = self.options.hold_focus;
+        let field_ring = field_focus.is_focused(window) && window.last_input_was_keyboard();
         let footer_hints: Vec<SharedString> =
             self.options.footer_hints.clone().unwrap_or_else(|| {
                 vec![
@@ -461,6 +462,12 @@ impl Render for CommandPalette {
                             .when(selected == Some(ix), |this| this.bg(chip))
                             .when(!off, |this| this.cursor_pointer())
                             .when(!off && selected != Some(ix), |this| this.press_tint(cx))
+                            .when(!off && selected == Some(ix), |this| {
+                                this.press_tint_on(chip, cx)
+                            })
+                            // Tab moves from row to row, unless the palette
+                            // holds the keyboard in its field.
+                            .when(!hold_focus, |this| this.key_stop_inside(cx))
                             .aria_selected(selected == Some(ix))
                             .role(Role::ListBoxOption)
                             .aria_label(match &command.unavailable {
@@ -480,14 +487,11 @@ impl Render for CommandPalette {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .size(px(24.))
-                                    .rounded(px(6.))
-                                    .bg(fill)
-                                    .shadow(look::surface::resting(cx))
+                                    .size(px(20.))
                                     .child(
                                         Icon::default()
                                             .path(path)
-                                            .size(px(14.))
+                                            .size(px(16.))
                                             .text_color(if off { quiet } else { ink }),
                                     )
                             }))
@@ -502,7 +506,6 @@ impl Render for CommandPalette {
                                                 div()
                                                     .min_w_0()
                                                     .truncate()
-                                                    .font_medium()
                                                     .when(off, |this| this.text_color(quiet))
                                                     .child(command.name.clone()),
                                             )
@@ -581,32 +584,43 @@ impl Render for CommandPalette {
                 }
             }))
             .child(
-                div().p_2().border_b_1().border_color(line).child(
-                    Input::new(&self.field)
-                        .appearance(false)
-                        .with_size(self.options.input_size)
-                        .prefix(Icon::new(IconName::Search).small().text_color(quiet))
-                        .when(self.options.escape_hint, |this| {
-                            // The word, on every platform: a key chip would
-                            // draw the escape symbol on some.
-                            this.suffix(
-                                div()
-                                    .id("palette-escape-hint")
-                                    .role(Role::Label)
-                                    .aria_label("Escape")
-                                    .flex_none()
-                                    .px_1()
-                                    .py_0p5()
-                                    .rounded(px(3.))
-                                    .border_1()
-                                    .border_color(line)
-                                    .bg(fill)
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child("Esc"),
-                            )
-                        }),
-                ),
+                div()
+                    .id("palette-field")
+                    .p_2()
+                    .rounded_t(theme.radius_lg)
+                    .border_b_1()
+                    .border_color(line)
+                    .press_tint(cx)
+                    .cursor_text()
+                    .when(field_ring, |this| {
+                        this.shadow(vec![focus_ring_shadow(true, cx)])
+                    })
+                    .child(
+                        Input::new(&self.field)
+                            .appearance(false)
+                            .with_size(self.options.input_size)
+                            .prefix(Icon::new(IconName::Search).small().text_color(quiet))
+                            .when(self.options.escape_hint, |this| {
+                                // The word, on every platform: a key chip would
+                                // draw the escape symbol on some.
+                                this.suffix(
+                                    div()
+                                        .id("palette-escape-hint")
+                                        .role(Role::Label)
+                                        .aria_label("Escape")
+                                        .flex_none()
+                                        .px_1()
+                                        .py_0p5()
+                                        .rounded(px(3.))
+                                        .border_1()
+                                        .border_color(line)
+                                        .bg(fill)
+                                        .text_caption()
+                                        .text_color(quiet)
+                                        .child("Esc"),
+                                )
+                            }),
+                    ),
             )
             .child(
                 v_flex()
