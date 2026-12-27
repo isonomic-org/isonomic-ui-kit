@@ -29,31 +29,37 @@ pub struct CatchUpSummaryStory {
 fn items() -> Vec<CatchUpItem> {
     use CatchUpKind::*;
     vec![
-        CatchUpItem::new("approve", NeedsYou, "Supplier run")
-            .detail("Waiting on: pay all 9 bills or hold the two over budget?")
-            .action("Decide"),
-        CatchUpItem::new("reply", NeedsYou, "Payment plan")
-            .detail("Waiting on: offer Northwind Dental three months or six?")
-            .action("Decide"),
-        CatchUpItem::new("cards", Failed, "Card matches")
-            .detail("Failed: the March ledger is locked, 201 lines waiting")
-            .action("Retry"),
-        CatchUpItem::new("recon", Done, "Bank reconciliation")
-            .detail("Matched all 61 operating account lines")
-            .action("Open"),
-        CatchUpItem::new("reminders", Done, "Payment reminders")
-            .detail("Sent 5 of 7, two bounced")
-            .action("Open"),
-        CatchUpItem::new("payroll", Done, "Payroll draft")
-            .detail("Ready for Friday")
-            .action("Open"),
-        CatchUpItem::new("vat", Done, "VAT return")
-            .detail("Filed for the first quarter")
-            .action("Open"),
-        CatchUpItem::new("note", Note, "Budget")
-            .detail("Spend today is $0.84 of the $5 daily budget"),
+        CatchUpItem::new("approve", NeedsYou, "Supplier run").action("Decide"),
+        CatchUpItem::new("reply", NeedsYou, "Payment plan").action("Decide"),
+        CatchUpItem::new("cards", Failed, "Card matches").action("Retry"),
+        CatchUpItem::new("recon", Done, "Bank reconciliation").action("Open"),
+        CatchUpItem::new("reminders", Done, "Payment reminders").action("Open"),
+        CatchUpItem::new("payroll", Done, "Payroll draft").action("Open"),
+        CatchUpItem::new("vat", Done, "VAT return").action("Open"),
+        CatchUpItem::new("note", Note, "Budget"),
     ]
 }
+
+/// The quiet line under each item, by item id.
+const DETAILS: &[(&str, &str)] = &[
+    (
+        "approve",
+        "Waiting on: pay all 9 bills or hold the two over budget?",
+    ),
+    (
+        "reply",
+        "Waiting on: offer Northwind Dental three months or six?",
+    ),
+    (
+        "cards",
+        "Failed: the March ledger is locked, 201 lines waiting",
+    ),
+    ("recon", "Matched all 61 operating account lines"),
+    ("reminders", "Sent 5 of 7, two bounced"),
+    ("payroll", "Ready for Friday"),
+    ("vat", "Filed for the first quarter"),
+    ("note", "Spend today is $0.84 of the $5 daily budget"),
+];
 
 impl CatchUpSummaryStory {
     /// Create the story view.
@@ -108,7 +114,12 @@ impl Render for CatchUpSummaryStory {
                     .child("On it. I\u{2019}ll split it into tasks and keep going while you\u{2019}re out."),
             )
             .child(
-                CatchUpSummary::new("lunch", "2 h 10 min", items())
+                DETAILS
+                    .iter()
+                    .fold(
+                        CatchUpSummary::new("lunch", "2 h 10 min", items()),
+                        |summary, (item, text)| summary.detail(*item, *text),
+                    )
                     .folded(self.folded)
                     .on_fold(move |_, cx| {
                         fold.update(cx, |this, cx| {

@@ -400,12 +400,13 @@ struct GridState {
     legend_width: f32,
 }
 
-/// The legend takes two columns once the card is at least this wide.
-const TWO_COLUMN_WIDTH: f32 = 560.;
+/// The card's default width cap. The legend keeps one column up to it and
+/// takes two once a card is made wider than it through its style.
+const CARD_MAX_WIDTH: f32 = 448.;
 
 /// How many columns the legend takes in a card `width` wide.
 fn legend_columns(width: f32) -> u16 {
-    if width >= TWO_COLUMN_WIDTH { 2 } else { 1 }
+    if width > CARD_MAX_WIDTH { 2 } else { 1 }
 }
 
 /// Mixes two colours channel by channel in RGB, so a fade between two hues
@@ -1030,6 +1031,7 @@ impl RenderOnce for ContextUsageGrid {
         let action = self.action.map(|(label, handler)| {
             Button::new(part("action"))
                 .outline()
+                .accessibility_label(label.clone())
                 .child(
                     h_flex()
                         .gap_1p5()
@@ -1042,7 +1044,7 @@ impl RenderOnce for ContextUsageGrid {
 
         panel(cx)
             .id(self.id.clone())
-            .max_w(px(448.))
+            .max_w(px(CARD_MAX_WIDTH))
             .text_color(ink)
             .text_body()
             .role(isonomic_ui::Role::Group)
@@ -1212,8 +1214,8 @@ mod tests {
     #[test]
     fn the_legend_takes_two_columns_on_a_wide_card() {
         assert_eq!(legend_columns(0.), 1);
-        assert_eq!(legend_columns(448.), 1);
-        assert_eq!(legend_columns(559.), 1);
+        assert_eq!(legend_columns(CARD_MAX_WIDTH), 1);
+        assert_eq!(legend_columns(CARD_MAX_WIDTH + 1.), 2);
         assert_eq!(legend_columns(560.), 2);
     }
 

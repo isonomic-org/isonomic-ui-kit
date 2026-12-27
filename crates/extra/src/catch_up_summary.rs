@@ -70,8 +70,6 @@ pub struct CatchUpItem {
     pub text: SharedString,
     /// When, as written.
     pub when: SharedString,
-    /// A quiet line under it: what it waits on, or what came of it.
-    pub detail: SharedString,
     /// The jump button's label, if it has one.
     pub action: Option<SharedString>,
 }
@@ -88,7 +86,6 @@ impl CatchUpItem {
             kind,
             text: text.into(),
             when: SharedString::default(),
-            detail: SharedString::default(),
             action: None,
         }
     }
@@ -96,12 +93,6 @@ impl CatchUpItem {
     /// Say when it happened.
     pub fn when(mut self, when: impl Into<SharedString>) -> Self {
         self.when = when.into();
-        self
-    }
-
-    /// Add a quiet line under it, such as what it waits on.
-    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
-        self.detail = detail.into();
         self
     }
 
@@ -144,6 +135,10 @@ pub struct CatchUpSummary {
     away: SharedString,
     summary: SharedString,
     items: Vec<CatchUpItem>,
+    /// Quiet lines under items, by item id. Kept here rather than on
+    /// [`CatchUpItem`], whose fields are all public, so an item written out
+    /// field by field still builds.
+    details: Vec<(SharedString, SharedString)>,
     folded: bool,
     on_fold: Option<Handler>,
     on_open: Option<ItemHandler>,
@@ -163,6 +158,7 @@ impl CatchUpSummary {
             away: away.into(),
             summary: SharedString::default(),
             items,
+            details: Vec::new(),
             folded: false,
             on_fold: None,
             on_open: None,
@@ -173,6 +169,17 @@ impl CatchUpSummary {
     /// A sentence that sums it up.
     pub fn summary(mut self, text: impl Into<SharedString>) -> Self {
         self.summary = text.into();
+        self
+    }
+
+    /// Add a quiet line under the item with this id, such as what it waits
+    /// on or what came of it.
+    pub fn detail(mut self, item: impl Into<SharedString>, text: impl Into<SharedString>) -> Self {
+        let (item, text) = (item.into(), text.into());
+        match self.details.iter_mut().find(|(id, _)| *id == item) {
+            Some((_, slot)) => *slot = text,
+            None => self.details.push((item, text)),
+        }
         self
     }
 
@@ -314,9 +321,15 @@ impl RenderOnce for CatchUpSummary {
                 let tone = item.kind.tone();
                 let open = self.on_open.clone();
                 let id = item.id.clone();
-                let detail: SharedString = match (item.detail.is_empty(), item.when.is_empty()) {
-                    (false, false) => format!("{} \u{b7} {}", item.detail, item.when).into(),
-                    (false, true) => item.detail.clone(),
+                let note = self
+                    .details
+                    .iter()
+                    .find(|(id, _)| *id == item.id)
+                    .map(|(_, text)| text.clone())
+                    .unwrap_or_default();
+                let detail: SharedString = match (note.is_empty(), item.when.is_empty()) {
+                    (false, false) => format!("{note} \u{b7} {}", item.when).into(),
+                    (false, true) => note,
                     (true, _) => item.when.clone(),
                 };
                 h_flex()

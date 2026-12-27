@@ -618,8 +618,12 @@ impl DecisionTable {
                 }
             }
             "escape" if self.card.is_some() => self.card = None,
-            // With no card open, Escape lets go of the table.
-            "escape" => window.blur(cx),
+            // With no card open, Escape lets go of the table and keeps going
+            // up, so a dialog holding the table can still close.
+            "escape" => {
+                window.blur(cx);
+                return;
+            }
             _ => return,
         }
         cx.stop_propagation();

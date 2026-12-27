@@ -45,7 +45,7 @@ use isonomic_ui::{
     Subscription, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{wire_port, wire_stroke};
+use crate::common::{KeyStopExt as _, wire_port, wire_stroke};
 
 /// Below this width the figure cards stack two by two.
 const FOUR_ACROSS: f32 = 760.;
@@ -740,12 +740,17 @@ impl ClientContext {
                                             .text_color(look::ink::icon(cx)),
                                     ),
                                 )
+                                .accessibility_label("Switch client")
                                 .dropdown_menu(move |mut menu, _, _| {
                                     for client in &clients {
                                         let id = client.id.clone();
                                         let entity = entity.clone();
                                         menu = menu.item(
                                             PopupMenuItem::new(client.name.clone())
+                                                .id(SharedString::from(format!(
+                                                    "client-{}",
+                                                    client.id
+                                                )))
                                                 .checked(client.id == current)
                                                 .on_click(move |_, _, cx| {
                                                     let id = id.clone();
@@ -812,8 +817,6 @@ impl ClientContext {
                 let stop = self.stop(&format!("fig-{id}"));
                 let focused = stop.as_ref().is_some_and(|h| h.is_focused(window))
                     && window.last_input_was_keyboard();
-                let key_focus = stop.clone();
-                let key_id = figure.id.clone();
                 let (_, held) = isonomic_ui::component::press_fills(fill, cx);
                 v_flex()
                     .id(key)
@@ -844,21 +847,6 @@ impl ClientContext {
                     .cursor_pointer()
                     .active(move |s| s.bg(held))
                     .on_hover(on_hover)
-                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        let key = event.keystroke.key.as_str();
-                        if !matches!(key, "enter" | "space")
-                            || !key_focus.as_ref().is_some_and(|h| h.is_focused(window))
-                        {
-                            return;
-                        }
-                        cx.stop_propagation();
-                        this.picked = if this.picked.as_ref() == Some(&key_id) {
-                            None
-                        } else {
-                            Some(key_id.clone())
-                        };
-                        cx.notify();
-                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.picked = if this.picked.as_ref() == Some(&id) {
                             None
@@ -933,6 +921,8 @@ impl ClientContext {
                                 h_flex()
                                     .id(self.key(format!("chip-{owner}-{ix}")))
                                     .role(Role::Link)
+                                    .aria_label(format!("Open {run}"))
+                                    .key_stop(cx)
                                     .cursor_pointer()
                                     .hover(move |s| s.bg(hover))
                                     .active(move |s| s.bg(held))
@@ -1015,6 +1005,8 @@ impl ClientContext {
                                 .cursor_pointer()
                                 .press_tint(cx)
                                 .role(Role::Link)
+                                .aria_label(format!("Open {report}"))
+                                .key_stop(cx)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.open_report_named(&jump, cx)
                                 })),
@@ -1142,11 +1134,15 @@ impl ClientContext {
             .gap(px(8.))
             .child(
                 div().w(px(180.)).min_w_0().child(
-                    Input::new(&self.search).small().prefix(
-                        Icon::new(AssetIcon::Search)
-                            .size(px(14.))
-                            .text_color(look::ink::icon(cx)),
-                    ),
+                    Input::new(&self.search)
+                        .id(self.key("find"))
+                        .accessibility_label("Find in context")
+                        .small()
+                        .prefix(
+                            Icon::new(AssetIcon::Search)
+                                .size(px(14.))
+                                .text_color(look::ink::icon(cx)),
+                        ),
                 ),
             )
             .child(
@@ -1168,6 +1164,10 @@ impl ClientContext {
                             let entity = entity.clone();
                             menu = menu.item(
                                 PopupMenuItem::new(choice.map_or("All", |k| k.plural()))
+                                    .id(SharedString::from(format!(
+                                        "kind-{}",
+                                        choice.map_or("all", |k| k.plural())
+                                    )))
                                     .checked(kind == choice)
                                     .on_click(move |_, _, cx| {
                                         _ = entity.update(cx, |this, cx| {

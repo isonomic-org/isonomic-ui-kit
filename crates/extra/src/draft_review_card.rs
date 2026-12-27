@@ -395,11 +395,9 @@ impl DraftReviewCard {
                 self.stop_editing(cx);
                 cx.stop_propagation();
             }
-            // Outside the editor, Escape lets go of the card.
-            "escape" => {
-                window.blur(cx);
-                cx.stop_propagation();
-            }
+            // Outside the editor, Escape lets go of the card and keeps going
+            // up, so a dialog holding the card can still close.
+            "escape" => window.blur(cx),
             // The editor sends on its own; from anywhere else in the card the
             // same keys send too.
             "enter" if !self.editing && keys.modifiers.secondary(cx) => {
@@ -581,12 +579,14 @@ impl Render for DraftReviewCard {
                     for (ix, contact) in contacts.iter().enumerate() {
                         let this = this.clone();
                         let label = format!("{}  {}", contact.name, contact.address);
-                        menu =
-                            menu.item(PopupMenuItem::new(label).checked(ix == current).on_click(
-                                move |_, _, cx| {
+                        menu = menu.item(
+                            PopupMenuItem::new(label)
+                                .id(("contact", ix))
+                                .checked(ix == current)
+                                .on_click(move |_, _, cx| {
                                     this.update(cx, |this, cx| this.set_recipient(ix, cx))
-                                },
-                            ));
+                                }),
+                        );
                     }
                     menu
                 })
@@ -679,6 +679,7 @@ impl Render for DraftReviewCard {
                 .outline()
                 .h(px(30.))
                 .px_2p5()
+                .accessibility_label(tone.label.clone())
                 .child(
                     div()
                         .text_body_large()
@@ -790,6 +791,7 @@ impl Render for DraftReviewCard {
                         .outline()
                         .h(px(30.))
                         .px_3()
+                        .accessibility_label("Discard")
                         .child(div().text_body_large().font_medium().child("Discard"))
                         .disabled(sending)
                         .on_click(cx.listener(|this, _, _, cx| this.discard(cx))),
@@ -799,6 +801,7 @@ impl Render for DraftReviewCard {
                         .primary()
                         .h(px(30.))
                         .px_3()
+                        .accessibility_label("Send email")
                         .child(div().text_body_large().font_medium().child("Send email"))
                         .disabled(sending || to.is_none())
                         .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
