@@ -5,14 +5,15 @@
 //!
 //! The first and last pages always show, with the current page and its
 //! neighbours between them. A gap of one page shows that page; a longer gap
-//! shows "…". Previous and next turn off at the ends, and an optional size
-//! menu changes how many rows a page holds.
+//! shows "…". The current page sits on a soft grey fill. Previous and next
+//! turn off at the ends, and an optional "Rows per page" select, left of the
+//! range, changes how many rows a page holds.
 
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     menu::{DropdownMenu as _, PopupMenuItem},
@@ -20,6 +21,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, Role, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 /// How many pages hold `total` rows, never fewer than one.
@@ -147,6 +149,7 @@ fn go(
 impl RenderOnce for PageNavigator {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = cx.theme().muted_foreground;
+        let ink = cx.theme().foreground;
         let pages = page_count(self.total, self.per_page);
         let page = self.page.clamp(1, pages);
         let child = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
@@ -154,7 +157,7 @@ impl RenderOnce for PageNavigator {
         let mut buttons: Vec<isonomic_ui::AnyElement> = Vec::new();
         buttons.push(
             Button::new(child("prev".into()))
-                .xsmall()
+                .small()
                 .ghost()
                 .icon(IconName::ChevronLeft)
                 .accessibility_label("Previous page")
@@ -169,11 +172,13 @@ impl RenderOnce for PageNavigator {
             match slot {
                 Some(p) => {
                     let button = Button::new(child(format!("page-{p}")))
-                        .xsmall()
+                        .small()
+                        .min_w(px(28.))
                         .label(p.to_string());
                     let button = if p == page {
                         button
-                            .primary()
+                            .ghost()
+                            .selected(true)
                             .accessibility_label(format!("Page {p}, current"))
                     } else {
                         button
@@ -198,7 +203,7 @@ impl RenderOnce for PageNavigator {
         }
         buttons.push(
             Button::new(child("next".into()))
-                .xsmall()
+                .small()
                 .ghost()
                 .icon(IconName::ChevronRight)
                 .accessibility_label("Next page")
@@ -212,9 +217,10 @@ impl RenderOnce for PageNavigator {
             let current = self.per_page;
             let pick = self.on_per_page.clone();
             Button::new(child("size".into()))
-                .xsmall()
-                .ghost()
-                .label(format!("{current} per page"))
+                .small()
+                .outline()
+                .label(current.to_string())
+                .dropdown_caret(true)
                 .accessibility_label(format!("Rows per page: {current}"))
                 .dropdown_menu(move |menu, _, _| {
                     sizes.iter().fold(menu, |menu, size| {
@@ -245,8 +251,23 @@ impl RenderOnce for PageNavigator {
                     .gap_2()
                     .text_body()
                     .text_color(quiet)
-                    .child(range_label(page, self.per_page, self.total))
-                    .children(size_menu),
+                    .when_some(size_menu, |this, menu| {
+                        this.child("Rows per page")
+                            .child(menu)
+                            .child(div().w(px(12.)))
+                    })
+                    .child({
+                        // The row numbers read in ink, the joining "of" stays quiet.
+                        let label = range_label(page, self.per_page, self.total);
+                        match label.split_once(" of ") {
+                            Some((rows, total)) => h_flex()
+                                .gap_1()
+                                .child(div().text_color(ink).child(rows.to_string()))
+                                .child("of")
+                                .child(div().text_color(ink).child(total.to_string())),
+                            None => h_flex().child(label),
+                        }
+                    }),
             )
             .child(h_flex().gap_0p5().children(buttons))
             .refine_style(&self.style)

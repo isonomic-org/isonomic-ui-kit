@@ -274,6 +274,49 @@ fn a_frozen_permission_has_nothing_to_press(cx: &mut TestAppContext) {
 }
 
 #[isonomic_ui::test]
+fn a_read_only_request_shows_the_ask_with_nothing_to_press(cx: &mut TestAppContext) {
+    let denied: Log = Rc::default();
+    let log = denied.clone();
+    let window = show(cx, move || {
+        let log = log.clone();
+        v_stack(vec![
+            ApprovalCard::new("card", "Send the newsletter")
+                .detail("To", "2,400 readers")
+                .expires_in(std::time::Duration::from_secs(1))
+                .read_only(true)
+                .on_deny(move |_, _, _| log.borrow_mut().push("denied".into()))
+                .into_any_element(),
+            PermissionPrompt::new("prompt", "Helper", "push to main")
+                .read_only(true)
+                .into_any_element(),
+        ])
+    });
+    act(window, cx, |window, _| {
+        assert!(window.try_find(pair("card", "approve")).is_none());
+        assert!(window.try_find(pair("card", "deny")).is_none());
+        assert!(window.try_find(pair("card", "always")).is_none());
+        assert!(window.try_find(pair("prompt", "allow")).is_none());
+        assert!(window.try_find(pair("prompt", "deny")).is_none());
+        assert!(window.try_find(pair("prompt", "scopes")).is_none());
+        assert_eq!(
+            window
+                .find_by_label("Helper wants to push to main")
+                .description(),
+            Some("Read only")
+        );
+    });
+    // The shortcuts answer nothing, and the request never runs out here.
+    act(window, cx, |window, cx| {
+        window.press("escape", cx);
+        window.press("secondary-enter", cx);
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    cx.run_until_parked();
+    assert!(denied.borrow().is_empty(), "{:?}", denied.borrow());
+}
+
+#[isonomic_ui::test]
 fn an_expired_or_withdrawn_approval_is_not_drawn_as_a_denial(cx: &mut TestAppContext) {
     let window = show(cx, || {
         v_stack(vec![

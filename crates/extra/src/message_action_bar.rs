@@ -40,10 +40,6 @@ use isonomic_ui::{
 
 /// How long the row says thanks before it folds away.
 const THANKS_FOR: Duration = Duration::from_millis(1600);
-/// How strong the bar rests before the pointer comes near: faint enough to
-/// stay out of the way, firm enough that its quietest icon keeps 3:1.
-const REST_OPACITY: f32 = 0.85;
-
 /// One of the actions the bar can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageAction {
@@ -558,6 +554,17 @@ fn equalizer(color: Hsla, still: bool) -> impl IntoElement {
         }))
 }
 
+/// How strongly the bar is painted until it is pointed at.
+const REST_OPACITY: f32 = 0.85;
+
+/// The ink of the "2 / 2" between the pager's arrows. It is information, so
+/// it starts firmer by what the resting bar takes away and reads as the muted
+/// ink, past 4.5:1, without a pointer.
+fn count_ink(cx: &App) -> Hsla {
+    let ink = look::ink::muted(cx);
+    ink.alpha((ink.a / REST_OPACITY).min(1.))
+}
+
 impl RenderOnce for MessageActionBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
@@ -817,12 +824,7 @@ impl RenderOnce for MessageActionBar {
                     div()
                         .px_0p5()
                         .text_caption()
-                        // The bar rests at 0.85, so the counter starts that much
-                        // firmer and reads as the muted ink, past 4.5:1, at rest.
-                        .text_color({
-                            let ink = look::ink::muted(cx);
-                            ink.alpha((ink.a / REST_OPACITY).min(1.))
-                        })
+                        .text_color(count_ink(cx))
                         .child(format!("{} / {count}", version + 1)),
                 ))
                 .child(
@@ -1170,6 +1172,25 @@ impl RenderOnce for MessageActionBar {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contrast_color_picker::contrast_ratio;
+
+    #[isonomic_ui::test]
+    fn the_pager_count_reads_while_the_bar_rests(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::component::{Theme, ThemeMode};
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let page = cx.theme().background;
+                let ink = count_ink(cx);
+                let painted = page
+                    .to_rgb()
+                    .blend(ink.alpha(ink.a * REST_OPACITY).to_rgb());
+                let ratio = contrast_ratio(painted.into(), page);
+                assert!(ratio >= 4.5, "{mode:?}: {ratio:.2}:1");
+            });
+        }
+    }
 
     #[isonomic_ui::test]
     fn the_quietest_icon_keeps_three_to_one_at_rest(cx: &mut isonomic_ui::TestAppContext) {
@@ -1186,8 +1207,7 @@ mod tests {
                 b: mix(quiet.b, page.b),
                 a: 1.,
             };
-            let ratio =
-                crate::contrast_color_picker::contrast_ratio(arrow.into(), cx.theme().background);
+            let ratio = contrast_ratio(arrow.into(), cx.theme().background);
             assert!(ratio >= 3., "quiet icon at {ratio}:1");
         });
     }

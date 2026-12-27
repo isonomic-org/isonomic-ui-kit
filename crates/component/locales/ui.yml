@@ -691,6 +691,13 @@ Table:
     zh-HK: 按 %{column} 排序
     zh-TW: 依 %{column} 排序
 Chart:
+  label:
+    en: "Chart"
+    pt-BR: "Gráfico"
+    ru: "Диаграмма"
+    zh-CN: "图表"
+    zh-HK: "圖表"
+    zh-TW: "圖表"
   open:
     en: Open
     pt-BR: "Abertura"

@@ -32,7 +32,7 @@ from the theme (`cx.theme()`); nothing hard-codes a colour, radius or duration.
 |---|---|---|
 | Background | `#ffffff` | `#121213` |
 | Foreground (ink) | `#1f1f1f` | `#e8e8e8` |
-| Muted foreground | `#707070` | `#8a8a8b` |
+| Muted foreground | `#6e6e6e` | `#8f8f90` |
 | Border | black 8% | white 14% |
 | Input border | black 13% | white 20% |
 | Muted fill | black 3% | white 4% |
@@ -57,10 +57,10 @@ The primary action is ink on the surface, not a brand hue.
 
 | Token | Light | Dark |
 |---|---|---|
-| Danger | `#c4320a` | `#ff8a7a` |
-| Warning | `#b25e00` | `#ffb35c` |
-| Success | `#1b8049` | `#7dcf9f` |
-| Info | `#0070d6` | `#4fb0fe` |
+| Danger | `#ac2c09` | `#ff8a7a` |
+| Warning | `#9e5300` | `#ffb35c` |
+| Success | `#197744` | `#7dcf9f` |
+| Info | `#0069c9` | `#4fb0fe` |
 | Text on status | `#ffffff` | `#161618` |
 
 ### Selection and focus

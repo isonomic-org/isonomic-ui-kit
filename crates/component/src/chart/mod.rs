@@ -24,14 +24,17 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, ElementId, Hsla, IntoElement, ParentElement as _, Pixels,
-    SharedString, Size, TextAlign, Window, point, px,
+    AnyElement, App, Bounds, ContentMask, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Role, SharedString, Size, StatefulInteractiveElement as _,
+    Styled as _, TextAlign, Window, div, point, prelude::FluentBuilder as _, px,
 };
+use isonomic_ui_base::TestSupportExt as _;
+use rust_i18n::t;
 
 use crate::{
     ActiveTheme,
     plot::{
-        AxisLabelPlacement, AxisText, Grid, PlotAppear, PlotLabel,
+        AxisLabelPlacement, AxisText, Grid, Plot, PlotAppear, PlotElement, PlotLabel,
         label::{TEXT_GAP, TEXT_HEIGHT, TEXT_SIZE, Text, measure_text_width},
         scale::{PlotValue, Scale, ScaleBand, ScaleLinear, ScalePoint},
         tooltip::Tooltip,
@@ -55,6 +58,26 @@ use crate::{
 #[track_caller]
 pub(crate) fn caller_id() -> ElementId {
     ElementId::CodeLocation(*Location::caller())
+}
+
+/// A chart as an element: the plot inside an image that carries the app's
+/// name and description, so a screen reader does not pass over it.
+pub(crate) fn accessible_chart<P: Plot + 'static>(
+    plot: P,
+    id: ElementId,
+    label: Option<SharedString>,
+    description: Option<SharedString>,
+) -> AnyElement {
+    let label = label.unwrap_or_else(|| t!("Chart.label").to_string().into());
+    div()
+        .id(id)
+        .role(Role::Image)
+        .aria_label(label)
+        .when_some(description, |this, text| this.aria_description(text))
+        .test_support()
+        .size_full()
+        .child(PlotElement::new(plot))
+        .into_any_element()
 }
 
 /// A chart's appear: whether its data draws in the first time it is painted,

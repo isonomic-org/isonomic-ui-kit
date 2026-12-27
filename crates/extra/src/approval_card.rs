@@ -6,6 +6,9 @@
 //! The card names the action, says how risky it is and previews what will
 //! happen. Approve and Deny have shortcuts, a request can expire on its own,
 //! and once decided the card folds into one resolved row.
+//!
+//! A read-only card, for a view that cannot act such as an old chat opened to
+//! read, shows what was asked with no buttons, no shortcuts and no countdown.
 
 use std::{
     rc::Rc,
@@ -108,6 +111,7 @@ pub struct ApprovalCard {
     on_approve: Option<ApproveHandler>,
     on_deny: Option<DenyHandler>,
     on_edit: Option<Handler>,
+    read_only: bool,
     unanswered: Option<Unanswered>,
 }
 
@@ -137,6 +141,7 @@ impl ApprovalCard {
             on_approve: None,
             on_deny: None,
             on_edit: None,
+            read_only: false,
             unanswered: None,
         }
     }
@@ -280,6 +285,15 @@ impl ApprovalCard {
         self
     }
 
+    /// Draw the request for a view that cannot act on it, such as an old chat
+    /// opened to read: what was asked, with its details and preview, but no
+    /// buttons, no shortcuts and no countdown. A pending request stays drawn
+    /// as asked and never expires here. Off by default.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
     /// Show that nobody decided the request, and why: it expired or was
     /// withdrawn. The card folds to its resolved row with the cause, never
     /// drawn as a denial, and takes no input. Use it to draw such a request
@@ -387,7 +401,8 @@ impl RenderOnce for ApprovalCard {
 
             let counting = state.status == ApprovalStatus::Pending
                 && state.remaining.is_some()
-                && self.unanswered.is_none();
+                && self.unanswered.is_none()
+                && !self.read_only;
             if !counting {
                 state.countdown = None;
             } else if state.countdown.is_none() {
@@ -570,6 +585,7 @@ impl RenderOnce for ApprovalCard {
                 .flatten()
         };
         let has_preview = self.preview.is_some() || !self.details.is_empty();
+        let read_only = self.read_only;
 
         card.on_hover({
             let state = state.clone();
@@ -581,6 +597,9 @@ impl RenderOnce for ApprovalCard {
             let approve = approve.clone();
             let deny = deny.clone();
             move |event, window, cx| {
+                if read_only {
+                    return;
+                }
                 let keystroke = &event.keystroke;
                 if keystroke.key == "enter" && keystroke.modifiers.secondary(cx) {
                     approve(window, cx);
@@ -679,7 +698,7 @@ impl RenderOnce for ApprovalCard {
                 .text_color(muted)
                 .child(note)
         }))
-        .when(self.split, |this| {
+        .when(self.split && !read_only, |this| {
             let always_label = self.always_label.clone();
             let menu_approve = approve_as.clone();
             let deny = deny.clone();
@@ -751,7 +770,7 @@ impl RenderOnce for ApprovalCard {
                     })),
             )
         })
-        .when(!self.split, |this| {
+        .when(!self.split && !read_only, |this| {
             this.child(
                 h_flex()
                     .flex_wrap()

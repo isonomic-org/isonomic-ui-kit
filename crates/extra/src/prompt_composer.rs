@@ -45,10 +45,10 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyView, App, AppContext as _, ClipboardEntry, Context,
-    ElementId, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, hsla,
-    prelude::FluentBuilder as _, px, relative,
+    ElementId, Entity, EntityInputHandler as _, EventEmitter, ExternalPaths, FocusHandle,
+    Focusable, Hsla, Image, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    Pixels, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div, hsla, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -266,6 +266,7 @@ pub struct PromptComposer {
     dictation: bool,
     attach: bool,
     comfortable: bool,
+    apps_below: bool,
     quiet_focus: bool,
     max_chars: Option<usize>,
     readonly: bool,
@@ -329,7 +330,12 @@ impl PromptComposer {
                 &field,
                 window,
                 |this, field, event, window, cx| match event {
-                    InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
+                    InputEvent::PressEnter { shift: false, .. } => {
+                        // Enter ends a composition: a half-written message stays.
+                        if !this.end_composition(window, cx) {
+                            this.submit(window, cx);
+                        }
+                    }
                     InputEvent::Change => {
                         let text = field.read(cx).value();
                         this.track_query(&text, cx);
@@ -353,6 +359,7 @@ impl PromptComposer {
             dictation: true,
             attach: true,
             comfortable: false,
+            apps_below: false,
             quiet_focus: false,
             max_chars: None,
             readonly: false,
@@ -553,6 +560,11 @@ impl PromptComposer {
             }
             return;
         }
+        // Enter while composing belongs to the input method, not the menu.
+        if keys.key == "enter" && self.query.is_some() && self.end_composition(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let count = self.suggestions.len();
         if keys.key == "tab"
             && keys.modifiers.shift
@@ -675,6 +687,13 @@ impl PromptComposer {
         cx.notify();
     }
 
+    /// Move the folder and apps pickers out of the toolbar into a quiet tray
+    /// under the composer. Off by default.
+    pub fn set_apps_below(&mut self, below: bool, cx: &mut Context<Self>) {
+        self.apps_below = below;
+        cx.notify();
+    }
+
     /// Show or hide the microphone. Shown by default.
     pub fn set_dictation(&mut self, dictation: bool, cx: &mut Context<Self>) {
         self.dictation = dictation;
@@ -719,6 +738,43 @@ impl PromptComposer {
     /// Put the caret in the field.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         self.field.focus_handle(cx).focus(window, cx);
+    }
+
+    /// Keep any text still being composed, and say whether there was some.
+    fn end_composition(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.field.update(cx, |field, cx| {
+            let composing = field.marked_text_range(window, cx).is_some();
+            if composing {
+                field.unmark_text(window, cx);
+            }
+            composing
+        })
+    }
+
+    /// Put `text` in the field as an input method does while it is composing,
+    /// replacing what was composed before.
+    #[cfg(feature = "test-support")]
+    pub fn compose(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.field.update(cx, |field, cx| {
+            field.replace_and_mark_text_in_range(None, text, None, window, cx)
+        });
+    }
+
+    /// Commit the composition as `text`, as an input method does when the
+    /// person picks a candidate.
+    #[cfg(feature = "test-support")]
+    pub fn commit_composition(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.field.update(cx, |field, cx| {
+            field.replace_text_in_range(None, text, window, cx)
+        });
+    }
+
+    /// Whether the field holds text that is still being composed.
+    #[cfg(feature = "test-support")]
+    pub fn is_composing(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.field.update(cx, |field, cx| {
+            field.marked_text_range(window, cx).is_some()
+        })
     }
 
     fn over_limit(&self, text: &str) -> bool {
@@ -1151,8 +1207,26 @@ impl Render for PromptComposer {
         let modes = self.render_modes(cx);
         let tray = self.render_tray(window, cx);
         let queue = self.render_queue(cx);
+        // With the pickers below, they leave the toolbar for a tray the
+        // composer sits on.
+        let below = self.apps_below && (folder.is_some() || apps.is_some());
+        let (folder, apps, tray_row) = if below {
+            let row = h_flex()
+                .h(px(40.))
+                .px(px(10.))
+                .gap_1()
+                .text_color(cx.theme().muted_foreground)
+                .children(folder)
+                .child(div().flex_1())
+                .children(apps);
+            (None, None, Some(row))
+        } else {
+            (folder, apps, None)
+        };
+        let hairline = isonomic_ui::component::look::ink::hairline(cx);
+        let tray_fill = isonomic_ui::component::look::ink::tray(cx);
 
-        v_flex()
+        let composer = v_flex()
             .id("prompt-composer")
             .key_context("PromptComposer")
             .capture_key_down(cx.listener(Self::capture_key))
@@ -1190,6 +1264,11 @@ impl Render for PromptComposer {
                 (true, false) => isonomic_ui::component::look::surface::field_focus(cx),
                 (true, true) => isonomic_ui::component::look::surface::field_hover(cx),
                 (false, _) => resting_shadow(cx),
+            })
+            // Over the pointer, an idle composer firms its edge as a field does.
+            .when(!focused && !disabled, |this| {
+                let firm = isonomic_ui::component::look::surface::field_hover(cx);
+                this.hover(move |style| style.shadow(firm))
             })
             .when(disabled, |this| this.opacity(0.6))
             .children(self.above.clone())
@@ -1253,7 +1332,19 @@ impl Render for PromptComposer {
                             .children(queue_button)
                             .child(send),
                     ),
-            )
+            );
+        match tray_row {
+            Some(row) => v_flex()
+                .w_full()
+                .rounded(radius)
+                .border_1()
+                .border_color(hairline)
+                .bg(tray_fill)
+                .child(composer)
+                .child(row)
+                .into_any_element(),
+            None => composer.into_any_element(),
+        }
     }
 }
 

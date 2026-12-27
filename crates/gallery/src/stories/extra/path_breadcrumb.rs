@@ -4,7 +4,7 @@
 //! Gallery story for the path breadcrumb.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, IconName, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div,
@@ -59,12 +59,14 @@ impl Render for PathBreadcrumbStory {
         v_flex()
             .gap_4()
             .child(
-                PathBreadcrumb::new("receipts-path", self.path.clone()).on_go(move |ix, _, cx| {
-                    go.update(cx, |this, cx| {
-                        this.path.truncate(ix + 1);
-                        cx.notify();
-                    })
-                }),
+                PathBreadcrumb::new("receipts-path", self.path.clone())
+                    .icon(IconName::LayoutDashboard)
+                    .on_go(move |ix, _, cx| {
+                        go.update(cx, |this, cx| {
+                            this.path.truncate(ix + 1);
+                            cx.notify();
+                        })
+                    }),
             )
             .child(PathBreadcrumb::new(
                 "short-path",

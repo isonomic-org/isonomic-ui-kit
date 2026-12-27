@@ -10,7 +10,7 @@ use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
-    avatar::Avatar, h_flex, look, progress::Progress, v_flex,
+    avatar::Avatar, h_flex, look, press_fills, progress::Progress, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
@@ -194,6 +194,8 @@ impl RenderOnce for ProfileMenu {
         let subtle = look::ink::subtle(cx);
         let line = look::ink::hairline(cx);
         let wash = look::ink::wash_strong(cx);
+        // Held reads a step stronger than hovered.
+        let (_, held) = press_fills(isonomic_ui::transparent_black(), cx);
         let alert = theme.danger;
         let alert_tint = theme.danger.opacity(0.08);
         let radius = theme.radius;
@@ -228,7 +230,7 @@ impl RenderOnce for ProfileMenu {
             .zip(item_ids)
             .zip(handles.iter())
             .map(|((item, id), handle)| {
-                let is_focused = handle.is_focused(window);
+                let is_focused = handle.is_focused(window) && window.last_input_was_keyboard();
                 // The hovers are built from the same rows, one per row.
                 let (fade, on_hover) = hovers.next().expect("one hover per row");
                 let on_select = item.on_select;
@@ -248,20 +250,22 @@ impl RenderOnce for ProfileMenu {
                     .justify_start()
                     .gap_2p5()
                     .w_full()
-                    .h(px(32.))
+                    .h(px(37.))
                     .px_2()
                     .rounded(radius)
-                    .line_height(px(20.))
+                    .text_size(px(15.))
+                    .line_height(px(22.))
                     .cursor_pointer()
                     .bg(crate::common::faded(wash, fade))
+                    .active(move |style| style.bg(held))
                     .on_hover(on_hover)
                     .when(is_focused, |this| this.focus_ring_style(window, cx))
                     .child(
                         div()
                             .flex_none()
-                            .w_4()
+                            .w_5()
                             .text_color(quiet)
-                            .children(item.icon.map(|icon| icon.small())),
+                            .children(item.icon.map(|icon| icon.size(px(18.)))),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(item.label))
                     .when_some(item.badge, |this, badge| {
@@ -273,7 +277,8 @@ impl RenderOnce for ProfileMenu {
                                 .bg(alert_tint)
                                 .text_color(alert)
                                 .text_badge()
-                                .line_height(px(18.))
+                                .text_size(px(13.))
+                                .line_height(px(20.))
                                 .child(badge),
                         )
                     })
@@ -285,7 +290,7 @@ impl RenderOnce for ProfileMenu {
             let next = setup.next.clone().filter(|_| !setup.is_complete());
             let next_id = child_id("next-step".into());
             let next_focus = focus(&next_id, window, cx);
-            let next_focused = next_focus.is_focused(window);
+            let next_focused = next_focus.is_focused(window) && window.last_input_was_keyboard();
             let (next_fade, next_on_hover) =
                 look::tracked_hover(child_id("next-step-hover".into()), true, window, cx);
             let on_continue = setup.on_continue;
@@ -299,13 +304,8 @@ impl RenderOnce for ProfileMenu {
                 .child(
                     h_flex()
                         .justify_between()
-                        .text_caption()
-                        .child(
-                            div()
-                                .font_medium()
-                                .text_color(quiet)
-                                .child(setup.title.clone()),
-                        )
+                        .text_size(px(14.))
+                        .child(div().text_color(quiet).child(setup.title.clone()))
                         .child(
                             div()
                                 .text_color(subtle)
@@ -328,9 +328,10 @@ impl RenderOnce for ProfileMenu {
                                 }
                             })
                             .justify_start()
-                            .gap_2()
-                            .h(px(32.))
+                            .gap_1()
+                            .h(px(36.))
                             .px_2()
+                            .text_size(px(15.))
                             // The row's hover reaches past the section's
                             // padding; its text stays on the section's edge.
                             .mx(px(-8.))
@@ -338,6 +339,7 @@ impl RenderOnce for ProfileMenu {
                             .line_height(px(20.))
                             .cursor_pointer()
                             .bg(crate::common::faded(wash, next_fade))
+                            .active(move |style| style.bg(held))
                             .on_hover(next_on_hover)
                             .when(next_focused, |this| this.focus_ring_style(window, cx))
                             .child(div().flex_none().text_color(subtle).child("Next:"))
@@ -354,7 +356,7 @@ impl RenderOnce for ProfileMenu {
 
         v_flex()
             .id(self.id)
-            .w(px(260.))
+            .w(px(300.))
             .popover_style(cx)
             .text_color(ink)
             .text_body()
@@ -365,19 +367,27 @@ impl RenderOnce for ProfileMenu {
                     .child(div().flex_none().child(self.avatar.unwrap_or_else(|| {
                         Avatar::new()
                             .name(self.name.clone())
-                            .with_size(px(32.))
+                            .with_size(px(36.))
                             .into_any_element()
                     })))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_label().child(self.name))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(15.))
+                                    .line_height(px(22.))
+                                    .font_medium()
+                                    .child(self.name),
+                            )
                             .when_some(self.email, |this, email| {
                                 this.child(
                                     div()
                                         .truncate()
-                                        .text_caption()
+                                        .text_size(px(14.))
+                                        .line_height(px(20.))
                                         .text_color(subtle)
                                         .child(email),
                                 )

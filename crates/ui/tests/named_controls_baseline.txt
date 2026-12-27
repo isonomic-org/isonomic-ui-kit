@@ -64,7 +64,6 @@ id 1 extra/src/multi_agent_dashboard.rs::dock
 id 1 extra/src/page_navigator.rs::render
 id 1 extra/src/path_breadcrumb.rs::render
 id 2 extra/src/plan_editor.rs::render
-id 3 extra/src/pricing_plans.rs::render
 id 2 extra/src/profile_menu.rs::render
 id 1 extra/src/project_summary_card.rs::render
 id 5 extra/src/prompt_composer.rs::render
@@ -164,7 +163,6 @@ role 1 extra/src/multi_agent_dashboard.rs::dock
 role 1 extra/src/page_navigator.rs::render
 role 1 extra/src/path_breadcrumb.rs::render
 role 1 extra/src/plan_editor.rs::render
-role 1 extra/src/pricing_plans.rs::render
 role 1 extra/src/profile_menu.rs::render
 role 1 extra/src/project_summary_card.rs::render
 role 5 extra/src/prompt_composer.rs::render
@@ -286,7 +284,6 @@ name 1 extra/src/page_navigator.rs::render
 name 1 extra/src/path_breadcrumb.rs::render
 name 1 extra/src/permission_prompt.rs::render
 name 3 extra/src/plan_editor.rs::render
-name 1 extra/src/pricing_plans.rs::render
 name 1 extra/src/project_summary_card.rs::render
 name 5 extra/src/prompt_composer.rs::render
 name 1 extra/src/prompt_composer/tray.rs::render_modes

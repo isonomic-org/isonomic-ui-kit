@@ -333,21 +333,20 @@ impl RenderOnce for PhaseLoader {
             .aria_label(shown)
             .flex_none()
             .max_w_full()
-            .font_medium()
-            .line_height(line_height)
             .text_color(if done { ink } else { quiet })
             .map(|this| {
                 if compact {
-                    this.text_caption()
+                    this.text_caption().font_medium()
                 } else {
-                    this.text_body()
+                    this.text_body().text_size(px(15.))
                 }
             })
+            .line_height(line_height)
             .map(|this| {
                 if compact {
                     this.gap(px(5.))
                 } else {
-                    this.gap(px(6.))
+                    this.gap(px(8.))
                 }
             })
             .when(self.variant == PhaseLoaderVariant::Pill, |this| {
@@ -359,7 +358,7 @@ impl RenderOnce for PhaseLoader {
                         if compact {
                             this.pl(px(6.)).pr(px(8.))
                         } else {
-                            this.pl(px(8.)).pr(px(10.))
+                            this.pl(px(9.)).pr(px(12.))
                         }
                     })
             })
