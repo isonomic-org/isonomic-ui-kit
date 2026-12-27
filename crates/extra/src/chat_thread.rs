@@ -42,8 +42,11 @@ const ENTER: Duration = Duration::from_millis(200);
 const PULSE: Duration = Duration::from_millis(1000);
 const DAY: i64 = 86_400;
 /// How wide a bare thread's column of turns grows before it stays centred in
-/// a wider pane. A composer under the thread should share it.
-pub const CHAT_COLUMN_WIDTH: Pixels = px(672.);
+/// a wider pane: 720, the column the turns and the composer share. A composer
+/// under the thread, and a question or notice above it, should take it too.
+pub const CHAT_COLUMN_WIDTH: Pixels = px(720.);
+/// How wide the framed thread grows, like the kit's other framed extras.
+const FRAMED_WIDTH: Pixels = px(672.);
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -861,7 +864,7 @@ impl RenderOnce for ChatThread {
         } else {
             shell(cx)
                 .id(self.id.clone())
-                .max_w(CHAT_COLUMN_WIDTH)
+                .max_w(FRAMED_WIDTH)
                 .child(
                     panel(cx)
                         .relative()
