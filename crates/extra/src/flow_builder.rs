@@ -483,23 +483,11 @@ impl Ctx<'_> {
             StepRun::Failed(_) => (1., paint.danger, "Failed"),
             StepRun::Idle | StepRun::Waiting | StepRun::Skipped => (0., paint.quiet, "\u{2013}"),
         };
-        let key_id = step.id.clone();
-        let key_select = self.handlers.select.clone();
+        // Enter and Space on a focused step come in as a click, so the
+        // step's own click handler picks it; nothing else listens for them.
         div()
             .id(self.child_id(format!("step-{}", step.id)))
-            .when_some(stop, |this, stop| {
-                this.track_focus(&stop)
-                    .on_key_down(move |event, window, cx| {
-                        let key = event.keystroke.key.as_str();
-                        if !stop.is_focused(window) || !matches!(key, "enter" | "space") {
-                            return;
-                        }
-                        if let Some(select) = &key_select {
-                            select(&key_id, window, cx);
-                        }
-                        cx.stop_propagation();
-                    })
-            })
+            .when_some(stop, |this, stop| this.track_focus(&stop))
             .w(px(260.))
             .max_w_full()
             .flex()

@@ -44,6 +44,14 @@ const DIAMOND: f32 = 26.;
 const CIRCLE: f32 = 18.;
 /// The width of a column that holds only markers: a start, an end or an approval.
 const MARK_COL: f32 = 28.;
+/// The space between a marker and the name under it.
+const LABEL_GAP: f32 = 2.;
+/// The height of an approval's name tag: a caption line in a hairline border.
+const GATE_LABEL_H: f32 = 18.;
+/// The height of a start's or an end's name: one caption line.
+const MARK_LABEL_H: f32 = 16.;
+/// The widest a start's or an end's name may run before it is cut short.
+const MARK_LABEL_W: f32 = 96.;
 const PAD: f32 = 16.;
 
 /// Who a lane is.
@@ -351,6 +359,20 @@ pub fn columns(cols: usize, room: f32) -> (Vec<f32>, f32) {
     ((0..cols).map(|c| start + c as f32 * (w + gap)).collect(), w)
 }
 
+/// How tall a marker stands with its name under it; a box is not a marker.
+fn marker_stack(kind: TaskKind, labeled: bool) -> f32 {
+    let (size, label) = match kind {
+        TaskKind::Task => return 0.,
+        TaskKind::Gate => (DIAMOND, GATE_LABEL_H),
+        TaskKind::Start | TaskKind::End => (CIRCLE, MARK_LABEL_H),
+    };
+    if labeled {
+        size + LABEL_GAP + label
+    } else {
+        size
+    }
+}
+
 /// Columns' left edges and the box width, where the columns marked narrow
 /// hold only markers and take [`MARK_COL`], leaving the rest of the room to
 /// the columns with boxes.
@@ -510,8 +532,38 @@ impl RenderOnce for HandoffSwimlanes {
             })
             .collect();
         let (lefts, box_w) = fitted_columns(&mark_cols, (width - names_w - PAD * 2.).max(0.));
-        let lane_h = self.lane_height;
+        // A marker carries its name under it; every lane is tall enough
+        // for the tallest marker and its name to sit inside it.
+        let stack_of = |task: &SwimTask| marker_stack(task.kind, !task.title.is_empty());
+        let tallest = placed
+            .iter()
+            .map(|p| stack_of(&self.tasks[p.source]))
+            .fold(0., f32::max);
+        let lane_h = self.lane_height.max(tallest + 8.);
         let height = lane_h * lanes.max(1) as f32;
+        // A start's or an end's name goes on the side its lines leave
+        // alone: above when every line runs to a lane below, else under.
+        let name_above: Vec<bool> = (0..count)
+            .map(|ix| {
+                let task = &self.tasks[placed[ix].source];
+                if !matches!(task.kind, TaskKind::Start | TaskKind::End) {
+                    return false;
+                }
+                let own = placed[ix].lane;
+                let lanes: Vec<usize> = placed[ix]
+                    .from
+                    .iter()
+                    .map(|f| placed[*f].lane)
+                    .chain(
+                        placed
+                            .iter()
+                            .filter(|p| p.from.contains(&ix))
+                            .map(|p| p.lane),
+                    )
+                    .collect();
+                lanes.iter().any(|l| *l > own) && lanes.iter().all(|l| *l >= own)
+            })
+            .collect();
 
         let open = ui.read(cx).open.filter(|t| match t {
             Target::Lane(ix) => *ix < lanes,
@@ -553,7 +605,14 @@ impl RenderOnce for HandoffSwimlanes {
         let x0 = names_w + PAD;
         let shape = |ix: usize| -> (f32, f32, f32, f32) {
             let p = &placed[ix];
-            let cy = p.lane as f32 * lane_h + lane_h / 2.;
+            let task = &self.tasks[p.source];
+            let lane_top = p.lane as f32 * lane_h;
+            let cy = lane_top + lane_h / 2.;
+            // A marker and its name are centred in the lane together.
+            let mut marker_top = lane_top + (lane_h - stack_of(task)) / 2.;
+            if name_above[ix] && !task.title.is_empty() {
+                marker_top += MARK_LABEL_H + LABEL_GAP;
+            }
             let left = x0 + lefts[p.col];
             // A marker sits in the middle of its narrow column.
             let mid = |size: f32| {
@@ -563,10 +622,10 @@ impl RenderOnce for HandoffSwimlanes {
                     left
                 }
             };
-            match self.tasks[p.source].kind {
+            match task.kind {
                 TaskKind::Task => (left, cy - BOX_H / 2., box_w, BOX_H),
-                TaskKind::Gate => (mid(DIAMOND), cy - DIAMOND / 2., DIAMOND, DIAMOND),
-                TaskKind::Start | TaskKind::End => (mid(CIRCLE), cy - CIRCLE / 2., CIRCLE, CIRCLE),
+                TaskKind::Gate => (mid(DIAMOND), marker_top, DIAMOND, DIAMOND),
+                TaskKind::Start | TaskKind::End => (mid(CIRCLE), marker_top, CIRCLE, CIRCLE),
             }
         };
         let shapes: Vec<(f32, f32, f32, f32)> = (0..count).map(shape).collect();
@@ -1050,7 +1109,7 @@ impl RenderOnce for HandoffSwimlanes {
                             shape.into_any_element()
                         };
                         // The approval's name hangs under the diamond, as
-                        // wide as it needs.
+                        // wide as it needs, inside the lane.
                         base.h(px(h))
                             .w(px(w))
                             .rounded(px(6.))
@@ -1059,7 +1118,7 @@ impl RenderOnce for HandoffSwimlanes {
                             .child(
                                 div()
                                     .absolute()
-                                    .top(px(h + 2.))
+                                    .top(px(h + LABEL_GAP))
                                     .left(px(w / 2. - 80.))
                                     .w(px(160.))
                                     .flex()
@@ -1083,8 +1142,10 @@ impl RenderOnce for HandoffSwimlanes {
                         let reached = matches!(task.status, TaskStatus::Done)
                             || (task.kind == TaskKind::Start && state != RunState::NotStarted)
                             || (task.kind == TaskKind::End && state == RunState::Done);
-                        // A start or an end is a ring alone; its name is
-                        // read out, not shown.
+                        // A start or an end is a ring with its name beside
+                        // it, above or under, cut short only past a few words.
+                        let half = MARK_LABEL_W / 2.;
+                        let above = name_above[ix];
                         base.h(px(h))
                             .w(px(w))
                             .rounded_full()
@@ -1108,6 +1169,29 @@ impl RenderOnce for HandoffSwimlanes {
                                         ink.opacity(0.3)
                                     }),
                             )
+                            .when(!task.title.is_empty(), |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(if above {
+                                            -MARK_LABEL_H - LABEL_GAP
+                                        } else {
+                                            h + LABEL_GAP
+                                        }))
+                                        .left(px(w / 2. - half))
+                                        .w(px(MARK_LABEL_W))
+                                        .flex()
+                                        .justify_center()
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_caption()
+                                                .text_color(if reached { ink } else { quiet })
+                                                .child(task.title.clone()),
+                                        ),
+                                )
+                            })
                             .into_any_element()
                     }
                 }

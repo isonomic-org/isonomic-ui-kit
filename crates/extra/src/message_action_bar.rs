@@ -1122,11 +1122,12 @@ impl RenderOnce for MessageActionBar {
                 }
                 if playing {
                     toggle_speak(&ClickEvent::default(), window, cx);
+                    cx.stop_propagation();
                 } else {
+                    // Nothing to stop, so the key still reaches the page.
                     window.blur(cx);
                     window.refresh();
                 }
-                cx.stop_propagation();
             }
         };
         v_flex()

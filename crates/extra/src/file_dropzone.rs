@@ -934,11 +934,11 @@ impl Render for FileDropzone {
         v_flex()
             .id("file-dropzone")
             // Escape lets go of the keyboard: the focus ring goes and Tab
-            // starts again from the top.
+            // starts again from the top. Nothing was open, so the key still
+            // reaches whatever holds the drop zone.
             .on_key_down(cx.listener(|_, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                     window.blur(cx);
-                    cx.stop_propagation();
                     cx.notify();
                 }
             }))
