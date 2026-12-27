@@ -19,10 +19,12 @@ use gpui::{App, FocusHandle, ListOffset, ListState, Pixels, Window, px};
 /// What to do once the frame after a scroll is on screen.
 #[derive(Clone)]
 enum Step {
-    /// Tab on from `from`, which had focus before the page scrolled down.
-    Forward(Option<FocusHandle>),
-    /// Shift+Tab on from `from`, which had focus before the page scrolled up.
-    Backward(Option<FocusHandle>),
+    /// Tab on from the control that had focus before the page scrolled down
+    /// from `top`.
+    Forward(Option<FocusHandle>, ListOffset),
+    /// Shift+Tab on from the control that had focus before the page scrolled
+    /// up from `top`.
+    Backward(Option<FocusHandle>, ListOffset),
     /// Focus the first control of a page just scrolled to its top.
     EnterTop,
     /// Focus the last control of a page just scrolled to its end.
@@ -103,7 +105,11 @@ pub(super) fn track<S: 'static>(
             after: &after,
             list: &list,
         };
+        let on_a_stop = before.is_focused(window) || after.is_focused(window);
         let next = match step {
+            // Focus moved on meanwhile, by a click or a page switch: the
+            // walk is over.
+            Some(_) if !on_a_stop => None,
             Some(step) => walk.run(step, window, cx),
             None => match on_edge {
                 Some(edge) if edge == after => walk.arrive_after(last_focus, window, cx),
@@ -111,8 +117,9 @@ pub(super) fn track<S: 'static>(
                 _ => None,
             },
         };
-        if next.is_some() {
-            owner.update(cx, |state, _| edges(state).pending = next);
+        let scrolling = next.is_some();
+        owner.update(cx, |state, _| edges(state).pending = next);
+        if scrolling {
             window.refresh();
         }
     });
@@ -175,7 +182,9 @@ impl Walk<'_> {
         edge.is_focused(window)
     }
 
-    /// Whether `handle` is in the Tab order of the frame on screen.
+    /// Whether `handle` is in the Tab order of the frame on screen. Like the
+    /// two checks above, it moves focus to find out, as the toolbar does, so
+    /// focus listeners see the walk.
     fn drawn(&self, handle: &FocusHandle, window: &mut Window, cx: &mut App) -> bool {
         window.focus(handle, cx);
         window.focus_next(cx);
@@ -240,8 +249,9 @@ impl Walk<'_> {
             window.focus_next(cx);
             return None;
         }
+        let top = self.list.logical_scroll_top();
         self.list.scroll_by(self.step());
-        Some(Step::Forward(from))
+        Some(Step::Forward(from, top))
     }
 
     /// Focus is on the stop before the list, coming from `from` in it.
@@ -256,13 +266,26 @@ impl Walk<'_> {
             window.focus_prev(cx);
             return None;
         }
+        let top = self.list.logical_scroll_top();
         self.list.scroll_by(-self.step());
-        Some(Step::Backward(from))
+        Some(Step::Backward(from, top))
     }
 
     fn run(&self, step: Step, window: &mut Window, cx: &mut App) -> Option<Step> {
         match step {
-            Step::Forward(from) => {
+            // A list that did not move (no height, or at its limit while its
+            // last group is not measured as drawn): on past it.
+            Step::Forward(_, top) if self.list.logical_scroll_top() == top => {
+                window.focus(self.after, cx);
+                window.focus_next(cx);
+                None
+            }
+            Step::Backward(_, top) if self.list.logical_scroll_top() == top => {
+                window.focus(self.before, cx);
+                window.focus_prev(cx);
+                None
+            }
+            Step::Forward(from, _) => {
                 // A row scrolled out of the frame is not in its Tab order;
                 // every drawn row then comes after it.
                 match from.as_ref().filter(|from| self.drawn(from, window, cx)) {
@@ -275,7 +298,7 @@ impl Walk<'_> {
                 }
                 None
             }
-            Step::Backward(from) => {
+            Step::Backward(from, _) => {
                 match from.as_ref().filter(|from| self.drawn(from, window, cx)) {
                     Some(from) => window.focus(from, cx),
                     None => window.focus(self.after, cx),
