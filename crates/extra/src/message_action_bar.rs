@@ -996,7 +996,7 @@ impl RenderOnce for MessageActionBar {
                     bar.child(if playing {
                         button.child(equalizer(accent, still))
                     } else {
-                        button.icon(IconName::Play)
+                        button.icon(Icon::new(isonomic_ui::assets::IconName::VolumeUp))
                     })
                 }
             };
