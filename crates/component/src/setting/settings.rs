@@ -24,6 +24,9 @@ use rust_i18n::t;
 
 const STACKED_LAYOUT_MAX_WIDTH: Pixels = px(480.);
 
+/// The default width of the Settings sidebar.
+pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(272.);
+
 /// The width of the centred column a page's header and groups keep to; see
 /// [`Settings::column_width`].
 pub const SETTINGS_COLUMN_WIDTH: Pixels = px(696.);
@@ -68,7 +71,7 @@ impl Settings {
             pages: vec![],
             group_variant: GroupBoxVariant::default(),
             size: Size::default(),
-            sidebar_width: px(250.0),
+            sidebar_width: SETTINGS_SIDEBAR_WIDTH,
             sidebar_size_range: px(160.0)..px(360.0),
             sidebar_style: StyleRefinement::default(),
             default_selected_index: SelectIndex::default(),
@@ -124,7 +127,7 @@ impl Settings {
         self
     }
 
-    /// Set the width of the sidebar, default is `250px`.
+    /// Set the width of the sidebar, default is [`SETTINGS_SIDEBAR_WIDTH`] (272px).
     /// Give the search field at the top of the sidebar an element id of its
     /// own, so a test finds it by id rather than by its placeholder.
     pub fn search_id(mut self, id: impl Into<ElementId>) -> Self {
@@ -316,6 +319,7 @@ impl Settings {
             .header(
                 div()
                     .w_full()
+                    .debug_selector(|| "settings-search".into())
                     .refine_style(&self.header_style)
                     // The input passes on an Escape it has no use for. Clear a
                     // non-empty query with it; otherwise let it reach an enclosing
@@ -334,7 +338,9 @@ impl Settings {
                         }
                     })
                     .child(
-                        Input::new(&search_input)
+                        // `Input::h` sizes a multi-line box; the 30 px row
+                        // height goes on the field's own style.
+                        Styled::h(Input::new(&search_input), px(30.))
                             .when_some(self.search_id.clone(), |this, id| this.id(id))
                             .prefix(IconName::Search)
                             .when_some(self.search_hint.clone(), |this, hint| {
@@ -344,7 +350,8 @@ impl Settings {
             )
             .children(sections.into_iter().map(|(section, pages)| {
                 SidebarGroup::new(section.unwrap_or_default()).child(
-                    SidebarMenu::new().children(
+                    // 30 px rows on a 32 px pitch.
+                    SidebarMenu::new().gap(px(2.)).children(
                         pages
                             .into_iter()
                             .map(|page_ix| self.render_page_item(page_ix, &selection, filter, cx)),

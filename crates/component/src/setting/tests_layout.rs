@@ -127,3 +127,11 @@ fn a_breadcrumb_leads_back_to_any_page_on_the_way(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("workspace").is_some());
     cx.update(|_, cx| assert!(host.read(cx).selection.read(cx).sub_pages().is_empty()));
 }
+
+#[gpui::test]
+fn the_sidebar_is_272_wide_with_a_30_px_search(cx: &mut TestAppContext) {
+    assert_eq!(Settings::new("s").sidebar_width, SETTINGS_SIDEBAR_WIDTH);
+    let (_, cx) = setup(cx);
+    let search = cx.debug_bounds("settings-search").expect("the search");
+    assert_eq!(search.size.height, px(30.));
+}
