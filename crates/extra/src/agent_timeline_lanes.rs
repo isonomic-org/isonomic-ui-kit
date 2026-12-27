@@ -3,11 +3,13 @@
 
 //! Agent timeline lanes: one lane per assistant, with its tasks as blocks, the handoffs between lanes and the decisions taken.
 //!
-//! Time runs left to right with minute ticks. Each assistant's tasks are
-//! blocks along its lane, coloured by how they ended. A handoff is an arrow
-//! from one lane down or up to another at the moment work changed hands,
-//! and a decision is a square mark on the lane that took it. A line marks now.
-//! Selecting a block or a decision names it underneath.
+//! Time runs left to right with ticks counted back from now ("−10m"). Each
+//! assistant's tasks are blocks along its lane with the apps they used as
+//! icons, coloured by how they ended; a task waiting on someone ends in a
+//! "Needs you" chip. A handoff is a dashed line from one lane down or up to
+//! another at the moment work changed hands, and a decision is a small
+//! diamond just under the bar of the lane that took it. A line marks now. Selecting a block or a
+//! decision names it underneath.
 
 use std::rc::Rc;
 
@@ -20,12 +22,12 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, canvas, div, prelude::FluentBuilder as _, px, relative,
+    Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
+    relative,
 };
 
 use crate::common::{
-    KeyStopExt as _, Tone, pixel_mark, resting_shadow, round_corners, stretch, wire_port,
-    wire_stroke,
+    KeyStopExt as _, Tone, pixel_mark, resting_shadow, round_corners, stretch, wire_stroke,
 };
 
 /// One task on a lane.
@@ -45,6 +47,8 @@ pub struct LaneTask {
     pub tone: Tone,
     /// What it worked on, as an icon before its label.
     pub icon: Option<CatalogIcon>,
+    /// The apps it used, as icons before its label.
+    pub apps: Vec<CatalogIcon>,
 }
 
 impl LaneTask {
@@ -64,12 +68,19 @@ impl LaneTask {
             label: label.into(),
             tone: Tone::Success,
             icon: None,
+            apps: Vec::new(),
         }
     }
 
     /// Show what it worked on as an icon.
     pub fn icon(mut self, icon: CatalogIcon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Show the apps it used as icons before its label.
+    pub fn apps(mut self, apps: impl IntoIterator<Item = CatalogIcon>) -> Self {
+        self.apps = apps.into_iter().collect();
         self
     }
 
@@ -217,8 +228,10 @@ impl Styled for AgentTimelineLanes {
     }
 }
 
-const LANE: f32 = 52.;
-const NAME: f32 = 184.;
+const LANE: f32 = 50.;
+const NAME: f32 = 200.;
+/// A decision's mark, under its bar.
+const MARK: f32 = 10.;
 /// How tall a task is on its lane.
 const BAR: f32 = 28.;
 
@@ -244,6 +257,26 @@ fn handoff_ends(tasks: &[LaneTask], handoff: &LaneHandoff) -> (Option<u32>, Opti
 
 fn clock(secs: u32) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+/// How long before now a tick falls, as the axis writes it: "\u{2212}5m",
+/// or seconds under a minute.
+pub fn ago_words(secs: u32) -> String {
+    if secs >= 60 {
+        format!("\u{2212}{}m", secs / 60)
+    } else {
+        format!("\u{2212}{secs}s")
+    }
+}
+
+/// A span as the header's chip writes it: "30m", "1h 5m", "45s".
+pub fn span_words(secs: u32) -> String {
+    match secs {
+        0..=59 => format!("{secs}s"),
+        60..=3599 => format!("{}m", secs.div_ceil(60)),
+        _ if secs % 3600 < 60 => format!("{}h", secs / 3600),
+        _ => format!("{}h {}m", secs / 3600, (secs % 3600) / 60),
+    }
 }
 
 /// The handoffs at a lane, in time order and in words, so the arrows are not
@@ -343,9 +376,11 @@ impl RenderOnce for AgentTimelineLanes {
         } else {
             600
         };
-        let ticks: Vec<u32> = ((start / tick_every)..=(end / tick_every))
+        // Ticks step back from now, so each reads as a round time ago.
+        let ticks: Vec<u32> = (1..)
             .map(|n| n * tick_every)
-            .filter(|t| *t >= start && *t <= end)
+            .take_while(|back| *back <= self.now.saturating_sub(start))
+            .map(|back| self.now - back)
             .collect();
 
         let arrows: Vec<(f32, usize, usize, Option<f32>, Option<f32>)> = self
@@ -399,6 +434,9 @@ impl RenderOnce for AgentTimelineLanes {
                         let words = if quiet_bar { ink.opacity(0.75) } else { color };
                         let select = self.on_select.clone();
                         let id = task.id.clone();
+                        let needs_you = task.end.is_none() && task.tone == Tone::Warning;
+                        let apps: Vec<CatalogIcon> =
+                            task.icon.iter().chain(task.apps.iter()).cloned().collect();
                         div()
                             .id(ElementId::NamedChild(
                                 self.id.clone().into(),
@@ -415,6 +453,13 @@ impl RenderOnce for AgentTimelineLanes {
                             .gap_1p5()
                             .rounded(px(6.))
                             .bg(bar)
+                            .when(task.end.is_none() && !needs_you, |this| {
+                                this.bg(linear_gradient(
+                                    90.,
+                                    linear_color_stop(fill.blend(color.opacity(0.04)), 0.),
+                                    linear_color_stop(bar, 1.),
+                                ))
+                            })
                             .when(is_selected, |this| {
                                 this.border_1().border_color(color.opacity(0.7))
                             })
@@ -446,19 +491,45 @@ impl RenderOnce for AgentTimelineLanes {
                                     select(&id, window, cx);
                                 }
                             })
-                            .children(task.icon.map(|icon| {
-                                div()
-                                    .flex_none()
-                                    .child(Icon::new(icon).xsmall().text_color(words))
-                            }))
+                            .when(!apps.is_empty(), |this| {
+                                this.child(h_flex().flex_none().gap_1().children(
+                                    apps.into_iter().map(|icon| {
+                                        Icon::new(icon).with_size(px(14.)).text_color(ink)
+                                    }),
+                                ))
+                            })
                             .child(
                                 div()
+                                    .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_label_small()
+                                    .text_body()
+                                    .font_medium()
                                     .text_color(words)
                                     .child(task.label.clone()),
                             )
+                            .when(needs_you, |this| {
+                                this.child(
+                                    h_flex()
+                                        .flex_none()
+                                        .gap_1()
+                                        .mr(px(-4.))
+                                        .h(px(20.))
+                                        .px_1p5()
+                                        .rounded(px(5.))
+                                        .bg(fill)
+                                        .shadow(resting_shadow(cx))
+                                        .text_caption()
+                                        .font_medium()
+                                        .text_color(color)
+                                        .child(
+                                            Icon::new(CatalogIcon::WarningAltFilled)
+                                                .with_size(px(11.))
+                                                .text_color(color),
+                                        )
+                                        .child("Needs you"),
+                                )
+                            })
                     })
                     .collect();
                 let diamonds: Vec<_> = self
@@ -475,10 +546,13 @@ impl RenderOnce for AgentTimelineLanes {
                                 format!("decision-{}", decision.id).into(),
                             ))
                             .absolute()
-                            .top(px((LANE - BAR) / 2. - 7.))
+                            .top(px((LANE + BAR) / 2.))
                             .left(relative(share(decision.at)))
-                            .ml(px(-7.))
-                            .size(px(14.))
+                            .ml(px(-(MARK + 4.) / 2.))
+                            .w(px(MARK + 4.))
+                            .h(px((LANE - BAR) / 2.))
+                            .flex()
+                            .justify_center()
                             .cursor_pointer()
                             .rounded(px(3.))
                             .press_tint(cx)
@@ -496,13 +570,9 @@ impl RenderOnce for AgentTimelineLanes {
                                 }
                             })
                             .child(
-                                div()
-                                    .size(px(8.))
-                                    .m(px(3.))
-                                    .rounded_full()
-                                    .bg(if is_selected { accent } else { fill })
-                                    .border_2()
-                                    .border_color(accent),
+                                Icon::new(CatalogIcon::DiamondSolid)
+                                    .with_size(px(MARK))
+                                    .text_color(if is_selected { accent } else { quiet }),
                             )
                     })
                     .collect();
@@ -543,7 +613,8 @@ impl RenderOnce for AgentTimelineLanes {
                                                 div()
                                                     .min_w_0()
                                                     .truncate()
-                                                    .text_label_small()
+                                                    .text_body_large()
+                                                    .font_medium()
                                                     .child(name.clone()),
                                             )
                                             .when(waiting(lane_id), |this| {
@@ -566,7 +637,7 @@ impl RenderOnce for AgentTimelineLanes {
                                             |(_, model)| {
                                                 div()
                                                     .truncate()
-                                                    .text_caption()
+                                                    .text_body()
                                                     .text_color(quiet)
                                                     .child(model.clone())
                                             },
@@ -646,7 +717,21 @@ impl RenderOnce for AgentTimelineLanes {
                     .h(px(44.))
                     .border_b_1()
                     .border_color(line)
-                    .child(div().text_label().child(self.title.clone()))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                Icon::new(CatalogIcon::AiGenerate)
+                                    .with_size(px(14.))
+                                    .text_color(live),
+                            )
+                            .child(
+                                div()
+                                    .text_body_large()
+                                    .font_medium()
+                                    .child(self.title.clone()),
+                            ),
+                    )
                     .when(running > 0, |this| {
                         this.child(count_line(format!("{running} running"), live, quiet))
                     })
@@ -666,7 +751,7 @@ impl RenderOnce for AgentTimelineLanes {
                             .rounded(px(6.))
                             .bg(look::ink::wash_strong(cx))
                             .text_caption()
-                            .child(format!("Last {}", clock(end - start))),
+                            .child(format!("Last {}", span_words(end - start))),
                     ),
             )
             .child(
@@ -680,14 +765,15 @@ impl RenderOnce for AgentTimelineLanes {
                             .flex_1()
                             .h_full()
                             .mr_4()
-                            .children(ticks.iter().copied().filter(|t| share(*t) < 0.94).map(|t| {
+                            .children(ticks.iter().copied().filter(|t| share(*t) < 0.92).map(|t| {
                                 div()
                                     .absolute()
                                     .top(px(7.))
                                     .left(relative(share(t)))
+                                    .ml(px(-12.))
                                     .text_caption()
                                     .text_color(quiet)
-                                    .child(clock(t))
+                                    .child(ago_words(self.now - t))
                             }))
                             .child(
                                 div()
@@ -766,14 +852,8 @@ impl RenderOnce for AgentTimelineLanes {
                                             points.dedup_by(|a, b| {
                                                 (a.0 - b.0).abs() < 0.5 && (a.1 - b.1).abs() < 0.5
                                             });
-                                            let route = round_corners(&points, 6.);
-                                            dashed(&route, quiet.opacity(0.8), window);
-                                            if let Some(first) = points.first() {
-                                                wire_port(*first, fill, quiet, window);
-                                            }
-                                            if let Some(last) = points.last() {
-                                                wire_port(*last, quiet, fill, window);
-                                            }
+                                            let route = round_corners(&points, 8.);
+                                            dashed(&route, live.opacity(0.55), window);
                                         }
                                     },
                                 )
