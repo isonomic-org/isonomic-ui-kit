@@ -86,10 +86,10 @@ impl TraceTimelineStory {
             Self {
                 now: 44_000,
                 open: vec!["recon".into(), "cards".into()],
-                selected: Some("cards".into()),
-                view: TraceView::Timeline,
+                selected: None,
+                view: TraceView::Flame,
                 zoom: None,
-                metric: TraceMetric::Time,
+                metric: TraceMetric::Cost,
                 flame_selected: Some("match".into()),
                 flame_zoom: Some("cards".into()),
                 _tick: tick,
@@ -125,11 +125,10 @@ impl Render for TraceTimelineStory {
             .gap(px(24.))
             .child(
                 TraceTimeline::new("close-trace", spans(), self.now)
+                    .title("Close the March books")
                     .open(self.open.clone())
                     .selected(self.selected.clone())
-                    .view(self.view)
                     .zoom(self.zoom.clone())
-                    .breakdown(self.metric)
                     .on_select(move |id, _, cx| {
                         select.update(cx, |this, cx| {
                             this.selected = Some(id.clone());
@@ -146,12 +145,6 @@ impl Render for TraceTimelineStory {
                             cx.notify();
                         })
                     })
-                    .on_view(move |next, _, cx| {
-                        view.update(cx, |this, cx| {
-                            this.view = next;
-                            cx.notify();
-                        })
-                    })
                     .on_zoom(move |id, _, cx| {
                         zoom.update(cx, |this, cx| {
                             this.zoom = id.cloned();
@@ -162,20 +155,27 @@ impl Render for TraceTimelineStory {
                             }
                             cx.notify();
                         })
+                    }),
+            )
+            .child(
+                TraceTimeline::new("close-flame", spans(), self.now)
+                    .title("Card matcher, by cost")
+                    .view(self.view)
+                    .selected(self.flame_selected.clone())
+                    .zoom(self.flame_zoom.clone())
+                    .breakdown(self.metric)
+                    .on_view(move |next, _, cx| {
+                        view.update(cx, |this, cx| {
+                            this.view = next;
+                            cx.notify();
+                        })
                     })
                     .on_breakdown(move |next, _, cx| {
                         metric.update(cx, |this, cx| {
                             this.metric = next;
                             cx.notify();
                         })
-                    }),
-            )
-            .child(
-                TraceTimeline::new("close-flame", spans(), self.now)
-                    .view(TraceView::Flame)
-                    .selected(self.flame_selected.clone())
-                    .zoom(self.flame_zoom.clone())
-                    .breakdown(TraceMetric::Cost)
+                    })
                     .on_select(move |id, _, cx| {
                         flame_select.update(cx, |this, cx| {
                             this.flame_selected = Some(id.clone());
