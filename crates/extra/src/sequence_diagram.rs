@@ -23,7 +23,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
+use crate::common::{KeyStopExt as _, pixel_mark};
 
 /// One message on the diagram.
 #[derive(Debug, Clone, PartialEq)]
@@ -219,7 +219,6 @@ impl RenderOnce for SequenceDiagram {
         let palette = look::data_palette(cx);
         let tint = move |ix: usize| palette[ix % palette.len()];
         let radius = theme.radius;
-        let radius_lg = theme.radius_lg;
 
         let count = self.participants.len();
         let at = |id: &SharedString| {
@@ -415,11 +414,8 @@ impl RenderOnce for SequenceDiagram {
             .id(self.id.clone())
             .w_full()
             .max_w(px(760.))
-            .rounded(radius_lg)
-            .bg(fill)
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
             .role(Role::Group)
             .aria_label(format!(
                 "Sequence of {} messages between {count}",
@@ -428,10 +424,8 @@ impl RenderOnce for SequenceDiagram {
             .child(
                 h_flex()
                     .gap_3()
-                    .px_4()
+                    .px_2()
                     .h(px(44.))
-                    .border_b_1()
-                    .border_color(line)
                     .child(
                         div()
                             .flex_1()
@@ -444,7 +438,7 @@ impl RenderOnce for SequenceDiagram {
                         h_flex()
                             .flex_none()
                             .gap_3()
-                            .text_caption()
+                            .text_body()
                             .text_color(quiet)
                             .when(working > 0, |this| {
                                 this.child(
