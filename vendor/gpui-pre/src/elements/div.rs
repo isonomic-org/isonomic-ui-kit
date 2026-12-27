@@ -24,7 +24,7 @@ use crate::{
     ModifiersChangedEvent, MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent,
     MouseMoveEvent, MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement,
     PinchEvent, Pixels, Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement,
-    Styled, Task, TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
+    Styled, Task, TooltipId, TouchEvent, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
 };
 use collections::HashMap;
 use gpui_util::ResultExt;
@@ -431,6 +431,34 @@ impl Interactivity {
                     (listener)(event, window, cx);
                     window.prevent_default();
                     cx.stop_propagation();
+                }
+            }));
+    }
+
+    /// Bind the given callback to the raw touch events of every finger whose
+    /// touch started over this element, during the bubble phase.
+    /// The imperative API equivalent to [`InteractiveElement::on_touch`].
+    ///
+    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
+    pub fn on_touch(&mut self, listener: impl Fn(&TouchEvent, &mut Window, &mut App) + 'static) {
+        self.touch_listeners
+            .push(Box::new(move |event, phase, hitbox, element, window, cx| {
+                if phase != DispatchPhase::Bubble {
+                    return;
+                }
+                let receives = match element {
+                    Some(element) if event.phase == TouchPhase::Started => {
+                        let over = window.touch_started_over(hitbox);
+                        if over {
+                            window.add_touch_receiver(event.id, element);
+                        }
+                        over
+                    }
+                    Some(element) => window.is_touch_receiver(event.id, element),
+                    None => window.touch_started_over(hitbox),
+                };
+                if receives {
+                    (listener)(event, window, cx);
                 }
             }));
     }
@@ -1104,6 +1132,27 @@ pub trait InteractiveElement: Sized {
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
     fn on_pinch(mut self, listener: impl Fn(&PinchEvent, &mut Window, &mut App) + 'static) -> Self {
         self.interactivity().on_pinch(listener);
+        self
+    }
+
+    /// Bind the given callback to the raw touch events of every finger whose
+    /// touch started over this element, during the bubble phase. Each finger
+    /// keeps its own [`TouchId`](crate::TouchId) from
+    /// [`TouchPhase::Started`](crate::TouchPhase::Started) to its end, and its
+    /// events keep coming here after it moves off the element.
+    ///
+    /// Call [`Window::prevent_default`] on a finger's started event to claim
+    /// that finger: GPUI then makes no scroll, tap, long press or touch drag
+    /// from it, so the element alone decides what it does. A finger that is
+    /// not claimed still reaches the element, and is recognized as before.
+    /// Call [`App::stop_propagation`] as well to keep the finger from
+    /// elements behind this one. Give the element an id to keep its fingers
+    /// to their end even if the layout under where they started changes.
+    /// The fluent API equivalent to [`Interactivity::on_touch`].
+    ///
+    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
+    fn on_touch(mut self, listener: impl Fn(&TouchEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.interactivity().on_touch(listener);
         self
     }
 
@@ -1784,6 +1833,11 @@ pub(crate) type PinchListener =
 pub(crate) type BackGestureListener =
     Box<dyn Fn(&BackGestureEvent, DispatchPhase, &Hitbox, &mut Window, &mut App) + 'static>;
 
+pub(crate) type TouchListener = Box<
+    dyn Fn(&TouchEvent, DispatchPhase, &Hitbox, Option<&GlobalElementId>, &mut Window, &mut App)
+        + 'static,
+>;
+
 pub(crate) type ClickListener = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// Controls how [`StatefulInteractiveElement::on_hover`] responds to key presses while the mouse
@@ -2222,6 +2276,7 @@ pub struct Interactivity {
     pub(crate) scroll_listeners: Vec<ScrollListener>,
     pub(crate) pinch_listeners: Vec<PinchListener>,
     pub(crate) back_gesture_listeners: Vec<BackGestureListener>,
+    pub(crate) touch_listeners: Vec<TouchListener>,
     pub(crate) key_down_listeners: Vec<KeyDownListener>,
     pub(crate) key_up_listeners: Vec<KeyUpListener>,
     pub(crate) modifiers_changed_listeners: Vec<ModifiersChangedListener>,
@@ -2478,6 +2533,7 @@ impl Interactivity {
             || !self.scroll_listeners.is_empty()
             || self.has_pinch_listeners()
             || !self.back_gesture_listeners.is_empty()
+            || !self.touch_listeners.is_empty()
             || self.drag_listener.is_some()
             || !self.drop_listeners.is_empty()
             || !self.drag_over_styles.is_empty()
@@ -2641,6 +2697,7 @@ impl Interactivity {
                                             }
 
                                             self.paint_mouse_listeners(
+                                                global_id,
                                                 hitbox,
                                                 element_state.as_mut(),
                                                 window,
@@ -2811,6 +2868,7 @@ impl Interactivity {
 
     fn paint_mouse_listeners(
         &mut self,
+        global_id: Option<&GlobalElementId>,
         hitbox: &Hitbox,
         element_state: Option<&mut InteractiveElementState>,
         window: &mut Window,
@@ -2900,6 +2958,14 @@ impl Interactivity {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &BackGestureEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
+            })
+        }
+
+        for listener in self.touch_listeners.drain(..) {
+            let hitbox = hitbox.clone();
+            let global_id = global_id.cloned();
+            window.on_mouse_event(move |event: &TouchEvent, phase, window, cx| {
+                listener(event, phase, &hitbox, global_id.as_ref(), window, cx);
             })
         }
 
