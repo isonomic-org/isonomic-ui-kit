@@ -71,7 +71,7 @@ impl ColorTokens {
             muted_foreground: Hsla::from(rgb(0x707070)),
             accent: Hsla::from(rgba(0x0000000d)),
             accent_foreground: Hsla::from(rgb(0x1f1f1f)),
-            destructive: Hsla::from(rgb(0xc4320a)),
+            destructive: Hsla::from(rgb(0xac2c09)),
             destructive_foreground: Hsla::from(rgb(0xffffff)),
             border: Hsla::from(rgba(0x00000014)),
             input: Hsla::from(rgba(0x00000021)),

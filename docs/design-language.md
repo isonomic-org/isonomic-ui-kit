@@ -57,10 +57,10 @@ The primary action is ink on the surface, not a brand hue.
 
 | Token | Light | Dark |
 |---|---|---|
-| Danger | `#c4320a` | `#ff8a7a` |
-| Warning | `#b25e00` | `#ffb35c` |
-| Success | `#1b8049` | `#7dcf9f` |
-| Info | `#0070d6` | `#4fb0fe` |
+| Danger | `#ac2c09` | `#ff8a7a` |
+| Warning | `#9e5300` | `#ffb35c` |
+| Success | `#197744` | `#7dcf9f` |
+| Info | `#0069c9` | `#4fb0fe` |
 | Text on status | `#ffffff` | `#161618` |
 
 ### Selection and focus

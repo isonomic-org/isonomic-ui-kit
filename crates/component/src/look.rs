@@ -806,6 +806,30 @@ mod tests {
         }
     }
 
+    /// Status words read at 4.5:1 on the washes of their own colour that
+    /// soft buttons, tags and badges lay on the page or a sidebar.
+    #[gpui::test]
+    fn status_ink_reads_on_its_own_tint(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            crate::Theme::change(crate::ThemeMode::Light, None, cx);
+            let theme = cx.theme();
+            let page = theme.background.to_rgb();
+            let side = gpui::rgb(0xf7f7f7);
+            for (name, ink, grounds) in [
+                ("danger", theme.danger, [(0.2, page), (0.2, side)]),
+                ("success", theme.success, [(0.15, page), (0.1, side)]),
+                ("warning", theme.warning, [(0.16, page), (0., side)]),
+                ("info", theme.info, [(0.12, page), (0.1, page)]),
+            ] {
+                for (alpha, under) in grounds {
+                    let ratio = contrast(ink, over(ink.alpha(alpha), under));
+                    assert!(ratio >= 4.5, "{name} at {alpha} reads at {ratio:.2}:1");
+                }
+            }
+        });
+    }
+
     #[gpui::test]
     fn an_invalid_field_firms_its_red_ring_with_the_caret_in_it(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);
