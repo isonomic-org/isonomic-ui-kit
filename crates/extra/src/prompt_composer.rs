@@ -45,10 +45,10 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyView, App, AppContext as _, ClipboardEntry, Context,
-    ElementId, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, hsla,
-    prelude::FluentBuilder as _, px, relative,
+    ElementId, Entity, EntityInputHandler as _, EventEmitter, ExternalPaths, FocusHandle,
+    Focusable, Hsla, Image, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    Pixels, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div, hsla, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -329,7 +329,12 @@ impl PromptComposer {
                 &field,
                 window,
                 |this, field, event, window, cx| match event {
-                    InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
+                    InputEvent::PressEnter { shift: false, .. } => {
+                        // Enter ends a composition: a half-written message stays.
+                        if !this.end_composition(window, cx) {
+                            this.submit(window, cx);
+                        }
+                    }
                     InputEvent::Change => {
                         let text = field.read(cx).value();
                         this.track_query(&text, cx);
@@ -553,6 +558,11 @@ impl PromptComposer {
             }
             return;
         }
+        // Enter while composing belongs to the input method, not the menu.
+        if keys.key == "enter" && self.query.is_some() && self.end_composition(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let count = self.suggestions.len();
         if keys.key == "tab"
             && keys.modifiers.shift
@@ -719,6 +729,43 @@ impl PromptComposer {
     /// Put the caret in the field.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         self.field.focus_handle(cx).focus(window, cx);
+    }
+
+    /// Keep any text still being composed, and say whether there was some.
+    fn end_composition(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.field.update(cx, |field, cx| {
+            let composing = field.marked_text_range(window, cx).is_some();
+            if composing {
+                field.unmark_text(window, cx);
+            }
+            composing
+        })
+    }
+
+    /// Put `text` in the field as an input method does while it is composing,
+    /// replacing what was composed before.
+    #[cfg(feature = "test-support")]
+    pub fn compose(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.field.update(cx, |field, cx| {
+            field.replace_and_mark_text_in_range(None, text, None, window, cx)
+        });
+    }
+
+    /// Commit the composition as `text`, as an input method does when the
+    /// person picks a candidate.
+    #[cfg(feature = "test-support")]
+    pub fn commit_composition(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.field.update(cx, |field, cx| {
+            field.replace_text_in_range(None, text, window, cx)
+        });
+    }
+
+    /// Whether the field holds text that is still being composed.
+    #[cfg(feature = "test-support")]
+    pub fn is_composing(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.field.update(cx, |field, cx| {
+            field.marked_text_range(window, cx).is_some()
+        })
     }
 
     fn over_limit(&self, text: &str) -> bool {

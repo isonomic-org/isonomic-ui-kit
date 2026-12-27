@@ -1,18 +1,20 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A long hint wraps, and each decision's buttons say which decision
-//! they answer, in a headless window.
+//! A long hint wraps, each decision's buttons say which decision they answer,
+//! and Enter ends a composition without sending, in a headless window.
 
 use std::{cell::RefCell, rc::Rc};
 
 use isonomic_ui::{
     AnyView, AppContext as _, Bounds, Context, ElementId, Entity, IntoElement, ParentElement as _,
-    Point, Render, SharedString, Styled as _, TestAppContext, VisualTestContext, Window,
-    WindowBounds, WindowHandle, WindowOptions, base::Root, div, px, size, test::TestWindowExt as _,
+    Point, Render, SharedString, Styled as _, Subscription, TestAppContext, VisualTestContext,
+    Window, WindowBounds, WindowHandle, WindowOptions, base::Root, div, px, size,
+    test::TestWindowExt as _,
 };
 use isonomic_ui_extra::{
     labelled_field::LabelledField,
+    prompt_composer::{PromptComposer, PromptComposerEvent},
     quick_decision_list::{QuickDecision, QuickDecisionList},
 };
 
@@ -128,4 +130,60 @@ fn each_decision_button_is_named_with_its_decision(cx: &mut TestAppContext) {
         }
     })
     .unwrap();
+}
+
+struct Composing {
+    composer: Entity<PromptComposer>,
+    sent: Vec<SharedString>,
+    _events: Subscription,
+}
+
+impl Render for Composing {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(600.)).child(self.composer.clone())
+    }
+}
+
+#[isonomic_ui::test]
+fn enter_during_a_composition_does_not_send(cx: &mut TestAppContext) {
+    let (window, view) = open(cx, |window, cx: &mut Context<Composing>| {
+        let composer = cx.new(|cx| PromptComposer::new("Ask", window, cx));
+        let events = cx.subscribe(&composer, |this: &mut Composing, _, event, _| {
+            if let PromptComposerEvent::Submit { text, .. } = event {
+                this.sent.push(text.clone());
+            }
+        });
+        Composing {
+            composer,
+            sent: Vec::new(),
+            _events: events,
+        }
+    });
+    let composer = view.read_with(cx, |view, _| view.composer.clone());
+    cx.update_window(window.into(), |_, window, cx| {
+        composer.update(cx, |composer, cx| {
+            composer.focus(window, cx);
+            composer.compose("ni", window, cx);
+            assert!(composer.is_composing(window, cx));
+        });
+        window.render_frame(cx);
+        window.press("enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| {
+        composer.update(cx, |composer, cx| {
+            assert!(!composer.is_composing(window, cx));
+            assert_eq!(composer.text(cx).as_ref(), "ni");
+            composer.set_text("", window, cx);
+            composer.compose("ni", window, cx);
+            composer.commit_composition("你", window, cx);
+            assert!(!composer.is_composing(window, cx));
+        });
+        window.render_frame(cx);
+        window.press("enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.sent, ["你"]));
 }

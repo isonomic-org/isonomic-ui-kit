@@ -9,6 +9,10 @@ description = "Extra components for Isonomic UI."
 [lib]
 path = "src/lib.rs"
 
+[features]
+# Calls that let an app's tests drive what a component keeps to itself.
+test-support = ["isonomic-ui/test-support"]
+
 [dependencies]
 automod = "1"
 isonomic-ui = { workspace = true }
@@ -19,3 +23,5 @@ workspace = true
 [dev-dependencies]
 isonomic-ui-replay.workspace = true
 isonomic-ui = { workspace = true, features = ["test-support"] }
+# The crate's own tests run with what `test-support` adds.
+isonomic-ui-extra = { path = ".", features = ["test-support"] }
