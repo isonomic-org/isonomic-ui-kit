@@ -11,9 +11,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, StyledExt as _, ThemeStyled as _, h_flex, v_flex,
-};
+use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, ThemeStyled as _, h_flex, v_flex};
 use isonomic_ui::{
     App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, PathBuilder, RenderOnce, Role, SharedString,
@@ -314,22 +312,22 @@ impl RenderOnce for MetricTrendCard {
             }
         };
 
+        // The change reads as signed words on a soft chip, no arrow.
         let delta = self.delta.map(|delta| {
-            let (color, icon) = if delta > 0. {
-                (success, Some(IconName::ArrowUp))
+            let color = if delta > 0. {
+                success
             } else if delta < 0. {
-                (danger, Some(IconName::ArrowDown))
+                danger
             } else {
-                (quiet, None)
+                quiet
             };
             h_flex()
                 .flex_none()
-                .gap_0p5()
                 .px_1p5()
                 .rounded(px(5.))
-                .bg(color.opacity(0.14))
+                .bg(color.opacity(0.12))
                 .text_label_small()
-                .children(icon.map(|icon| Icon::new(icon).size_3().text_color(color)))
+                .text_color(color)
                 .child(delta_words(delta, format.as_ref()))
         });
 
@@ -553,14 +551,20 @@ impl RenderOnce for MetricTrendCard {
                     .p_4()
                     .child(
                         v_flex()
-                            .gap_0p5()
-                            .child(div().font_medium().child(self.title))
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .line_height(px(22.))
+                                    .font_medium()
+                                    .child(self.title),
+                            )
                             .child(
                                 h_flex()
                                     .gap_2()
                                     .child(
                                         div()
-                                            .text_2xl()
+                                            .text_size(px(26.))
                                             .font_medium()
                                             .line_height(relative(1.2))
                                             .child(self.value),
