@@ -747,6 +747,8 @@ impl Render for MemoryManagerPanel {
         let danger = theme.danger;
         let success = theme.success;
         let wash = look::ink::wash(cx);
+        let chip_on = look::ink::wash_strong(cx);
+        let held = wash.blend(look::ink::wash_strong(cx));
         let paused = self.items.iter().filter(|i| i.paused).count();
         let total = self.items.len();
         let scope_tabs = (!scopes.is_empty()).then(|| {
@@ -754,20 +756,80 @@ impl Render for MemoryManagerPanel {
                 .as_ref()
                 .and_then(|scope| scopes.iter().position(|(s, _)| s == scope))
                 .map_or(0, |ix| ix + 1);
-            let names: Vec<SharedString> = scopes.iter().map(|(s, _)| s.clone()).collect();
-            TabBar::new("memory-scopes")
-                .segmented()
-                .small()
-                .selected_index(at)
-                .on_click(cx.listener(move |this, ix: &usize, _, cx| {
-                    let next = ix.checked_sub(1).and_then(|ix| names.get(ix).cloned());
-                    this.set_scope(next, cx);
+            // One chip per scope after All: the name, then its count, quieter.
+            let chips: Vec<(Option<SharedString>, SharedString, usize)> =
+                std::iter::once((None, SharedString::from("All"), self.items.len()))
+                    .chain(
+                        scopes
+                            .iter()
+                            .map(|(name, count)| (Some(name.clone()), name.clone(), *count)),
+                    )
+                    .collect();
+            let last = chips.len() - 1;
+            let order: Vec<Option<SharedString>> =
+                chips.iter().map(|(scope, _, _)| scope.clone()).collect();
+            h_flex()
+                .id("memory-scopes")
+                .role(Role::TabList)
+                .aria_label("Scopes")
+                .flex_wrap()
+                .gap_1()
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                    let next = match event.keystroke.key.as_str() {
+                        "left" => at.checked_sub(1),
+                        "right" => (at < last).then_some(at + 1),
+                        "home" => Some(0),
+                        "end" => Some(last),
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    if let Some(next) = next.filter(|next| *next != at) {
+                        this.set_scope(order[next].clone(), cx);
+                    }
                 }))
-                .child(Tab::new().label(format!("All {}", self.items.len())))
                 .children(
-                    scopes
-                        .iter()
-                        .map(|(name, count)| Tab::new().label(format!("{name} {count}"))),
+                    chips
+                        .into_iter()
+                        .enumerate()
+                        .map(|(ix, (pick, name, count))| {
+                            let on = ix == at;
+                            div()
+                                .id(ElementId::Name(format!("memory-scope-{ix}").into()))
+                                .role(Role::Tab)
+                                .aria_label(format!("{name} {count}"))
+                                .aria_selected(on)
+                                .h(px(28.))
+                                .px_2p5()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .rounded(px(7.))
+                                .border_1()
+                                .text_body()
+                                .when(on, |this| {
+                                    this.bg(chip_on)
+                                        .border_color(chip_on)
+                                        .text_color(ink)
+                                        .press_tint_on(chip_on, cx)
+                                })
+                                .when(!on, |this| {
+                                    this.border_color(look::ink::hairline(cx))
+                                        .text_color(look::ink::subtle(cx))
+                                        .press_tint(cx)
+                                })
+                                .key_stop(cx)
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_scope(pick.clone(), cx);
+                                }))
+                                .child(name)
+                                .child(
+                                    div()
+                                        .text_caption()
+                                        .text_color(quiet)
+                                        .child(count.to_string()),
+                                )
+                        }),
                 )
         });
         let forget = scope.clone().map(|scope| {
@@ -878,6 +940,16 @@ impl Render for MemoryManagerPanel {
                         .rounded(px(8.))
                         .bg(look::mix(wash.opacity(0.), wash, fade))
                         .when(!leaving, |this| this.on_hover(on_hover))
+                        // Pressing a row opens it for editing, as its Edit
+                        // button does.
+                        .when(!leaving && editing.is_none(), |this| {
+                            let id = item.id.clone();
+                            this.cursor_pointer()
+                                .active(move |this| this.bg(held))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.start_edit(&id, window, cx)
+                                }))
+                        })
                         .role(Role::ListItem)
                         .aria_label(memory_words(item));
                     let [edit_focus, pause_focus, remove_focus] = focus;
@@ -976,6 +1048,7 @@ impl Render for MemoryManagerPanel {
                                             .track_focus(&edit_focus)
                                             .pressable(true)
                                             .on_click(cx.listener(move |this, _, window, cx| {
+                                                cx.stop_propagation();
                                                 this.start_edit(&edit_id, window, cx)
                                             })),
                                         )
@@ -998,6 +1071,7 @@ impl Render for MemoryManagerPanel {
                                             .track_focus(&pause_focus)
                                             .pressable(true)
                                             .on_click(cx.listener(move |_, _, _, cx| {
+                                                cx.stop_propagation();
                                                 cx.emit(MemoryEvent::Paused {
                                                     id: pause_id.clone(),
                                                     paused: !was_paused,
@@ -1021,6 +1095,7 @@ impl Render for MemoryManagerPanel {
                                             .track_focus(&remove_focus)
                                             .pressable(true)
                                             .on_click(cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
                                                 this.remove(&remove_id, cx)
                                             })),
                                         ),
