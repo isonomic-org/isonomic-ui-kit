@@ -15,11 +15,9 @@ use isonomic_ui_extra::task_board::{
     TaskPriority,
 };
 
-/// A sprint for a small shop's new checkout, at full width and folded at
-/// phone width.
+/// A sprint for a small shop's new checkout.
 pub struct TaskBoardStory {
     wide: Entity<TaskBoard>,
-    narrow: Entity<TaskBoard>,
     last: SharedString,
     _events: Vec<Subscription>,
 }
@@ -186,8 +184,7 @@ impl TaskBoardStory {
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx: &mut Context<Self>| {
             let wide = cx.new(|cx| board("sprint", false, window, cx));
-            let narrow = cx.new(|cx| board("sprint-narrow", true, window, cx));
-            let events = [&wide, &narrow]
+            let events = [&wide]
                 .into_iter()
                 .map(|entity| {
                     cx.subscribe_in(
@@ -210,7 +207,6 @@ impl TaskBoardStory {
                 .collect();
             Self {
                 wide,
-                narrow,
                 last: "Drag a card to another column, or Tab to it and press Alt+Right.".into(),
                 _events: events,
             }
@@ -238,7 +234,6 @@ impl Render for TaskBoardStory {
             .gap(px(40.))
             .pb(px(160.))
             .child(div().max_w(px(1180.)).child(self.wide.clone()))
-            .child(div().w(px(360.)).child(self.narrow.clone()))
             .child(
                 div()
                     .text_xs()
