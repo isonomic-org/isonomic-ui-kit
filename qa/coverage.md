@@ -230,6 +230,7 @@ Each component's story has its name, with `-` for `_`.
 | approval_card | C1–C12 S |
 | approval_stack | C1–C12 |
 | artifact_panel | C1–C12 |
+| artifact_tile | C1–C12 |
 | assignment_board | C1–C12 |
 | attempt_comparison_list | C1–C12 S |
 | autonomy_level_control | C1–C12 S |
