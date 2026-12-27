@@ -15,9 +15,10 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ClickEvent, ElementId, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas,
+    div, point, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -27,6 +28,67 @@ const PEEK: Pixels = px(12.);
 /// How many notices behind the front one are hinted at.
 const MAX_BEHIND: usize = 2;
 const ENTER: Duration = Duration::from_millis(260);
+/// The size of the faint drawing in the front card's top right corner.
+const ART_W: f32 = 180.;
+const ART_H: f32 = 132.;
+
+/// The quiet construction drawing behind the front card's corner: two rings,
+/// a cross of hairlines, a diagonal and a dot where the lines meet.
+fn corner_art(line: Hsla, dot: Hsla) -> AnyElement {
+    // Centres and radii from the box's top right corner, in pixels.
+    let ring = |right: f32, top: f32, radius: f32| {
+        div()
+            .absolute()
+            .left(px(ART_W - right - radius))
+            .top(px(top - radius))
+            .size(px(radius * 2.))
+            .rounded_full()
+            .border_1()
+            .border_color(line)
+    };
+    let (dot_x, dot_y) = (ART_W - 70., 59.);
+    div()
+        .absolute()
+        .top_0()
+        .right_0()
+        .w(px(ART_W))
+        .h(px(ART_H))
+        .overflow_hidden()
+        .child(ring(31., 15., 41.))
+        .child(ring(29., 10., 86.))
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |bounds: Bounds<isonomic_ui::Pixels>, _, window, _| {
+                    let at = |x: f32, y: f32| point(bounds.left() + px(x), bounds.top() + px(y));
+                    for (from, to) in [
+                        ((0., dot_y), (ART_W, dot_y)),
+                        ((dot_x, 0.), (dot_x, ART_H)),
+                        ((ART_W - 112., 108.), (ART_W, 3.)),
+                    ] {
+                        let mut path = PathBuilder::stroke(px(1.));
+                        path.move_to(at(from.0, from.1));
+                        path.line_to(at(to.0, to.1));
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, line);
+                        }
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(dot_x - 3.5))
+                .top(px(dot_y - 3.5))
+                .size(px(7.))
+                .rounded_full()
+                .bg(dot),
+        )
+        .into_any_element()
+}
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -158,6 +220,7 @@ impl RenderOnce for NoticeStack {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
+        let art_dot = theme.primary.opacity(0.45);
         let pill = isonomic_ui::component::look::ink::wash_strong(cx);
         let radius = theme.radius_lg;
         let shadow = resting_shadow(cx);
@@ -165,7 +228,8 @@ impl RenderOnce for NoticeStack {
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| StackState::default());
         let mut visible = remaining(self.notices, &state.read(cx).dismissed).into_iter();
-        let root = div().id(self.id.clone()).w_full().max_w(px(420.));
+        let root = div().id(self.id.clone()).w_full().max_w(px(384.));
+        let art_line = ink.opacity(0.07);
         let Some(front) = visible.next() else {
             return root.refine_style(&self.style);
         };
@@ -212,6 +276,14 @@ impl RenderOnce for NoticeStack {
             .text_body()
             .shadow(shadow.clone())
             .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(radius)
+                    .overflow_hidden()
+                    .child(corner_art(art_line, art_dot)),
+            )
+            .child(
                 h_flex()
                     .justify_between()
                     .mb_1()
@@ -241,7 +313,7 @@ impl RenderOnce for NoticeStack {
                     .child(front.title),
             )
             .when_some(front.text, |this, text| {
-                this.child(div().text_color(quiet).child(text))
+                this.child(div().pr_8().text_color(quiet).child(text))
             })
             .when_some(front.action, |this, (label, external, handler)| {
                 this.child(
