@@ -7,7 +7,9 @@
 //!
 //! A touch is hit-tested where it started, occlusion-aware: every later event
 //! of the same touch goes to the elements under that starting position, even
-//! after the finger has moved off them.
+//! after the finger has moved off them. An element with an id that took the
+//! started event keeps the touch to its end even if the layout under the
+//! start changes; one without an id gets what lies under the start.
 //!
 //! An element claims a touch by calling
 //! [`Window::prevent_default`](crate::Window::prevent_default) on its
@@ -16,7 +18,7 @@
 //! progress stops as it would under a finger. A touch nobody claims goes on
 //! to the recognizer exactly as before.
 
-use crate::{Pixels, Point, TouchEvent, TouchId, TouchPhase};
+use crate::{GlobalElementId, Pixels, Point, TouchEvent, TouchId, TouchPhase};
 use collections::FxHashMap;
 
 /// The touches currently down, with where each started and whether an
@@ -29,6 +31,9 @@ pub(crate) struct ElementTouches {
 struct TrackedTouch {
     start_position: Point<Pixels>,
     claimed: bool,
+    /// Elements with an id that took the started event: they keep the
+    /// touch even if the layout under its start changes.
+    receivers: Vec<GlobalElementId>,
 }
 
 impl ElementTouches {
@@ -42,14 +47,16 @@ impl ElementTouches {
                 TrackedTouch {
                     start_position: event.position,
                     claimed: false,
+                    receivers: Vec::new(),
                 },
             );
         }
         self.touches
             .entry(event.id)
-            .or_insert(TrackedTouch {
+            .or_insert_with(|| TrackedTouch {
                 start_position: event.position,
                 claimed: false,
+                receivers: Vec::new(),
             })
             .start_position
     }
@@ -59,6 +66,22 @@ impl ElementTouches {
         if let Some(touch) = self.touches.get_mut(&id) {
             touch.claimed = true;
         }
+    }
+
+    /// Records that an element with an id took the touch's started event.
+    pub(crate) fn add_receiver(&mut self, id: TouchId, element: &GlobalElementId) {
+        if let Some(touch) = self.touches.get_mut(&id)
+            && !touch.receivers.contains(element)
+        {
+            touch.receivers.push(element.clone());
+        }
+    }
+
+    /// Whether an element with an id took the touch's started event.
+    pub(crate) fn has_receiver(&self, id: TouchId, element: &GlobalElementId) -> bool {
+        self.touches
+            .get(&id)
+            .is_some_and(|touch| touch.receivers.contains(element))
     }
 
     pub(crate) fn is_claimed(&self, id: TouchId) -> bool {

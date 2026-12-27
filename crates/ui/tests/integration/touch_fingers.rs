@@ -13,7 +13,10 @@ use isonomic_ui::{
     px, size,
 };
 use isonomic_ui_component::Root;
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 #[derive(Default)]
 struct Seen {
@@ -27,6 +30,8 @@ struct Seen {
 struct Surface {
     claim: bool,
     seen: Rc<RefCell<Seen>>,
+    /// How far the surface is moved right, to change the layout mid-touch.
+    shift: Rc<Cell<f32>>,
 }
 
 impl Render for Surface {
@@ -35,7 +40,7 @@ impl Render for Surface {
         let touches = self.seen.clone();
         let scrolls = self.seen.clone();
         let downs = self.seen.clone();
-        div().size_full().child(
+        div().size_full().pl(px(self.shift.get())).child(
             div()
                 .id("surface")
                 .relative()
@@ -72,15 +77,24 @@ impl Render for Surface {
 }
 
 fn surface(cx: &mut TestAppContext, claim: bool) -> (WindowHandle<Root>, Rc<RefCell<Seen>>) {
+    let (handle, seen, _) = shifting_surface(cx, claim);
+    (handle, seen)
+}
+
+fn shifting_surface(
+    cx: &mut TestAppContext,
+    claim: bool,
+) -> (WindowHandle<Root>, Rc<RefCell<Seen>>, Rc<Cell<f32>>) {
     cx.update(isonomic_ui_component::init);
     let seen = Rc::new(RefCell::new(Seen::default()));
-    let (handle, _) = common::open_window(cx, Some(size(px(600.), px(400.))), {
-        let seen = seen.clone();
-        move |_, cx| cx.new(|_| Surface { claim, seen })
+    let shift = Rc::new(Cell::new(0.));
+    let (handle, _) = common::open_window(cx, Some(size(px(800.), px(400.))), {
+        let (seen, shift) = (seen.clone(), shift.clone());
+        move |_, cx| cx.new(|_| Surface { claim, seen, shift })
     });
     cx.update_window(handle.into(), |_, window, cx| window.render_frame(cx))
         .unwrap();
-    (handle, seen)
+    (handle, seen, shift)
 }
 
 fn touch(
@@ -90,34 +104,36 @@ fn touch(
     phase: TouchPhase,
     x: f32,
     y: f32,
-) {
+) -> bool {
     let position: Point<Pixels> = point(px(x), px(y));
     cx.update_window(handle.into(), |_, window, cx| {
-        window.dispatch_event(
-            TouchEvent {
-                id: TouchId(id),
-                phase,
-                position,
-                ..Default::default()
-            }
-            .to_platform_input(),
-            cx,
-        );
+        window
+            .dispatch_event(
+                TouchEvent {
+                    id: TouchId(id),
+                    phase,
+                    position,
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            )
+            .default_prevented
     })
-    .unwrap();
+    .unwrap()
 }
 
 #[isonomic_ui::test]
 fn two_fingers_reach_the_element_under_their_start(cx: &mut TestAppContext) {
     let (window, seen) = surface(cx, true);
-    touch(window, cx, 1, TouchPhase::Started, 40., 100.);
-    touch(window, cx, 2, TouchPhase::Started, 120., 100.);
-    touch(window, cx, 1, TouchPhase::Moved, 20., 120.);
-    touch(window, cx, 2, TouchPhase::Moved, 160., 80.);
+    let _ = touch(window, cx, 1, TouchPhase::Started, 40., 100.);
+    let _ = touch(window, cx, 2, TouchPhase::Started, 120., 100.);
+    let _ = touch(window, cx, 1, TouchPhase::Moved, 20., 120.);
+    let _ = touch(window, cx, 2, TouchPhase::Moved, 160., 80.);
     // Off the surface and over the cover: still the surface's finger.
-    touch(window, cx, 2, TouchPhase::Moved, 450., 80.);
-    touch(window, cx, 1, TouchPhase::Ended, 20., 120.);
-    touch(window, cx, 2, TouchPhase::Cancelled, 450., 80.);
+    let _ = touch(window, cx, 2, TouchPhase::Moved, 450., 80.);
+    let _ = touch(window, cx, 1, TouchPhase::Ended, 20., 120.);
+    let _ = touch(window, cx, 2, TouchPhase::Cancelled, 450., 80.);
 
     assert_eq!(
         seen.borrow().touches,
@@ -137,13 +153,13 @@ fn two_fingers_reach_the_element_under_their_start(cx: &mut TestAppContext) {
 fn a_finger_that_starts_elsewhere_never_reaches_the_element(cx: &mut TestAppContext) {
     let (window, seen) = surface(cx, true);
     // Beside the surface, then over it.
-    touch(window, cx, 1, TouchPhase::Started, 450., 100.);
-    touch(window, cx, 1, TouchPhase::Moved, 100., 100.);
-    touch(window, cx, 1, TouchPhase::Ended, 100., 100.);
+    let _ = touch(window, cx, 1, TouchPhase::Started, 450., 100.);
+    let _ = touch(window, cx, 1, TouchPhase::Moved, 100., 100.);
+    let _ = touch(window, cx, 1, TouchPhase::Ended, 100., 100.);
     // On the cover, which hides the surface behind it.
-    touch(window, cx, 2, TouchPhase::Started, 250., 100.);
-    touch(window, cx, 2, TouchPhase::Moved, 100., 100.);
-    touch(window, cx, 2, TouchPhase::Ended, 100., 100.);
+    let _ = touch(window, cx, 2, TouchPhase::Started, 250., 100.);
+    let _ = touch(window, cx, 2, TouchPhase::Moved, 100., 100.);
+    let _ = touch(window, cx, 2, TouchPhase::Ended, 100., 100.);
     assert!(seen.borrow().touches.is_empty());
 }
 
@@ -151,11 +167,11 @@ fn a_finger_that_starts_elsewhere_never_reaches_the_element(cx: &mut TestAppCont
 fn a_claimed_finger_neither_scrolls_nor_clicks(cx: &mut TestAppContext) {
     let (window, seen) = surface(cx, true);
     // A tap, then a pan well past the touch slop.
-    touch(window, cx, 2, TouchPhase::Started, 100., 100.);
-    touch(window, cx, 2, TouchPhase::Ended, 100., 100.);
-    touch(window, cx, 1, TouchPhase::Started, 100., 150.);
-    touch(window, cx, 1, TouchPhase::Moved, 100., 60.);
-    touch(window, cx, 1, TouchPhase::Ended, 100., 60.);
+    let _ = touch(window, cx, 2, TouchPhase::Started, 100., 100.);
+    let _ = touch(window, cx, 2, TouchPhase::Ended, 100., 100.);
+    let _ = touch(window, cx, 1, TouchPhase::Started, 100., 150.);
+    let _ = touch(window, cx, 1, TouchPhase::Moved, 100., 60.);
+    let _ = touch(window, cx, 1, TouchPhase::Ended, 100., 60.);
 
     let seen = seen.borrow();
     assert_eq!(seen.touches.len(), 5);
@@ -167,14 +183,45 @@ fn a_claimed_finger_neither_scrolls_nor_clicks(cx: &mut TestAppContext) {
 fn an_unclaimed_finger_is_still_recognized(cx: &mut TestAppContext) {
     let (window, seen) = surface(cx, false);
     // The tap first: a finger that lands on a fling only stops it.
-    touch(window, cx, 2, TouchPhase::Started, 100., 100.);
-    touch(window, cx, 2, TouchPhase::Ended, 100., 100.);
-    touch(window, cx, 1, TouchPhase::Started, 100., 150.);
-    touch(window, cx, 1, TouchPhase::Moved, 100., 60.);
-    touch(window, cx, 1, TouchPhase::Ended, 100., 60.);
+    let _ = touch(window, cx, 2, TouchPhase::Started, 100., 100.);
+    let _ = touch(window, cx, 2, TouchPhase::Ended, 100., 100.);
+    let _ = touch(window, cx, 1, TouchPhase::Started, 100., 150.);
+    let _ = touch(window, cx, 1, TouchPhase::Moved, 100., 60.);
+    let _ = touch(window, cx, 1, TouchPhase::Ended, 100., 60.);
 
     let seen = seen.borrow();
     assert_eq!(seen.touches.len(), 5);
     assert!(seen.scrolls > 0);
     assert_eq!(seen.mouse_downs, 1);
+}
+
+#[isonomic_ui::test]
+fn a_finger_stays_with_its_element_when_the_layout_moves(cx: &mut TestAppContext) {
+    let (window, seen, shift) = shifting_surface(cx, true);
+    let _ = touch(window, cx, 1, TouchPhase::Started, 100., 100.);
+    // The surface moves away from under where the finger started.
+    shift.set(450.);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.refresh();
+        window.render_frame(cx);
+    })
+    .unwrap();
+    let _ = touch(window, cx, 1, TouchPhase::Moved, 120., 100.);
+    let _ = touch(window, cx, 1, TouchPhase::Ended, 120., 100.);
+    assert_eq!(
+        seen.borrow().touches,
+        [
+            (1, TouchPhase::Started, 100.),
+            (1, TouchPhase::Moved, 120.),
+            (1, TouchPhase::Ended, 120.),
+        ]
+    );
+}
+
+#[isonomic_ui::test]
+fn the_platform_is_told_every_event_of_a_claimed_finger_is_taken(cx: &mut TestAppContext) {
+    let (window, _) = surface(cx, true);
+    assert!(touch(window, cx, 1, TouchPhase::Started, 100., 100.));
+    assert!(touch(window, cx, 1, TouchPhase::Moved, 140., 100.));
+    assert!(touch(window, cx, 1, TouchPhase::Ended, 140., 100.));
 }

@@ -442,8 +442,22 @@ impl Interactivity {
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
     pub fn on_touch(&mut self, listener: impl Fn(&TouchEvent, &mut Window, &mut App) + 'static) {
         self.touch_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
+            .push(Box::new(move |event, phase, hitbox, element, window, cx| {
+                if phase != DispatchPhase::Bubble {
+                    return;
+                }
+                let receives = match element {
+                    Some(element) if event.phase == TouchPhase::Started => {
+                        let over = window.touch_started_over(hitbox);
+                        if over {
+                            window.add_touch_receiver(event.id, element);
+                        }
+                        over
+                    }
+                    Some(element) => window.is_touch_receiver(event.id, element),
+                    None => window.touch_started_over(hitbox),
+                };
+                if receives {
                     (listener)(event, window, cx);
                 }
             }));
@@ -1132,7 +1146,8 @@ pub trait InteractiveElement: Sized {
     /// from it, so the element alone decides what it does. A finger that is
     /// not claimed still reaches the element, and is recognized as before.
     /// Call [`App::stop_propagation`] as well to keep the finger from
-    /// elements behind this one.
+    /// elements behind this one. Give the element an id to keep its fingers
+    /// to their end even if the layout under where they started changes.
     /// The fluent API equivalent to [`Interactivity::on_touch`].
     ///
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
@@ -1818,8 +1833,10 @@ pub(crate) type PinchListener =
 pub(crate) type BackGestureListener =
     Box<dyn Fn(&BackGestureEvent, DispatchPhase, &Hitbox, &mut Window, &mut App) + 'static>;
 
-pub(crate) type TouchListener =
-    Box<dyn Fn(&TouchEvent, DispatchPhase, &Hitbox, &mut Window, &mut App) + 'static>;
+pub(crate) type TouchListener = Box<
+    dyn Fn(&TouchEvent, DispatchPhase, &Hitbox, Option<&GlobalElementId>, &mut Window, &mut App)
+        + 'static,
+>;
 
 pub(crate) type ClickListener = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -2680,6 +2697,7 @@ impl Interactivity {
                                             }
 
                                             self.paint_mouse_listeners(
+                                                global_id,
                                                 hitbox,
                                                 element_state.as_mut(),
                                                 window,
@@ -2850,6 +2868,7 @@ impl Interactivity {
 
     fn paint_mouse_listeners(
         &mut self,
+        global_id: Option<&GlobalElementId>,
         hitbox: &Hitbox,
         element_state: Option<&mut InteractiveElementState>,
         window: &mut Window,
@@ -2944,8 +2963,9 @@ impl Interactivity {
 
         for listener in self.touch_listeners.drain(..) {
             let hitbox = hitbox.clone();
+            let global_id = global_id.cloned();
             window.on_mouse_event(move |event: &TouchEvent, phase, window, cx| {
-                listener(event, phase, &hitbox, window, cx);
+                listener(event, phase, &hitbox, global_id.as_ref(), window, cx);
             })
         }
 

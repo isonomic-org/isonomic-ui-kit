@@ -29,7 +29,7 @@ use crate::{
 
 use crate::element_touch::ElementTouches;
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
-use crate::interactive::TouchEvent;
+use crate::interactive::{TouchEvent, TouchId};
 use anyhow::{Context as _, Result, anyhow};
 use collections::{FxHashMap, FxHashSet};
 use derive_more::{Deref, DerefMut};
@@ -6141,16 +6141,39 @@ impl Window {
         self.dispatch_mouse_event(event, cx);
         self.mouse_position = mouse_position;
         self.mouse_hit_test = self.rendered_frame.hit_test(mouse_position);
+        self.reset_cursor_style(cx);
         if event.phase == crate::TouchPhase::Started && self.default_prevented {
             self.element_touches.claim(event.id);
             if let Some(stop) = self.touch_gestures.stop_momentum() {
                 self.dispatch_recognized_touch_gesture(stop, cx);
             }
-            self.default_prevented = true;
         }
         let claimed = self.element_touches.is_claimed(event.id);
+        if claimed {
+            // The platform must not take back a finger an element owns.
+            self.default_prevented = true;
+        }
         self.element_touches.finish(event);
         claimed
+    }
+
+    /// For the touch listeners of elements: whether the touch being
+    /// dispatched started over `hitbox`, by the plain hit test, ignoring
+    /// pointer capture and the last input modality.
+    pub(crate) fn touch_started_over(&self, hitbox: &Hitbox) -> bool {
+        hitbox.id.hit_test(self)
+    }
+
+    /// For the touch listeners of elements with an id: records that
+    /// `element` took the touch's started event.
+    pub(crate) fn add_touch_receiver(&mut self, touch: TouchId, element: &GlobalElementId) {
+        self.element_touches.add_receiver(touch, element);
+    }
+
+    /// For the touch listeners of elements with an id: whether `element`
+    /// took the touch's started event.
+    pub(crate) fn is_touch_receiver(&self, touch: TouchId, element: &GlobalElementId) -> bool {
+        self.element_touches.has_receiver(touch, element)
     }
 
     fn dispatch_recognized_touch_gesture(&mut self, gesture: RecognizedTouchGesture, cx: &mut App) {
