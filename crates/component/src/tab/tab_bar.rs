@@ -18,13 +18,13 @@ use smallvec::SmallVec;
 
 use super::{
     Tab, TabVariant,
-    tab::{FOLDER_TAB_GAP, FolderTabMetrics},
+    tab::{FOLDER_TAB_GAP, FolderTabMetrics, WINDOW_TAB_GAP, WINDOW_TAB_RADIUS},
 };
 use crate::button::{Button, ButtonVariants as _};
 use crate::menu::{DropdownMenu as _, PopupMenuItem};
 use crate::scroll::ScrollableMask;
 use crate::{
-    ActiveTheme, ElementExt, Icon, InteractiveElementExt as _, Selectable, Sizable, Size,
+    ActiveTheme, ElementExt, Icon, IconName, InteractiveElementExt as _, Selectable, Sizable, Size,
     StyledExt, h_flex,
 };
 
@@ -64,10 +64,12 @@ pub struct TabBar {
     selected_index: Option<usize>,
     variant: TabVariant,
     outlined: bool,
+    window: bool,
     size: Size,
     menu: bool,
     max_width: Option<Pixels>,
     on_click: Option<Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>>,
+    on_close: Option<Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>>,
 }
 
 impl TabBar {
@@ -84,10 +86,12 @@ impl TabBar {
             suffix: None,
             variant: TabVariant::default(),
             outlined: false,
+            window: false,
             size: Size::default(),
             last_empty_space: div().w_3().into_any_element(),
             selected_index: None,
             on_click: None,
+            on_close: None,
             menu: false,
             max_width: None,
         }
@@ -96,24 +100,28 @@ impl TabBar {
     /// Set the Tab variant, all children will inherit the variant.
     pub fn with_variant(mut self, variant: TabVariant) -> Self {
         self.variant = variant;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Pill, all children will inherit the variant.
     pub fn pill(mut self) -> Self {
         self.variant = TabVariant::Pill;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Outline, all children will inherit the variant.
     pub fn outline(mut self) -> Self {
         self.variant = TabVariant::Outline;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Segmented, all children will inherit the variant.
     pub fn segmented(mut self) -> Self {
         self.variant = TabVariant::Segmented;
+        self.window = false;
         self
     }
 
@@ -122,18 +130,32 @@ impl TabBar {
     pub fn segmented_outlined(mut self) -> Self {
         self.variant = TabVariant::Segmented;
         self.outlined = true;
+        self.window = false;
         self
     }
 
     /// Set the Tab variant to Underline, all children will inherit the variant.
     pub fn underline(mut self) -> Self {
         self.variant = TabVariant::Underline;
+        self.window = false;
+        self
+    }
+
+    /// Window tabs, as a desktop app's top bar holds them: rounded tabs set
+    /// straight on the bar with no track, 2 px apart. The selected tab is
+    /// white with a soft ring and shadow, an idle tab fills grey under the
+    /// pointer, and hairlines split idle neighbours. Pair it with
+    /// [`TabBar::on_close`].
+    pub fn window(mut self) -> Self {
+        self.variant = TabVariant::Segmented;
+        self.window = true;
         self
     }
 
     /// Set the Tab variant to Folder, all children will inherit the variant.
     pub fn folder(mut self) -> Self {
         self.variant = TabVariant::Folder;
+        self.window = false;
         self
     }
 
@@ -217,6 +239,20 @@ impl TabBar {
         self
     }
 
+    /// Give every enabled tab a close button, as window tabs have. It shows on
+    /// the selected tab and on the tab under the pointer; elsewhere it keeps
+    /// its room, so a tab never changes width on hover. The first parameter is
+    /// the index of the tab to close.
+    ///
+    /// Window tabs are [`TabBar::window`] tabs with a close button.
+    pub fn on_close<F>(mut self, on_close: F) -> Self
+    where
+        F: Fn(&usize, &mut Window, &mut App) + 'static,
+    {
+        self.on_close = Some(Rc::new(on_close));
+        self
+    }
+
     /// Render the sliding indicator element for animated tab switching.
     ///
     /// Returns the indicator element together with the current animation
@@ -283,8 +319,11 @@ impl TabBar {
         let variant = self.variant;
         let outlined = self.outlined;
         let size = self.size;
-        let inner_height = variant.inner_height(size);
-        let inner_radius = variant.inner_radius(size, cx);
+        let (inner_height, inner_radius) = if self.window {
+            (variant.height(size), WINDOW_TAB_RADIUS)
+        } else {
+            (variant.inner_height(size), variant.inner_radius(size, cx))
+        };
 
         let indicator = div()
             .absolute()
@@ -391,6 +430,26 @@ impl TabBar {
     }
 }
 
+/// Keep `state` on the tab under the pointer, `ix` reporting its own hover.
+fn track_hover(
+    state: Entity<Option<usize>>,
+    ix: usize,
+) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+    move |hovered, _, cx| {
+        state.update(cx, |state, cx| {
+            let next = match *hovered {
+                true => Some(ix),
+                false if *state == Some(ix) => None,
+                false => *state,
+            };
+            if next != *state {
+                *state = next;
+                cx.notify();
+            }
+        });
+    }
+}
+
 /// Whether a tab was activated with Enter or Space rather than the pointer.
 fn is_keyboard_click(event: &ClickEvent) -> bool {
     matches!(event, ClickEvent::Keyboard(_))
@@ -429,6 +488,11 @@ impl RenderOnce for TabBar {
                 let padding = Edges::all(px(0.));
                 (cx.theme().transparent.into(), padding, px(4.))
             }
+            TabVariant::Segmented if self.window => (
+                cx.theme().transparent.into(),
+                Edges::all(px(0.)),
+                WINDOW_TAB_GAP,
+            ),
             TabVariant::Segmented => {
                 let padding_x = match self.size {
                     Size::XSmall => px(2.),
@@ -548,10 +612,17 @@ impl RenderOnce for TabBar {
         let max_width = self.max_width;
         // A hovered folder tab shows its fill and hides the separators beside
         // it, one of which belongs to its neighbor, so the bar tracks the hover.
-        let hovered_tab = (self.variant == TabVariant::Folder).then(|| {
-            window.use_keyed_state(format!("{}-tab-hovered", self.id), cx, |_, _| None::<usize>)
-        });
-        let hovered_ix = hovered_tab.as_ref().and_then(|state| *state.read(cx));
+        // A closable tab shows its close button on hover, too.
+        let on_close = self.on_close.clone();
+        let hovered_tab = (self.variant == TabVariant::Folder || self.window || on_close.is_some())
+            .then(|| {
+                window.use_keyed_state(format!("{}-tab-hovered", self.id), cx, |_, _| None::<usize>)
+            });
+        // A closed tab sends no hover end, so drop an index past the last tab.
+        let hovered_ix = hovered_tab
+            .as_ref()
+            .and_then(|state| *state.read(cx))
+            .filter(|ix| *ix < self.children.len());
         let has_shape = |ix| selected_index == Some(ix) || hovered_ix == Some(ix);
 
         for (ix, child) in self.children.into_iter().enumerate() {
@@ -571,13 +642,60 @@ impl RenderOnce for TabBar {
             tab.indicator_active = has_indicator;
             tab.indicator_ready = indicator_ready;
             tab.outlined = self.outlined;
+            tab.window = self.window;
             tab.indicator_epoch = indicator_epoch;
             tab.hovered = hovered_ix == Some(ix);
-            tab.separator = self.variant == TabVariant::Folder
+            tab.separator = (self.variant == TabVariant::Folder || self.window)
                 && ix + 1 < num_tabs
                 && !has_shape(ix)
                 && !has_shape(ix + 1);
             let disabled = tab.disabled;
+            if let Some(on_close) = on_close.clone().filter(|_| !disabled) {
+                let selected = selected_index == Some(ix);
+                let shown = selected || hovered_ix == Some(ix);
+                let name = tab
+                    .aria_label
+                    .clone()
+                    .or_else(|| tab.label.clone())
+                    .unwrap_or_else(|| t!("Dock.Unnamed").into());
+                // A hidden button would still be read out by a screen reader,
+                // so an idle tab holds only its room.
+                tab.closable = true;
+                let close = div()
+                    .flex_shrink_0()
+                    .me(px(4.), cx)
+                    .debug_selector(move || format!("tab-close-{ix}"))
+                    .map(|this| {
+                        if shown {
+                            this.child(
+                                Button::new(("tab-close", ix))
+                                    .icon(IconName::Close)
+                                    .ghost()
+                                    .xsmall()
+                                    // From the keyboard, the selected tab closes.
+                                    .tab_stop(selected)
+                                    .accessibility_label(SharedString::from(
+                                        t!("Dock.Close Tab", name = name).to_string(),
+                                    ))
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        on_close(&ix, window, cx);
+                                    }),
+                            )
+                        } else {
+                            this.child(div().size_5())
+                        }
+                    });
+                tab.suffix = Some(match tab.suffix.take() {
+                    Some(suffix) => h_flex()
+                        .flex_row_dir(cx)
+                        .flex_shrink_0()
+                        .child(suffix)
+                        .child(close)
+                        .into_any_element(),
+                    None => close.into_any_element(),
+                });
+            }
             let mut tab = tab
                 .when_some(selected_index, |tab, selected_index| {
                     tab.selected(selected_index == ix)
@@ -624,7 +742,7 @@ impl RenderOnce for TabBar {
                 // `tabs-inner` is tracked by `ScrollHandle`, which indexes its
                 // direct children. Keep the indicator inside the first tab so
                 // only logical tabs occupy those indices.
-                div()
+                let wrapper = div()
                     .flex_shrink_0()
                     .map(|mut this| {
                         this.style().flex_grow = flex_grow;
@@ -660,8 +778,16 @@ impl RenderOnce for TabBar {
                             this.child(indicator)
                         })
                     })
-                    .child(tab)
-                    .into_any_element()
+                    .child(tab);
+                // Only a bar that tracks hover gives its tabs an id, so other
+                // bars keep their element paths.
+                match hovered_tab.clone() {
+                    Some(state) => wrapper
+                        .id(("indicator-tab", ix))
+                        .when(!disabled, |this| this.on_hover(track_hover(state, ix)))
+                        .into_any_element(),
+                    None => wrapper.into_any_element(),
+                }
             } else if let Some(hovered_tab) = hovered_tab.clone() {
                 div()
                     .id(("folder-tab", ix))
@@ -673,19 +799,7 @@ impl RenderOnce for TabBar {
                     })
                     .when(push_end, |this| this.ml_auto())
                     .when(!disabled, |this| {
-                        this.on_hover(move |hovered, _, cx| {
-                            hovered_tab.update(cx, |state, cx| {
-                                let next = match *hovered {
-                                    true => Some(ix),
-                                    false if *state == Some(ix) => None,
-                                    false => *state,
-                                };
-                                if next != *state {
-                                    *state = next;
-                                    cx.notify();
-                                }
-                            });
-                        })
+                        this.on_hover(track_hover(hovered_tab, ix))
                     })
                     .child(tab)
                     .into_any_element()
@@ -731,7 +845,11 @@ impl RenderOnce for TabBar {
                 self.outlined && self.variant == TabVariant::Segmented,
                 |this| this.border_1().border_color(cx.theme().border),
             )
-            .rounded(self.variant.tab_bar_radius(self.size, cx))
+            .rounded(if self.window {
+                px(0.)
+            } else {
+                self.variant.tab_bar_radius(self.size, cx)
+            })
             .paddings(paddings)
             .refine_style(&self.style)
             .when_some(self.prefix, |this, prefix| this.child(prefix))
@@ -742,6 +860,9 @@ impl RenderOnce for TabBar {
                     .min_w_0()
                     .mx(-padding_x)
                     .px(padding_x)
+                    // Room inside the clipped strip for the window pill's
+                    // ring and shadow.
+                    .when(self.window, |this| this.mx(px(-2.)).my(px(-2.)))
                     .overflow_x_hidden()
                     // `on_prepaint` adds a canvas child. Keep that helper on
                     // the non-scrolling wrapper so it cannot shift tab indices.
@@ -762,6 +883,7 @@ impl RenderOnce for TabBar {
                             // Room for the end tabs' curves inside the viewport.
                             .px(overhang)
                             .pt(tabs_top_padding)
+                            .when(self.window, |this| this.px(overhang + px(2.)).py(px(2.)))
                             .gap(gap)
                             .overflow_x_scroll()
                             .lock_scroll_axis()
@@ -1025,6 +1147,88 @@ mod tests {
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         (cx, child_clicks, group_clicks)
+    }
+
+    struct WindowTabs {
+        selected: Rc<Cell<Option<usize>>>,
+        closed: Rc<RefCell<Vec<usize>>>,
+    }
+
+    impl Render for WindowTabs {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let selected = self.selected.clone();
+            let closed = self.closed.clone();
+            TabBar::new("window-tabs")
+                .window()
+                .w(px(480.))
+                .selected_index(0)
+                .on_click(move |ix, _, _| selected.set(Some(*ix)))
+                .on_close(move |ix, _, _| closed.borrow_mut().push(*ix))
+                .children((0..3).map(|ix| {
+                    Tab::new()
+                        .label(format!("Tab {ix}"))
+                        .debug_selector(move || format!("window-tab-{ix}"))
+                }))
+        }
+    }
+
+    #[gpui::test]
+    fn window_tabs_close_from_the_selected_or_hovered_tab(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let selected = Rc::new(Cell::new(None));
+        let closed = Rc::new(RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view({
+            let selected = selected.clone();
+            let closed = closed.clone();
+            move |_, _| WindowTabs { selected, closed }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        // Each tab is a 28 px pill set straight on the bar.
+        assert_eq!(
+            cx.debug_bounds("window-tab-1").unwrap().size.height,
+            px(28.)
+        );
+        // The close button sits inside its tab.
+        let tab = cx.debug_bounds("window-tab-0").unwrap();
+        let close = cx.debug_bounds("tab-close-0").unwrap();
+        assert!(close.right() <= tab.right() && close.left() >= tab.left());
+        // A hairline splits the two idle tabs only, in the gap between them.
+        assert!(cx.debug_bounds("tab-separator-0").is_none());
+        let line = cx.debug_bounds("tab-separator-1").unwrap();
+        let left = cx.debug_bounds("window-tab-1").unwrap();
+        let next = cx.debug_bounds("window-tab-2").unwrap();
+        assert!(line.left() >= left.right() && line.right() <= next.left());
+        // An idle tab keeps the close button's room, so hover never resizes it.
+        let shown = cx.debug_bounds("tab-close-0").unwrap();
+        let hidden = cx.debug_bounds("tab-close-1").unwrap();
+        assert_eq!(shown.size, hidden.size);
+        assert_eq!(
+            cx.debug_bounds("window-tab-0").unwrap().size,
+            cx.debug_bounds("window-tab-1").unwrap().size
+        );
+
+        // Closing the selected tab doesn't also select it.
+        cx.simulate_click(shown.center(), Modifiers::default());
+        assert_eq!(closed.borrow().as_slice(), &[0]);
+        assert_eq!(selected.get(), None);
+
+        // An idle tab's hidden button takes no click: the tab gets it.
+        let idle = cx.debug_bounds("tab-close-2").unwrap().center();
+        let first = cx.debug_bounds("window-tab-0").unwrap().center();
+        cx.simulate_mouse_move(first, None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_down(idle, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(idle, MouseButton::Left, Modifiers::default());
+        assert_eq!(selected.get(), Some(2));
+        assert_eq!(closed.borrow().as_slice(), &[0]);
+
+        // Under the pointer, it shows and closes its tab.
+        let hovered = cx.debug_bounds("tab-close-1").unwrap().center();
+        cx.simulate_mouse_move(hovered, None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_click(hovered, Modifiers::default());
+        assert_eq!(closed.borrow().as_slice(), &[0, 1]);
     }
 
     #[gpui::test]
