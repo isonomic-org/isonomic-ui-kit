@@ -92,7 +92,6 @@ id 2 extra/src/tool_call_card.rs::render
 id 1 extra/src/tool_server_list.rs::render
 id 2 extra/src/variant_comparison_card.rs::render
 id 1 extra/src/voice_call_monitor.rs::render
-id 4 extra/src/writing_assistant_card.rs::render
 role 1 base/src/alert_dialog.rs::render
 role 2 base/src/calendar.rs::render
 role 1 base/src/dialog.rs::render
@@ -192,7 +191,6 @@ role 2 extra/src/trace_timeline.rs::render
 role 1 extra/src/usage_meter/summary.rs::render
 role 2 extra/src/variant_comparison_card.rs::render
 role 1 extra/src/voice_call_monitor.rs::render
-role 2 extra/src/writing_assistant_card.rs::render
 name 1 base/src/alert_dialog.rs::render
 name 2 base/src/calendar.rs::render
 name 1 base/src/dialog.rs::render
@@ -313,4 +311,3 @@ name 1 extra/src/usage_meter.rs::render
 name 1 extra/src/usage_meter/summary.rs::render
 name 1 extra/src/verification_code_field.rs::render
 name 1 extra/src/voice_call_monitor.rs::render
-name 2 extra/src/writing_assistant_card.rs::render

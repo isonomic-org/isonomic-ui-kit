@@ -25,7 +25,6 @@ use isonomic_ui::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{InputEvent, Textarea, TextareaState},
-    tab::{Tab, TabBar},
     v_flex,
 };
 use isonomic_ui::{
@@ -38,6 +37,7 @@ use isonomic_ui::{
 };
 
 use crate::common::resting_shadow;
+use crate::toggle_button_set::{PressMode, ToggleButtonSet, ToggleItem};
 
 /// What happened in the card.
 #[derive(Debug, Clone)]
@@ -625,6 +625,34 @@ impl WritingAssistantCard {
         }));
     }
 
+    /// What Escape does: stop listening without sending, stop a reply
+    /// coming in, or clear the field, in that order. Returns whether there
+    /// was anything to stop, so an Escape with nothing open goes on.
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.listening {
+            self.listening = false;
+            self._listener = None;
+            cx.emit(WritingAssistantEvent::Listening(false));
+        } else if self.state != State::Idle {
+            self._worker = None;
+            if let State::Replying(shown) = self.state {
+                let heard = streamed(&self.reply, shown).trim_end().to_string();
+                self.turns.push(Turn {
+                    mine: false,
+                    text: heard.into(),
+                });
+            }
+            self.state = State::Idle;
+        } else if !self.field.read(cx).value().is_empty() {
+            self.field
+                .update(cx, |field, cx| field.set_value("", window, cx));
+        } else {
+            return false;
+        }
+        cx.notify();
+        true
+    }
+
     fn stop_listening(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.listening {
             return;
@@ -662,12 +690,12 @@ impl Render for WritingAssistantCard {
             .bg(linear_gradient(
                 180.,
                 linear_color_stop(fill.opacity(0.), 0.35),
-                linear_color_stop(accent.opacity(if chatting { 0.04 } else { 0.10 }), 1.),
+                linear_color_stop(accent.opacity(if chatting { 0.04 } else { 0.11 }), 1.),
             ))
             .child(div().absolute().inset_0().bg(linear_gradient(
                 135.,
-                linear_color_stop(fill.opacity(0.), 0.5),
-                linear_color_stop(listen.opacity(if chatting { 0.03 } else { 0.08 }), 1.),
+                linear_color_stop(fill.opacity(0.), 0.6),
+                linear_color_stop(listen.opacity(if chatting { 0.015 } else { 0.035 }), 1.),
             )));
 
         let welcome = (!chatting).then(|| {
@@ -852,41 +880,54 @@ impl Render for WritingAssistantCard {
                     h_flex()
                         .gap_2()
                         .flex_wrap()
-                        .child(
-                            TabBar::new("assistant-model")
-                                .segmented()
-                                .small()
-                                .selected_index(tone.model)
-                                .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                        .child({
+                            let pressed =
+                                (0..model_names.len()).map(|ix| ix == tone.model).collect();
+                            let entity = cx.entity().downgrade();
+                            ToggleButtonSet::new(
+                                "assistant-model",
+                                model_names.iter().cloned().map(ToggleItem::text).collect(),
+                                pressed,
+                            )
+                            .segmented(true)
+                            .mode(PressMode::ExactlyOne)
+                            .label("Model")
+                            .on_change(move |next, _, cx| {
+                                let ix = next.iter().position(|on| *on).unwrap_or(0);
+                                _ = entity.update(cx, |this, cx| {
                                     if let Some(tone) = &mut this.tone {
-                                        tone.model = (*ix).min(tone.models.len() - 1);
+                                        tone.model = ix.min(tone.models.len().saturating_sub(1));
                                     }
                                     cx.notify();
-                                }))
-                                .children(model_names.iter().map(|m| Tab::new().label(m.clone()))),
-                        )
-                        .child(
-                            TabBar::new("assistant-length")
-                                .segmented()
-                                .small()
-                                .selected_index(
-                                    RewriteLength::EVERY
-                                        .iter()
-                                        .position(|l| *l == tone.length)
-                                        .unwrap_or(1),
-                                )
-                                .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                                });
+                            })
+                        })
+                        .child({
+                            let entity = cx.entity().downgrade();
+                            ToggleButtonSet::new(
+                                "assistant-length",
+                                RewriteLength::EVERY
+                                    .iter()
+                                    .map(|l| ToggleItem::text(l.words()))
+                                    .collect(),
+                                RewriteLength::EVERY
+                                    .iter()
+                                    .map(|l| *l == tone.length)
+                                    .collect(),
+                            )
+                            .segmented(true)
+                            .mode(PressMode::ExactlyOne)
+                            .label("Length")
+                            .on_change(move |next, _, cx| {
+                                let ix = next.iter().position(|on| *on).unwrap_or(1);
+                                _ = entity.update(cx, |this, cx| {
                                     if let Some(tone) = &mut this.tone {
-                                        tone.length = RewriteLength::EVERY[(*ix).min(2)];
+                                        tone.length = RewriteLength::EVERY[ix.min(2)];
                                     }
                                     cx.notify();
-                                }))
-                                .children(
-                                    RewriteLength::EVERY
-                                        .iter()
-                                        .map(|l| Tab::new().label(l.words())),
-                                ),
-                        ),
+                                });
+                            })
+                        }),
                 )
                 .child(
                     h_flex()
@@ -993,6 +1034,11 @@ impl Render for WritingAssistantCard {
 
         v_flex()
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" && this.escape(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .relative()
             .w_full()
             .max_w(px(380.))
