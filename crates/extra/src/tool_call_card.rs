@@ -508,6 +508,46 @@ fn arguments_words(open: bool, fields: usize) -> String {
     )
 }
 
+/// The group's line from what its calls did, as in "Read plans.pdf,
+/// searched the web", when each call says what it did and there are few
+/// enough to read in one line.
+fn summary_label<'a>(summaries: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    let summaries: Vec<&str> = summaries.into_iter().collect::<Option<_>>()?;
+    if summaries.is_empty() || summaries.len() > 3 {
+        return None;
+    }
+    let mut words = Vec::with_capacity(summaries.len());
+    for (ix, summary) in summaries.into_iter().enumerate() {
+        let summary = summary.trim();
+        if summary.is_empty() {
+            return None;
+        }
+        words.push(if ix == 0 {
+            summary.to_string()
+        } else {
+            join_case(summary)
+        });
+    }
+    Some(words.join(", "))
+}
+
+/// A later part of the summary sentence starts in lower case, unless its
+/// first word looks like a name or an acronym ("GitHub", "PR", "I"): only a
+/// word whose other letters are all lower case drops its capital.
+fn join_case(summary: &str) -> String {
+    let word = summary.split_whitespace().next().unwrap_or_default();
+    let mut chars = summary.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let plain = word != "I" && !word.chars().skip(1).any(char::is_uppercase);
+    if plain {
+        first.to_lowercase().chain(chars).collect()
+    } else {
+        summary.to_string()
+    }
+}
+
 fn count_label(count: usize) -> String {
     match count {
         1 => "Used 1 tool".into(),
@@ -1162,7 +1202,10 @@ impl ToolCallGroup {
         self
     }
 
-    /// Set the label shown once nothing is running. Defaults to "Used 3 tools".
+    /// Set the label shown once nothing is running. Defaults to what the
+    /// calls did, from their summaries ("Read plans.pdf, searched the
+    /// web"), when each of up to three calls has one; "Used 4 tools"
+    /// otherwise.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -1280,9 +1323,11 @@ impl RenderOnce for ToolCallGroup {
         let title = if running {
             self.running_label.clone()
         } else {
-            self.label
-                .clone()
-                .unwrap_or_else(|| count_label(self.calls.len()).into())
+            self.label.clone().unwrap_or_else(|| {
+                summary_label(self.calls.iter().map(|call| call.summary.as_deref()))
+                    .unwrap_or_else(|| count_label(self.calls.len()))
+                    .into()
+            })
         };
 
         // Read as one line: "Used 4 tools, 1 failed, 3.1s".

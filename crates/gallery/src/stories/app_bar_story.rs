@@ -7,6 +7,7 @@ use isonomic_ui::component::{
     avatar::Avatar,
     button::{Button, ButtonVariants as _},
     input::{Input, InputState},
+    menu::PopupMenuItem,
     v_flex,
 };
 use isonomic_ui::*;
@@ -139,6 +140,15 @@ impl Render for AppBarStory {
             .title("Settings")
             .action(self.action("help", "Help", Some(IconName::Info), cx));
 
+        let pane_bar = AppBar::pane("pane-bar")
+            .title("Plan the March close")
+            .title_menu(|menu, _, _| {
+                menu.item(PopupMenuItem::new("Rename"))
+                    .item(PopupMenuItem::new("Archive"))
+            })
+            .action(self.action("share", "Share", None, cx))
+            .action(self.action("side", "Side pane", Some(IconName::PanelRight), cx));
+
         v_flex()
             .gap_3()
             .on_action(cx.listener(|this, action: &ChangeStorySize, _, cx| {
@@ -182,6 +192,14 @@ impl Render for AppBarStory {
                 section("Without a border")
                     .description("Drop the border when the page below draws its own edge.")
                     .child(frame(plain_bar, cx)),
+            )
+            .child(
+                section("Pane header")
+                    .description(
+                        "The header of a pane inside a window: 52 high, no border, a title \
+                         that opens a menu, ghost commands 12 apart.",
+                    )
+                    .child(frame(pane_bar, cx)),
             )
     }
 }

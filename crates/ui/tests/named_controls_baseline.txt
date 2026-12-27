@@ -24,6 +24,7 @@ id 1 component/src/time/date_picker.rs::render
 id 1 component/src/time/date_picker.rs::render_time_field
 id 1 extra/src/amount_stepper.rs::render
 id 2 extra/src/app_directory.rs::render
+id 1 extra/src/approval_card.rs::render
 id 3 extra/src/artifact_panel.rs::render
 id 1 extra/src/billing_phase_editor.rs::input
 id 1 extra/src/card.rs::render
@@ -125,6 +126,7 @@ role 1 extra/src/agent_network_graph.rs::render
 role 1 extra/src/agent_run_tree.rs::render
 role 1 extra/src/agent_timing.rs::render
 role 1 extra/src/app_directory.rs::render
+role 1 extra/src/approval_card.rs::render
 role 1 extra/src/artifact_panel.rs::render
 role 1 extra/src/card.rs::render
 role 1 extra/src/chart_card.rs::render
@@ -155,7 +157,6 @@ role 2 extra/src/integration_settings_card.rs::render
 role 1 extra/src/invoice_credit.rs::render
 role 2 extra/src/memory_manager_panel.rs::render
 role 1 extra/src/merge_conflict_matrix.rs::render
-role 1 extra/src/model_picker.rs::render
 role 1 extra/src/model_router.rs::render_fallback
 role 1 extra/src/model_router.rs::render_switch
 role 1 extra/src/multi_agent_dashboard.rs::dock
@@ -246,6 +247,7 @@ name 1 extra/src/agent_network_graph.rs::render
 name 1 extra/src/agent_run_tree.rs::render
 name 1 extra/src/agent_timing.rs::render
 name 2 extra/src/app_directory.rs::render
+name 1 extra/src/approval_card.rs::render
 name 1 extra/src/artifact_panel.rs::render
 name 1 extra/src/billing_phase_editor.rs::input
 name 1 extra/src/chart_card.rs::render
@@ -275,7 +277,7 @@ name 1 extra/src/invoice_credit.rs::render
 name 3 extra/src/memory_manager_panel.rs::render
 name 1 extra/src/merge_conflict_matrix.rs::render
 name 1 extra/src/message_action_bar.rs::render
-name 3 extra/src/model_picker.rs::render
+name 2 extra/src/model_picker.rs::render
 name 1 extra/src/model_router.rs::render_fallback
 name 1 extra/src/model_router.rs::render_switch
 name 1 extra/src/page_navigator.rs::render

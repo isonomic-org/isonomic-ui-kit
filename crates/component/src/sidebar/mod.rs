@@ -28,7 +28,24 @@ pub use group::*;
 pub use header::*;
 pub use menu::*;
 
-const DEFAULT_WIDTH: Pixels = px(255.);
+/// The width of an expanded sidebar unless it is given one.
+pub const SIDEBAR_DEFAULT_WIDTH: Pixels = px(272.);
+/// The narrowest a person may drag an expanded sidebar.
+pub const SIDEBAR_MIN_WIDTH: Pixels = px(220.);
+/// The widest a person may drag an expanded sidebar.
+pub const SIDEBAR_MAX_WIDTH: Pixels = px(380.);
+const DEFAULT_WIDTH: Pixels = SIDEBAR_DEFAULT_WIDTH;
+/// The space between the rows' edge and the sidebar's, each side.
+const CONTENT_INSET: Pixels = px(6.);
+/// The space between one child (a group) and the next, so a group's label
+/// sits 24 px under the rows above it.
+const DEFAULT_CONTENT_GAP: Pixels = px(16.);
+
+/// Keep a dragged sidebar width within [`SIDEBAR_MIN_WIDTH`] and
+/// [`SIDEBAR_MAX_WIDTH`].
+pub fn clamp_sidebar_width(width: Pixels) -> Pixels {
+    width.clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+}
 const COLLAPSED_WIDTH: Pixels = px(48.);
 const SIDEBAR_TRANSITION_DURATION: Duration = Duration::from_millis(200);
 
@@ -282,7 +299,7 @@ impl<E: SidebarItem> Sidebar<E> {
     /// Set the padding around the content while the sidebar is expanded:
     /// the sides, the space above the first child and below the last.
     ///
-    /// The default is 12 px all round.
+    /// The default is 6 px at the sides and 12 px above and below.
     pub fn content_padding(mut self, padding: Edges<Pixels>) -> Self {
         self.content_padding = Some(padding);
         self
@@ -296,7 +313,9 @@ impl<E: SidebarItem> Sidebar<E> {
         self
     }
 
-    /// Set the space between the sidebar's children. The default is none.
+    /// Set the space between the sidebar's children. The default is 16 px,
+    /// which with a group label's own 8 px puts the label 24 px under the
+    /// rows above it.
     pub fn content_gap(mut self, gap: Pixels) -> Self {
         self.content_gap = Some(gap);
         self
@@ -470,7 +489,7 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
         let header_padding = self.header_padding.filter(|_| expanded);
         let content_padding = self.content_padding.filter(|_| expanded);
         let footer_padding = self.footer_padding.filter(|_| expanded);
-        let content_gap = self.content_gap.filter(|_| expanded);
+        let content_gap = expanded.then(|| self.content_gap.unwrap_or(DEFAULT_CONTENT_GAP));
 
         // Sidebar content renders at its target width immediately. A wrapper
         // div animates clip-width for smooth transitions without re-laying out
@@ -518,7 +537,7 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                     v_flex()
                         .id("inner")
                         .size_full()
-                        .px_3()
+                        .px(CONTENT_INSET)
                         .gap_y_3()
                         .when(layout.icon_collapsed, |this| this.p_2())
                         .when_some(content_padding, |this, edges| {
@@ -657,6 +676,20 @@ mod tests {
         side: Side,
     ) -> SidebarLayout {
         SidebarLayout::new(collapsible, collapsed, expanded_width, side)
+    }
+
+    #[test]
+    fn the_default_width_sits_in_the_drag_range() {
+        assert_eq!(SIDEBAR_DEFAULT_WIDTH, px(272.));
+        assert_eq!(clamp_sidebar_width(px(100.)), px(220.));
+        assert_eq!(clamp_sidebar_width(px(300.)), px(300.));
+        assert_eq!(clamp_sidebar_width(px(500.)), px(380.));
+        assert_eq!(
+            sidebar_expanded_width(&StyleRefinement::default()),
+            Some(px(272.))
+        );
+        // Rows 6 from the edge; a group label 16 + 8 under the rows above.
+        assert_eq!((CONTENT_INSET, DEFAULT_CONTENT_GAP), (px(6.), px(16.)));
     }
 
     #[test]

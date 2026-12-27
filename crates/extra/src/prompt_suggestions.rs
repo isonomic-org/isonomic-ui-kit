@@ -5,15 +5,16 @@
 //!
 //! Two layouts. Cards open an empty conversation: each has an icon, a title
 //! and a quieter second line, in one or two columns. Chips follow an answer:
-//! short follow-ups in a wrapping row, with an optional button that asks for a
-//! new set. Picking one reports its id and the text to send, which is the
-//! title unless the suggestion carries a longer prompt.
+//! short follow-ups as small raised buttons in a wrapping row, with an
+//! optional button that asks for a new set. Picking one reports its id and
+//! the text to send, which is the title unless the suggestion carries a
+//! longer prompt.
 
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
+    ActiveTheme as _, Disableable as _, Icon, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
     h_flex, look, v_flex,
 };
@@ -231,30 +232,14 @@ impl RenderOnce for PromptSuggestions {
                     let pick = self.on_select.clone();
                     let id = suggestion.id.clone();
                     let text = suggestion.text_to_send();
+                    // A follow-up is the kit's raised button: white, 28
+                    // high, 6px corners, its title in 13/20 medium.
                     let chip = Button::new(child_id(format!("chip-{}", suggestion.id)))
-                        .secondary()
-                        .large()
-                        .rounded(px(16.))
+                        .debug_selector(|| "suggestion-chip".into())
                         .disabled(self.refreshing)
                         .accessibility_label(suggestion.title.clone())
                         .max_w(px(320.))
-                        .pl(px(14.))
-                        .pr(px(10.))
-                        .gap(px(6.))
-                        .font_normal()
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_body()
-                                .font_normal()
-                                .child(suggestion.title.clone()),
-                        )
-                        .child(
-                            Icon::new(CatalogIcon::ArrowUpRight)
-                                .size(px(12.))
-                                .text_color(quiet),
-                        )
+                        .child(div().min_w_0().truncate().child(suggestion.title.clone()))
                         .on_click(move |_, window, cx| {
                             if let Some(pick) = &pick {
                                 pick(&id, &text, window, cx);
@@ -274,7 +259,6 @@ impl RenderOnce for PromptSuggestions {
                         .icon(Icon::new(CatalogIcon::Renew))
                         .loading(self.refreshing)
                         .disabled(self.refreshing)
-                        .rounded(px(14.))
                         .tooltip("More suggestions")
                         .accessibility_label("More suggestions")
                         .on_click(move |_, window, cx| refresh(window, cx))

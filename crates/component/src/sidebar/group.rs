@@ -196,7 +196,8 @@ impl<E: SidebarItem> SidebarItem for SidebarGroup<E> {
                                 // Same inset and corners as the items.
                                 this.px(px(6.)).rounded(cx.theme().radius * (4. / 3.))
                             } else {
-                                this.px_2().rounded(cx.theme().radius)
+                                // The label lines up with the rows' labels.
+                                this.px(px(6.)).rounded(cx.theme().radius)
                             }
                         })
                         .map(|this| {
@@ -211,8 +212,12 @@ impl<E: SidebarItem> SidebarItem for SidebarGroup<E> {
                                     .font_medium()
                                     .text_color(crate::look::ink::strong(cx))
                             } else {
-                                // A small caption: a subtle 12/16 medium label.
-                                this.h_8()
+                                // A small caption: a subtle 12/16 medium label,
+                                // 8 above it and 4 under it to the first row.
+                                this.h(px(28.))
+                                    .pt(px(8.))
+                                    .pb(px(4.))
+                                    .items_end()
                                     .gap_1()
                                     .text_label_small()
                                     .text_color(crate::look::ink::subtle(cx))
@@ -269,7 +274,8 @@ impl<E: SidebarItem> SidebarItem for SidebarGroup<E> {
                 },
             )
             .when(is_open, |this| {
-                this.child(div().gap_2().flex_col().children(
+                // Rows touch: 30 high on a 30 pitch.
+                this.child(div().flex().flex_col().children(
                     self.children.into_iter().enumerate().map(|(ix, child)| {
                         child
                             .collapsed(self.collapsed)

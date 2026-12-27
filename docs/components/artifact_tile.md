@@ -35,6 +35,8 @@ on a faint fill. Put four tiles in a row, `ARTIFACT_TILE_GAP` (14 px) apart.
 | `line` | The quiet line under the name, such as the kind and when it changed. |
 | `preview` | What the box shows: a page drawn small, a chart, a picture. |
 | `on_click` | Runs when the tile is clicked, or Enter or Space is pressed on it. |
+| `compact` | A card for a reply instead of a grid tile: icon, name and line on one row, as wide as the reply, no preview. |
+| `icon` | The icon on a compact card; a file by default. |
 
 The name and the line each end in an ellipsis when space runs out. Under the
 pointer the box's edge firms up, held down the tile dips, and keyboard focus

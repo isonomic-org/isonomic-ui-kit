@@ -157,6 +157,34 @@ impl Render for ModelPickerStory {
                 ),
             )
             .child(div().pt_4().text_xs().text_color(quiet).child(
+                "At its defaults: marks per model, an Effort choice and a way to more models",
+            ))
+            .child(
+                h_flex().child(
+                    ModelPicker::new("default-model")
+                        .model(
+                            ModelOption::new("pocket", "Pocket")
+                                .provider("On this Mac")
+                                .icon(IconName::Cpu)
+                                .tagline("Fast, stays on this Mac"),
+                        )
+                        .model(
+                            ModelOption::new("relay", "Relay")
+                                .provider("Hosted")
+                                .icon(IconName::Globe)
+                                .tagline("Careful, sends your words"),
+                        )
+                        .setting(
+                            PickerSetting::new("effort", "Effort")
+                                .switchable(false)
+                                .levels(["Low", "Medium", "High"])
+                                .default_level(1),
+                        )
+                        .more_models("Get more models", |_, _| {})
+                        .default_value("pocket"),
+                ),
+            )
+            .child(div().pt_4().text_xs().text_color(quiet).child(
                 "Search, grouped by provider, bar meters and a context column. Type to narrow it",
             ))
             .child(

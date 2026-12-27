@@ -32,6 +32,10 @@ use isonomic_ui::{
 
 use crate::common::{panel, shell};
 
+mod task_card;
+
+pub use task_card::{TASK_CARD_HEIGHT, TaskCard};
+
 /// Turns from the same side this close together share one header, in seconds.
 const GROUP_WITHIN: i64 = 5 * 60;
 /// How close to the end still counts as following the conversation.
@@ -42,8 +46,11 @@ const ENTER: Duration = Duration::from_millis(200);
 const PULSE: Duration = Duration::from_millis(1000);
 const DAY: i64 = 86_400;
 /// How wide a bare thread's column of turns grows before it stays centred in
-/// a wider pane. A composer under the thread should share it.
-pub const CHAT_COLUMN_WIDTH: Pixels = px(672.);
+/// a wider pane: 720, the column the turns and the composer share. A composer
+/// under the thread, and a question or notice above it, should take it too.
+pub const CHAT_COLUMN_WIDTH: Pixels = px(720.);
+/// How wide the framed thread grows, like the kit's other framed extras.
+const FRAMED_WIDTH: Pixels = px(672.);
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -138,7 +145,9 @@ impl ThreadMessage {
         self
     }
 
-    /// Show this element instead of the text: a card, a list, a table.
+    /// Show this element instead of the text: a card, a list, a table. It
+    /// is set like the text, in the serif inside the bubble, so actions,
+    /// reactions and task or file chips go in [`below`](Self::below).
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.rich = Some(content.into_any_element());
         self
@@ -733,6 +742,7 @@ impl RenderOnce for ChatThread {
             });
             let article = h_flex()
                 .id(turn("turn"))
+                .debug_selector(|| "chat-turn".into())
                 .test_support()
                 .relative()
                 .items_start()
@@ -861,7 +871,7 @@ impl RenderOnce for ChatThread {
         } else {
             shell(cx)
                 .id(self.id.clone())
-                .max_w(CHAT_COLUMN_WIDTH)
+                .max_w(FRAMED_WIDTH)
                 .child(
                     panel(cx)
                         .relative()

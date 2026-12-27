@@ -25,7 +25,7 @@ use std::{cell::RefCell, rc::Rc};
 use isonomic_ui::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, Size, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -67,6 +67,7 @@ pub struct ModelOption {
     name: SharedString,
     tagline: Option<SharedString>,
     icon: Option<IconName>,
+    logo: Option<SharedString>,
     ratings: Vec<u8>,
     note: Option<SharedString>,
     provider: Option<SharedString>,
@@ -81,6 +82,7 @@ impl ModelOption {
             name: name.into(),
             tagline: None,
             icon: None,
+            logo: None,
             ratings: Vec::new(),
             note: None,
             provider: None,
@@ -109,9 +111,19 @@ impl ModelOption {
         self
     }
 
-    /// An icon for the tile. Without one the tile shows the first letter.
+    /// An icon for the model's mark. A model with an icon or a logo shows
+    /// it bare, 24 px on its row and 16 px on the trigger; without either
+    /// the mark is a small square with the first letter.
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// The model's logo, as the path of an SVG in the app's assets, such as
+    /// `logos/maker.svg`. It is drawn in the text colour, like an icon, and
+    /// wins over `icon`.
+    pub fn logo(mut self, path: impl Into<SharedString>) -> Self {
+        self.logo = Some(path.into());
         self
     }
 
@@ -143,6 +155,7 @@ pub struct PickerSetting {
     levels_label: SharedString,
     level: Option<usize>,
     default_level: usize,
+    switchable: bool,
 }
 
 impl PickerSetting {
@@ -158,7 +171,16 @@ impl PickerSetting {
             levels_label: "Level".into(),
             level: None,
             default_level: 0,
+            switchable: true,
         }
+    }
+
+    /// Draw the setting without a switch: it is always on, and its levels
+    /// sit on its own row, as an Effort choice of Low, Medium and High does.
+    /// Switchable by default.
+    pub fn switchable(mut self, switchable: bool) -> Self {
+        self.switchable = switchable;
+        self
     }
 
     /// An icon in front of the label. It also shows on the trigger while the
@@ -217,6 +239,7 @@ pub enum SettingChange {
 type ChangeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type SettingHandler = Rc<dyn Fn(&SharedString, SettingChange, &mut Window, &mut App)>;
 type SetHandler = Rc<dyn Fn(usize, SettingChange, &mut Window, &mut App)>;
+type MoreHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A trigger and menu for choosing a model and its settings.
 #[derive(IntoElement)]
@@ -234,6 +257,7 @@ pub struct ModelPicker {
     search: Option<SharedString>,
     on_change: Option<ChangeHandler>,
     on_setting_change: Option<SettingHandler>,
+    more: Option<(SharedString, MoreHandler)>,
 }
 
 impl ModelPicker {
@@ -253,7 +277,22 @@ impl ModelPicker {
             search: None,
             on_change: None,
             on_setting_change: None,
+            more: None,
         }
+    }
+
+    /// End the menu with a row that leads to more models, with this label,
+    /// such as "Get more models". It takes the footer's place, so the note
+    /// and key hints give way to it, unless [`footer`](Self::footer) was
+    /// asked for. The arrows reach it after the last model; picking it, by
+    /// pointer or with Enter or Space, closes the menu and runs `handler`.
+    pub fn more_models(
+        mut self,
+        label: impl Into<SharedString>,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.more = Some((label.into(), Rc::new(handler)));
+        self
     }
 
     /// Show a header row above the models with this text, such as "Model".
@@ -308,6 +347,7 @@ impl ModelPicker {
     /// hints. Shown by default.
     pub fn footer(mut self, footer: bool) -> Self {
         self.look.footer = footer;
+        self.look.footer_asked = true;
         self
     }
 
@@ -427,6 +467,12 @@ fn step_active(active: Option<usize>, rows: usize, key: &str) -> Option<usize> {
     }
 }
 
+/// Whether the footer shows: a more-models row takes its place unless the
+/// app asked for the footer itself.
+fn footer_shows(look: &Look, has_more: bool) -> bool {
+    look.footer && (!has_more || look.footer_asked)
+}
+
 /// How many steps of a meter are lit.
 fn lit_steps(rating: u8) -> usize {
     (rating as usize).min(STEPS)
@@ -440,24 +486,54 @@ fn initial(name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The small square in front of a model's name.
-fn tile(model: &ModelOption, cx: &App) -> isonomic_ui::Div {
+/// The side of a model's mark on its row.
+const ROW_MARK: f32 = 24.;
+/// The side of a model's mark on the trigger.
+const TRIGGER_MARK: f32 = 16.;
+
+/// The model's own mark, when it has a logo or an icon.
+fn logo_mark(model: &ModelOption) -> Option<Icon> {
+    match (&model.logo, &model.icon) {
+        (Some(path), _) => Some(Icon::empty().path(path.clone())),
+        (None, Some(icon)) => Some(Icon::new(icon.clone())),
+        (None, None) => None,
+    }
+}
+
+/// The mark in front of a model's name: its logo or icon drawn bare, or a
+/// small square with its first letter.
+fn tile(model: &ModelOption, side: f32, cx: &App) -> isonomic_ui::Div {
     let theme = cx.theme();
-    div()
+    let frame = div()
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(18.))
-        .rounded(px(5.))
-        .border_1()
-        .border_color(theme.border)
-        .text_caption()
-        .text_color(theme.foreground)
-        .map(|this| match model.icon.clone() {
-            Some(icon) => this.child(Icon::new(icon).xsmall()),
-            None => this.child(initial(&model.name)),
-        })
+        .size(px(side));
+    match logo_mark(model) {
+        Some(mark) => frame
+            .text_color(theme.foreground)
+            .child(mark.with_size(Size::Size(px(side)))),
+        None => frame
+            .rounded(px(5.))
+            .border_1()
+            .border_color(theme.border)
+            .text_caption()
+            .text_color(theme.foreground)
+            .child(initial(&model.name)),
+    }
+}
+
+/// Whether a setting is on: a setting without a switch always is; else
+/// the owner's word, or what the picker kept.
+fn setting_on(setting: &PickerSetting, kept: bool) -> bool {
+    !setting.switchable || setting.on.unwrap_or(kept)
+}
+
+/// A model row's least height: two lines for a model with a tagline, one
+/// menu row otherwise.
+fn row_height(has_tagline: bool) -> f32 {
+    if has_tagline { 48. } else { 32. }
 }
 
 struct PickerState {
@@ -487,6 +563,8 @@ struct Look {
     row_padding: Option<Edges<Pixels>>,
     row_gap: Option<Pixels>,
     footer: bool,
+    /// Whether the app set the footer itself, so a more-models row keeps it.
+    footer_asked: bool,
     meter_style: MeterStyle,
     context_column: Option<SharedString>,
 }
@@ -502,6 +580,7 @@ impl Default for Look {
             row_padding: None,
             row_gap: None,
             footer: true,
+            footer_asked: false,
             meter_style: MeterStyle::Steps,
             context_column: None,
         }
@@ -535,6 +614,7 @@ struct Menu {
     search: Option<Entity<InputState>>,
     pick: ChangeHandler,
     set: SetHandler,
+    more: Option<(SharedString, MoreHandler)>,
 }
 
 impl Menu {
@@ -546,6 +626,33 @@ impl Menu {
             .map(|search| search.read(cx).value().to_string())
             .unwrap_or_default();
         list::visible_models(&self.models, &query)
+    }
+
+    /// The more-models row's place in the arrow-key order: just after the
+    /// models, as one past the last of them.
+    fn more_at(&self) -> Option<usize> {
+        self.more.as_ref().map(|_| self.models.len())
+    }
+
+    /// What the arrows move through: the models the search leaves, then the
+    /// more-models row.
+    fn steps(&self, cx: &App) -> Vec<usize> {
+        let mut steps = self.visible(cx);
+        steps.extend(self.more_at());
+        steps
+    }
+
+    /// Close the menu and run the more-models handler.
+    fn open_more(
+        &self,
+        popover: &mut PopoverState,
+        window: &mut Window,
+        cx: &mut Context<PopoverState>,
+    ) {
+        popover.dismiss(window, cx);
+        if let Some((_, handler)) = &self.more {
+            handler(window, cx);
+        }
     }
 
     fn search_focused(&self, window: &Window, cx: &App) -> bool {
@@ -567,12 +674,15 @@ impl Menu {
         if !(self.focus.is_focused(window) || in_search) || event.keystroke.modifiers.modified() {
             return;
         }
-        let visible = self.visible(cx);
+        let visible = self.steps(cx);
         let at = self
             .active
             .or(self.chosen)
             .filter(|ix| visible.contains(ix));
         match event.keystroke.key.as_str() {
+            "enter" | "space" if !in_search && at.is_some() && at == self.more_at() => {
+                self.open_more(popover, window, cx);
+            }
             "enter" | "space" if !in_search => {
                 if let Some(model) = at.and_then(|ix| self.models.get(ix)) {
                     (self.pick)(&model.id, window, cx);
@@ -654,10 +764,16 @@ impl Menu {
         if self.search.is_some() {
             let menu = self.clone();
             let popover = cx.entity();
+            let steps = self.steps(cx);
             let target = lit_row
-                .filter(|ix| visible.contains(ix))
+                .filter(|ix| steps.contains(ix))
                 .or(visible.first().copied());
             let enter: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
+                if target.is_some() && target == menu.more_at() {
+                    let menu = menu.clone();
+                    popover.update(cx, |popover, cx| menu.open_more(popover, window, cx));
+                    return;
+                }
                 if let Some(model) = target.and_then(|ix| menu.models.get(ix)) {
                     (menu.pick)(&model.id, window, cx);
                 }
@@ -698,7 +814,7 @@ impl Menu {
                     .aria_label(list::row_words(model, &self.columns))
                     .aria_selected(is_chosen)
                     .gap_2p5()
-                    .min_h(px(44.))
+                    .min_h(px(row_height(model.tagline.is_some())))
                     .px_2()
                     .when_some(self.look.row_padding, |this, edges| {
                         this.pt(edges.top)
@@ -732,7 +848,7 @@ impl Menu {
                             popover.dismiss(window, cx);
                         }
                     }))
-                    .when(self.look.tile, |this| this.child(tile(model, cx)))
+                    .when(self.look.tile, |this| this.child(tile(model, ROW_MARK, cx)))
                     .child(
                         v_flex()
                             .flex_1()
@@ -854,36 +970,84 @@ impl Menu {
             );
         }
 
+        // A setting's levels, as a row of segments.
+        let segments = |ix: usize, setting: &PickerSetting, level: usize| {
+            h_flex()
+                .flex_none()
+                .gap_0p5()
+                .p_0p5()
+                .rounded(radius)
+                .bg(chip)
+                .id(SharedString::from(format!("levels-{ix}")))
+                .role(Role::RadioGroup)
+                .aria_label(setting.label.clone())
+                .children(setting.levels.iter().enumerate().map(|(n, name)| {
+                    let set = self.set.clone();
+                    div()
+                        .id(SharedString::from(format!("level-{ix}-{n}")))
+                        .role(Role::RadioButton)
+                        .aria_label(name.clone())
+                        .aria_selected(n == level)
+                        .flex()
+                        .items_center()
+                        .h(px(24.))
+                        .px_2()
+                        .rounded(radius)
+                        .cursor_pointer()
+                        .text_caption()
+                        .map(|this| {
+                            if n == level {
+                                this.bg(fill).font_medium()
+                            } else {
+                                this.text_color(quiet)
+                            }
+                        })
+                        .on_click(move |_, window, cx| set(ix, SettingChange::Level(n), window, cx))
+                        .child(name.clone())
+                }))
+        };
         let settings = self.settings.iter().enumerate().map(|(ix, setting)| {
             let (on, level) = self.switched[ix];
             let set = self.set.clone();
+            let icon_slot = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(18.))
+                .children(
+                    setting
+                        .icon
+                        .clone()
+                        .map(|icon| Icon::new(icon).small().text_color(quiet)),
+                );
+            let label = div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(setting.label.clone());
+            if !setting.switchable {
+                // Always on: the label and its levels share one row.
+                return v_flex().child(
+                    h_flex()
+                        .gap_2p5()
+                        .h(px(32.))
+                        .px_2()
+                        .when(setting.icon.is_some(), |this| this.child(icon_slot))
+                        .child(label)
+                        .when(!setting.levels.is_empty(), |this| {
+                            this.child(segments(ix, setting, level))
+                        }),
+                );
+            }
             v_flex()
                 .child(
                     h_flex()
                         .gap_2p5()
                         .h(px(32.))
                         .px_2()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .justify_center()
-                                .size(px(18.))
-                                .children(
-                                    setting
-                                        .icon
-                                        .clone()
-                                        .map(|icon| Icon::new(icon).small().text_color(quiet)),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .child(setting.label.clone()),
-                        )
+                        .child(icon_slot)
+                        .child(label)
                         .child(
                             Switch::new(("switch", ix))
                                 .small()
@@ -909,39 +1073,7 @@ impl Menu {
                                     .text_color(quiet)
                                     .child(setting.levels_label.clone()),
                             )
-                            .child(
-                                h_flex()
-                                    .flex_none()
-                                    .gap_0p5()
-                                    .p_0p5()
-                                    .rounded(radius)
-                                    .bg(chip)
-                                    .children(setting.levels.iter().enumerate().map(
-                                        |(n, name)| {
-                                            let set = self.set.clone();
-                                            div()
-                                                .id(SharedString::from(format!("level-{ix}-{n}")))
-                                                .flex()
-                                                .items_center()
-                                                .h(px(24.))
-                                                .px_2()
-                                                .rounded(radius)
-                                                .cursor_pointer()
-                                                .text_caption()
-                                                .map(|this| {
-                                                    if n == level {
-                                                        this.bg(fill).font_medium()
-                                                    } else {
-                                                        this.text_color(quiet)
-                                                    }
-                                                })
-                                                .on_click(move |_, window, cx| {
-                                                    set(ix, SettingChange::Level(n), window, cx)
-                                                })
-                                                .child(name.clone())
-                                        },
-                                    )),
-                            ),
+                            .child(segments(ix, setting, level)),
                     )
                 })
         });
@@ -1020,7 +1152,57 @@ impl Menu {
                         .children(settings),
                 )
             })
-            .when(self.look.footer, |this| {
+            .when_some(self.more.clone(), |this, (label, _)| {
+                let more_at = self.models.len();
+                let is_active = self.active == Some(more_at);
+                // The ring is for the keyboard; the pointer gets the wash.
+                let ring = is_active && window.last_input_was_keyboard();
+                this.child(
+                    div().p_1().border_t_1().border_color(line).child(
+                        h_flex()
+                            .id(ElementId::NamedChild(self.id.clone().into(), "more".into()))
+                            .test_support()
+                            .role(Role::Button)
+                            .aria_label(label.clone())
+                            .gap_2p5()
+                            .h(px(32.))
+                            .px_2()
+                            .rounded(radius)
+                            .cursor_pointer()
+                            .when(is_active, |this| this.bg(chip))
+                            .when(ring, |this| this.focus_ring_style(window, cx))
+                            .on_hover({
+                                let state = self.state.clone();
+                                move |hovered, _, cx| {
+                                    if !*hovered {
+                                        return;
+                                    }
+                                    state.update(cx, |state, cx| {
+                                        if state.active != Some(more_at) {
+                                            state.active = Some(more_at);
+                                            cx.notify();
+                                        }
+                                    })
+                                }
+                            })
+                            .on_click(cx.listener({
+                                let menu = self.clone();
+                                move |popover, _, window, cx| menu.open_more(popover, window, cx)
+                            }))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(ROW_MARK))
+                                    .child(Icon::new(IconName::Plus).small().text_color(quiet)),
+                            )
+                            .child(div().flex_1().min_w_0().truncate().child(label)),
+                    ),
+                )
+            })
+            .when(footer_shows(&self.look, self.more.is_some()), |this| {
                 this.child(
                     h_flex()
                         .gap_1()
@@ -1107,7 +1289,7 @@ impl RenderOnce for ModelPicker {
             .zip(kept_settings)
             .map(|(setting, (on, level))| {
                 (
-                    setting.on.unwrap_or(on),
+                    setting_on(setting, on),
                     setting
                         .level
                         .unwrap_or(level)
@@ -1165,8 +1347,15 @@ impl RenderOnce for ModelPicker {
                     .child(
                         h_flex()
                             .gap_1p5()
-                            .when(self.look.tile, |this| this.child(tile(model, cx)))
-                            .child(model.name.clone())
+                            .when(self.look.tile, |this| {
+                                this.child(tile(model, TRIGGER_MARK, cx))
+                            })
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .line_height(px(20.))
+                                    .child(model.name.clone()),
+                            )
                             .children(self.settings.iter().zip(&switched).filter_map(
                                 |(setting, (on, _))| {
                                     let icon = setting.icon.clone().filter(|_| *on)?;
@@ -1202,6 +1391,7 @@ impl RenderOnce for ModelPicker {
             search: search.clone(),
             pick,
             set,
+            more: self.more,
         });
 
         let is_open = state.read(cx).open;
@@ -1310,7 +1500,11 @@ mod tests {
             cx.update(|cx| {
                 Theme::change(mode, None, cx);
                 let model = ModelOption::new("a", "Atlas");
-                let ink = tile(&model, cx).style().text.color.expect("letter ink");
+                let ink = tile(&model, ROW_MARK, cx)
+                    .style()
+                    .text
+                    .color
+                    .expect("letter ink");
                 let theme = cx.theme();
                 let menu = theme.popover.to_rgb();
                 let lit_row = menu.blend(theme.muted.to_rgb());
@@ -1326,6 +1520,26 @@ mod tests {
     }
 
     #[test]
+    fn a_more_models_row_takes_the_footer_only_when_it_was_not_asked_for() {
+        let look = Look::default();
+        assert!(footer_shows(&look, false));
+        assert!(!footer_shows(&look, true));
+        let asked = ModelPicker::new("p").footer(true).look;
+        assert!(footer_shows(&asked, true));
+        let off = ModelPicker::new("p").footer(false).look;
+        assert!(!footer_shows(&off, false));
+    }
+
+    #[test]
+    fn the_arrows_reach_the_more_models_row_after_the_models() {
+        // The row sits one past the last model.
+        let steps = [0, 2, 3];
+        assert_eq!(list::step_visible(Some(2), &steps, "down"), Some(3));
+        assert_eq!(list::step_visible(Some(3), &steps, "down"), Some(3));
+        assert_eq!(list::step_visible(Some(3), &steps, "up"), Some(2));
+    }
+
+    #[test]
     fn a_meter_lights_at_most_all_of_its_steps() {
         assert_eq!(lit_steps(0), 0);
         assert_eq!(lit_steps(3), 3);
@@ -1337,6 +1551,35 @@ mod tests {
         assert_eq!(initial("tally"), "T");
         assert_eq!(initial(" 4-way router"), "4");
         assert_eq!(initial(""), "");
+    }
+
+    #[test]
+    fn a_logo_wins_over_an_icon_and_either_drops_the_letter_tile() {
+        let bare = ModelOption::new("a", "Atlas");
+        assert!(logo_mark(&bare).is_none());
+        let icon = ModelOption::new("a", "Atlas").icon(IconName::Globe);
+        assert!(logo_mark(&icon).is_some());
+        let logo = icon.logo("logos/atlas.svg");
+        assert!(matches!(logo.logo.as_deref(), Some("logos/atlas.svg")));
+        assert!(logo_mark(&logo).is_some());
+    }
+
+    #[test]
+    fn rows_with_a_tagline_take_two_lines() {
+        assert_eq!(row_height(true), 48.);
+        assert_eq!(row_height(false), 32.);
+    }
+
+    #[test]
+    fn a_setting_without_a_switch_starts_on() {
+        let effort = PickerSetting::new("effort", "Effort")
+            .switchable(false)
+            .levels(["Low", "Medium", "High"]);
+        assert!(setting_on(&effort, false));
+        let thinking = PickerSetting::new("think", "Think longer");
+        assert!(!setting_on(&thinking, false));
+        assert!(setting_on(&thinking, true));
+        assert!(!setting_on(&thinking.on(false), true));
     }
 
     #[test]
