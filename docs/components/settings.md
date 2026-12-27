@@ -696,7 +696,7 @@ fn delete_row() -> SettingItem {
 - `SettingPage` also takes `key`, `section`, `tabs` and `sub_page`;
   `SettingGroup` takes `tab`; `SettingItem::link` makes a row that leads
   somewhere
-- `Settings` also takes `sidebar_width` (250px by default),
+- `Settings` also takes `sidebar_width` (272px by default, `SETTINGS_SIDEBAR_WIDTH`),
   `sidebar_size_range` (160px to 360px, the sidebar can be dragged),
   `sidebar_style` and `header_style`
 
