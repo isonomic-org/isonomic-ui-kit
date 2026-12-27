@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn letters_set_by_hand_win_and_stop_at_two() {
         let mark = MakerMark::new("mosaic").name("Mosaic").letters("Mos");
-        assert_eq!(mark.monogram(), "Mi");
+        assert_eq!(mark.monogram(), "Mo");
     }
 
     #[test]
