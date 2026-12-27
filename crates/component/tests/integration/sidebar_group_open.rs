@@ -87,9 +87,10 @@ impl Render for Headed {
     }
 }
 
-/// The middle of the heading, which comes right under the unlabelled row:
-/// the content's 12 px padding, that 28 px row, then half the heading's 28.
-const HEADING_Y: f32 = 54.;
+/// The middle of the heading, which comes under the unlabelled row: the
+/// content's 12 px padding, that 30 px row, the 16 px gap between groups,
+/// then half the heading's 30.
+const HEADING_Y: f32 = 73.;
 
 #[gpui::test]
 fn a_heading_folds_from_its_far_end_and_an_unlabelled_group_has_none(cx: &mut TestAppContext) {
