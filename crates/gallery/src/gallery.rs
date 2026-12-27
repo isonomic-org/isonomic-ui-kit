@@ -343,6 +343,7 @@ impl Gallery {
             StoryContainer::panel::<TimeFieldStory>(window, cx),
             StoryContainer::panel::<TimePickerStory>(window, cx),
             StoryContainer::panel::<TitleBarStory>(window, cx),
+            StoryContainer::panel::<ContentPanelStory>(window, cx),
             StoryContainer::panel::<ToggleStory>(window, cx),
             StoryContainer::panel::<ToolbarStory>(window, cx),
             StoryContainer::panel::<TooltipStory>(window, cx),

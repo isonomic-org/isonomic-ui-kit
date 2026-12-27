@@ -34,6 +34,10 @@ use crate::{
 const NOTIFICATION_TRANSITION_DURATION: Duration = Duration::from_millis(400);
 const NOTIFICATION_EXIT_DURATION: Duration = Duration::from_millis(200);
 const NOTIFICATION_TRANSITION_OFFSET: Pixels = px(96.);
+/// How far a notification at the top slides: no more than the gap above it,
+/// so it never passes over the title bar, where it would take the clicks
+/// meant for the bar's buttons.
+const NOTIFICATION_TOP_TRANSITION_OFFSET: Pixels = px(16.);
 const DEFAULT_NOTIFICATION_WIDTH: Pixels = px(356.);
 const NOTIFICATION_ADVANCE_INTERVAL: Duration = Duration::from_millis(50);
 struct DismissRequest;
@@ -430,6 +434,7 @@ impl Render for Notification {
             .flex_row_dir(cx)
             .group("")
             .occlude()
+            .debug_selector(|| "notification-card".into())
             .relative()
             .w_full()
             .bg(cx.theme().tokens.popover)
@@ -521,7 +526,7 @@ impl Render for Notification {
                             .shadow(toast_shadow(opacity.powi(3), dark));
                         let y_offset = match placement {
                             Anchor::TopLeft | Anchor::TopRight | Anchor::TopCenter => {
-                                -delta * NOTIFICATION_TRANSITION_OFFSET
+                                -delta * NOTIFICATION_TOP_TRANSITION_OFFSET
                             }
                             Anchor::BottomLeft | Anchor::BottomRight | Anchor::BottomCenter => {
                                 delta * NOTIFICATION_TRANSITION_OFFSET
@@ -532,8 +537,8 @@ impl Render for Notification {
                     } else {
                         let y_offset = match placement {
                             Anchor::TopLeft | Anchor::TopRight | Anchor::TopCenter => {
-                                -NOTIFICATION_TRANSITION_OFFSET
-                                    + delta * NOTIFICATION_TRANSITION_OFFSET
+                                -NOTIFICATION_TOP_TRANSITION_OFFSET
+                                    + delta * NOTIFICATION_TOP_TRANSITION_OFFSET
                             }
                             Anchor::BottomLeft | Anchor::BottomRight | Anchor::BottomCenter => {
                                 NOTIFICATION_TRANSITION_OFFSET
@@ -1250,6 +1255,31 @@ mod tests {
         flush_dismiss(cx);
 
         assert_eq!(right_id(cx), before);
+    }
+
+    /// A notification sliding in at the top never passes over the title
+    /// bar, where it would take the clicks meant for the bar's buttons.
+    #[gpui::test]
+    fn a_notification_sliding_in_stays_clear_of_the_title_bar(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::default()));
+        let (root, cx) = cx.add_window_view(|window, cx| TestRoot {
+            list: cx.new(|cx| NotificationList::new(window, cx)),
+            other_focus: cx.focus_handle(),
+        });
+        let list = root.read_with(cx, |root, _| root.list.clone());
+        list.update_in(cx, |list, window, cx| {
+            list.push(
+                Notification::info("Update ready").autohide(false),
+                window,
+                cx,
+            );
+        });
+        // The first frame of the slide, where the card is highest.
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let card = cx
+            .debug_bounds("notification-card")
+            .expect("the card is drawn");
+        assert!(card.top() >= crate::TITLE_BAR_HEIGHT, "{card:?}");
     }
 
     #[gpui::test]

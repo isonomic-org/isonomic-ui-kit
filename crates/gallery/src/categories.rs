@@ -297,6 +297,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "toolbar",
             "status_bar",
             "title_bar",
+            "content_panel",
             "path_breadcrumb",
             "page_navigator",
             "folder_tree",

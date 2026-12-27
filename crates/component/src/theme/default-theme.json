@@ -89,7 +89,7 @@
         "table.head.foreground": "#0000009c",
         "table.hover.background": "#0000000d",
         "table.row.border": "#0000000f",
-        "title_bar.background": "#fafafa",
+        "title_bar.background": "#f8f8f8",
         "title_bar.border": "#00000014",
         "status_bar.background": "#fafafa",
         "status_bar.border": "#00000014",

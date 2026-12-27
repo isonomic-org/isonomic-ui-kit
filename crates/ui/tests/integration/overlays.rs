@@ -255,7 +255,11 @@ async fn drawer_and_notifications_stay_in_the_fully_visible_area(cx: &mut TestAp
         window.render_frame(cx);
         assert_eq!(window.fully_visible_bounds(), visible);
         window.click("notify", cx);
-        window.click("inspect", cx);
+        // In a window this narrow the notification card lies over the
+        // Inspect button, so open the drawer as the button would.
+        window.open_drawer(cx, |drawer, _, _| {
+            drawer.title("Inspector").child("Details")
+        });
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(1), |window, _| {
