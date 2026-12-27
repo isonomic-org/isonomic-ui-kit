@@ -17,6 +17,7 @@ use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Presence, PressableExt as _, transition};
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex,
@@ -1134,11 +1135,20 @@ impl AgentFinder {
                     .on_click(self.item_click(item.clone(), cx))
                     .child(
                         div()
+                            .id(ElementId::Name(format!("finder-art-{key}").into()))
                             .size(px(76.))
                             .rounded(px(8.))
                             .when(selected, |this| this.bg(look::ink::wash_strong(cx)))
                             .when(!selected, |this| {
                                 this.group_hover("finder-icon", |this| this.bg(wash))
+                                    .group_active("finder-icon", |this| {
+                                        this.bg(look::ink::wash_strong(cx))
+                                    })
+                            })
+                            .when(selected, |this| {
+                                this.group_active("finder-icon", |this| {
+                                    this.bg(look::ink::wash_strong(cx).opacity(0.9))
+                                })
                             })
                             .when(selected && is_focused, |this| {
                                 this.border_2().border_color(theme.ring)
@@ -1322,9 +1332,8 @@ impl AgentFinder {
                     .text_caption()
                     .when(ix % 2 == 1, |this| this.bg(zebra))
                     .when(selected, |this| this.bg(on))
-                    .when(!selected, |this| {
-                        this.hover(|this| this.bg(on.opacity(0.12)))
-                    })
+                    .when(!selected, |this| this.press_tint(cx))
+                    .when(selected, |this| this.press_tint_on(on, cx))
                     .when(selected && is_focused, |this| {
                         this.border_2().border_color(theme.ring)
                     })
@@ -1637,9 +1646,13 @@ impl AgentFinder {
                 .border_color(line)
                 .text_caption()
                 .child(div().flex_none().text_color(quiet).child(label))
+                .child(div().flex_1())
+                // A failed count carries a dot of its colour before it.
+                .when_some(color, |this, color| {
+                    this.child(div().flex_none().size(px(6.)).rounded_full().bg(color))
+                })
                 .child(
                     div()
-                        .flex_1()
                         .min_w_0()
                         .truncate()
                         .text_right()
@@ -1819,12 +1832,9 @@ impl Render for AgentFinder {
                 } else {
                     theme.foreground.opacity(0.22)
                 })
-                .when(enabled, |this| {
-                    this.hover(|this| this.bg(look::ink::wash_strong(cx)).text_color(ink))
-                        .key_stop(cx)
-                        .on_click(on_click)
-                })
-                .pressable(enabled)
+                .press_tint(cx)
+                .when(enabled, |this| this.key_stop(cx).on_click(on_click))
+                .pressable(true)
                 .child(Icon::new(icon).size(px(16.)))
         };
         let entity = cx.entity().downgrade();
@@ -1855,11 +1865,11 @@ impl Render for AgentFinder {
                     .rounded(px(5.))
                     .text_color(if on { ink } else { text })
                     .when(on, |this| {
-                        this.bg(theme.background).shadow(look::surface::knob(cx))
+                        this.bg(theme.background)
+                            .shadow(look::surface::knob(cx))
+                            .press_tint_on(theme.background, cx)
                     })
-                    .when(!on, |this| {
-                        this.hover(|this| this.bg(look::ink::wash_strong(cx)).text_color(ink))
-                    })
+                    .when(!on, |this| this.press_tint(cx))
                     .key_stop(cx)
                     .pressable(true)
                     .on_click(move |_, window, cx| {
@@ -1988,7 +1998,7 @@ impl Render for AgentFinder {
                     .px(px(4.))
                     .rounded(px(4.))
                     .text_color(if ix == last { ink } else { text })
-                    .hover(|this| this.bg(look::ink::wash_strong(cx)))
+                    .press_tint(cx)
                     .key_stop_inside(cx)
                     .pressable(true)
                     .on_click(move |_, window, cx| {
