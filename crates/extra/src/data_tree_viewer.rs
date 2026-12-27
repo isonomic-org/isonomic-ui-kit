@@ -548,6 +548,7 @@ impl Render for DataTreeViewer {
         let mut turns = turns.into_iter();
 
         let lines = rows.iter().map(|&ix| {
+            // The hovers are built from the same rows, one per row.
             let ((row_fade, row_on_hover), (key_fade, key_on_hover)) =
                 hovers.next().expect("one hover per row");
             let turn = turns.next().unwrap_or_default();

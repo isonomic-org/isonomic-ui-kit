@@ -698,6 +698,7 @@ impl Render for MemoryManagerPanel {
                         .map(|(_, f)| f.clone());
                     let is_editing = editing.is_some();
                     let id = item.id.clone();
+                    // `motion` is filled from the same entries, one per row, and each is taken once.
                     let (progress, fade, on_hover, focus) =
                         motion[ix].take().expect("one motion per row");
                     let first_paint = cascade.contains_key(&item.id) && !leaving;

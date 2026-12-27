@@ -593,7 +593,7 @@ impl RenderOnce for MessageActionBar {
         let version = self.version.unwrap_or(kept).min(count - 1);
         // Tell which way the shown version moved since the last draw, so the
         // switcher's number slides in from that side.
-        let (direction, swaps, map_focus) = state.update(cx, |state, _| {
+        let (direction, swaps, map_focus) = state.update(cx, |state, cx| {
             if let Some(shown) = state.shown
                 && shown != version
             {
@@ -604,7 +604,10 @@ impl RenderOnce for MessageActionBar {
             (
                 state.direction,
                 state.swaps,
-                state.map_focus.clone().expect("set above"),
+                state
+                    .map_focus
+                    .get_or_insert_with(|| cx.focus_handle().tab_stop(true))
+                    .clone(),
             )
         });
         let hovered = state.read(cx).hovered;

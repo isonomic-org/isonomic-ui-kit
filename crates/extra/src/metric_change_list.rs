@@ -185,6 +185,7 @@ impl RenderOnce for MetricChangeList {
                 Some(TrendDirection::Up) => IconName::ArrowUp,
                 Some(TrendDirection::Down) => IconName::ArrowDown,
             };
+            // The hovers are built from the same rows, one per row.
             let (hover_fade, hover_on_hover) = hovers.next().expect("one hover per row");
             let row = div()
                 .id(ix)

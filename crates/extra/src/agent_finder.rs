@@ -1072,6 +1072,7 @@ impl AgentFinder {
             .progress;
             let (art, status, failed): (AnyElement, FinderStatus, bool) = match &item {
                 FinderItem::Agent(id) => {
+                    // The list is built from `self.agents` in this same render.
                     let agent = find(&self.agents, id).expect("listed agent exists");
                     let running = agent.status == FinderStatus::Running;
                     (
@@ -1098,6 +1099,7 @@ impl AgentFinder {
                     )
                 }
                 FinderItem::File(id) => {
+                    // The list is built from `self.agents` in this same render.
                     let (file, _) = find_file(&self.agents, id).expect("listed file exists");
                     (
                         div()
@@ -1253,6 +1255,7 @@ impl AgentFinder {
             let (name, status_word, model, amount, status, folder, open, label, failed) =
                 match &row.item {
                     FinderItem::Agent(id) => {
+                        // The list is built from `self.agents` in this same render.
                         let agent = find(&self.agents, id).expect("listed agent exists");
                         (
                             agent.name.clone(),
@@ -1267,6 +1270,7 @@ impl AgentFinder {
                         )
                     }
                     FinderItem::File(id) => {
+                        // The list is built from `self.agents` in this same render.
                         let (file, _) = find_file(&self.agents, id).expect("listed file exists");
                         (
                             file.name.clone(),
@@ -1366,6 +1370,7 @@ impl AgentFinder {
                                 |this| match &row.item {
                                     FinderItem::Agent(_) => this.child(folder_art(16., None, cx)),
                                     FinderItem::File(id) => {
+                                        // The list is built from `self.agents` in this same render.
                                         let (file, _) = find_file(&self.agents, id)
                                             .expect("listed file exists");
                                         this.child(document_art(file, 16., cx))
