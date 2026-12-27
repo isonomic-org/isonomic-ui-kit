@@ -34,7 +34,7 @@ use isonomic_ui::{
     div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{ease, hover_state, over, pixel_mark, track_hover};
+use crate::common::{KeyStopExt as _, ease, hover_state, over, pixel_mark, track_hover};
 
 /// Height of an open card.
 const CARD_H: f32 = 164.;
@@ -721,7 +721,7 @@ impl AgentIssueStack {
             let layer = div()
                 .id(ElementId::Name(format!("issue-card-{}", issue.id).into()))
                 .test_support()
-                .role(Role::Group)
+                .role(Role::Button)
                 .aria_label(slide_label(ix, count, issue))
                 .absolute()
                 .top(px(pad - lift))
@@ -943,6 +943,8 @@ impl AgentIssueStack {
             .bg(cx.theme().background)
             .shadow(look::surface::resting(cx))
             .cursor_pointer()
+            .press_tint_on(cx.theme().background, cx)
+            .key_stop(cx)
             .on_hover(track_hover(hovered))
             .on_click(move |_: &ClickEvent, _, cx| {
                 _ = entity.update(cx, |this, cx| this.go(if next { 1 } else { -1 }, cx));
