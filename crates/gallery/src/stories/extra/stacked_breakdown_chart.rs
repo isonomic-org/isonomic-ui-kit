@@ -4,6 +4,7 @@
 //! Gallery story for the stacked breakdown chart.
 
 use crate::Story;
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::v_flex;
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Window,
@@ -64,9 +65,13 @@ impl Render for StackedBreakdownChartStory {
                 .dimension(
                     BreakdownDimension::new("state", "State")
                         .value("Draft")
+                        .icon(CatalogIcon::DocumentBlank)
                         .value("Sent")
+                        .icon(CatalogIcon::Send)
                         .value("Overdue")
-                        .value("Paid"),
+                        .icon(CatalogIcon::Time)
+                        .value("Paid")
+                        .icon(CatalogIcon::CheckboxCheckedFilled),
                 )
                 .dimension(
                     BreakdownDimension::new("group", "Customer group")

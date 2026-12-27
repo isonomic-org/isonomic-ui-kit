@@ -11,6 +11,8 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::base::Toggle;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -19,10 +21,11 @@ use isonomic_ui::component::{
     menu::{DropdownMenu as _, PopupMenuItem},
     v_flex,
 };
+use isonomic_ui::component::{PressTintExt as _, ThemeStyled as _};
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{lifted_shadow, resting_shadow};
@@ -64,6 +67,7 @@ pub struct BreakdownDimension {
     key: SharedString,
     label: SharedString,
     values: Vec<(SharedString, Option<Hsla>)>,
+    icons: Vec<Option<CatalogIcon>>,
 }
 
 impl BreakdownDimension {
@@ -73,6 +77,7 @@ impl BreakdownDimension {
             key: key.into(),
             label: label.into(),
             values: Vec::new(),
+            icons: Vec::new(),
         }
     }
 
@@ -80,6 +85,21 @@ impl BreakdownDimension {
     pub fn value(mut self, name: impl Into<SharedString>) -> Self {
         self.values.push((name.into(), None));
         self
+    }
+
+    /// Give the value added last an icon. Along the bars the icon stands
+    /// under its bar in place of the name, and the table leads its row with
+    /// it.
+    pub fn icon(mut self, icon: impl Into<CatalogIcon>) -> Self {
+        if let Some(last) = self.values.len().checked_sub(1) {
+            self.icons.resize(last + 1, None);
+            self.icons[last] = Some(icon.into());
+        }
+        self
+    }
+
+    fn icon_of(&self, ix: usize) -> Option<CatalogIcon> {
+        self.icons.get(ix).copied().flatten()
     }
 
     /// Add a value with its own colour.
@@ -305,6 +325,8 @@ struct ChartState {
     hidden: Vec<usize>,
     /// The bar the pointer is on.
     hovered: Option<usize>,
+    /// The bar whose readout Escape put away while it kept focus.
+    hushed: Option<usize>,
 }
 
 type Pick = Rc<dyn Fn(usize, &mut App)>;
@@ -335,8 +357,9 @@ impl RenderOnce for StackedBreakdownChart {
             segment: self.default_segment,
             hidden: Vec::new(),
             hovered: None,
+            hushed: None,
         });
-        let (measure_ix, slice_ix, segment_ix, hidden, hovered) = {
+        let (measure_ix, slice_ix, segment_ix, hidden, hovered, hushed) = {
             let state = state.read(cx);
             (
                 state.measure,
@@ -344,6 +367,7 @@ impl RenderOnce for StackedBreakdownChart {
                 state.segment,
                 state.hidden.clone(),
                 state.hovered,
+                state.hushed,
             )
         };
 
@@ -399,7 +423,30 @@ impl RenderOnce for StackedBreakdownChart {
         let totals: Vec<f64> = table.iter().map(|row| visible(row)).collect();
         let grand: f64 = totals.iter().sum();
         let top = axis_top(totals.iter().copied().fold(0., f64::max));
-        let hovered = hovered.filter(|ix| *ix < table.len());
+        // Each bar is a tab stop; the one with keyboard focus shows its
+        // readout as a hovered one does, until Escape puts it away.
+        let bar_focus: Vec<FocusHandle> = (0..table.len())
+            .map(|ix| {
+                window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            std::sync::Arc::new(self.id.clone()),
+                            format!("bar-focus-{ix}").into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let focused_bar = bar_focus
+            .iter()
+            .position(|handle| handle.is_focused(window));
+        let keyed_bar = focused_bar.filter(|_| window.last_input_was_keyboard());
+        let hovered = hovered
+            .or(keyed_bar)
+            .filter(|ix| *ix < table.len() && hushed != Some(*ix));
         let colors: Vec<Hsla> = match segment {
             Some(segment) => segment
                 .values
@@ -434,7 +481,6 @@ impl RenderOnce for StackedBreakdownChart {
                 .child(
                     Button::new((self.id.clone(), name))
                         .outline()
-                        .small()
                         .child(
                             h_flex()
                                 .w_full()
@@ -517,6 +563,9 @@ impl RenderOnce for StackedBreakdownChart {
                 state.update(cx, |state, cx| {
                     if *hovered || state.hovered == Some(ix) {
                         state.hovered = next;
+                        if *hovered {
+                            state.hushed = None;
+                        }
                         cx.notify();
                     }
                 })
@@ -531,8 +580,59 @@ impl RenderOnce for StackedBreakdownChart {
                 .items_end()
                 .children(table.iter().enumerate().map(|(ix, row)| {
                     let dimmed = hovered.is_some_and(|hovered| hovered != ix);
+                    let words = format!(
+                        "{}, {} {}",
+                        slice.values[ix].0,
+                        amount_words(totals[ix]),
+                        measure.unit
+                    );
+                    let keys = {
+                        let state = state.clone();
+                        let bar_focus = bar_focus.clone();
+                        move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                            if event.keystroke.modifiers.modified() {
+                                return;
+                            }
+                            let last = bar_focus.len().saturating_sub(1);
+                            let to = match event.keystroke.key.as_str() {
+                                "left" => ix.saturating_sub(1),
+                                "right" => (ix + 1).min(last),
+                                "home" => 0,
+                                "end" => last,
+                                "escape" => {
+                                    // Only a readout on show is put away;
+                                    // otherwise Escape passes on.
+                                    if state.read(cx).hushed == Some(ix) {
+                                        return;
+                                    }
+                                    state.update(cx, |state, cx| {
+                                        state.hushed = Some(ix);
+                                        state.hovered = None;
+                                        cx.notify();
+                                    });
+                                    cx.stop_propagation();
+                                    return;
+                                }
+                                _ => return,
+                            };
+                            state.update(cx, |state, cx| {
+                                state.hushed = None;
+                                cx.notify();
+                            });
+                            window.focus(&bar_focus[to], cx);
+                            cx.stop_propagation();
+                        }
+                    };
                     div()
                         .id(("bar", ix))
+                        .track_focus(&bar_focus[ix])
+                        .role(Role::Group)
+                        .aria_label(words)
+                        .on_key_down(keys)
+                        .rounded(px(4.))
+                        .when(focused_bar == Some(ix), |this| {
+                            this.focus_ring_style(window, cx)
+                        })
                         .flex()
                         .flex_1()
                         .h_full()
@@ -650,7 +750,14 @@ impl RenderOnce for StackedBreakdownChart {
                     .text_center()
                     .text_caption()
                     .when(hovered != Some(ix), |this| this.text_color(quiet))
-                    .child(name.clone())
+                    .map(|this| match slice.icon_of(ix) {
+                        Some(icon) => this.flex().justify_center().child(
+                            Icon::new(icon)
+                                .size(px(14.))
+                                .when(hovered != Some(ix), |icon| icon.text_color(quiet)),
+                        ),
+                        None => this.child(name.clone()),
+                    })
             }));
 
         let number = |words: String| {
@@ -673,7 +780,7 @@ impl RenderOnce for StackedBreakdownChart {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .child(slice.label.clone()),
+                    .child(slice.label.to_uppercase()),
             )
             .child(
                 div()
@@ -681,7 +788,7 @@ impl RenderOnce for StackedBreakdownChart {
                     .w(px(NUMBER_COLUMN))
                     .truncate()
                     .text_right()
-                    .child(measure.label.clone()),
+                    .child(measure.label.to_uppercase()),
             )
             .when_some(segment, |this, segment| {
                 this.children(
@@ -697,7 +804,7 @@ impl RenderOnce for StackedBreakdownChart {
                                 .gap_1()
                                 .when(hidden.contains(&column), |this| this.opacity(0.4))
                                 .child(swatch(colors[column]))
-                                .child(div().min_w_0().truncate().child(name.clone()))
+                                .child(div().min_w_0().truncate().child(name.to_uppercase()))
                         }),
                 )
             });
@@ -712,11 +819,14 @@ impl RenderOnce for StackedBreakdownChart {
                 .when(hovered == Some(ix), |this| this.bg(chip))
                 .on_hover(hover(ix))
                 .child(
-                    div()
+                    h_flex()
                         .flex_1()
                         .min_w_0()
-                        .truncate()
-                        .child(slice.values[ix].0.clone()),
+                        .gap_2()
+                        .when_some(slice.icon_of(ix), |this, icon| {
+                            this.child(Icon::new(icon).size(px(14.)).text_color(quiet))
+                        })
+                        .child(div().min_w_0().truncate().child(slice.values[ix].0.clone())),
                 )
                 .child(number(amount_words(totals[ix])).font_medium())
                 .when(segment.is_some(), |this| {
@@ -746,24 +856,31 @@ impl RenderOnce for StackedBreakdownChart {
                         .map(|(column, (name, _))| {
                             let state = state.clone();
                             let is_hidden = hidden.contains(&column);
-                            let (hover_fade, hover_on_hover) =
-                                isonomic_ui::component::look::tracked_hover(
-                                    ("legend-hover", column),
-                                    true,
-                                    window,
-                                    cx,
-                                );
-                            h_flex()
-                                .id(("legend", column))
+                            let toggle_id = ElementId::NamedChild(
+                                std::sync::Arc::new(self.id.clone()),
+                                format!("legend-{column}").into(),
+                            );
+                            let focus = window
+                                .use_keyed_state((toggle_id.clone(), "focus"), cx, |_, cx| {
+                                    cx.focus_handle()
+                                })
+                                .read(cx)
+                                .clone();
+                            let is_focused = focus.is_focused(window);
+                            Toggle::new(toggle_id)
+                                .pressed(!is_hidden)
+                                .accessibility_label(format!("Show {name}"))
+                                .track_focus(&focus)
+                                .h_flex()
                                 .gap_1p5()
                                 .h(px(26.))
                                 .px_1p5()
                                 .rounded(radius)
                                 .cursor_pointer()
-                                .bg(crate::common::faded(chip, hover_fade))
-                                .on_hover(hover_on_hover)
+                                .press_tint(cx)
+                                .when(is_focused, |this| this.focus_ring_style(window, cx))
                                 .when(is_hidden, |this| this.opacity(0.45).line_through())
-                                .on_click(move |_, _, cx| {
+                                .on_change(move |_, _, _, cx| {
                                     state.update(cx, |state, cx| {
                                         match state.hidden.iter().position(|other| *other == column)
                                         {
@@ -793,14 +910,15 @@ impl RenderOnce for StackedBreakdownChart {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .font_medium()
+                                .text_title()
                                 .child(self.title),
                         )
                         .child(
                             h_flex()
                                 .flex_none()
                                 .gap_1()
-                                .child(div().font_medium().child(amount_words(grand)))
+                                .items_baseline()
+                                .child(div().text_title().child(amount_words(grand)))
                                 .child(div().text_color(quiet).child(measure.unit.clone())),
                         ),
                 )
