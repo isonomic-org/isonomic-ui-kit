@@ -4,6 +4,7 @@
 //! Gallery story for the fault tree.
 
 use crate::Story;
+use isonomic_ui::component::IconName;
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, Render, SharedString, Window,
 };
@@ -22,14 +23,22 @@ impl FaultTreeStory {
         })
     }
 
-    fn leaf(&self, id: &str, label: &str, verdict: Verdict, evidence: &str) -> FaultNode {
+    fn leaf(
+        &self,
+        id: &str,
+        label: &str,
+        verdict: Verdict,
+        evidence: &str,
+        files: &[&str],
+    ) -> FaultNode {
         let verdict = self
             .verdicts
             .iter()
             .find(|(v, _)| v.as_ref() == id)
             .map(|(_, v)| *v)
             .unwrap_or(verdict);
-        let node = FaultNode::new(id.to_string(), label.to_string());
+        let node = FaultNode::new(id.to_string(), label.to_string())
+            .files(files.iter().map(|f| f.to_string()));
         if evidence.is_empty() && verdict == Verdict::Open {
             node
         } else {
@@ -38,46 +47,53 @@ impl FaultTreeStory {
     }
 
     fn tree(&self) -> FaultNode {
-        FaultNode::new("top", "201 card matches didn't post to the ledger").gate(
-            Gate::Any,
-            vec![
-                FaultNode::new("access", "The ledger refused the write").gate(
-                    Gate::Any,
-                    vec![
-                        self.leaf(
-                            "locked",
-                            "The March period is locked",
-                            Verdict::Open,
-                            "The error names a closed period",
+        FaultNode::new("top", "201 card matches didn't post")
+            .icon(IconName::SquareTerminal)
+            .files(["jobs/post_matches.rs"])
+            .note("201 of 1,240")
+            .gate(
+                Gate::Any,
+                vec![
+                    FaultNode::new("data", "Bad matches")
+                        .icon(IconName::FileText)
+                        .files(["matcher.rs", "dedupe.rs"])
+                        .gate(
+                            Gate::All,
+                            vec![
+                                self.leaf(
+                                    "dupes",
+                                    "Duplicate matches",
+                                    Verdict::Open,
+                                    "",
+                                    &["matcher.rs"],
+                                ),
+                                self.leaf(
+                                    "check",
+                                    "Duplicates stop it",
+                                    Verdict::Open,
+                                    "",
+                                    &["ledger/batch.rs", "ledger.log"],
+                                ),
+                            ],
                         ),
-                        self.leaf(
-                            "token",
-                            "The ledger connection expired",
-                            Verdict::RuledOut,
-                            "Bank lines posted a minute earlier",
-                        ),
-                    ],
-                ),
-                FaultNode::new("data", "The matches were bad").gate(
-                    Gate::All,
-                    vec![
-                        self.leaf("dupes", "Some matches were duplicates", Verdict::Open, ""),
-                        self.leaf(
-                            "check",
-                            "Duplicates stop the whole batch",
-                            Verdict::RuledOut,
-                            "The ledger skips duplicates one by one",
-                        ),
-                    ],
-                ),
-                self.leaf(
-                    "size",
-                    "The batch was too large",
-                    Verdict::Open,
-                    "201 is under the 500 limit, but the limit may have changed",
-                ),
-            ],
-        )
+                    self.leaf(
+                        "locked",
+                        "March is locked",
+                        Verdict::Open,
+                        "The error names a closed period",
+                        &["periods.json"],
+                    )
+                    .icon(IconName::Calendar),
+                    self.leaf(
+                        "token",
+                        "Token expired",
+                        Verdict::RuledOut,
+                        "Bank lines posted a minute earlier",
+                        &["auth.log"],
+                    )
+                    .icon(IconName::HardDrive),
+                ],
+            )
     }
 }
 
