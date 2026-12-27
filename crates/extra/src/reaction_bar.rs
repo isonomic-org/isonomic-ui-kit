@@ -9,9 +9,9 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use isonomic_ui::base::Toggle;
-use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex,
+    press_fills,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
@@ -281,7 +281,6 @@ impl RenderOnce for ReactionBar {
         let accent = theme.info;
         let tint = theme.info.opacity(0.1);
         let tint_edge = theme.info.opacity(0.4);
-        let wash = theme.foreground.opacity(0.04);
         let radius = theme.radius;
         let animate = !cx.reduce_motion();
 
@@ -308,7 +307,7 @@ impl RenderOnce for ReactionBar {
                 .clone()
                 .filter(|_| shown.active)
                 .unwrap_or_else(|| reaction.icon.clone())
-                .small();
+                .with_size(px(18.));
             let icon = if animate && presses > 0 {
                 icon.with_animation(("pop", presses), Animation::new(POP), |icon, time| {
                     let scale = pop_scale(time);
@@ -325,7 +324,7 @@ impl RenderOnce for ReactionBar {
             let places = text.chars().count();
             let digits = (shown.count > 0).then(|| {
                 h_flex()
-                    .h(px(20.))
+                    .h(px(22.))
                     .overflow_hidden()
                     .children(text.chars().enumerate().map(|(ix, digit)| {
                         let cell = div().relative().child(digit.to_string());
@@ -348,12 +347,11 @@ impl RenderOnce for ReactionBar {
 
             let state = state.clone();
             let on_react = on_react.clone();
-            let (press_fade, press_hover) = isonomic_ui::component::look::tracked_hover(
-                (toggle_id.clone(), "hover"),
-                !shown.active,
-                window,
-                cx,
-            );
+            // Every toggle answers the pointer, the one already marked too:
+            // a light wash while hovered and a stronger one while held.
+            let rest = if shown.active { tint } else { fill };
+            let (hover_fill, held_fill) = press_fills(rest, cx);
+            let hover_ink = if shown.active { accent } else { ink };
             Toggle::new(toggle_id)
                 .pressed(shown.active)
                 .accessibility_label(reaction.spoken(shown.count))
@@ -376,23 +374,23 @@ impl RenderOnce for ReactionBar {
                 })
                 .h_flex()
                 .flex_none()
-                .gap(px(6.))
-                .h(px(30.))
+                .gap(px(8.))
+                .h(px(36.))
                 .px(px(10.))
                 .rounded(radius)
                 .border_1()
-                .text_label()
+                .text_size(px(17.))
                 .cursor_pointer()
-                .on_hover(press_hover)
+                .bg(rest)
                 .map(|this| {
                     if shown.active {
-                        this.bg(tint).border_color(tint_edge).text_color(accent)
+                        this.border_color(tint_edge).text_color(accent)
                     } else {
-                        this.bg(isonomic_ui::component::look::mix(fill, wash, press_fade))
-                            .border_color(line)
-                            .text_color(isonomic_ui::component::look::mix(quiet, ink, press_fade))
+                        this.border_color(line).text_color(quiet)
                     }
                 })
+                .hover(move |style| style.bg(hover_fill).text_color(hover_ink))
+                .active(move |style| style.bg(held_fill).text_color(hover_ink))
                 .when(is_focused, |this| this.focus_ring_style(window, cx))
                 .child(icon)
                 .children(digits)
