@@ -861,7 +861,7 @@ impl Render for PlanEditor {
                 .when(self.cancellable, |this| {
                     this.child(
                         Button::new("plan-cancel")
-                            .ghost()
+                            .outline()
                             .label("Cancel")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PlanEditorEvent::Cancel))),
                     )
@@ -870,12 +870,9 @@ impl Render for PlanEditor {
                     Button::new("plan-run")
                         .primary()
                         .accessibility_label("Run plan")
-                        .child(
-                            h_flex()
-                                .gap_1p5()
-                                .child("Run plan")
-                                .child(Icon::new(IconName::Play).xsmall()),
-                        )
+                        .child(h_flex().gap_1p5().child("Run plan").child(
+                            Icon::new(isonomic_ui::assets::IconName::PlayFilledAlt).size(px(10.)),
+                        ))
                         .disabled(self.steps.is_empty())
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.renaming = None;
