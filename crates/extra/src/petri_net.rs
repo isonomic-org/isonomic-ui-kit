@@ -20,17 +20,17 @@ use isonomic_ui::{
     div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{
-    paint_share_ring, panel, pixel_mark, shell, shell_header, wire_light, wire_stroke,
-};
+use crate::common::{paint_share_ring, panel, pixel_mark, wire_light, wire_stroke};
 
 /// Grid spacing, and the size of places and step cards.
-const COL_W: f32 = 150.;
-const ROW_H: f32 = 104.;
-const PLACE_R: f32 = 22.;
+const COL_W: f32 = 113.;
+const ROW_H: f32 = 102.;
+const PLACE_R: f32 = 11.;
 const CARD_W: f32 = 148.;
-const CARD_H: f32 = 70.;
-const PAD: f32 = 20.;
+const CARD_H: f32 = 80.;
+const PAD: f32 = 8.;
+/// Half the width a place takes with its label under it.
+const PLACE_HALF: f32 = COL_W / 2. - 8.;
 const LABEL_H: f32 = 16.;
 
 /// What a place is.
@@ -573,26 +573,30 @@ impl Render for PetriNet {
             theme.red,
         ];
 
-        let max_col = self
+        // The net's reach across: places need room for their labels, steps
+        // for their cards.
+        let lo = self
             .places
             .iter()
-            .map(|p| p.col)
-            .chain(self.transitions.iter().map(|t| t.col))
-            .fold(0., f32::max);
+            .map(|p| p.col * COL_W - PLACE_HALF)
+            .chain(self.transitions.iter().map(|t| t.col * COL_W - CARD_W / 2.))
+            .fold(f32::MAX, f32::min);
+        let hi = self
+            .places
+            .iter()
+            .map(|p| p.col * COL_W + PLACE_HALF)
+            .chain(self.transitions.iter().map(|t| t.col * COL_W + CARD_W / 2.))
+            .fold(f32::MIN, f32::max);
+        let (lo, hi) = if lo <= hi { (lo, hi) } else { (0., 0.) };
         let max_row = self
             .places
             .iter()
             .map(|p| p.row)
             .chain(self.transitions.iter().map(|t| t.row))
             .fold(0., f32::max);
-        let width = PAD * 2. + max_col * COL_W + CARD_W;
+        let width = PAD * 2. + hi - lo;
         let height = PAD * 2. + max_row * ROW_H + CARD_H + LABEL_H;
-        let center = |col: f32, row: f32| {
-            (
-                PAD + CARD_W / 2. + col * COL_W,
-                PAD + CARD_H / 2. + row * ROW_H,
-            )
-        };
+        let center = |col: f32, row: f32| (PAD - lo + col * COL_W, PAD + CARD_H / 2. + row * ROW_H);
         let place_at: Vec<(f32, f32)> = self.places.iter().map(|p| center(p.col, p.row)).collect();
         let step_at: Vec<(f32, f32)> = self
             .transitions
@@ -746,16 +750,16 @@ impl Render for PetriNet {
                 let inside: AnyElement = if end && n > 0 {
                     div()
                         .text_color(theme.green)
-                        .child(Icon::new(CatalogIcon::CheckmarkFilled).size(px(18.)))
+                        .child(Icon::new(CatalogIcon::CheckmarkFilled).size(px(14.)))
                         .into_any_element()
                 } else if n > 5 {
                     div()
-                        .text_label()
+                        .text_caption()
                         .text_color(ink)
                         .child(n.to_string())
                         .into_any_element()
                 } else {
-                    let dot = || div().size(px(5.)).rounded(px(1.)).bg(ink);
+                    let dot = || div().size(px(4.)).rounded(px(1.)).bg(ink);
                     let n = n as usize;
                     v_flex()
                         .gap(px(2.))
@@ -778,7 +782,7 @@ impl Render for PetriNet {
                     .justify_center()
                     .rounded_full()
                     .bg(card_bg)
-                    .border(px(if end { 3. } else { 1.5 }))
+                    .border(px(if end { 2. } else { 1.25 }))
                     .border_color(if end && n > 0 {
                         theme.green
                     } else {
@@ -849,11 +853,11 @@ impl Render for PetriNet {
                 let tile: AnyElement = match &step.doer {
                     Some(Doer::Agent { name, .. }) => div()
                         .flex_none()
-                        .size(px(26.))
+                        .size(px(18.))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(7.))
+                        .rounded(px(5.))
                         .bg(tint.opacity(0.16))
                         .child(pixel_mark(
                             part(format!("mark-{ix}")),
@@ -861,13 +865,13 @@ impl Render for PetriNet {
                             tint,
                             busy,
                             still,
-                            3.,
+                            2.,
                         ))
                         .into_any_element(),
                     Some(Doer::Person { name }) => {
                         let face = div()
                             .flex_none()
-                            .size(px(26.))
+                            .size(px(18.))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -892,8 +896,8 @@ impl Render for PetriNet {
                     }
                     None => div()
                         .flex_none()
-                        .size(px(26.))
-                        .rounded(px(7.))
+                        .size(px(18.))
+                        .rounded(px(5.))
                         .bg(ink.opacity(0.06))
                         .into_any_element(),
                 };
@@ -938,7 +942,7 @@ impl Render for PetriNet {
                     .overflow_hidden()
                     .v_flex()
                     .justify_center()
-                    .gap_1()
+                    .gap_0p5()
                     .px_2p5()
                     .rounded(px(12.))
                     .bg(card_bg)
@@ -953,28 +957,37 @@ impl Render for PetriNet {
                     .aria_label(words)
                     .aria_expanded(is_open)
                     .on_click(open_card)
+                    // Who does it, small over the step's name, then how
+                    // many inputs are in and where it stands.
                     .child(
-                        h_flex().gap_2().child(tile).child(
+                        h_flex().gap_1p5().child(tile).child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_label()
-                                .text_color(ink)
-                                .child(step.label.clone()),
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(who.clone().unwrap_or_default()),
                         ),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_body_large()
+                            .font_medium()
+                            .text_color(ink)
+                            .child(step.label.clone()),
                     )
                     .child(
                         h_flex()
                             .gap_1p5()
                             .child(ring)
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child(format!("{have}/{need}")),
-                            )
+                            .child(div().flex_none().text_caption().text_color(quiet).child(
+                                format!(
+                                    "{have}/{need} {}",
+                                    if need == 1 { "input" } else { "inputs" }
+                                ),
+                            ))
                             .child(div().flex_1())
                             .child(
                                 div()
@@ -1124,8 +1137,10 @@ impl Render for PetriNet {
                 .into_any_element()
         });
 
-        shell(cx)
+        // One flat card: the name with its totals and controls, then the net.
+        panel(cx)
             .id(self.id.clone())
+            .v_flex()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" && this.open.is_some() {
                     this.open = None;
@@ -1133,17 +1148,28 @@ impl Render for PetriNet {
                     cx.stop_propagation();
                 }
             }))
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::SankeyDiagram)),
-                self.name.clone(),
-                Some(head),
-                controls,
-                cx,
-            ))
             .child(
-                panel(cx)
-                    .p_4()
-                    .v_flex()
+                h_flex()
+                    .gap_3()
+                    .px_4()
+                    .pt_3()
+                    .pb_1()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_body_large()
+                            .font_medium()
+                            .child(self.name.clone()),
+                    )
+                    .child(div().flex_none().text_body().text_color(quiet).child(head))
+                    .children(controls),
+            )
+            .child(
+                v_flex()
+                    .px_4()
+                    .pb_4()
                     .gap_3()
                     .child(
                         div()
