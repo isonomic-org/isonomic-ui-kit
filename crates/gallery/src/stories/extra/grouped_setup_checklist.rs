@@ -43,6 +43,7 @@ impl Render for GroupedSetupChecklistStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let changed = cx.entity();
         let edited = changed.clone();
+        let closed = changed.clone();
 
         v_flex()
             .gap_3()
@@ -74,6 +75,12 @@ impl Render for GroupedSetupChecklistStory {
                     .on_edit(move |_, cx| {
                         edited.update(cx, |this, cx| {
                             this.last = "Edit pressed".into();
+                            cx.notify();
+                        })
+                    })
+                    .on_close(move |_, cx| {
+                        closed.update(cx, |this, cx| {
+                            this.last = "Close pressed".into();
                             cx.notify();
                         })
                     }),
