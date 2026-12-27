@@ -329,9 +329,9 @@ impl RenderOnce for RunWindow {
         // The window block: red into amber, strong behind now while it runs.
         let behind = now_at
             .filter(|_| running)
+            .map(|now| ((now - left) / (right - left).max(0.001)).clamp(0., 1.));
         // While it runs, the part still ahead is a little fainter.
         let ahead = if behind.is_some() { 0.75 } else { 1. };
-            .map(|now| ((now - left) / (right - left).max(0.001)).clamp(0., 1.));
         let block = {
             let name = self.agent.as_ref().map(|agent| agent.name.clone());
             let mark = self.agent.as_ref().map(|agent| {
