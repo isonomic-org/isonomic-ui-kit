@@ -663,7 +663,10 @@ mod tests {
                     .to_rgb()
                     .blend(look::ink::tray(cx).to_rgb());
                 let marked = surface.blend(theme.info.opacity(0.1).to_rgb());
-                for (ink, ground) in [(theme.muted_foreground, surface), (theme.foreground, marked)] {
+                for (ink, ground) in [
+                    (theme.muted_foreground, surface),
+                    (theme.foreground, marked),
+                ] {
                     let ratio = contrast_ratio(ink, ground.into());
                     assert!(ratio >= 4.5, "{mode:?}: {ratio:.2}:1");
                 }
