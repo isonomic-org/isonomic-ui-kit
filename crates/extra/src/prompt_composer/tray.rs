@@ -6,6 +6,7 @@
 //! and how each is drawn.
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
@@ -456,6 +457,9 @@ impl PromptComposer {
                     let now = queued.id.clone();
                     let drop = queued.id.clone();
                     let edit = queued.id.clone();
+                    let edit_row = queued.id.clone();
+                    // Pressing the row opens the message to edit, as its
+                    // edit button does; the buttons keep their own press.
                     h_flex()
                         .id(ElementId::Name(format!("queued-{}", queued.id).into()))
                         .role(Role::ListItem)
@@ -463,6 +467,12 @@ impl PromptComposer {
                         .gap_1()
                         .min_h(px(28.))
                         .pl_1()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .press_tint(cx)
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(PromptComposerEvent::EditQueued(edit_row.clone()))
+                        }))
                         .text_caption()
                         .child(
                             div()
@@ -489,6 +499,7 @@ impl PromptComposer {
                             .accessibility_label(format!("Edit queued message {}", ix + 1))
                             .on_click(cx.listener(
                                 move |_, _, _, cx| {
+                                    cx.stop_propagation();
                                     cx.emit(PromptComposerEvent::EditQueued(edit.clone()))
                                 },
                             )),
@@ -504,6 +515,7 @@ impl PromptComposer {
                             .accessibility_label(format!("Send queued message {} now", ix + 1))
                             .on_click(cx.listener(
                                 move |_, _, _, cx| {
+                                    cx.stop_propagation();
                                     cx.emit(PromptComposerEvent::SendQueuedNow(now.clone()))
                                 },
                             )),
@@ -519,6 +531,7 @@ impl PromptComposer {
                             .accessibility_label(format!("Remove queued message {}", ix + 1))
                             .on_click(cx.listener(
                                 move |_, _, _, cx| {
+                                    cx.stop_propagation();
                                     cx.emit(PromptComposerEvent::RemoveQueued(drop.clone()))
                                 },
                             )),

@@ -268,6 +268,7 @@ pub struct PromptComposer {
     attach: bool,
     comfortable: bool,
     min_height: Option<Pixels>,
+    apps_below: bool,
     quiet_focus: bool,
     max_chars: Option<usize>,
     readonly: bool,
@@ -356,6 +357,7 @@ impl PromptComposer {
             attach: true,
             comfortable: false,
             min_height: None,
+            apps_below: false,
             quiet_focus: false,
             max_chars: None,
             readonly: false,
@@ -683,6 +685,13 @@ impl PromptComposer {
     /// controls stay at the bottom. `None`, the default, fits the content.
     pub fn set_min_height(&mut self, height: Option<Pixels>, cx: &mut Context<Self>) {
         self.min_height = height;
+        cx.notify();
+    }
+
+    /// Move the folder and apps pickers out of the toolbar into a quiet tray
+    /// under the composer. Off by default.
+    pub fn set_apps_below(&mut self, below: bool, cx: &mut Context<Self>) {
+        self.apps_below = below;
         cx.notify();
     }
 
@@ -1165,8 +1174,26 @@ impl Render for PromptComposer {
         let modes = self.render_modes(cx);
         let tray = self.render_tray(window, cx);
         let queue = self.render_queue(cx);
+        // With the pickers below, they leave the toolbar for a tray the
+        // composer sits on.
+        let below = self.apps_below && (folder.is_some() || apps.is_some());
+        let (folder, apps, tray_row) = if below {
+            let row = h_flex()
+                .h(px(40.))
+                .px(px(10.))
+                .gap_1()
+                .text_color(cx.theme().muted_foreground)
+                .children(folder)
+                .child(div().flex_1())
+                .children(apps);
+            (None, None, Some(row))
+        } else {
+            (folder, apps, None)
+        };
+        let hairline = isonomic_ui::component::look::ink::hairline(cx);
+        let tray_fill = isonomic_ui::component::look::ink::tray(cx);
 
-        v_flex()
+        let composer = v_flex()
             .id("prompt-composer")
             .key_context("PromptComposer")
             .capture_key_down(cx.listener(Self::capture_key))
@@ -1208,6 +1235,11 @@ impl Render for PromptComposer {
                 // Quiet: barely firmer than at rest, never the hover edge.
                 (true, true) => isonomic_ui::component::look::surface::resting_hover(cx),
                 (false, _) => resting_shadow(cx),
+            })
+            // Over the pointer, an idle composer firms its edge as a field does.
+            .when(!focused && !disabled, |this| {
+                let firm = isonomic_ui::component::look::surface::field_hover(cx);
+                this.hover(move |style| style.shadow(firm))
             })
             .when(disabled, |this| this.opacity(0.6))
             .children(self.above.clone())
@@ -1272,7 +1304,19 @@ impl Render for PromptComposer {
                             .children(queue_button)
                             .child(send),
                     ),
-            )
+            );
+        match tray_row {
+            Some(row) => v_flex()
+                .w_full()
+                .rounded(radius)
+                .border_1()
+                .border_color(hairline)
+                .bg(tray_fill)
+                .child(composer)
+                .child(row)
+                .into_any_element(),
+            None => composer.into_any_element(),
+        }
     }
 }
 

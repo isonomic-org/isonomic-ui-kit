@@ -146,6 +146,8 @@ impl PromptComposerStory {
                 );
                 composer.set_apps(apps.clone(), cx);
                 composer.set_max_chars(Some(400), cx);
+                composer.set_comfortable(true, cx);
+                composer.set_apps_below(true, cx);
             });
             let plain =
                 cx.new(|cx| PromptComposer::new("Message a local model\u{2026}", window, cx));

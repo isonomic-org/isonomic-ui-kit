@@ -17,6 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -365,7 +366,8 @@ fn time_left(left: Duration) -> String {
     }
 }
 
-/// The choice an arrow key moves to. It stops at the ends.
+/// The choice an arrow key moves to. It stops at the ends; Home and End
+/// jump to them.
 fn step_scope(
     scopes: &[PermissionScope],
     current: PermissionScope,
@@ -375,6 +377,8 @@ fn step_scope(
     let next = match key {
         "right" => (ix + 1).min(scopes.len() - 1),
         "left" => ix.saturating_sub(1),
+        "home" => 0,
+        "end" => scopes.len() - 1,
         _ => return None,
     };
     Some(scopes[next])
@@ -447,6 +451,9 @@ fn preview_scroll(key: &str, height: Pixels) -> Option<Pixels> {
         "up" => Some(-line),
         "pagedown" | "space" => Some(page),
         "pageup" => Some(-page),
+        // The offset is clamped, so these land on the top or the bottom.
+        "home" => Some(px(-1.0e6)),
+        "end" => Some(px(1.0e6)),
         _ => None,
     }
 }
@@ -1080,9 +1087,12 @@ impl RenderOnce for PermissionPrompt {
                                     .cursor_pointer()
                                     .map(|this| {
                                         if *option == scope {
-                                            this.bg(fill).font_medium().shadow(resting_shadow(cx))
+                                            this.bg(fill)
+                                                .font_medium()
+                                                .shadow(resting_shadow(cx))
+                                                .press_tint_on(fill, cx)
                                         } else {
-                                            this.text_color(quiet)
+                                            this.text_color(quiet).press_tint(cx)
                                         }
                                     })
                                     .on_click(pick(*option))
@@ -1309,6 +1319,8 @@ mod tests {
         assert_eq!(preview_scroll("up", height), Some(px(-36.)));
         assert_eq!(preview_scroll("pagedown", height), Some(px(204.)));
         assert_eq!(preview_scroll("pageup", height), Some(px(-204.)));
+        assert!(preview_scroll("home", height).is_some_and(|d| d < px(0.)));
+        assert!(preview_scroll("end", height).is_some_and(|d| d > px(0.)));
         assert_eq!(preview_scroll("pagedown", px(10.)), Some(px(36.)));
         assert_eq!(preview_scroll("enter", height), None);
     }
@@ -1364,6 +1376,8 @@ mod tests {
         assert_eq!(step_scope(&scopes, Once, "right"), Some(Timed));
         assert_eq!(step_scope(&scopes, Always, "right"), Some(Always));
         assert_eq!(step_scope(&scopes, Once, "left"), Some(Once));
+        assert_eq!(step_scope(&scopes, Once, "end"), Some(Always));
+        assert_eq!(step_scope(&scopes, Always, "home"), Some(Once));
         assert_eq!(step_scope(&scopes, Once, "up"), None);
         assert_eq!(step_scope(&[Once], Timed, "right"), None);
     }
