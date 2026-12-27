@@ -814,6 +814,13 @@ impl RenderOnce for TraceTimeline {
                                             .justify_center()
                                             .when(has_children, |this| {
                                                 this.rounded(px(4.))
+                                                    .role(Role::Button)
+                                                    .aria_label(if is_open {
+                                                        format!("Fold {}", span.label)
+                                                    } else {
+                                                        format!("Unfold {}", span.label)
+                                                    })
+                                                    .aria_expanded(is_open)
                                                     .press_tint(cx)
                                                     .on_click(move |_, window, cx| {
                                                         cx.stop_propagation();

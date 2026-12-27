@@ -665,7 +665,8 @@ impl RenderOnce for TaskCellGrid {
                                 )
                                 .read(cx)
                                 .clone();
-                            let ring = chip_focus.is_focused(window);
+                            let ring =
+                                window.last_input_was_keyboard() && chip_focus.is_focused(window);
                             let rest = if is_on {
                                 chip
                             } else {

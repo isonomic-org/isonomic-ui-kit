@@ -1174,6 +1174,11 @@ impl RenderOnce for ToolCallCard {
                     if event.keystroke.key != "escape" || !open {
                         return;
                     }
+                    // A card held open by its owner with no way to ask it
+                    // to close lets Escape go on.
+                    if controlled && on_open_change.is_none() {
+                        return;
+                    }
                     if !controlled {
                         state.update(cx, |state, cx| {
                             state.open = false;

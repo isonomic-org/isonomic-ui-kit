@@ -637,10 +637,12 @@ impl WritingAssistantCard {
             self._worker = None;
             if let State::Replying(shown) = self.state {
                 let heard = streamed(&self.reply, shown).trim_end().to_string();
-                self.turns.push(Turn {
-                    mine: false,
-                    text: heard.into(),
-                });
+                if !heard.is_empty() {
+                    self.turns.push(Turn {
+                        mine: false,
+                        text: heard.into(),
+                    });
+                }
             }
             self.state = State::Idle;
         } else if !self.field.read(cx).value().is_empty() {
@@ -1035,7 +1037,10 @@ impl Render for WritingAssistantCard {
         v_flex()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" && this.escape(window, cx) {
+                if event.keystroke.key == "escape"
+                    && !event.keystroke.modifiers.modified()
+                    && this.escape(window, cx)
+                {
                     cx.stop_propagation();
                 }
             }))

@@ -290,7 +290,8 @@ impl RenderOnce for TotalBreakdownCard {
         // The row the keyboard is on shows in the headline as if pointed at.
         let focused_row = row_focus
             .iter()
-            .position(|handle| handle.is_focused(window));
+            .position(|handle| handle.is_focused(window))
+            .filter(|_| keyboard);
         let hovered = hovered.or(focused_row).or(kept).filter(|ix| *ix < count);
         let period = self
             .period
