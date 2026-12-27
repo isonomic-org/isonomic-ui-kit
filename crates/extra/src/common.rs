@@ -12,7 +12,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity,
     FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement as _, PathBuilder, Pixels,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, point,
+    Point, SharedString, StatefulInteractiveElement, Styled, Window, div, point,
     prelude::FluentBuilder as _, px,
 };
 
@@ -596,6 +596,59 @@ pub fn wire_stroke(points: &[(f32, f32)], width: f32, color: Hsla, window: &mut 
     }
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
+    }
+}
+
+/// Smooth a run of chart points into `path` with cubic curves that pass
+/// through every point. Each control point keeps its y between its two
+/// neighbours, so the curve never overshoots a peak or dips below a floor.
+/// The path must already have moved to the first point.
+pub fn smooth_through(points: &[(f32, f32)], origin: Point<Pixels>, path: &mut PathBuilder) {
+    let at = |(x, y): (f32, f32)| origin + point(px(x), px(y));
+    for i in 1..points.len() {
+        let (p0, p1) = (points[i - 1], points[i]);
+        let before = if i >= 2 { points[i - 2] } else { p0 };
+        let after = points.get(i + 1).copied().unwrap_or(p1);
+        let lo = p0.1.min(p1.1);
+        let hi = p0.1.max(p1.1);
+        let c1 = (
+            p0.0 + (p1.0 - before.0) / 6.,
+            (p0.1 + (p1.1 - before.1) / 6.).clamp(lo, hi),
+        );
+        let c2 = (
+            p1.0 - (after.0 - p0.0) / 6.,
+            (p1.1 - (after.1 - p0.1) / 6.).clamp(lo, hi),
+        );
+        path.cubic_bezier_to(at(p1), at(c1), at(c2));
+    }
+}
+
+/// A dashed straight line from `from` to `to`, in local coordinates off
+/// `origin`.
+pub fn dashed_line(
+    origin: Point<Pixels>,
+    from: (f32, f32),
+    to: (f32, f32),
+    color: Hsla,
+    window: &mut Window,
+) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = (dx * dx + dy * dy).sqrt();
+    if length <= 0. {
+        return;
+    }
+    let mut walked = 0.;
+    while walked < length {
+        let end = (walked + 3.).min(length);
+        let a = (from.0 + dx * walked / length, from.1 + dy * walked / length);
+        let b = (from.0 + dx * end / length, from.1 + dy * end / length);
+        let mut dash = PathBuilder::stroke(px(1.));
+        dash.move_to(origin + point(px(a.0), px(a.1)));
+        dash.line_to(origin + point(px(b.0), px(b.1)));
+        if let Ok(path) = dash.build() {
+            window.paint_path(path, color);
+        }
+        walked += 6.;
     }
 }
 
