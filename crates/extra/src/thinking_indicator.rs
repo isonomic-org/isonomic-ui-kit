@@ -467,9 +467,17 @@ fn spoken(label: &str, elapsed: Option<&str>) -> String {
     }
 }
 
+/// The colour the label's shimmer sweeps toward. The band moves the muted
+/// label toward the full ink, never toward the page, so every letter stays
+/// at least as readable as the label at rest (4.5:1).
+fn shine(cx: &App) -> Hsla {
+    cx.theme().foreground
+}
+
 impl RenderOnce for ThinkingIndicator {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = cx.theme().muted_foreground;
+        let shine = shine(cx);
         let still = cx.reduce_motion();
         let finished = self.finished;
         let label = self
@@ -531,7 +539,11 @@ impl RenderOnce for ThinkingIndicator {
                         .child(format!("{}\u{2026}", rolling[ix])),
                 )
             } else if shimmer {
-                this.child(ShimmerText::new(label.clone()).id(part("shine")))
+                this.child(
+                    ShimmerText::new(label.clone())
+                        .id(part("shine"))
+                        .highlight_color(shine),
+                )
             } else {
                 this.child(label.clone())
             }
@@ -626,6 +638,28 @@ impl RenderOnce for ThinkingIndicator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn the_shimmer_never_fades_a_letter_below_text_contrast(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::init);
+        cx.update(|cx| {
+            let page = cx.theme().background;
+            let quiet = cx.theme().muted_foreground;
+            let (a, b) = (quiet.to_rgb(), shine(cx).to_rgb());
+            for step in 0..=10 {
+                let t = step as f32 / 10.;
+                let mix = |x: f32, y: f32| x * (1. - t) + y * t;
+                let letter = isonomic_ui::Rgba {
+                    r: mix(a.r, b.r),
+                    g: mix(a.g, b.g),
+                    b: mix(a.b, b.b),
+                    a: 1.,
+                };
+                let ratio = crate::contrast_color_picker::contrast_ratio(letter.into(), page);
+                assert!(ratio >= 4.5, "shimmer letter at {ratio}:1");
+            }
+        });
+    }
 
     #[test]
     fn rolling_words_take_turns_and_rise_quickly() {

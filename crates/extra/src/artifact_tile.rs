@@ -15,7 +15,9 @@ use std::rc::Rc;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
-use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, look, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, look, v_flex,
+};
 use isonomic_ui::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
@@ -24,6 +26,8 @@ use isonomic_ui::{
 
 /// The preview's width to height, as the design's 266 by 149 tile.
 pub const ARTIFACT_TILE_ASPECT: f32 = 266. / 149.;
+/// The side of a compact card's icon.
+const COMPACT_ICON: f32 = 36.;
 /// Room between tiles in a grid.
 pub const ARTIFACT_TILE_GAP: Pixels = px(14.);
 
@@ -37,6 +41,8 @@ pub struct ArtifactTile {
     name: SharedString,
     line: Option<SharedString>,
     preview: Option<AnyElement>,
+    compact: bool,
+    icon: Option<IconName>,
     on_click: Option<ClickHandler>,
 }
 
@@ -49,6 +55,8 @@ impl ArtifactTile {
             name: name.into(),
             line: None,
             preview: None,
+            compact: false,
+            icon: None,
             on_click: None,
         }
     }
@@ -62,6 +70,20 @@ impl ArtifactTile {
     /// What the preview box shows: a scaled-down page, a chart, a picture.
     pub fn preview(mut self, preview: impl IntoElement) -> Self {
         self.preview = Some(preview.into_any_element());
+        self
+    }
+
+    /// Draw the artifact as a card for a reply instead of a tile for a grid:
+    /// its icon, name and line on one row, as wide as the reply. The
+    /// preview is not drawn. Off by default.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
+    /// The icon on a compact card, such as a document. Defaults to a file.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -123,7 +145,7 @@ impl RenderOnce for ArtifactTile {
             .aspect_ratio(ARTIFACT_TILE_ASPECT)
             .rounded(radius)
             .bg(wash)
-            .shadow(shadow)
+            .shadow(shadow.clone())
             .debug_selector(|| "artifact-tile-preview".into())
             .child(
                 div()
@@ -134,13 +156,61 @@ impl RenderOnce for ArtifactTile {
             )
             .when(focused, |this| this.focus_ring_style(window, cx));
 
+        let name = div()
+            .w_full()
+            .truncate()
+            .text_label()
+            .child(self.name.clone());
+        let line = self.line.map(|line| {
+            div()
+                .w_full()
+                .truncate()
+                .text_caption()
+                .text_color(theme.muted_foreground)
+                .child(line)
+        });
+        let compact = self.compact;
+        // A compact card is the one surface: the shadow and ring sit on it.
+        let body: AnyElement = if compact {
+            h_flex()
+                .w_full()
+                .min_w_0()
+                .gap_3()
+                .p_3()
+                .rounded(radius)
+                .shadow(shadow)
+                .debug_selector(|| "artifact-tile-card".into())
+                .when(focused, |this| this.focus_ring_style(window, cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(COMPACT_ICON))
+                        .rounded(theme.radius)
+                        .bg(wash)
+                        .text_color(theme.muted_foreground)
+                        .child(Icon::new(self.icon.unwrap_or(IconName::File)).small()),
+                )
+                .child(v_flex().flex_1().min_w_0().child(name).children(line))
+                .into_any_element()
+        } else {
+            v_flex()
+                .min_w_0()
+                .gap_2()
+                .child(preview)
+                .child(v_flex().min_w_0().child(name).children(line))
+                .into_any_element()
+        };
+
         v_flex()
             .id(self.id.clone())
             .test_support()
             .when(clickable, |this| this.role(Role::Button))
             .aria_label(spoken)
             .min_w_0()
-            .gap_2()
+            .when(compact, |this| this.w_full())
             .when_some(focus, |this, focus| this.track_focus(&focus))
             .when(clickable, |this| {
                 this.pressable(true)
@@ -153,28 +223,7 @@ impl RenderOnce for ArtifactTile {
                         }
                     })
             })
-            .child(preview)
-            .child(
-                v_flex()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .w_full()
-                            .truncate()
-                            .text_label()
-                            .child(self.name.clone()),
-                    )
-                    .when_some(self.line, |this, line| {
-                        this.child(
-                            div()
-                                .w_full()
-                                .truncate()
-                                .text_caption()
-                                .text_color(theme.muted_foreground)
-                                .child(line),
-                        )
-                    }),
-            )
+            .child(body)
             .refine_style(&self.style)
     }
 }

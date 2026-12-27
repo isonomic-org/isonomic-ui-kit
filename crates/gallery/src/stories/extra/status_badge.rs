@@ -236,6 +236,18 @@ impl Render for StatusBadgeStory {
                             .dot()
                     })),
             )
+            .child(label("Tags, for a state beside a title"))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .children(TONES.map(|(tone, word)| {
+                        StatusBadge::new(format!("tag-{word}"), word)
+                            .tone(tone)
+                            .live(tone == Tone::Info)
+                            .tag()
+                    })),
+            )
             .child(label("Medium, with their icons"))
             .child(
                 h_flex()

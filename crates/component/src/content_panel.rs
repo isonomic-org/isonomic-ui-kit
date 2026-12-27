@@ -17,8 +17,13 @@ pub const CONTENT_PANEL_INSET: Pixels = px(8.);
 pub const CONTENT_PANEL_RADIUS: Pixels = px(12.);
 
 /// The white sheet under a desktop window's top bar: inset 8 px from the
-/// window's sides and foot over the window's grey, with a 1 px border and
-/// radius 12. It clips what it holds to its corners.
+/// window's sides and foot over the window's grey, radius 12, with no
+/// border: the resting surface's 0.5 px ring and soft shadow set it apart
+/// (light: 0 0 0 0.5 #0000000f, 0 1 1 -1 #0000001a, 0 1 2 0 #0000000d;
+/// dark: 0 0 0 0.5 #ffffff1a, 0 1 2 0 #00000066). It is filled with the
+/// page background and clips what it holds to its corners. A
+/// [`crate::sidebar::Sidebar`] inside it keeps the sidebar fill and its
+/// hairline divider.
 ///
 /// Put it after a [`crate::TitleBar`] in a column that fills the window.
 #[derive(IntoElement)]
@@ -81,9 +86,8 @@ impl RenderOnce for ContentPanel {
                     .size_full()
                     .overflow_hidden()
                     .bg(theme.background)
-                    .border_1()
-                    .border_color(theme.border)
                     .rounded(CONTENT_PANEL_RADIUS)
+                    .shadow(crate::look::surface::resting(cx))
                     .refine_style(&self.style)
                     .children(self.children),
             )

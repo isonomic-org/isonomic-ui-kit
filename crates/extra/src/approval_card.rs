@@ -18,16 +18,18 @@ use std::{
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonVariants as _, DropdownButton},
     checkbox::Checkbox,
     h_flex,
     key_hint::KeyHint,
+    menu::PopupMenuItem,
     v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, BoxShadow, ElementId, InteractiveElement as _, IntoElement, Keystroke,
-    ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Task, Window, div, point, prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Task, TestSupportExt as _, Window, div, point,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::Unanswered;
@@ -35,6 +37,8 @@ use crate::common::Unanswered;
 const SECOND: Duration = Duration::from_secs(1);
 /// The countdown turns to the warning colour from here on.
 const URGENT_FROM: Duration = Duration::from_secs(10);
+/// The note an action that cannot be taken back carries.
+pub const IRREVERSIBLE_NOTE: &str = "This can't be undone.";
 
 /// How risky the action is. Set it from the action: anything external, paid
 /// or impossible to undo is at least medium.
@@ -102,6 +106,8 @@ pub struct ApprovalCard {
     approve_label: SharedString,
     deny_label: SharedString,
     shortcuts: bool,
+    split: bool,
+    irreversible: Option<SharedString>,
     on_approve: Option<ApproveHandler>,
     on_deny: Option<DenyHandler>,
     on_edit: Option<Handler>,
@@ -130,6 +136,8 @@ impl ApprovalCard {
             approve_label: "Approve".into(),
             deny_label: "Deny".into(),
             shortcuts: true,
+            split: false,
+            irreversible: None,
             on_approve: None,
             on_deny: None,
             on_edit: None,
@@ -226,6 +234,33 @@ impl ApprovalCard {
     /// either way.
     pub fn shortcuts(mut self, shortcuts: bool) -> Self {
         self.shortcuts = shortcuts;
+        self
+    }
+
+    /// Offer "always allow" from a menu on the Approve button instead of a
+    /// checkbox: the button allows once, its menu item (the `always_label`,
+    /// such as "Allow for this chat") allows for good. The buttons sit at
+    /// the start of the row at their own width, Approve first. With
+    /// `allow_always(false)` the menu has nothing to offer, so Approve is a
+    /// plain button. Off by default.
+    pub fn split_approve(mut self, split: bool) -> Self {
+        self.split = split;
+        self
+    }
+
+    /// Say under the details that the action cannot be taken back, with
+    /// [`IRREVERSIBLE_NOTE`]. The note is readable text, found by tests and
+    /// assistive technology by its words; its id is the card's own with
+    /// "irreversible".
+    pub fn irreversible(mut self, irreversible: bool) -> Self {
+        self.irreversible = irreversible.then(|| IRREVERSIBLE_NOTE.into());
+        self
+    }
+
+    /// Say in these words that the action cannot be taken back, in place of
+    /// [`IRREVERSIBLE_NOTE`].
+    pub fn irreversible_note(mut self, note: impl Into<SharedString>) -> Self {
+        self.irreversible = Some(note.into());
         self
     }
 
@@ -491,11 +526,11 @@ impl RenderOnce for ApprovalCard {
                 .refine_style(&self.style);
         }
 
-        let approve: Handler = {
+        let approve_as: ApproveHandler = {
             let state = state.clone();
             let on_approve = self.on_approve.clone();
             let busy = self.busy;
-            Rc::new(move |window, cx| {
+            Rc::new(move |always, window, cx| {
                 if busy {
                     return;
                 }
@@ -509,6 +544,12 @@ impl RenderOnce for ApprovalCard {
                     handler(always, window, cx);
                 }
             })
+        };
+        // The split button's own half allows once; the checkbox says otherwise.
+        let approve: Handler = {
+            let approve_as = approve_as.clone();
+            let always = always && !self.split;
+            Rc::new(move |window, cx| approve_as(always, window, cx))
         };
         let deny: Handler = {
             let state = state.clone();
@@ -646,7 +687,90 @@ impl RenderOnce for ApprovalCard {
                     })),
             )
         })
-        .when(!read_only, |this| {
+        .children(self.irreversible.clone().map(|note| {
+            div()
+                .id((self.id.clone(), "irreversible"))
+                .test_support()
+                .role(Role::Label)
+                .aria_label(note.clone())
+                .mt_3()
+                .text_caption()
+                .text_color(muted)
+                .child(note)
+        }))
+        .when(self.split && !read_only, |this| {
+            let always_label = self.always_label.clone();
+            let menu_approve = approve_as.clone();
+            let deny = deny.clone();
+            let on_edit = self.on_edit.clone();
+            this.child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .mt_4()
+                    .pt(px(14.))
+                    .border_t_1()
+                    .border_color(hairline)
+                    .map(|this| {
+                        let button = Button::new((self.id.clone(), "approve"))
+                            .primary()
+                            .loading(self.busy)
+                            .label(self.approve_label.clone())
+                            .on_click({
+                                let approve = approve.clone();
+                                move |_, window, cx| approve(window, cx)
+                            });
+                        // With nothing to put in the menu, Approve is a
+                        // plain button.
+                        if !split_menu(true, self.allow_always) {
+                            return this.child(button);
+                        }
+                        this.child(
+                            DropdownButton::new((self.id.clone(), "approve-split"))
+                                .primary()
+                                .disabled(self.busy)
+                                .menu_accessibility_label(format!(
+                                    "More ways to {}",
+                                    self.approve_label.to_lowercase()
+                                ))
+                                .button(button)
+                                .dropdown_menu(move |menu, _, _| {
+                                    let approve = menu_approve.clone();
+                                    menu.item(
+                                        PopupMenuItem::new(always_label.clone()).on_click(
+                                            move |_, window, cx| approve(true, window, cx),
+                                        ),
+                                    )
+                                }),
+                        )
+                    })
+                    .child(
+                        Button::new((self.id.clone(), "deny"))
+                            .ghost()
+                            .disabled(self.busy)
+                            .label(self.deny_label.clone())
+                            .on_click(move |_, window, cx| deny(window, cx)),
+                    )
+                    .when_some(on_edit, |this, on_edit| {
+                        this.child(
+                            Button::new((self.id.clone(), "edit"))
+                                .ghost()
+                                .label("Edit")
+                                .disabled(self.busy)
+                                .on_click(move |_, window, cx| on_edit(window, cx)),
+                        )
+                    })
+                    .children(remaining.map(|left| {
+                        div()
+                            .flex_none()
+                            .ml_auto()
+                            .text_caption()
+                            .text_color(if left <= URGENT_FROM { warning } else { quiet })
+                            .child(format!("Expires in {}", clock(left)))
+                    })),
+            )
+        })
+        .when(!self.split && !read_only, |this| {
             this.child(
                 h_flex()
                     .flex_wrap()
@@ -735,9 +859,22 @@ impl RenderOnce for ApprovalCard {
     }
 }
 
+/// Whether the split Approve button has a menu: only when it has the
+/// "always allow" item to offer.
+fn split_menu(split: bool, allow_always: bool) -> bool {
+    split && allow_always
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_split_button_has_a_menu_only_with_always_allow() {
+        assert!(split_menu(true, true));
+        assert!(!split_menu(true, false));
+        assert!(!split_menu(false, true));
+    }
 
     #[test]
     fn the_countdown_loses_a_second_unless_paused() {

@@ -36,3 +36,26 @@ fn the_preview_keeps_its_proportions_with_the_name_below(cx: &mut TestAppContext
         "{height}"
     );
 }
+
+struct Reply;
+
+impl Render for Reply {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(408.)).child(
+            ArtifactTile::new("plan", "Quarterly plan")
+                .line("Document")
+                .compact(true)
+                .on_click(|_, _, _| {}),
+        )
+    }
+}
+
+#[isonomic_ui::test]
+fn a_compact_card_spans_the_reply_without_a_preview(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (_, view) = cx.add_window_view(|_, _| Reply);
+    view.update(|window, cx| window.draw(cx).clear(cx));
+    let card = view.debug_bounds("artifact-tile-card").expect("the card");
+    assert_eq!(card.size.width, px(408.));
+    assert!(view.debug_bounds("artifact-tile-preview").is_none());
+}

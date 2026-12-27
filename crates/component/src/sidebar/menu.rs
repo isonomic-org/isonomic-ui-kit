@@ -90,8 +90,8 @@ impl SidebarItem for SidebarMenu {
     ) -> impl IntoElement {
         let id = id.into();
 
+        // Rows touch: 30 high on a 30 pitch.
         v_flex()
-            .gap_2()
             .refine_style(&self.style)
             .children(self.items.into_iter().enumerate().map(|(ix, item)| {
                 let id = SharedString::from(format!("{}-{}", id, ix));
@@ -380,10 +380,10 @@ impl SidebarItem for SidebarMenuItem {
                     })
                     .gap_x_2()
                     .rounded(cx.theme().radius * (4. / 3.))
-                    // 13/16 rows in muted ink, full ink on the light wash
+                    // 13/20 rows in muted ink, full ink on the light wash
                     // under the pointer or when current.
                     .text_body()
-                    .line_height(px(16.))
+                    .line_height(px(20.))
                     .text_color(crate::look::ink::muted(cx))
                     .refine_style(&self.style)
                     .when(is_focusable, |this| {

@@ -39,6 +39,8 @@ fn column(cx: &mut TestAppContext, width: Option<Pixels>) -> isonomic_ui::Bounds
 
 #[isonomic_ui::test]
 fn a_bare_thread_centres_its_column_in_a_wide_pane(cx: &mut TestAppContext) {
+    // The turns and the composer share one 720 column.
+    assert_eq!(CHAT_COLUMN_WIDTH, px(720.));
     let bounds = column(cx, Some(CHAT_COLUMN_WIDTH));
     assert_eq!(bounds.size.width, CHAT_COLUMN_WIDTH, "{bounds:?}");
     assert_eq!(

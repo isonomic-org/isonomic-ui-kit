@@ -625,6 +625,13 @@ impl RenderOnce for TabBar {
             .filter(|ix| *ix < self.children.len());
         let has_shape = |ix| selected_index == Some(ix) || hovered_ix == Some(ix);
 
+        // A segmented control with every tab disabled fades as one, its
+        // selected tab still the raised chip.
+        let bar_dimmed = self.variant == TabVariant::Segmented
+            && !self.window
+            && !self.children.is_empty()
+            && self.children.iter().all(|tab| tab.disabled);
+
         for (ix, child) in self.children.into_iter().enumerate() {
             item_metas.push((
                 child.label.clone(),
@@ -645,6 +652,7 @@ impl RenderOnce for TabBar {
             tab.window = self.window;
             tab.indicator_epoch = indicator_epoch;
             tab.hovered = hovered_ix == Some(ix);
+            tab.bar_dimmed = bar_dimmed;
             tab.separator = (self.variant == TabVariant::Folder || self.window)
                 && ix + 1 < num_tabs
                 && !has_shape(ix)
@@ -851,6 +859,9 @@ impl RenderOnce for TabBar {
                 self.variant.tab_bar_radius(self.size, cx)
             })
             .paddings(paddings)
+            .when(bar_dimmed, |this| {
+                this.opacity(super::tab::DISABLED_SEGMENT_OPACITY)
+            })
             .refine_style(&self.style)
             .when_some(self.prefix, |this, prefix| this.child(prefix))
             .child(
@@ -2483,5 +2494,47 @@ mod tests {
         let cx = show_late_bar(cx, px(0.));
         next_frame(cx);
         assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
+    }
+
+    /// A segmented bar of two tabs, the first selected, all disabled.
+    struct DisabledSegments;
+
+    impl Render for DisabledSegments {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            TabBar::new("disabled-segments")
+                .segmented()
+                .selected_index(0)
+                .child(Tab::new().label("Keep").disabled(true))
+                .child(Tab::new().label("Delete").disabled(true))
+        }
+    }
+
+    /// The selected segment stays the one raised chip; the bar fades as a
+    /// whole rather than filling the other segments grey.
+    #[gpui::test]
+    fn a_disabled_segmented_bar_fades_and_keeps_the_chip(cx: &mut TestAppContext) {
+        cx.update(crate::theme::init);
+        let (_, cx) = cx.add_window_view(|_, _| DisabledSegments);
+        draw(cx);
+        next_frame(cx);
+        let (track, chip, quads) = cx.update(|window, cx| {
+            let fade = |color: gpui::Hsla| -> Background {
+                color
+                    .opacity(super::super::tab::DISABLED_SEGMENT_OPACITY)
+                    .into()
+            };
+            let quads = window
+                .painted_quads()
+                .into_iter()
+                .map(|quad| quad.background)
+                .collect::<Vec<_>>();
+            (
+                fade(*cx.theme().tokens.tab_bar_segmented),
+                fade(cx.theme().popover),
+                quads,
+            )
+        });
+        assert_eq!(quads.iter().filter(|bg| **bg == track).count(), 1);
+        assert_eq!(quads.iter().filter(|bg| **bg == chip).count(), 1);
     }
 }
