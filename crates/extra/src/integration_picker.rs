@@ -394,7 +394,7 @@ impl Render for IntegrationPicker {
                 .px_2()
                 .pt_2()
                 .pb_1()
-                .text_label_small()
+                .text_eyebrow()
                 .text_color(quiet)
                 .child(label)
         };
@@ -408,11 +408,11 @@ impl Render for IntegrationPicker {
             .border_color(line)
             .overflow_y_scroll()
             .when(!connected.is_empty(), |this| {
-                this.child(heading("Connected"))
+                this.child(heading("CONNECTED"))
             })
             .children(connected.iter().map(|ix| row(*ix, cx)))
             .when(!available.is_empty(), |this| {
-                this.child(heading("Available"))
+                this.child(heading("AVAILABLE"))
             })
             .children(available.iter().map(|ix| row(*ix, cx)))
             .when(order.is_empty(), |this| {
@@ -440,14 +440,28 @@ impl Render for IntegrationPicker {
                 .p_3()
                 .child(
                     h_flex()
+                        .relative()
+                        .overflow_hidden()
                         .justify_center()
                         .gap_4()
-                        .py_5()
+                        .py_6()
                         .rounded(radius_lg)
                         .bg(chip.opacity(0.5))
-                        .when(service.connected, |this| {
-                            this.border_1().border_color(accent.opacity(0.35))
-                        })
+                        .border_1()
+                        .border_color(line)
+                        // Faint rings spread out from the pair of marks.
+                        .children([96., 176., 256., 336.].map(|ring| {
+                            div()
+                                .absolute()
+                                .top(relative(0.5))
+                                .left(relative(0.5))
+                                .mt(px(-ring / 2.))
+                                .ml(px(-ring / 2.))
+                                .size(px(ring))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(ink.opacity(0.05))
+                        }))
                         .child(
                             div()
                                 .size(px(48.))
@@ -462,9 +476,8 @@ impl Render for IntegrationPicker {
                                 .child(mark(&self.app_name)),
                         )
                         .child(
-                            Icon::new(IconName::ChevronsUpDown)
+                            Icon::new(AssetIcon::ArrowsHorizontal)
                                 .small()
-                                .rotate(isonomic_ui::Radians(std::f32::consts::FRAC_PI_2))
                                 .text_color(if service.connected { accent } else { quiet }),
                         )
                         .child(tile(&service, 48., ix)),
@@ -478,6 +491,8 @@ impl Render for IntegrationPicker {
                                 .min_w_0()
                                 .child(
                                     div()
+                                        .text_size(px(16.))
+                                        .line_height(px(22.))
                                         .font_medium()
                                         .child(format!("{} + {}", self.app_name, service.name)),
                                 )
