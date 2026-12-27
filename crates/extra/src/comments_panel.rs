@@ -13,9 +13,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -25,9 +27,9 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
-    Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText,
+    Subscription, Task, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::resting_shadow;
@@ -187,6 +189,7 @@ pub struct CommentsPanel {
     written: usize,
     input: Entity<InputState>,
     focus: FocusHandle,
+    feed: ScrollHandle,
     _ticker: Task<()>,
     _input_events: Subscription,
 }
@@ -229,6 +232,7 @@ impl CommentsPanel {
             written: 0,
             input,
             focus: cx.focus_handle(),
+            feed: ScrollHandle::new(),
             _ticker: ticker,
             _input_events: input_events,
         }
@@ -326,7 +330,7 @@ impl CommentsPanel {
 }
 
 impl Render for CommentsPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -350,9 +354,10 @@ impl Render for CommentsPanel {
             |label: &'static str, which: Filter, count: Option<usize>, cx: &mut Context<Self>| {
                 let picked = self.filter == which;
                 Button::new(label)
-                    .small()
+                    .outline()
                     .label(label)
-                    .map(|this| if picked { this.outline() } else { this.ghost() })
+                    .selected(picked)
+                    .when(!picked, |this| this.text_color(quiet))
                     .when_some(count.filter(|count| *count > 0), |this, count| {
                         this.child(
                             div()
@@ -413,114 +418,138 @@ impl Render for CommentsPanel {
                 })
         };
 
-        let rows: Vec<_> =
-            self.shown()
-                .into_iter()
-                .enumerate()
-                .map(|(ix, comment)| {
-                    let tint = comment.author.tint.unwrap_or_else(|| {
-                        let sum: usize = comment.author.name.bytes().map(usize::from).sum();
-                        tints[sum % tints.len()]
-                    });
-                    let edit = edit_request(&comment.text);
-                    let edit_state = self.edits.get(&comment.id).copied();
-                    let id = comment.id.clone();
-                    let resolve_id = comment.id.clone();
-                    let text = match edit {
-                        // One run of text, with the prefix quieter.
-                        Some(request) => StyledText::new(format!("{EDIT_PREFIX} {request}"))
-                            .with_highlights([(
-                                0..EDIT_PREFIX.len(),
-                                HighlightStyle {
-                                    color: Some(quiet),
-                                    ..Default::default()
-                                },
-                            )])
-                            .into_any_element(),
-                        None => div().child(comment.text.clone()).into_any_element(),
-                    };
-                    let run = edit.map(|_| match edit_state {
-                        None => Button::new(("comment-run", ix))
-                            .outline()
-                            .xsmall()
-                            .icon(IconName::Play)
-                            .label("Run edit")
-                            .disabled(comment.resolved)
-                            .on_click(cx.listener(move |this, _, _, cx| this.run_edit(&id, cx)))
-                            .into_any_element(),
-                        Some(EditState::Running) => h_flex()
-                            .gap_1p5()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(Spinner::new().xsmall())
-                            .child("Running")
-                            .into_any_element(),
-                        Some(EditState::Applied) => h_flex()
-                            .gap_1()
-                            .text_caption()
-                            .text_color(success)
-                            .child(Icon::new(IconName::CircleCheck).xsmall())
-                            .child("Applied")
-                            .into_any_element(),
-                    });
-                    v_flex()
-                        .id(("comment", ix))
+        let rows: Vec<_> = self
+            .shown()
+            .into_iter()
+            .enumerate()
+            .map(|(ix, comment)| {
+                let tint = comment.author.tint.unwrap_or_else(|| {
+                    let sum: usize = comment.author.name.bytes().map(usize::from).sum();
+                    tints[sum % tints.len()]
+                });
+                let edit = edit_request(&comment.text);
+                let edit_state = self.edits.get(&comment.id).copied();
+                let id = comment.id.clone();
+                let resolve_id = comment.id.clone();
+                let text = match edit {
+                    // One run of text, with the prefix quieter.
+                    Some(request) => StyledText::new(format!("{EDIT_PREFIX} {request}"))
+                        .with_highlights([(
+                            0..EDIT_PREFIX.len(),
+                            HighlightStyle {
+                                color: Some(quiet),
+                                ..Default::default()
+                            },
+                        )])
+                        .into_any_element(),
+                    None => div().child(comment.text.clone()).into_any_element(),
+                };
+                let run = edit.map(|_| match edit_state {
+                    None => Button::new(("comment-run", ix))
+                        .outline()
+                        .icon(Icon::new(CatalogIcon::PlayFilledAlt).text_color(quiet))
+                        .label("Run edit")
+                        .disabled(comment.resolved)
+                        .on_click(cx.listener(move |this, _, _, cx| this.run_edit(&id, cx)))
+                        .into_any_element(),
+                    Some(EditState::Running) => h_flex()
+                        .gap_1p5()
+                        .text_caption()
+                        .text_color(quiet)
+                        .child(Spinner::new().xsmall())
+                        .child("Running")
+                        .into_any_element(),
+                    Some(EditState::Applied) => h_flex()
                         .gap_1()
-                        .px_4()
-                        .py_2p5()
-                        .border_b_1()
-                        .border_color(line)
-                        .when(comment.resolved, |this| this.opacity(0.55))
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .size(px(22.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded_full()
-                                        .bg(tint.opacity(0.18))
-                                        .text_color(tint)
-                                        .text_label_small()
-                                        .child(initials(&comment.author.name)),
-                                )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .font_medium()
-                                        .child(comment.author.name.clone()),
-                                )
-                                .child(div().flex_none().text_caption().text_color(quiet).child(
-                                    ago_words(now.saturating_duration_since(comment.posted)),
-                                ))
-                                .child(
-                                    Button::new(("comment-resolve", ix))
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(if comment.resolved {
-                                            IconName::Undo2
-                                        } else {
-                                            IconName::Check
-                                        })
-                                        .accessibility_label(if comment.resolved {
-                                            "Open again"
-                                        } else {
-                                            "Resolve"
-                                        })
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.toggle_resolved(&resolve_id, cx)
-                                        })),
-                                ),
-                        )
-                        .child(div().pl(px(30.)).line_height(relative(1.45)).child(text))
-                        .children(run.map(|run| h_flex().pl(px(30.)).pt_0p5().child(run)))
-                })
-                .collect();
+                        .text_caption()
+                        .text_color(success)
+                        .child(Icon::new(IconName::CircleCheck).xsmall())
+                        .child("Applied")
+                        .into_any_element(),
+                });
+                // Resolve shows under the pointer, or once the keyboard reaches it.
+                let resolve_focus = window
+                    .use_keyed_state(("comment-resolve-focus", ix), cx, |_, cx| cx.focus_handle())
+                    .read(cx)
+                    .clone();
+                let resolve_shown = resolve_focus.is_focused(window) || comment.resolved;
+                v_flex()
+                    .id(("comment", ix))
+                    .group(SharedString::from(format!("comment-{ix}")))
+                    .gap_1p5()
+                    .px_4()
+                    .py_3()
+                    .border_b_1()
+                    .border_color(line)
+                    .when(comment.resolved, |this| this.opacity(0.55))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .size(px(20.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded_full()
+                                    .bg(tint.opacity(0.18))
+                                    .text_color(tint)
+                                    .text_label_small()
+                                    .child(initials(&comment.author.name)),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_medium()
+                                    .child(comment.author.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_body()
+                                    .text_color(quiet.opacity(0.75))
+                                    .child(ago_words(
+                                        now.saturating_duration_since(comment.posted),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .when(!resolve_shown, |this| this.opacity(0.))
+                                    .group_hover(format!("comment-{ix}"), |s| s.opacity(1.))
+                                    .child(
+                                        Button::new(("comment-resolve", ix))
+                                            .track_focus(&resolve_focus)
+                                            .ghost()
+                                            .xsmall()
+                                            .icon(if comment.resolved {
+                                                IconName::Undo2
+                                            } else {
+                                                IconName::Check
+                                            })
+                                            .accessibility_label(if comment.resolved {
+                                                "Open again"
+                                            } else {
+                                                "Resolve"
+                                            })
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.toggle_resolved(&resolve_id, cx)
+                                            })),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .pl(px(28.))
+                            .text_body_large()
+                            .line_height(px(20.))
+                            .child(text),
+                    )
+                    .children(run.map(|run| h_flex().pl(px(28.)).pt_1().child(run)))
+            })
+            .collect();
         let empty = rows.is_empty();
         let typed = !self.input.read(cx).value().trim().is_empty();
         let me_tint = self.me.tint.unwrap_or(accent);
@@ -528,8 +557,35 @@ impl Render for CommentsPanel {
         v_flex()
             .key_context("CommentsPanel")
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let typing = this.input.read(cx).focus_handle(cx).is_focused(window);
+                match event.keystroke.key.as_str() {
+                    // Escape empties the composer first, then closes the panel.
+                    "escape" if !this.input.read(cx).value().is_empty() => {
+                        cx.stop_propagation();
+                        this.input
+                            .update(cx, |input, cx| input.set_value("", window, cx));
+                    }
+                    "escape" if this.closable => {
+                        cx.stop_propagation();
+                        cx.emit(CommentsPanelEvent::Close);
+                    }
+                    // Home and End go to the first and the last comment.
+                    "home" if !typing => {
+                        cx.stop_propagation();
+                        this.feed.scroll_to_item(0);
+                        cx.notify();
+                    }
+                    "end" if !typing => {
+                        cx.stop_propagation();
+                        this.feed.scroll_to_bottom();
+                        cx.notify();
+                    }
+                    _ => {}
+                }
+            }))
             .w_full()
-            .max_w(px(420.))
+            .max_w(px(400.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
@@ -538,21 +594,28 @@ impl Render for CommentsPanel {
             .shadow(resting_shadow(cx))
             .child(
                 v_flex()
-                    .gap_2()
+                    .gap_3()
                     .px_4()
-                    .pt_3()
-                    .pb_2()
+                    .pt_4()
+                    .pb_3()
                     .border_b_1()
                     .border_color(line)
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(div().flex_1().font_medium().child(self.title.clone()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(px(15.))
+                                    .line_height(px(24.))
+                                    .font_medium()
+                                    .child(self.title.clone()),
+                            )
                             .when(self.closable, |this| {
                                 this.child(
                                     Button::new("comments-close")
                                         .ghost()
-                                        .xsmall()
+                                        .small()
                                         .icon(IconName::Close)
                                         .accessibility_label("Close")
                                         .on_click(cx.listener(|_, _, _, cx| {
@@ -563,7 +626,7 @@ impl Render for CommentsPanel {
                     )
                     .child(
                         h_flex()
-                            .gap_1()
+                            .gap_2()
                             .child(tab("All", Filter::All, None, cx))
                             .child(tab("Questions", Filter::Questions, None, cx))
                             .child(tab("Edits", Filter::Edits, Some(open_edits), cx))
@@ -574,7 +637,8 @@ impl Render for CommentsPanel {
             .child(
                 v_flex()
                     .id("comments-feed")
-                    .max_h(px(420.))
+                    .track_scroll(&self.feed)
+                    .max_h(px(264.))
                     .overflow_y_scroll()
                     .children(rows)
                     .when(empty, |this| {
@@ -590,12 +654,15 @@ impl Render for CommentsPanel {
             .child(
                 h_flex()
                     .gap_2()
-                    .px_3()
+                    .pl_4()
+                    .pr_2()
                     .py_2()
+                    .border_t_1()
+                    .border_color(line)
                     .child(
                         div()
                             .flex_none()
-                            .size(px(22.))
+                            .size(px(20.))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -608,15 +675,17 @@ impl Render for CommentsPanel {
                     .child(
                         div()
                             .flex_1()
-                            .child(Input::new(&self.input).small().appearance(false)),
+                            .text_body_large()
+                            .child(Input::new(&self.input).appearance(false)),
                     )
                     .child(
                         Button::new("comments-send")
                             .primary()
-                            .xsmall()
                             .icon(IconName::ArrowUp)
                             .accessibility_label("Send")
                             .disabled(!typed)
+                            // A disabled button keeps its fill, only faded.
+                            .when(!typed, |this| this.bg(ink).text_color(fill))
                             .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
                     ),
             )

@@ -74,7 +74,7 @@ impl Render for ContextUsageGridStory {
             .iter()
             .filter(|(id, _, _)| !self.removed.iter().any(|removed| removed == id))
             .fold(
-                BudgetPart::new("files", "Attached files", 0),
+                BudgetPart::new("files", "Files", 0),
                 |part, (id, name, tokens)| part.item(BudgetItem::new(*id, *name, *tokens)),
             );
         let chat = if self.compacted { 61_300 / 4 } else { 61_300 };
@@ -83,21 +83,19 @@ impl Render for ContextUsageGridStory {
             .gap_3()
             .child(
                 ContextUsageGrid::new("assistant-context", 128_000)
+                    .title("Context window")
                     .model("ledger-large")
-                    .part(
-                        BudgetPart::new("rules", "Instructions", 3_100)
-                            .detail("house rules")
-                            .locked(true),
-                    )
-                    .part(BudgetPart::new("tools", "Tools", 9_800).detail("12 tools"))
+                    .max_w(px(360.))
+                    .cells(216, 36)
+                    .part(BudgetPart::new("rules", "Instructions", 3_100))
+                    .part(BudgetPart::new("tools", "Tools", 9_800))
                     .part(files)
                     .part(
                         BudgetPart::new("chat", "Conversation", chat)
-                            .detail("31 turns")
                             .compactable(true)
                             .compacted(self.compacted),
                     )
-                    .part(BudgetPart::new("notes", "Saved notes", 2_700).detail("4 notes"))
+                    .part(BudgetPart::new("notes", "Saved notes", 2_700))
                     .on_remove_item(move |_, item, _, cx| {
                         let item = item.clone();
                         let name = FILES
@@ -117,7 +115,7 @@ impl Render for ContextUsageGridStory {
                             cx.notify();
                         })
                     })
-                    .action("Start afresh", move |_, cx| {
+                    .action("New chat", move |_, cx| {
                         story.update(cx, |this, cx| {
                             this.removed.clear();
                             this.compacted = false;

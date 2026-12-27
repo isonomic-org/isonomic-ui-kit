@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -102,6 +102,7 @@ pub struct EmptyStatePanel {
     detail: Option<SharedString>,
     busy: bool,
     bare: bool,
+    filled: bool,
     icon: Option<SharedString>,
 }
 
@@ -125,6 +126,7 @@ impl EmptyStatePanel {
             detail: None,
             busy: false,
             bare: false,
+            filled: false,
             icon: None,
         }
     }
@@ -160,6 +162,14 @@ impl EmptyStatePanel {
     /// Drop the dashed outline, to sit inside something that has an edge.
     pub fn bare(mut self, bare: bool) -> Self {
         self.bare = bare;
+        self
+    }
+
+    /// Sit on a soft grey fill with a plain edge instead of the dashed
+    /// outline: a whole section that has nothing in it yet. The mark turns
+    /// neutral and the main action becomes the plain button.
+    pub fn filled(mut self, filled: bool) -> Self {
+        self.filled = filled;
         self
     }
 
@@ -202,6 +212,8 @@ impl RenderOnce for EmptyStatePanel {
         let quiet = theme.muted_foreground;
         let line = theme.border;
         let (icon, tone) = self.reason.look();
+        let filled = self.filled;
+        let tone = if filled { Tone::Neutral } else { tone };
         let icon = self.icon.clone().unwrap_or_else(|| icon.path());
         let color = tone.color(cx);
         // A toned reason tints its tile; a neutral one sits on a faint wash.
@@ -209,6 +221,7 @@ impl RenderOnce for EmptyStatePanel {
             Tone::Neutral => isonomic_ui::component::look::ink::wash_strong(cx),
             tone => tone.tint(cx),
         };
+        let color = if filled { quiet } else { color };
         let failed = self.reason == EmptyReason::Failed;
         let busy = self.busy;
         let button = |which: &'static str, action: Option<(SharedString, Handler)>, main: bool| {
@@ -216,10 +229,13 @@ impl RenderOnce for EmptyStatePanel {
                 Button::new(ElementId::NamedChild(self.id.clone().into(), which.into()))
                     .small()
                     // A failure's retry is the plain button, not the loud one.
-                    .map(|b| match (main, failed) {
+                    .map(|b| match (main, failed || filled) {
                         (true, false) => b.primary(),
                         (true, true) => b,
                         (false, _) => b.ghost(),
+                    })
+                    .when(main && filled, |b| {
+                        b.with_size(Size::Medium).icon(IconName::Plus)
                     })
                     .label(label)
                     .when(main, |b| b.loading(busy))
@@ -299,8 +315,15 @@ impl RenderOnce for EmptyStatePanel {
             .px_6()
             .py_10()
             .rounded(theme.radius_lg)
-            .when(!bare, |this| {
+            .when(!bare && !filled, |this| {
                 this.border_1().border_dashed().border_color(line)
+            })
+            .when(filled, |this| {
+                this.py(px(46.))
+                    .rounded(px(16.))
+                    .border_1()
+                    .border_color(line)
+                    .bg(isonomic_ui::component::look::ink::wash_strong(cx))
             })
             .text_body()
             .role(role)
@@ -308,11 +331,11 @@ impl RenderOnce for EmptyStatePanel {
             .child(
                 div()
                     .mb_4()
-                    .size(px(48.))
+                    .size(px(if filled { 42. } else { 48. }))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(theme.radius_lg)
+                    .rounded(if filled { px(12.) } else { theme.radius_lg })
                     .bg(tint)
                     .child(Icon::default().path(icon).size(px(20.)).text_color(color)),
             )
@@ -320,12 +343,21 @@ impl RenderOnce for EmptyStatePanel {
                 v_flex()
                     .items_center()
                     .gap_1()
-                    .max_w(px(320.))
-                    .child(div().text_title().text_center().child(self.title.clone()))
+                    .max_w(px(280.))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .font_medium()
+                            .text_center()
+                            .child(self.title.clone()),
+                    )
                     .child(
                         div()
                             .text_center()
                             .text_color(quiet)
+                            .text_body_large()
+                            .when(filled, |this| this.mt_1())
                             .child(self.body.clone()),
                     )
                     .children(detail.map(|d| d.text_center().mt_1())),
@@ -333,7 +365,7 @@ impl RenderOnce for EmptyStatePanel {
             .when(primary.is_some() || secondary.is_some(), |this| {
                 this.child(
                     h_flex()
-                        .mt_5()
+                        .mt(px(if filled { 18. } else { 20. }))
                         .gap_2()
                         .children(secondary)
                         .children(primary),

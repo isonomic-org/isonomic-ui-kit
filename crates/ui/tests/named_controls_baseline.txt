@@ -30,8 +30,6 @@ id 1 extra/src/card.rs::render
 id 2 extra/src/chart_card.rs::render
 id 1 extra/src/checked_text_field.rs::render
 id 2 extra/src/client_context.rs::render
-id 2 extra/src/client_context.rs::render_context
-id 1 extra/src/client_context.rs::render_head
 id 1 extra/src/command_palette.rs::render
 id 2 extra/src/comment_thread.rs::render
 id 4 extra/src/comments_panel.rs::render
@@ -132,7 +130,7 @@ role 1 extra/src/artifact_panel.rs::render
 role 1 extra/src/card.rs::render
 role 1 extra/src/chart_card.rs::render
 role 1 extra/src/client_context.rs::render
-role 1 extra/src/client_context.rs::render_context
+role 1 extra/src/client_context.rs::render_find
 role 1 extra/src/client_context.rs::render_head
 role 1 extra/src/comment_thread.rs::render
 role 3 extra/src/comments_panel.rs::render
@@ -141,7 +139,7 @@ role 3 extra/src/conversation_list.rs::row_menu
 role 1 extra/src/data_tree_viewer.rs::render
 role 1 extra/src/described_dropdown.rs::render
 role 1 extra/src/diverging_bars.rs::render
-role 3 extra/src/draft_review_card.rs::render
+role 2 extra/src/draft_review_card.rs::render
 role 1 extra/src/evaluation_case_grid.rs::render
 role 2 extra/src/evaluation_track.rs::render
 role 2 extra/src/event_log_brush.rs::render
@@ -254,7 +252,7 @@ name 1 extra/src/artifact_panel.rs::render
 name 1 extra/src/billing_phase_editor.rs::input
 name 1 extra/src/chart_card.rs::render
 name 1 extra/src/client_context.rs::render
-name 2 extra/src/client_context.rs::render_context
+name 1 extra/src/client_context.rs::render_find
 name 1 extra/src/client_context.rs::render_head
 name 1 extra/src/command_palette.rs::render
 name 1 extra/src/comment_thread.rs::render
@@ -264,7 +262,7 @@ name 3 extra/src/conversation_list.rs::row_menu
 name 2 extra/src/data_tree_viewer.rs::render
 name 1 extra/src/described_dropdown.rs::render
 name 1 extra/src/diverging_bars.rs::render
-name 3 extra/src/draft_review_card.rs::render
+name 2 extra/src/draft_review_card.rs::render
 name 1 extra/src/evaluation_case_grid.rs::render
 name 2 extra/src/evaluation_track.rs::render
 name 1 extra/src/file_change_review.rs::render
