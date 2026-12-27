@@ -150,6 +150,8 @@ fn deploy_request() -> impl IntoElement {
 | `approve_label` | `impl Into<SharedString>` | `"Approve"` | Text of the primary button. |
 | `deny_label` | `impl Into<SharedString>` | `"Deny"` | Text of the quiet button. |
 | `shortcuts` | `bool` | `true` | Whether the shortcut hints appear on the buttons; the keys work regardless. |
+| `split_approve` | `bool` | `false` | Approve becomes a split button: it allows once, its menu item (`always_label`) allows for good; no checkbox, buttons at the start. |
+| `irreversible` / `irreversible_note` | `bool` / `impl Into<SharedString>` | off | A note that the action cannot be taken back, "This can't be undone." by default, exposed as labelled text. |
 | `Styled` methods | `StyleRefinement` | none | Size and place the card like any other element. |
 | `unanswered` | `Option<Unanswered>` | `None` | Shows that nobody decided: `Expired` or `Withdrawn` folds the card to its resolved row with the cause and an hourglass or stop icon, never drawn as a denial, whatever the status. A request that runs out on its own countdown is drawn the same way. |
 

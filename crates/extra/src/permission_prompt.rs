@@ -32,6 +32,7 @@ use isonomic_ui::{
     accesskit::Toggled, div, point, prelude::FluentBuilder as _, px, relative,
 };
 
+use crate::approval_card::IRREVERSIBLE_NOTE;
 use crate::common::{Unanswered, resting_shadow};
 
 /// How much harm the action can do.
@@ -807,7 +808,11 @@ impl RenderOnce for PermissionPrompt {
             .track_focus(&focus)
             .role(Role::Group)
             .aria_label(format!("{} wants to {}", self.who, self.action))
-            .aria_description(format!("{allow_label}. {keys_note}"));
+            .aria_description(if self.risk == PermissionRisk::Destructive {
+                format!("{IRREVERSIBLE_NOTE} {allow_label}. {keys_note}")
+            } else {
+                format!("{allow_label}. {keys_note}")
+            });
         card.on_key_down({
             let allow = allow.clone();
             let deny = deny.clone();
@@ -1085,11 +1090,23 @@ impl RenderOnce for PermissionPrompt {
                     )
                 })
                 .when(self.risk == PermissionRisk::Destructive, |this| {
+                    // The first sentence is its own labelled text, so a test
+                    // and a screen reader find it by its words.
                     this.child(
-                        div()
+                        h_flex()
+                            .flex_wrap()
+                            .gap_x_1()
                             .text_caption()
                             .text_color(quiet)
-                            .child("What cannot be undone is never allowed for good"),
+                            .child(
+                                div()
+                                    .id((self.id.clone(), "irreversible"))
+                                    .test_support()
+                                    .role(Role::Label)
+                                    .aria_label(IRREVERSIBLE_NOTE)
+                                    .child(IRREVERSIBLE_NOTE),
+                            )
+                            .child("It is never allowed for good."),
                     )
                 })
                 .child(
