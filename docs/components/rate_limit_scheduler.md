@@ -1,68 +1,77 @@
 # Rate limit scheduler
 
-Calls your agents have queued, laid out against the rate limits they share.
-Each limit is a budget per window; the queue spends it in order, and a call
-that does not fit waits for the next window. A timeline and a list show when
-every call will go, and the owner can pause a limit, reorder the queue or
-drop a call. The component works the timing out; it never sends anything.
+A forecast of token use against a per-minute limit, over the day's planned
+agent runs. The chart shows what has been used so far, the forecast for
+every run from now on, the picked run on its own and the limit, with a
+callout at the peak. Under the chart each run is a row with a bar for when
+it goes, and Spread out moves the runs that haven't started so their peaks
+don't stack up. The component works the timing out; it never runs anything.
 
 ## When to use
 
-- Agent work, batch jobs or scheduled calls that draw on one or more
-  provider limits, such as requests per minute
-- Explaining why a call is waiting: which limit is spent, when it resets and
-  what is ahead of it in the queue
-- An operations page where people hold a limit back or move urgent work to
-  the front and watch the start times shift
+- A day of agent runs, batch jobs or reports that share one tokens per
+  minute limit, where it matters when each one starts
+- Explaining why the afternoon is tight: which runs overlap, how high the
+  combined peak climbs and when
+- A planning page where people move runs by half an hour, or let Spread
+  out place them, and watch the peak fall under the limit
 
 ## When not to use
 
 - Watching every request as it happens; a metrics chart suits that better,
-  while this shows the queue ahead
+  while this shows the day ahead
 - Only reporting what is left of each limit; use the compact
   `RateLimitCard` described further down
-- Hundreds of queued calls; the list gets long, so group calls per agent or
-  per job first
+- Hundreds of runs; the rows get long, so group runs per agent or per job
+  first
 
 ## Usage
 
-Describe each limit with what is spent and when it resets, list the queued
-calls in order, and keep both in your own view so the callbacks can change
-them.
+Give the limit in thousands of tokens a minute and the day's runs, each
+with its start and length in minutes and its busiest rate. Keep the runs
+and the pick in your own view so the callbacks can change them.
 
 ```rust
 use isonomic_ui::*;
-use isonomic_ui_extra::rate_limit_scheduler::{QueuedCall, RateLimit, RateLimitScheduler};
+use isonomic_ui_extra::rate_limit_scheduler::{RateLimitScheduler, ScheduledRun};
 
-struct Outbox {
-    limits: Vec<RateLimit>,
-    calls: Vec<QueuedCall>,
+struct Planner {
+    runs: Vec<ScheduledRun>,
+    picked: Option<SharedString>,
 }
 
-impl Outbox {
+impl Planner {
     fn new() -> Self {
         Self {
-            limits: vec![
-                RateLimit::new("crm", "CRM", 5, 60).spent(3, 25),
-                RateLimit::new("sms", "Text messages", 2, 120).spent(2, 70),
+            runs: vec![
+                ScheduledRun::new("triage", "Inbox triage", 9 * 60, 120, 46).running(true),
+                ScheduledRun::new("research", "Lead research", 11 * 60 + 30, 420, 82),
+                ScheduledRun::new("report", "Report writer", 15 * 60 + 30, 300, 74),
             ],
-            calls: vec![
-                QueuedCall::new("a1", "Update 40 contacts", "crm").cost(2),
-                QueuedCall::new("a2", "Text the courier", "sms").source("Dispatch"),
-                QueuedCall::new("a3", "Log the call notes", "crm").source("Support"),
-            ],
+            picked: None,
         }
     }
 }
 
-impl Render for Outbox {
+impl Render for Planner {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let view = cx.entity();
-        RateLimitScheduler::new("outbox", self.limits.clone(), self.calls.clone())
-            .title("Outgoing calls")
-            .on_drop(move |id, _window, cx| {
-                view.update(cx, |this, cx| {
-                    this.calls.retain(|call| &call.id != id);
+        let pick = cx.entity();
+        let shift = cx.entity();
+        RateLimitScheduler::new("planner", 120, self.runs.clone())
+            .title("Today's runs")
+            .now(10 * 60 + 30)
+            .picked(self.picked.clone())
+            .on_pick(move |id, _window, cx| {
+                pick.update(cx, |this, cx| {
+                    this.picked = id.cloned();
+                    cx.notify();
+                })
+            })
+            .on_shift(move |id, start, _window, cx| {
+                shift.update(cx, |this, cx| {
+                    if let Some(run) = this.runs.iter_mut().find(|run| &run.id == id) {
+                        run.start = start;
+                    }
                     cx.notify();
                 })
             })
@@ -72,71 +81,63 @@ impl Render for Outbox {
 
 ## Examples
 
-### Refilling buckets and retries
+### History, markers and pace
 
-`RateLimit::bucket` describes a limit that holds up to its capacity and
-gains a little back every second, so a call only waits until enough has
-come in. A call that the service turned away carries a retry countdown,
-drawn as a draining bar, and `on_retry_now` adds a button to try at once.
+`history` draws what was used before now, as points of minutes and
+thousands of tokens a minute. `marker` labels a time on the chart, such as
+a nightly batch, and `pace` says how far today runs above or below plan, so
+a line under the chart forecasts the peak at that pace.
 
 ```rust
 use isonomic_ui::*;
-use isonomic_ui_extra::rate_limit_scheduler::{QueuedCall, RateLimit, RateLimitScheduler};
+use isonomic_ui_extra::rate_limit_scheduler::{RateLimitScheduler, ScheduledRun};
 
-fn model_queue() -> impl IntoElement {
-    let limits = vec![
-        RateLimit::bucket("asks", "Model requests", 10, 0.25).spent(9, 0),
-        RateLimit::bucket("ktok", "Tokens (thousands)", 60, 3.).spent(35, 0),
-    ];
-    let calls = vec![
-        QueuedCall::new("m1", "Tag new tickets", "asks").retry(6, 20, 2),
-        QueuedCall::new("m2", "Write the weekly digest", "ktok").cost(24),
-        QueuedCall::new("m3", "Answer a return question", "asks").source("Inbox"),
-    ];
-    RateLimitScheduler::new("model-queue", limits, calls)
-        .title("Model calls")
-        .horizon(90)
-        .on_retry_now(|id, _window, _cx| println!("retry {id} now"))
+fn busy_day(runs: Vec<ScheduledRun>) -> impl IntoElement {
+    RateLimitScheduler::new("busy-day", 120, runs)
+        .span(8 * 60, 26 * 60)
+        .now(10 * 60 + 30)
+        .history(vec![(480, 0), (540, 30), (570, 32), (600, 22), (630, 14)])
+        .marker(23 * 60, "Nightly batch")
+        .pace(12)
 }
 ```
 
-### Holding a limit back and reordering
+### Spreading runs out and adding one
 
-`on_pause` reports a limit being paused or resumed, and `on_move` a call
-going one place up (`true`) or down. Apply both to your own state; calls on
-a paused limit read as held.
+`on_spread` shows Spread out and hands you the runs already moved apart;
+keep them as they are. `on_add` shows Add run under the rows; plan the new
+run in your own state.
 
 ```rust
 use isonomic_ui::*;
-use isonomic_ui_extra::rate_limit_scheduler::{QueuedCall, RateLimit, RateLimitScheduler};
+use isonomic_ui_extra::rate_limit_scheduler::{RateLimitScheduler, ScheduledRun};
 
-struct Payouts {
-    limits: Vec<RateLimit>,
-    calls: Vec<QueuedCall>,
+struct Planner {
+    runs: Vec<ScheduledRun>,
+    added: u32,
 }
 
-impl Render for Payouts {
+impl Render for Planner {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pause = cx.entity();
-        let reorder = cx.entity();
-        RateLimitScheduler::new("payouts", self.limits.clone(), self.calls.clone())
-            .on_pause(move |id, paused, _window, cx| {
-                pause.update(cx, |this, cx| {
-                    for limit in this.limits.iter_mut().filter(|limit| &limit.id == id) {
-                        limit.paused = paused;
-                    }
+        let spread = cx.entity();
+        let add = cx.entity();
+        RateLimitScheduler::new("planner", 120, self.runs.clone())
+            .on_spread(move |runs, _window, cx| {
+                spread.update(cx, |this, cx| {
+                    this.runs = runs;
                     cx.notify();
                 })
             })
-            .on_move(move |id, up, _window, cx| {
-                reorder.update(cx, |this, cx| {
-                    let Some(at) = this.calls.iter().position(|call| &call.id == id) else {
-                        return;
-                    };
-                    let to = if up { at.checked_sub(1) } else { Some(at + 1) };
-                    if let Some(to) = to.filter(|to| *to < this.calls.len()) {
-                        this.calls.swap(at, to);
-                    }
+            .on_add(move |_window, cx| {
+                add.update(cx, |this, cx| {
+                    this.added += 1;
+                    this.runs.push(ScheduledRun::new(
+                        format!("added-{}", this.added),
+                        format!("New run {}", this.added),
+                        20 * 60,
+                        180,
+                        40,
+                    ));
                     cx.notify();
                 })
             })
@@ -146,13 +147,28 @@ impl Render for Payouts {
 
 ### Working out the timing yourself
 
-`schedule` is the same planner the component draws with. Call it from your
-own code to decide what to send next, so the screen and the sender agree.
+`peak` and `spread_out` are the same planning the component draws with.
+Call them from your own code to decide when to start runs, so the screen
+and the runner agree. `schedule` does the same for a queue of calls under
+`RateLimit` budgets, which the compact card below shows.
 
 ```rust
 use isonomic_ui_extra::rate_limit_scheduler::{
-    CallTiming, QueuedCall, RateLimit, schedule, wait_words,
+    CallTiming, QueuedCall, RateLimit, ScheduledRun, clock, peak, schedule, spread_out,
+    tokens_words, wait_words,
 };
+
+fn plan_the_day(runs: &[ScheduledRun]) -> Vec<String> {
+    let moved = spread_out(runs, 120, 29 * 60);
+    let (at, k) = peak(&moved, 6 * 60, 29 * 60);
+    let mut lines = vec![format!("Peak {} at {}", tokens_words(k), clock(at))];
+    lines.extend(
+        moved
+            .iter()
+            .map(|run| format!("{} starts {}", run.name, clock(run.start))),
+    );
+    lines
+}
 
 fn next_to_send(limits: &[RateLimit], calls: &[QueuedCall]) -> Vec<String> {
     schedule(limits, calls)
@@ -173,70 +189,70 @@ fn next_to_send(limits: &[RateLimit], calls: &[QueuedCall]) -> Vec<String> {
 
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
-| `new` | `(impl Into<ElementId>, Vec<RateLimit>, Vec<QueuedCall>)` | none | An id, the limits, and the calls in queue order. |
-| `title` | `impl Into<SharedString>` | `"Queued calls"` | The heading of the card. |
-| `horizon` | `u32` | `180` | How many seconds ahead the timeline reaches; at least 30. |
-| `on_pause` | `Fn(&SharedString, bool, &mut Window, &mut App)` | none | Called with a limit's id and `true` to pause it or `false` to resume. |
-| `on_move` | `Fn(&SharedString, bool, &mut Window, &mut App)` | none | Called with a call's id and `true` for one place up, `false` for down. |
-| `on_drop` | `Fn(&SharedString, &mut Window, &mut App)` | none | Called with the id of a call to take out of the queue. |
-| `on_retry_now` | `Fn(&SharedString, &mut Window, &mut App)` | none | Shows Retry now on calls waiting to retry and reports which was pressed. |
-| `RateLimit::new` | `(id, name, limit: u32, window_secs: u32)` | nothing spent | A fixed window that resets all at once. |
-| `RateLimit::bucket` | `(id, name, capacity: u32, per_sec: f32)` | full | A bucket that refills a little every second. |
-| `RateLimit::spent` | `(used: u32, resets_in: u32)` | `0`, a whole window | What is used so far and the seconds until the reset. |
-| `RateLimit::paused` | `bool` | `false` | Holds every call on this limit back. |
-| `QueuedCall::new` | `(id, label, limit id)` | costs one | A call waiting for room under the named limit. |
-| `QueuedCall::cost` | `u32` | `1` | How much of the budget it uses. |
-| `QueuedCall::source` | `impl Into<SharedString>` | none | Who asked for it, shown beside the limit name. |
-| `QueuedCall::retry` | `(in_secs: u32, of_secs: u32, attempt: u32)` | none | It was turned away and tries again; `attempt` counts from 2. |
+| `new` | `(impl Into<ElementId>, limit_k: u32, Vec<ScheduledRun>)` | none | An id, the limit in thousands of tokens a minute, and the day's runs. |
+| `title` | `impl Into<SharedString>` | `"Rate limit"` | The heading of the card. |
+| `span` | `(from: u32, to: u32)` | `06:00` to `05:00` the next day | The stretch of time shown, in minutes after midnight; `to` may pass midnight. |
+| `now` | `u32` | the start of the span | The time now, in minutes after midnight. |
+| `history` | `Vec<(u32, u32)>` | empty | What was used before now: minutes and thousands of tokens a minute. |
+| `marker` | `(minute: u32, label)` | none | Marks a time on the chart; call it once per marker. |
+| `picked` | `Option<impl Into<SharedString>>` | `None` | The picked run: its own curve on the chart and its row lit. |
+| `pace` | `i32` | none | Percent above (or below) plan today, to forecast the peak at that pace. |
+| `on_pick` | `Fn(Option<&SharedString>, &mut Window, &mut App)` | none | Called with a run's id when it is picked, or `None` when the pick is cleared. |
+| `on_shift` | `Fn(&SharedString, u32, &mut Window, &mut App)` | none | Called with a run's id and its new start when it is moved. |
+| `on_spread` | `Fn(Vec<ScheduledRun>, &mut Window, &mut App)` | none | Shows Spread out and passes the runs moved apart. |
+| `on_add` | `Fn(&mut Window, &mut App)` | none | Shows Add run and reports a press. |
+| `ScheduledRun::new` | `(id, name, start: u32, length: u32, peak_k: u32)` | not running | A run starting at a minute after midnight, lasting `length` minutes (at least 10), peaking at `peak_k` thousand tokens a minute. |
+| `ScheduledRun::running` | `bool` | `false` | Marks the run as already going; it stays put. |
 
 The scheduler implements `Styled`, so width and margins work as on any
-element. The module also exports the helpers it writes its words with:
-`wait_words`, `retry_words`, `refill_words` and `bucket_full_in`.
+element. The module also exports the planning it draws with: `rate_at`
+and `ScheduledRun::rate_at` for the rate at a minute, `ScheduledRun::tokens_k`,
+`peak`, `spread_out`, and the words `clock` and `tokens_words`. For the
+call queue it keeps `RateLimit`, `QueuedCall`, `schedule`, `wait_words`,
+`retry_words`, `refill_words` and `bucket_full_in`.
 
 ## Keyboard interactions
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through each limit's pause button and each queued call with its buttons |
-| `Alt` + `Up` / `Down` | On a call: moves it one place up or down the queue |
-| `Delete` / `Backspace` | On a call: drops it |
-| `R` | On a call waiting to retry: retries it now |
+| `Tab` | Moves to the chart, each run's row, Spread out and Add run |
+| `Left` / `Right` | On the chart: moves a reading cursor by half an hour. On the picked run: moves it half an hour earlier or later |
+| `Home` / `End` | On the chart: moves the cursor to the start or end of the span |
+| `Enter` / `Space` | On a run: picks it, or clears the pick |
+| `Escape` | Clears the chart's cursor, then the pick |
 
 ## Accessibility
 
-- Each queued call is a row named with its label, its limit and when it
-  goes, so a screen reader hears the whole line at once
-- Every icon button says what it does to which call, such as "Move Update
-  40 contacts up" or "Drop Text the courier"
-- Pause and resume buttons name the limit they act on
-- Status is never colour alone: each call also carries words such as Now,
-  Held, Retrying or Won't fit
+- The chart is an image named with the limit and the callout's reading,
+  such as "Peak 91k · 16:24", so a screen reader hears the peak or the
+  cursor's value
+- Each run is a button named with its name, when it starts or that it is
+  running, and its peak, and it reads as selected while picked
+- The status chip says Under limit or Over limit in words with the peak's
+  share, so status is never colour alone
 
 ## Motion
 
-- Bucket levels and retry bars ease to their new length as your view
-  passes new numbers each second
+- The chart, the callout and the bars redraw at once when runs move;
+  nothing animates, so reduced motion needs no special case
 - On the compact card, the throttled block opens and fades in when calls
   are turned away, and folds away when the limits are healthy again
-- Under the system's reduced motion setting the bars jump to their value
 
 ## Responsive behavior
 
-- Fills the width it is given; names and labels end in an ellipsis rather
-  than wrapping
+- Fills the width it is given; run names end in an ellipsis rather than
+  wrapping, and the chart stretches beside a fixed names column
 - Colours, type, radius and shadows come from the active theme, light or
-  dark, and each limit keeps one colour so its calls match it on the
-  timeline
+  dark, and each run keeps one colour so its row matches it
 
 ## Notes
 
-- The component holds no clock. Tick a timer in your view, lower
-  `resets_in` and the retry countdowns, refill `used` for buckets, and
-  pass the new values in
-- Read the limits from your provider's rate limit headers after each
-  response, and the queue from your own client
-- A call naming a limit that is not in the list reads as one that can never
-  fit
+- The component holds no clock. Move `now` forward from a timer in your
+  view and add the new readings to `history`
+- Runs that are already going are never moved, by Spread out or the keys
+- Spread out places each planned run, in start order, at the first half
+  hour from its start where the peak so far stays under four fifths of the
+  limit, or else wherever the peak is lowest
 
 ## Related
 
