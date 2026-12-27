@@ -35,6 +35,7 @@ id 1 extra/src/command_palette.rs::render
 id 2 extra/src/comment_thread.rs::render
 id 4 extra/src/comments_panel.rs::render
 id 1 extra/src/commit_trail.rs::render
+id 1 extra/src/context_treemap.rs::render
 id 1 extra/src/conversation_list.rs::render
 id 1 extra/src/conversation_list.rs::row
 id 3 extra/src/conversation_list.rs::row_menu
@@ -63,14 +64,13 @@ id 1 extra/src/page_navigator.rs::render
 id 1 extra/src/path_breadcrumb.rs::render
 id 2 extra/src/plan_editor.rs::render
 id 2 extra/src/profile_menu.rs::render
-id 1 extra/src/project_summary_card.rs::render
+id 2 extra/src/project_summary_card.rs::render
 id 5 extra/src/prompt_composer.rs::render
 id 1 extra/src/prompt_composer/tray.rs::render_modes
 id 2 extra/src/prompt_template_library.rs::render
 id 1 extra/src/question_card.rs::render
 id 1 extra/src/quick_decision_list.rs::render
 id 1 extra/src/quick_edit_popover.rs::render
-id 4 extra/src/rate_limit_scheduler.rs::render
 id 2 extra/src/reasoning_steps_panel.rs::render
 id 2 extra/src/recommendation_card.rs::render
 id 1 extra/src/row_actions_menu.rs::build_menu
@@ -81,6 +81,7 @@ id 2 extra/src/segmented_switcher.rs::render
 id 2 extra/src/sortable_table.rs::render
 id 3 extra/src/sourced_answer.rs::render
 id 1 extra/src/stacked_breakdown_chart.rs::render
+id 2 extra/src/stat_grid.rs::render
 id 2 extra/src/step_form_wizard.rs::render
 id 1 extra/src/tag_input.rs::render
 id 5 extra/src/task_board.rs::render_bar
@@ -130,6 +131,7 @@ role 1 extra/src/client_context.rs::render_head
 role 1 extra/src/comment_thread.rs::render
 role 3 extra/src/comments_panel.rs::render
 role 1 extra/src/commit_trail.rs::render
+role 1 extra/src/context_treemap.rs::render
 role 3 extra/src/conversation_list.rs::row_menu
 role 1 extra/src/data_tree_viewer.rs::render
 role 1 extra/src/described_dropdown.rs::render
@@ -156,11 +158,10 @@ role 1 extra/src/page_navigator.rs::render
 role 1 extra/src/path_breadcrumb.rs::render
 role 1 extra/src/plan_editor.rs::render
 role 1 extra/src/profile_menu.rs::render
-role 1 extra/src/project_summary_card.rs::render
+role 2 extra/src/project_summary_card.rs::render
 role 5 extra/src/prompt_composer.rs::render
 role 1 extra/src/prompt_composer/tray.rs::render_modes
 role 1 extra/src/quick_decision_list.rs::render
-role 4 extra/src/rate_limit_scheduler.rs::render
 role 3 extra/src/reasoning_steps_panel.rs::render
 role 2 extra/src/recommendation_card.rs::render
 role 1 extra/src/repo_map.rs::render
@@ -173,6 +174,7 @@ role 1 extra/src/setting_toggle_row.rs::render
 role 1 extra/src/sortable_table.rs::render
 role 3 extra/src/sourced_answer.rs::render
 role 1 extra/src/stacked_breakdown_chart.rs::render
+role 1 extra/src/stat_grid.rs::render
 role 1 extra/src/step_form_wizard.rs::render
 role 2 extra/src/step_trail.rs::render
 role 3 extra/src/streamed_answer.rs::render
@@ -181,7 +183,6 @@ role 5 extra/src/task_board.rs::render_panel
 role 1 extra/src/task_cell_grid.rs::render
 role 1 extra/src/thinking_indicator.rs::render
 role 2 extra/src/tool_call_card.rs::render
-role 1 extra/src/tool_reach_map.rs::render
 role 1 extra/src/trace_timeline.rs::render
 role 1 extra/src/usage_meter/summary.rs::render
 role 2 extra/src/variant_comparison_card.rs::render
@@ -247,6 +248,7 @@ name 1 extra/src/command_palette.rs::render
 name 1 extra/src/comment_thread.rs::render
 name 4 extra/src/comments_panel.rs::render
 name 1 extra/src/commit_trail.rs::render
+name 1 extra/src/context_treemap.rs::render
 name 3 extra/src/conversation_list.rs::row_menu
 name 2 extra/src/data_tree_viewer.rs::render
 name 1 extra/src/described_dropdown.rs::render
@@ -271,12 +273,11 @@ name 1 extra/src/page_navigator.rs::render
 name 1 extra/src/path_breadcrumb.rs::render
 name 1 extra/src/permission_prompt.rs::render
 name 3 extra/src/plan_editor.rs::render
-name 1 extra/src/project_summary_card.rs::render
+name 2 extra/src/project_summary_card.rs::render
 name 5 extra/src/prompt_composer.rs::render
 name 1 extra/src/prompt_composer/tray.rs::render_modes
 name 2 extra/src/prompt_template_library.rs::render
 name 1 extra/src/question_card.rs::render
-name 4 extra/src/rate_limit_scheduler.rs::render
 name 1 extra/src/reasoning_steps_panel.rs::render
 name 1 extra/src/recommendation_card.rs::render
 name 1 extra/src/repo_map.rs::render
@@ -289,6 +290,7 @@ name 1 extra/src/setting_toggle_row.rs::render
 name 2 extra/src/sortable_table.rs::render
 name 1 extra/src/sourced_answer.rs::render
 name 2 extra/src/stacked_breakdown_chart.rs::render
+name 1 extra/src/stat_grid.rs::render
 name 3 extra/src/step_form_wizard.rs::render
 name 2 extra/src/step_trail.rs::render
 name 3 extra/src/streamed_answer.rs::render
@@ -296,7 +298,6 @@ name 1 extra/src/tag_input.rs::render
 name 5 extra/src/task_board.rs::render_bar
 name 6 extra/src/task_board.rs::render_panel
 name 1 extra/src/task_cell_grid.rs::render
-name 1 extra/src/tool_reach_map.rs::render
 name 1 extra/src/tool_server_list.rs::render
 name 1 extra/src/trace_timeline.rs::render
 name 1 extra/src/usage_meter.rs::render
