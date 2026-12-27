@@ -87,10 +87,19 @@ impl Story for TagInputStory {
 impl Render for TagInputStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
-            .gap_5()
+            .gap_3()
             .max_w(px(400.))
-            .child(self.people.clone())
-            .child(self.labels.clone())
+            .child(
+                v_flex()
+                    .gap_5()
+                    .p_5()
+                    .rounded(cx.theme().radius_lg)
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
+                    .child(self.people.clone())
+                    .child(self.labels.clone()),
+            )
             .child(
                 div()
                     .text_xs()

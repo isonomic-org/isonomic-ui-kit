@@ -295,7 +295,10 @@ impl RenderOnce for SourcedAnswer {
         let line = theme.border;
         let chip = theme.muted;
         let accent = theme.info;
-        let tint = accent.opacity(0.14);
+        // A faint cool wash behind cited sentences, and a soft grey behind
+        // the markers of the source being read.
+        let tint = accent.opacity(0.07);
+        let marker_lit = ink.opacity(0.1);
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
 
@@ -419,7 +422,7 @@ impl RenderOnce for SourcedAnswer {
                         marker.range.clone(),
                         HighlightStyle {
                             color: Some(if lit { ink } else { quiet }),
-                            background_color: Some(if lit { accent.opacity(0.28) } else { chip }),
+                            background_color: Some(if lit { marker_lit } else { chip }),
                             ..Default::default()
                         },
                     ));
@@ -502,8 +505,8 @@ impl RenderOnce for SourcedAnswer {
                         .px_2()
                         .rounded(radius)
                         .border_1()
-                        .border_color(if lit { accent } else { line })
-                        .when(open == Some(n), |this| this.bg(chip))
+                        .border_color(line)
+                        .when(lit || open == Some(n), |this| this.bg(chip))
                         .text_caption()
                         .cursor_pointer()
                         .when(subject.is_some() && !lit, |this| this.opacity(0.55))

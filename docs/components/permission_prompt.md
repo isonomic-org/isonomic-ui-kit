@@ -172,7 +172,7 @@ fn edit_request() -> impl IntoElement {
 | `PermissionPrompt::new` | `(id, who, action)` | none | `who` wants to `action`, as in "Build assistant wants to run a command". |
 | `target` | `impl Into<SharedString>` | none | Where it happens, such as a repository or an account. |
 | `target_icon` | `IconName` | none | An icon for the tool, beside the target. |
-| `risk` | `PermissionRisk` | `Risky` | `Safe`, `Risky` or `Destructive`; destructive never offers Always. |
+| `risk` | `PermissionRisk` | `Risky` | `Safe`, `Risky` or `Destructive`; destructive never offers Always and says "This can't be undone." as labelled text. |
 | `reason` | `impl Into<SharedString>` | none | Why the right is needed, in the assistant's words. |
 | `item` | `PermissionItem` | none | One concrete thing that will happen. |
 | `preview_title` | `impl Into<SharedString>` | `"What it will do"` | The heading over the items. |

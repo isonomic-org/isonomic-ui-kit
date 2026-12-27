@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     Root,
     group_box::GroupBoxVariant,
-    setting::{SettingGroup, SettingItem},
+    setting::{SETTING_ROW_HEIGHT, SettingGroup, SettingItem},
 };
 use gpui::{
     Context, Focusable as _, KeyBinding, Render, ScrollDelta, ScrollEvent, TestAppContext,
@@ -498,10 +498,10 @@ fn group_variant_overrides_the_settings_default(cx: &mut TestAppContext) {
         0.,
         "the overridden group must lose the global Outline chrome"
     );
-    // A group without the override keeps the global Outline chrome:
-    // 16px padding above its items (its edge is a ring, not a border).
+    // A group without the override keeps the global Outline chrome: its rows
+    // sit 16 px in from the card's start edge.
     assert_eq!(
-        f64::from(inherited_second.top() - baseline_second.top()),
+        f64::from(inherited_second.left() - baseline_second.left()),
         16.,
         "groups without an override must keep the settings-level variant"
     );
@@ -538,10 +538,29 @@ fn selecting_a_group_from_another_page_scrolls_to_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn rows_in_a_group_are_split_by_a_hairline(cx: &mut TestAppContext) {
-    let (_, cx) = setup(cx);
-    let first = cx.debug_bounds("setting-1-2-0").unwrap();
-    let second = cx.debug_bounds("setting-1-2-1").unwrap();
-    // 12 px under the first row, the 1 px rule, 12 px over the second.
-    assert_eq!(second.top() - first.bottom(), px(25.));
+fn rows_stand_60_tall_with_no_rule_between_them(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::init(cx);
+        crate::Theme::global_mut(cx).font_size = px(16.);
+    });
+    for outline in [false, true] {
+        let pages = vec![
+            SettingPage::new("General").group(
+                SettingGroup::new()
+                    .title("Startup")
+                    .items([item_with_height("a", 20.), item_with_height("b", 20.)]),
+            ),
+        ];
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let view = cx.new(|_| VariantHost { pages, outline });
+            Root::new(view, window, cx)
+        });
+        cx.simulate_resize(size(px(1000.), px(700.)));
+        draw(cx);
+        let first = cx.debug_bounds("setting-0-0-0").unwrap();
+        let second = cx.debug_bounds("setting-0-0-1").unwrap();
+        // One 60 px row after the other, the content centred in each.
+        assert_eq!(second.top() - first.top(), SETTING_ROW_HEIGHT);
+        assert_eq!(second.top() - first.bottom(), px(40.));
+    }
 }

@@ -17,6 +17,7 @@ use crate::{
     button::{Button, ButtonVariants},
     h_flex,
     label::Label,
+    look::TextRole as _,
     scroll::ScrollableElement,
     setting::{
         RenderOptions, SettingGroup, SettingsSelection, group::OnRowLayout, settings::SettingsState,
@@ -69,6 +70,11 @@ pub(super) struct PageChrome {
     /// Head the page with a breadcrumb of these page titles, outermost
     /// first, in place of the Back button.
     pub(super) trail: Option<Vec<SharedString>>,
+    /// Lead the breadcrumb with this label, a way back to the page's top.
+    pub(super) root: Option<SharedString>,
+    /// Head the page with a large title, the breadcrumb on its own line above
+    /// it, and no rule under the header.
+    pub(super) large_title: bool,
 }
 
 impl SettingPage {
@@ -411,6 +417,19 @@ impl SettingPage {
         let column = chrome.column_width;
         let trail = chrome.trail.clone();
         let header_end = self.header_end.clone();
+        let large = chrome.large_title;
+        // A large title leaves the breadcrumb a line of its own above it.
+        let (crumbs, trail) = if large { (trail, None) } else { (None, trail) };
+        let title = if large {
+            div()
+                .debug_selector(|| "settings-title".into())
+                .text_heading()
+                .text_color(crate::look::ink::strong(cx))
+                .child(self.title.clone())
+                .into_any_element()
+        } else {
+            self.title.clone().into_any_element()
+        };
         v_flex()
             .id(ix)
             .size_full()
@@ -418,11 +437,19 @@ impl SettingPage {
                 v_flex()
                     .p_4()
                     .gap_3()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
+                    .when(!large, |this| {
+                        this.border_b_1().border_color(cx.theme().border)
+                    })
                     .refine_style(&self.header_style)
                     // In a column, each line keeps to it, centred.
                     .when(column.is_some(), |this| this.items_center())
+                    .when_some(crumbs, |this, crumbs| {
+                        this.child(div().w_full().child(self.render_breadcrumb(
+                            crumbs,
+                            chrome.root.clone(),
+                            &selection,
+                        )))
+                    })
                     .child(
                         h_flex()
                             .w_full()
@@ -434,14 +461,16 @@ impl SettingPage {
                                     .flex_row_dir(cx)
                                     .gap_1()
                                     .map(|this| match trail {
-                                        Some(trail) => {
-                                            this.child(self.render_breadcrumb(trail, &selection))
-                                        }
+                                        Some(trail) => this.child(self.render_breadcrumb(
+                                            trail,
+                                            chrome.root.clone(),
+                                            &selection,
+                                        )),
                                         None => this
-                                            .when(chrome.back, |this| {
+                                            .when(chrome.back && chrome.trail.is_none(), |this| {
                                                 this.child(self.render_back(&selection))
                                             })
-                                            .child(self.title.clone()),
+                                            .child(title),
                                     })
                                     .when_some(self.title_suffix.clone(), |this, suffix| {
                                         this.child(suffix(window, cx))
@@ -475,7 +504,13 @@ impl SettingPage {
                             Label::new(description)
                                 .w_full()
                                 .when_some(column, |this, width| this.max_w(width))
-                                .text_sm()
+                                .map(|this| {
+                                    if large {
+                                        this.text_body()
+                                    } else {
+                                        this.text_sm()
+                                    }
+                                })
                                 .text_color(cx.theme().muted_foreground),
                         )
                     })
@@ -529,13 +564,22 @@ impl SettingPage {
                                             .when_some(column, |this, width| {
                                                 this.max_w(width).mx_auto()
                                             })
-                                            .child(group.py_4().render(
-                                                &query,
-                                                &options.with_page_ix(ix).with_group_ix(group_ix),
-                                                reveal,
-                                                window,
-                                                cx,
-                                            )),
+                                            // In a column, sections stand 36 px apart.
+                                            .child(
+                                                match column {
+                                                    Some(_) => group.py(px(18.)),
+                                                    None => group.py_4(),
+                                                }
+                                                .render(
+                                                    &query,
+                                                    &options
+                                                        .with_page_ix(ix)
+                                                        .with_group_ix(group_ix),
+                                                    reveal,
+                                                    window,
+                                                    cx,
+                                                ),
+                                            ),
                                     )
                                     .into_any_element()
                             }
@@ -568,16 +612,22 @@ impl SettingPage {
     }
 
     /// The pages this one opens from, each a way back to it, then this
-    /// page's own title.
+    /// page's own title. A root crumb, when there is one, leads them and goes
+    /// back to the outermost page.
     fn render_breadcrumb(
         &self,
         trail: Vec<SharedString>,
+        root: Option<SharedString>,
         selection: &Entity<SettingsSelection>,
     ) -> impl IntoElement {
         let depth = trail.len();
+        let crumbs = root
+            .map(|root| (0, root))
+            .into_iter()
+            .chain(trail.into_iter().enumerate());
         div().debug_selector(|| "settings-breadcrumb".into()).child(
             Breadcrumb::new()
-                .children(trail.into_iter().enumerate().map(|(level, title)| {
+                .children(crumbs.map(|(level, title)| {
                     let selection = selection.clone();
                     BreadcrumbItem::new(title).on_click(move |_, _, cx| {
                         selection.update(cx, |selection, cx| {

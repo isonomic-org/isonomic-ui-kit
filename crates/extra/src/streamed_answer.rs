@@ -19,13 +19,12 @@
 
 use std::time::{Duration, Instant};
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex, look,
-    spinner::Spinner,
-    v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, AppContext as _, ClipboardItem, Context, Entity,
@@ -596,7 +595,8 @@ impl Render for StreamedAnswer {
                 .flex_1()
                 .min_w(px(140.))
                 .gap_1()
-                .p_2()
+                .px_2p5()
+                .py_2()
                 .rounded(radius)
                 .border_1()
                 .border_color(if lit { accent } else { line })
@@ -615,7 +615,7 @@ impl Render for StreamedAnswer {
                 .child(
                     h_flex()
                         .gap_1p5()
-                        .text_caption()
+                        .text_body()
                         .text_color(quiet)
                         .child(mark(source, ix, 14.))
                         .child(
@@ -629,8 +629,9 @@ impl Render for StreamedAnswer {
                 )
                 .child(
                     div()
-                        .text_label_small()
-                        .line_height(relative(1.35))
+                        .text_body_large()
+                        .font_medium()
+                        .line_height(relative(1.4))
                         .line_clamp(2)
                         .text_ellipsis()
                         .child(source.title.clone()),
@@ -929,6 +930,7 @@ impl Render for StreamedAnswer {
             Phase::Stopped => "Stopped".to_string(),
         };
         let done = matches!(self.phase, Phase::Done | Phase::Stopped);
+        let still = cx.reduce_motion();
 
         let thinking = self.phase == Phase::Thinking;
         let reasoning = (!self.reasoning.is_empty()).then(|| {
@@ -1121,8 +1123,8 @@ impl Render for StreamedAnswer {
                     .child(
                         Button::new("answer-stop")
                             .outline()
-                            .xsmall()
-                            .icon(IconName::Square)
+                            .small()
+                            .icon(Icon::new(CatalogIcon::StopFilled))
                             .label("Stop")
                             .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
                     )
@@ -1177,13 +1179,30 @@ impl Render for StreamedAnswer {
             .child(
                 h_flex()
                     .gap_1p5()
-                    .text_caption()
+                    .text_body()
                     .text_color(quiet)
                     .map(|this| {
                         if done {
                             this.child(Icon::new(IconName::Bot).xsmall().text_color(accent))
                         } else {
-                            this.child(Spinner::new().xsmall().color(accent))
+                            // A spark that breathes while the answer comes,
+                            // and holds still when motion is reduced.
+                            let spark = Icon::new(CatalogIcon::Sparkles)
+                                .size(px(14.))
+                                .text_color(accent);
+                            if still {
+                                this.child(spark)
+                            } else {
+                                this.child(div().flex().child(spark).with_animation(
+                                    "answer-working",
+                                    Animation::new(Duration::from_millis(1400)).repeat(),
+                                    |this, t| {
+                                        this.opacity(
+                                            0.55 + 0.45 * (t * std::f32::consts::TAU).cos().abs(),
+                                        )
+                                    },
+                                ))
+                            }
                         }
                     })
                     .child(status),

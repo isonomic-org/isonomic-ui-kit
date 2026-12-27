@@ -40,7 +40,6 @@ use isonomic_ui::{
 
 /// How long the row says thanks before it folds away.
 const THANKS_FOR: Duration = Duration::from_millis(1600);
-
 /// One of the actions the bar can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageAction {
@@ -1191,6 +1190,26 @@ mod tests {
                 assert!(ratio >= 4.5, "{mode:?}: {ratio:.2}:1");
             });
         }
+    }
+
+    #[isonomic_ui::test]
+    fn the_quietest_icon_keeps_three_to_one_at_rest(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::init);
+        cx.update(|cx| {
+            // The quiet pager arrows are the faintest marks on the bar.
+            let page = cx.theme().background.to_rgb();
+            let quiet = cx.theme().muted_foreground.to_rgb();
+            let a = REST_OPACITY * cx.theme().muted_foreground.a;
+            let mix = |ink: f32, under: f32| ink * a + under * (1. - a);
+            let arrow = isonomic_ui::Rgba {
+                r: mix(quiet.r, page.r),
+                g: mix(quiet.g, page.g),
+                b: mix(quiet.b, page.b),
+                a: 1.,
+            };
+            let ratio = contrast_ratio(arrow.into(), cx.theme().background);
+            assert!(ratio >= 3., "quiet icon at {ratio}:1");
+        });
     }
 
     #[test]

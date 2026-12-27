@@ -879,15 +879,16 @@ fn composer_radius(card: Pixels) -> Pixels {
     card + px(6.)
 }
 
-/// The fill and ink of the send button with nothing to send, before the
-/// disabled fade to 40%: they land on a 6% wash and a 27% arrow.
+/// The fill and ink of the send button with nothing to send. The button
+/// skips the disabled fade, so these land as they are: a 6% wash and the
+/// muted ink, which keeps the arrow above 3:1 on the wash.
 fn idle_send_colors(cx: &App) -> (Hsla, Hsla) {
     let base = if cx.theme().mode.is_dark() {
         hsla(0., 0., 1., 1.)
     } else {
         hsla(0., 0., 0., 1.)
     };
-    (base.alpha(0.06 / 0.4), base.alpha(0.27 / 0.4))
+    (base.alpha(0.06), cx.theme().muted_foreground)
 }
 
 impl Render for PromptComposer {
@@ -1193,11 +1194,12 @@ impl Render for PromptComposer {
                 .small()
                 .map(|this| {
                     // With nothing to send it is a quiet grey square, not a
-                    // faded black one.
+                    // faded black one. It skips the 40% disabled fade: a
+                    // faded arrow falls below 3:1.
                     if sendable || comfortable {
                         this.primary()
                     } else {
-                        this.ghost().bg(idle_fill).text_color(idle_ink)
+                        this.ghost().bg(idle_fill).text_color(idle_ink).opacity(1.)
                     }
                 })
                 .icon(IconName::ArrowUp)
@@ -1380,10 +1382,20 @@ mod tests {
     fn an_idle_send_lands_on_a_quiet_wash(cx: &mut isonomic_ui::TestAppContext) {
         cx.update(isonomic_ui::init);
         cx.update(|cx| {
-            // The disabled fade takes both to 40%.
             let (fill, ink) = idle_send_colors(cx);
-            assert!((fill.a * 0.4 - 0.06).abs() < 1e-6);
-            assert!((ink.a * 0.4 - 0.27).abs() < 1e-6);
+            assert!((fill.a - 0.06).abs() < 1e-6);
+            // The wash over the composer's own fill, then the arrow on it.
+            let under = cx.theme().background.to_rgb();
+            let wash = fill.to_rgb();
+            let mix = |a: f32, b: f32| a * (1. - fill.a) + b * fill.a;
+            let wash = isonomic_ui::Rgba {
+                r: mix(under.r, wash.r),
+                g: mix(under.g, wash.g),
+                b: mix(under.b, wash.b),
+                a: 1.,
+            };
+            let ratio = crate::contrast_color_picker::contrast_ratio(ink, wash.into());
+            assert!(ratio >= 3., "idle send arrow at {ratio}:1");
         });
     }
 

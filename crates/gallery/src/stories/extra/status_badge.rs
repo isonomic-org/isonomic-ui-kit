@@ -8,7 +8,7 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window, div,
+    Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::common::Tone;
 use isonomic_ui_extra::status_badge::StatusBadge;
@@ -77,8 +77,117 @@ impl Render for StatusBadgeStory {
                 })
             })
             .collect();
+        // A list of runs, each with its state, as the badges are mostly met.
+        let theme = cx.theme();
+        let runs = [
+            (
+                "Sync invoices to the ledger",
+                "Started 2 min ago",
+                "Running",
+                Tone::Info,
+                0,
+            ),
+            (
+                "Draft replies for 14 tickets",
+                "Waiting since 10:42",
+                "Needs you",
+                Tone::Warning,
+                1,
+            ),
+            (
+                "Weekly usage report",
+                "Finished in 3m 12s",
+                "Done",
+                Tone::Success,
+                2,
+            ),
+            (
+                "Move webhooks to v2",
+                "Rate limited by the host",
+                "Failed",
+                Tone::Danger,
+                2,
+            ),
+            (
+                "Re-index the help center",
+                "Tomorrow at 06:00",
+                "Scheduled",
+                Tone::Neutral,
+                3,
+            ),
+            (
+                "Clean up stale branches",
+                "Paused by Mara",
+                "Paused",
+                Tone::Neutral,
+                4,
+            ),
+        ];
+        let card = v_flex()
+            .w(px(400.))
+            .rounded(theme.radius_lg)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .child(
+                h_flex()
+                    .justify_between()
+                    .px_4()
+                    .py_3()
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().text_xs().text_color(quiet).child("RUNS"))
+                            .child(StatusBadge::new("runs-count", "6")),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().text_sm().text_color(quiet).child("Needs you"))
+                            .child(StatusBadge::new("needs-you", "99+").tone(Tone::Warning)),
+                    ),
+            )
+            .child(v_flex().px_4().py_1().children(runs.iter().enumerate().map(
+                |(ix, (title, when, state, tone, lead))| {
+                    let badge = StatusBadge::new(
+                        isonomic_ui::ElementId::Name(format!("run-{ix}").into()),
+                        *state,
+                    )
+                    .tone(*tone);
+                    let badge = match lead {
+                        0 => badge.live(true),
+                        1 => badge.dot(),
+                        3 => badge.icon(CatalogIcon::Time),
+                        4 => badge.icon(CatalogIcon::Pause),
+                        _ => badge,
+                    };
+                    h_flex()
+                        .justify_between()
+                        .gap_3()
+                        .py_1p5()
+                        .child(
+                            v_flex()
+                                .child(div().text_sm().child(*title))
+                                .child(div().text_sm().text_color(quiet).child(*when)),
+                        )
+                        .child(badge)
+                },
+            )))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .px_4()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .child(div().text_sm().text_color(quiet).child("Triage agent"))
+                    .child(StatusBadge::new("beta", "Beta").tone(Tone::Info)),
+            );
         v_flex()
             .gap_4()
+            .child(card)
             .child(label("Invoices"))
             .child(
                 h_flex()
@@ -125,6 +234,18 @@ impl Render for StatusBadgeStory {
                         StatusBadge::new(format!("dot-{word}"), word)
                             .tone(tone)
                             .dot()
+                    })),
+            )
+            .child(label("Tags, for a state beside a title"))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .children(TONES.map(|(tone, word)| {
+                        StatusBadge::new(format!("tag-{word}"), word)
+                            .tone(tone)
+                            .live(tone == Tone::Info)
+                            .tag()
                     })),
             )
             .child(label("Medium, with their icons"))

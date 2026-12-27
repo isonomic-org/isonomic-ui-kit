@@ -61,6 +61,8 @@ pub struct Settings {
     column_width: Option<Pixels>,
     panel: bool,
     breadcrumb: bool,
+    breadcrumb_root: Option<SharedString>,
+    large_title: bool,
 }
 
 impl Settings {
@@ -83,6 +85,8 @@ impl Settings {
             column_width: None,
             panel: false,
             breadcrumb: false,
+            breadcrumb_root: None,
+            large_title: false,
         }
     }
 
@@ -124,6 +128,23 @@ impl Settings {
     /// a way back, in place of the Back button; default is false.
     pub fn breadcrumb(mut self, breadcrumb: bool) -> Self {
         self.breadcrumb = breadcrumb;
+        self
+    }
+
+    /// Lead the breadcrumb with this label, such as "Settings", so a
+    /// top-level page shows one too ("Settings / General"); the label goes
+    /// back to the outermost page. Needs [`Settings::breadcrumb`]; default
+    /// is None.
+    pub fn breadcrumb_root(mut self, root: impl Into<SharedString>) -> Self {
+        self.breadcrumb_root = Some(root.into());
+        self
+    }
+
+    /// Head each page with its title at 24/32 semibold and its description
+    /// at 13/20 muted under it, the breadcrumb on its own line above, and no
+    /// rule under the header; default is false.
+    pub fn large_title(mut self, large: bool) -> Self {
+        self.large_title = large;
         self
     }
 
@@ -239,6 +260,8 @@ impl Settings {
                     track_scroll: false,
                     column_width: self.column_width,
                     trail: self.breadcrumb.then_some(trail),
+                    root: self.breadcrumb_root.clone(),
+                    large_title: self.large_title,
                 };
                 return sub_page
                     .render(&groups, state, chrome, options, window, cx)
@@ -258,7 +281,9 @@ impl Settings {
                 back: false,
                 track_scroll: true,
                 column_width: self.column_width,
-                trail: None,
+                trail: (self.breadcrumb && self.breadcrumb_root.is_some()).then(Vec::new),
+                root: self.breadcrumb_root.clone(),
+                large_title: self.large_title,
             };
             return page
                 .render(&groups, state, chrome, options, window, cx)

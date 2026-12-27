@@ -8,6 +8,11 @@
 //! that needs a person waits with "Needs you", which opens Approve and
 //! Decline. What comes next is faded, and a step that needs approval says so
 //! before it is reached.
+//!
+//! A flat trail is a check-list in a quiet grey box: no raised card, no
+//! thread between the steps, solid checks, under a "Steps" label. Under the
+//! steps a trail can list what it found, each with its sources, and the
+//! files it made.
 
 use isonomic_ui::component::spinner::Spinner;
 use std::{
@@ -18,14 +23,14 @@ use std::{
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window,
+    div, prelude::FluentBuilder as _, px, relative, white,
 };
 
 use crate::common::{pending_line, resting_shadow};
@@ -196,6 +201,61 @@ impl TrailStep {
     }
 }
 
+/// Something the agent found, shown under "What it found".
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrailFinding {
+    text: SharedString,
+    sources: Vec<SharedString>,
+}
+
+impl TrailFinding {
+    /// Create a finding.
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            sources: Vec::new(),
+        }
+    }
+
+    /// Name a source it came from, shown as a chip after it.
+    pub fn source(mut self, source: impl Into<SharedString>) -> Self {
+        self.sources.push(source.into());
+        self
+    }
+}
+
+/// A file the agent made, shown under "Files it made".
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrailFile {
+    id: SharedString,
+    name: SharedString,
+    detail: Option<SharedString>,
+}
+
+impl TrailFile {
+    /// Create a file row. The id comes back to `on_open_file`.
+    pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            detail: None,
+        }
+    }
+
+    /// A short detail after the name, such as its size or kind.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+}
+
+/// The section labels a flat trail draws.
+pub const STEPS_LABEL: &str = "Steps";
+/// The label above what the agent found.
+pub const FOUND_LABEL: &str = "What it found";
+/// The label above the files the agent made.
+pub const FILES_LABEL: &str = "Files it made";
+
 type StepHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// The steps an agent works through, with the one it is on opened up.
@@ -209,6 +269,10 @@ pub struct StepTrail {
     on_approve: Option<StepHandler>,
     on_decline: Option<StepHandler>,
     writing: bool,
+    flat: bool,
+    findings: Vec<TrailFinding>,
+    files: Vec<TrailFile>,
+    on_open_file: Option<StepHandler>,
 }
 
 impl StepTrail {
@@ -223,7 +287,41 @@ impl StepTrail {
             on_approve: None,
             on_decline: None,
             writing: false,
+            flat: false,
+            findings: Vec::new(),
+            files: Vec::new(),
+            on_open_file: None,
         }
+    }
+
+    /// Draw the trail as a flat check-list: a quiet grey box with no
+    /// shadow, no thread between steps, solid checks and section labels
+    /// ("Steps", "What it found", "Files it made"). It fills the width it
+    /// is given.
+    pub fn flat(mut self, flat: bool) -> Self {
+        self.flat = flat;
+        self
+    }
+
+    /// Add something the agent found, under "What it found".
+    pub fn finding(mut self, finding: TrailFinding) -> Self {
+        self.findings.push(finding);
+        self
+    }
+
+    /// Add a file the agent made, under "Files it made".
+    pub fn file(mut self, file: TrailFile) -> Self {
+        self.files.push(file);
+        self
+    }
+
+    /// Run when a file under "Files it made" is clicked, with its id.
+    pub fn on_open_file(
+        mut self,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_file = Some(Rc::new(handler));
+        self
     }
 
     /// Show a header with the task and how many steps are done.
@@ -290,6 +388,15 @@ struct TrailUi {
     ticker: Option<Task<()>>,
 }
 
+/// What a file row reads as to assistive technology: "Open close-note.md,
+/// 4 KB".
+fn file_words(name: &str, detail: Option<&SharedString>) -> String {
+    match detail {
+        Some(detail) => format!("Open {name}, {detail}"),
+        None => format!("Open {name}"),
+    }
+}
+
 /// A step's time in a few characters: "<1s", "8s", "1m 4s", "1h 2m".
 fn took_words(duration: Duration) -> String {
     let secs = duration.as_secs();
@@ -335,6 +442,7 @@ impl RenderOnce for StepTrail {
             self.on_approve = None;
             self.on_decline = None;
         }
+        let flat = self.flat;
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -432,6 +540,10 @@ impl RenderOnce for StepTrail {
                     .justify_center()
                     .rounded_full();
                 match step.state {
+                    // Flat: a solid check with a white tick.
+                    TrailState::Done if flat => ring
+                        .bg(accent)
+                        .child(Icon::new(IconName::Check).xsmall().text_color(white())),
                     TrailState::Done => ring
                         .bg(accent.opacity(0.16))
                         .child(Icon::new(IconName::Check).xsmall().text_color(accent)),
@@ -457,15 +569,20 @@ impl RenderOnce for StepTrail {
             };
             // The thread: a piece above the marker joins the step before, and
             // a piece below runs on to the next one.
-            let thread_color = |done: bool| if done { accent.opacity(0.5) } else { line };
+            let thread_color = |done: bool| if done { accent } else { line };
             let before_done = ix > 0 && self.steps[ix - 1].state == TrailState::Done;
+            // A flat list has no thread: the marker sits centred on its row.
             let line_before = div()
-                .w(px(1.5))
-                .h(px(8.))
-                .when(ix > 0, |this| this.bg(thread_color(before_done)));
-            let line_after = div().w(px(1.5)).flex_1().min_h(px(8.)).when(!last, |this| {
-                this.bg(thread_color(step.state == TrailState::Done))
-            });
+                .w(px(2.))
+                .h(px(if flat { 7. } else { 8. }))
+                .when(ix > 0 && !flat, |this| this.bg(thread_color(before_done)));
+            let line_after = div()
+                .w(px(2.))
+                .flex_1()
+                .min_h(px(if flat { 0. } else { 8. }))
+                .when(!last && !flat, |this| {
+                    this.bg(thread_color(step.state == TrailState::Done))
+                });
 
             let right: Option<isonomic_ui::AnyElement> = match step.state {
                 TrailState::Done => step.took.map(|took| {
@@ -531,7 +648,7 @@ impl RenderOnce for StepTrail {
 
             let head = h_flex()
                 .id(("trail-step", ix))
-                .h(px(32.))
+                .h(px(if flat { 30. } else { 32. }))
                 .gap_2()
                 .min_w_0()
                 .flex_1()
@@ -571,6 +688,7 @@ impl RenderOnce for StepTrail {
                 )
                 .children(right.map(|right| div().flex_none().max_w(relative(0.4)).child(right)));
 
+            let branch = quiet.opacity(0.35);
             let substeps = open.then(|| {
                 let running_sub = step
                     .substeps
@@ -615,15 +733,36 @@ impl RenderOnce for StepTrail {
                             SubstepState::Pending => line,
                         };
                         h_flex()
-                            .h(px(24.))
+                            .h(px(26.))
                             .gap_2()
-                            .text_caption()
+                            .text_body()
+                            // The branch: a line down through the sub-steps,
+                            // each one a dot on it.
                             .child(
                                 div()
+                                    .relative()
                                     .w(px(16.))
+                                    .h_full()
                                     .flex()
+                                    .items_center()
                                     .justify_center()
-                                    .child(div().size(px(5.)).rounded_full().bg(dot)),
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .bottom_0()
+                                            .left(px(7.5))
+                                            .w(px(1.))
+                                            .bg(branch),
+                                    )
+                                    .child(
+                                        div()
+                                            .size(px(7.))
+                                            .rounded_full()
+                                            .border_1()
+                                            .border_color(fill)
+                                            .bg(dot),
+                                    ),
                             )
                             .child(
                                 div()
@@ -746,27 +885,121 @@ impl RenderOnce for StepTrail {
                 )
         });
 
+        let label = |words: &'static str| {
+            div()
+                .pt_2()
+                .pb_1()
+                .text_label_small()
+                .text_color(quiet)
+                .child(words)
+        };
+        let findings = (!self.findings.is_empty()).then(|| {
+            v_flex()
+                .px_4()
+                .pb_2()
+                .child(label(FOUND_LABEL))
+                .children(self.findings.iter().map(|finding| {
+                    h_flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1p5()
+                        .py_1()
+                        .child(div().min_w_0().child(finding.text.clone()))
+                        .children(finding.sources.iter().map(|source| {
+                            h_flex()
+                                .flex_none()
+                                .h(px(20.))
+                                .gap_1()
+                                .px_1p5()
+                                .rounded(px(6.))
+                                .bg(if flat { fill } else { chip })
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(Icon::new(IconName::Globe).xsmall())
+                                .child(source.clone())
+                        }))
+                }))
+        });
+        let open_file = self.on_open_file.clone();
+        let mut file_rows = Vec::with_capacity(self.files.len());
+        for (ix, file) in self.files.iter().enumerate() {
+            let id = file.id.clone();
+            // A file that opens is a button: Tab reaches it, and Enter or
+            // Space opens it as a click does.
+            let opens = open_file.clone().map(|open| {
+                let focus = window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("file-{}", file.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                let ring = focus.is_focused(window) && window.last_input_was_keyboard();
+                (open, focus, ring)
+            });
+            file_rows.push(
+                h_flex()
+                    .id(("trail-file", ix))
+                    .h(px(30.))
+                    .gap_2()
+                    .min_w_0()
+                    .rounded(px(6.))
+                    .child(Icon::new(IconName::File).small().text_color(quiet))
+                    .child(div().flex_1().min_w_0().truncate().child(file.name.clone()))
+                    .children(file.detail.clone().map(|detail| {
+                        div()
+                            .flex_none()
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(detail)
+                    }))
+                    .when_some(opens, |this, (open, focus, ring)| {
+                        this.role(Role::Button)
+                            .aria_label(file_words(&file.name, file.detail.as_ref()))
+                            .track_focus(&focus)
+                            .when(ring, |this| this.focus_ring_style(window, cx))
+                            .cursor_pointer()
+                            .on_click(move |_, window, cx| open(&id, window, cx))
+                    }),
+            );
+        }
+        let files = (!self.files.is_empty()).then(|| {
+            v_flex()
+                .px_4()
+                .pb_2()
+                .child(label(FILES_LABEL))
+                .children(file_rows)
+        });
+
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .max_w(px(420.))
+            .when(!flat, |this| {
+                this.max_w(px(420.)).bg(fill).shadow(resting_shadow(cx))
+            })
+            .when(flat, |this| this.bg(look::ink::wash(cx)))
             .rounded(radius_lg)
-            .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.3))
-            .shadow(resting_shadow(cx))
             .children(header)
             .child(
                 v_flex()
                     .px_4()
                     .pb_2()
-                    .when(self.title.is_none(), |this| this.pt_2())
+                    .when(self.title.is_none() && !flat, |this| this.pt_2())
+                    .when(flat, |this| this.child(label(STEPS_LABEL)))
                     .children(rows)
                     .when(total == 0, |this| {
                         this.child(div().py_2().text_color(quiet).child("No steps yet"))
                     }),
             )
+            .children(findings)
+            .children(files)
             .refine_style(&self.style)
     }
 }
@@ -830,5 +1063,100 @@ mod tests {
         assert_eq!(fold_window(12, Some(6)), (4, 9));
         assert_eq!(fold_window(12, Some(0)), (0, 5));
         assert_eq!(fold_window(12, None), (7, 12));
+    }
+
+    struct Page(bool);
+
+    impl isonomic_ui::Render for Page {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut isonomic_ui::Context<Self>,
+        ) -> impl IntoElement {
+            div().w(px(480.)).child(
+                StepTrail::new("flat")
+                    .flat(self.0)
+                    .step(TrailStep::new("a", "Pull bank lines").done(Duration::from_secs(8)))
+                    .step(TrailStep::new("b", "Match payments").state(TrailState::Running))
+                    .finding(TrailFinding::new("Rent was paid twice").source("Bank feed"))
+                    .file(TrailFile::new("note", "close-note.md").detail("4 KB")),
+            )
+        }
+    }
+
+    #[test]
+    fn findings_and_files_keep_what_they_are_given() {
+        let finding = TrailFinding::new("Rent paid twice")
+            .source("Bank feed")
+            .source("Ledger");
+        assert_eq!(finding.sources, ["Bank feed", "Ledger"]);
+        let file = TrailFile::new("n", "note.md").detail("4 KB");
+        assert_eq!(file.detail.as_deref(), Some("4 KB"));
+        let trail = StepTrail::new("t").flat(true).finding(finding).file(file);
+        assert!(trail.flat);
+        assert_eq!((trail.findings.len(), trail.files.len()), (1, 1));
+        assert_eq!(
+            (STEPS_LABEL, FOUND_LABEL, FILES_LABEL),
+            ("Steps", "What it found", "Files it made")
+        );
+    }
+
+    struct Files(Rc<std::cell::RefCell<Vec<SharedString>>>);
+
+    impl isonomic_ui::Render for Files {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut isonomic_ui::Context<Self>,
+        ) -> impl IntoElement {
+            let opened = self.0.clone();
+            div().w(px(480.)).child(
+                StepTrail::new("files")
+                    .file(TrailFile::new("note", "close-note.md").detail("4 KB"))
+                    .on_open_file(move |id, _, _| opened.borrow_mut().push(id.clone())),
+            )
+        }
+    }
+
+    #[test]
+    fn a_file_row_reads_as_opening_the_file() {
+        assert_eq!(
+            file_words("close-note.md", Some(&"4 KB".into())),
+            "Open close-note.md, 4 KB"
+        );
+        assert_eq!(file_words("a.md", None), "Open a.md");
+    }
+
+    #[isonomic_ui::test]
+    fn tab_and_enter_open_a_file(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::init);
+        let opened = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view({
+            let opened = opened.clone();
+            move |_, _| Files(opened)
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        for key in ["enter", "space"] {
+            let keystroke = isonomic_ui::Keystroke::parse(key).unwrap();
+            cx.simulate_event(isonomic_ui::KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            // A keyboard click lands on key up.
+            cx.simulate_event(isonomic_ui::KeyUpEvent { keystroke });
+        }
+        assert_eq!(*opened.borrow(), ["note", "note"]);
+    }
+
+    #[isonomic_ui::test]
+    fn a_flat_trail_draws_with_its_sections(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::init);
+        for flat in [true, false] {
+            let (_, cx) = cx.add_window_view(|_, _| Page(flat));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
     }
 }
