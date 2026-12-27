@@ -12,13 +12,13 @@ use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, spinner::Spinner,
-    v_flex,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
+    spinner::Spinner, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{focus_ring_shadow, resting_shadow};
@@ -262,6 +262,9 @@ impl Styled for PlannedVsActualTimeline {
 
 struct TimelineState {
     hovered: Option<usize>,
+    /// A step pressed stays lit, with its links, until pressed again or
+    /// Escape.
+    pinned: Option<usize>,
 }
 
 impl RenderOnce for PlannedVsActualTimeline {
@@ -279,8 +282,10 @@ impl RenderOnce for PlannedVsActualTimeline {
         let wash = isonomic_ui::component::look::ink::wash_strong(cx);
         let ring = focus_ring_shadow(true, cx);
 
-        let state =
-            window.use_keyed_state(self.id.clone(), cx, |_, _| TimelineState { hovered: None });
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| TimelineState {
+            hovered: None,
+            pinned: None,
+        });
         // Each step is a Tab stop; focus lights a step and its links as the
         // pointer does.
         let step_focus: Vec<_> = (0..self.steps.len())
@@ -302,11 +307,13 @@ impl RenderOnce for PlannedVsActualTimeline {
             .iter()
             .position(|focus| focus.is_focused(window))
             .filter(|_| window.last_input_was_keyboard());
+        let pinned = state.read(cx).pinned.filter(|ix| *ix < self.steps.len());
         let hovered = state
             .read(cx)
             .hovered
             .filter(|ix| *ix < self.steps.len())
-            .or(focused);
+            .or(focused)
+            .or(pinned);
         let plan = schedule(&self.steps, self.now);
         let planned_finish = plan.iter().map(|s| s.planned_end).max().unwrap_or_default();
         let expected_finish = plan.iter().map(|s| s.end).max().unwrap_or_default();
@@ -404,8 +411,24 @@ impl RenderOnce for PlannedVsActualTimeline {
                     .h(px(ROW))
                     .rounded(px(6.))
                     .track_focus(&step_focus[ix])
-                    .hover(move |style| style.bg(wash))
+                    .aria_selected(pinned == Some(ix))
+                    .when(pinned == Some(ix), |this| this.bg(wash))
+                    .press_tint(cx)
                     .focus_visible(move |style| style.shadow(vec![ring]))
+                    .cursor_pointer()
+                    .on_click({
+                        let state = state.clone();
+                        move |_, _, cx| {
+                            state.update(cx, |state, cx| {
+                                state.pinned = if state.pinned == Some(ix) {
+                                    None
+                                } else {
+                                    Some(ix)
+                                };
+                                cx.notify();
+                            })
+                        }
+                    })
                     .when(faded, |this| this.opacity(0.45))
                     .on_hover({
                         let state = state.clone();
@@ -681,6 +704,19 @@ impl RenderOnce for PlannedVsActualTimeline {
             .id(self.id.clone())
             .role(Role::Group)
             .aria_label(summary)
+            .on_key_down({
+                let state = state.clone();
+                move |event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key != "escape" || pinned.is_none() {
+                        return;
+                    }
+                    state.update(cx, |state, cx| {
+                        state.pinned = None;
+                        cx.notify();
+                    });
+                    cx.stop_propagation();
+                }
+            })
             .w_full()
             .max_w(px(820.))
             .rounded(radius_lg)
