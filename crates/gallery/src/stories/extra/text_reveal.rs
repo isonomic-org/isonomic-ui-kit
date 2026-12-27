@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use crate::Story;
-use isonomic_ui::component::button::{Button, ButtonVariants as _};
-use isonomic_ui::component::{ActiveTheme as _, TextRole as _, h_flex, v_flex};
+use isonomic_ui::component::button::Button;
+use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render,
     SharedString, Styled as _, Window, div, px,
@@ -47,35 +47,44 @@ impl Render for TextRevealStory {
         let id = |name: &str| SharedString::from(format!("{name}-{round}"));
         let view = cx.entity();
         v_flex()
-            .gap_6()
-            .max_w(px(560.))
+            .w_full()
+            .items_center()
+            .py_16()
             .child(
                 div()
-                    .text_size(px(32.))
-                    .line_height(px(40.))
+                    .max_w(px(400.))
+                    .text_size(px(44.))
+                    .line_height(px(48.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(cx.theme().foreground)
-                    .child(TextReveal::new(
-                        id("reveal-words"),
-                        "Every change, reviewed before it ships.",
-                    )),
-            )
-            .child(
-                div()
-                    .text_body()
-                    .text_color(cx.theme().muted_foreground)
                     .child(
-                        TextReveal::new(id("reveal-letters"), "Quietly, one letter at a time.")
-                            .by(RevealBy::Char)
-                            .stagger(Duration::from_millis(18))
-                            .delay(Duration::from_millis(200))
-                            .duration(Duration::from_millis(500)),
+                        TextReveal::new(id("reveal-words"), "Every change, reviewed first.")
+                            .justify_center(),
                     ),
             )
             .child(
-                h_flex().child(
+                div()
+                    .mt_4()
+                    .max_w(px(460.))
+                    .text_base()
+                    .line_height(px(24.))
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        TextReveal::new(
+                            id("reveal-letters"),
+                            "Each letter fades in and rises into place, so a line reads like it is being typed.",
+                        )
+                        .justify_center()
+                        .by(RevealBy::Char)
+                        .stagger(Duration::from_millis(12))
+                        .delay(Duration::from_millis(200))
+                        .duration(Duration::from_millis(500)),
+                    ),
+            )
+            .child(
+                h_flex().mt_8().child(
                     Button::new("reveal-replay")
-                        .ghost()
+                        .outline()
                         .label("Replay")
                         .on_click(move |_, _, cx| {
                             view.update(cx, |this, cx| {
