@@ -19,15 +19,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::base::motion::transition;
+use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::checkbox::Checkbox;
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
-use isonomic_ui::component::tab::{Tab, TabBar};
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, look, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, PressTintExt as _, Sizable as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
@@ -36,7 +35,7 @@ use isonomic_ui::{
     Subscription, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{ease_out, over};
+use crate::common::{KeyStopExt as _, ease_out, over};
 
 /// Below this width the parties stack and the side columns hide.
 const NARROW: f32 = 560.;
@@ -1113,29 +1112,72 @@ impl Render for InvoiceCredit {
                     .justify_between()
                     .gap(px(8.))
                     .child(
-                        TabBar::new(self.key("switch"))
-                            .segmented()
-                            .small()
-                            .selected_index(if sheet_now == Sheet::Credit { 1 } else { 0 })
-                            .children([
-                                Tab::new().label("Invoice"),
-                                Tab::new().label("Credit note"),
-                            ])
-                            .on_click(move |ix: &usize, _, cx| {
-                                let sheet = if *ix == 1 {
-                                    Sheet::Credit
-                                } else {
-                                    Sheet::Invoice
-                                };
-                                _ = entity.update(cx, |this, cx| this.set_sheet(sheet, cx));
-                            }),
+                        h_flex()
+                            .id(self.key("switch"))
+                            .role(Role::TabList)
+                            .aria_label("Sheet")
+                            .gap(px(2.))
+                            .p(px(2.))
+                            .rounded(px(8.))
+                            .bg(look::ink::wash(cx))
+                            .on_key_down({
+                                let entity = entity.clone();
+                                move |ev: &KeyDownEvent, _, cx| {
+                                    let sheet = match ev.keystroke.key.as_str() {
+                                        "left" | "home" => Sheet::Invoice,
+                                        "right" | "end" => Sheet::Credit,
+                                        _ => return,
+                                    };
+                                    cx.stop_propagation();
+                                    _ = entity.update(cx, |this, cx| this.set_sheet(sheet, cx));
+                                }
+                            })
+                            .children(
+                                [
+                                    (Sheet::Invoice, "Invoice", "sheet-invoice"),
+                                    (Sheet::Credit, "Credit note", "sheet-credit"),
+                                ]
+                                .into_iter()
+                                .map(|(sheet, label, key)| {
+                                    let on = sheet_now == sheet;
+                                    let entity = entity.clone();
+                                    div()
+                                        .id(self.key(key))
+                                        .role(Role::Tab)
+                                        .aria_label(label)
+                                        .aria_selected(on)
+                                        .h(px(26.))
+                                        .px(px(14.))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(6.))
+                                        .text_caption()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .when(on, |d| {
+                                            d.bg(fill)
+                                                .shadow(look::surface::knob(cx))
+                                                .text_color(look::ink::strong(cx))
+                                                .press_tint_on(fill, cx)
+                                        })
+                                        .when(!on, |d| {
+                                            d.text_color(look::ink::subtle(cx)).press_tint(cx)
+                                        })
+                                        .key_stop(cx)
+                                        .pressable(true)
+                                        .on_click(move |_, _, cx| {
+                                            _ = entity
+                                                .update(cx, |this, cx| this.set_sheet(sheet, cx));
+                                        })
+                                        .child(label)
+                                }),
+                            ),
                     )
                     .child(
                         h_flex()
                             .gap(px(4.))
                             .child(
                                 Button::new(self.key("pdf"))
-                                    .ghost()
+                                    .outline()
                                     .small()
                                     .icon(Icon::new(AssetIcon::Download))
                                     .label("PDF")
@@ -1146,7 +1188,7 @@ impl Render for InvoiceCredit {
                             .when(sheet_now == Sheet::Invoice && !narrow, |d| {
                                 d.child(
                                     Button::new(self.key("credit"))
-                                        .ghost()
+                                        .outline()
                                         .small()
                                         .icon(Icon::new(AssetIcon::Undo))
                                         .label("Credit invoice")
