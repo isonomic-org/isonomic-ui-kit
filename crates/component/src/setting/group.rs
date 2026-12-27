@@ -169,7 +169,8 @@ impl SettingGroup {
                         }),
                 )
             })
-            .gap_4()
+            // A card sits 12 px under its heading.
+            .map(|this| if card { this.gap_3() } else { this.gap_4() })
             // Rows stand 60 px tall with no rule between them; on a card they
             // fill it edge to edge, 16 px in at the start and 12 px at the end.
             .content_style({
