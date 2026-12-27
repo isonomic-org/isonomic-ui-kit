@@ -777,7 +777,9 @@ impl AgentOrgChart {
                 .escalations
                 .iter()
                 .any(|esc| esc.from.as_ref() == node.id.as_ref());
-        let focused = self.focus.is_focused(window) && self.cursor == ix;
+        // The ring marks the keyboard cursor, so a click alone draws none.
+        let focused =
+            self.focus.is_focused(window) && window.last_input_was_keyboard() && self.cursor == ix;
         let on = lit.contains(&ix);
         let dim = !lit.is_empty() && !on;
         let fade = transition(

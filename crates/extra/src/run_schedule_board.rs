@@ -450,10 +450,10 @@ impl RenderOnce for RunScheduleBoard {
                         return;
                     }
                     let key = event.keystroke.key.as_str();
-                    if let Some(to) = key_move(&all, &moved, key, days, hours, cap) {
-                        if let Some(place) = &place {
-                            place(&moved, to, window, cx);
-                        }
+                    if let Some(to) = key_move(&all, &moved, key, days, hours, cap)
+                        && let Some(place) = &place
+                    {
+                        place(&moved, to, window, cx);
                         cx.stop_propagation();
                     }
                 })

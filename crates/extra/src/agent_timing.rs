@@ -907,8 +907,13 @@ impl RenderOnce for AgentTiming {
                     let key = event.keystroke.key.as_str();
                     let changed = ui.update(cx, |ui, cx| {
                         let at = ui.focused.filter(|ix| *ix < steps_keys.len());
+                        // A hovered step keeps its card up, so hiding then
+                        // changes nothing on screen.
+                        let hovered = ui.hovered.filter(|ix| *ix < steps_keys.len());
                         match (key, at) {
-                            ("escape", _) if !ui.hidden && ui.focused.is_some() => ui.hidden = true,
+                            ("escape", Some(_)) if !ui.hidden && hovered.is_none() => {
+                                ui.hidden = true
+                            }
                             ("escape", _) => return false,
                             (_, None)
                                 if !steps_keys.is_empty()

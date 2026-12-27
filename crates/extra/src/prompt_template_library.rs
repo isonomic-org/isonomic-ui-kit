@@ -657,6 +657,14 @@ impl Render for PromptTemplateLibrary {
                     .cursor_text()
                     .hover(move |style| style.bg(wash))
                     .active(move |style| style.bg(held))
+                    .role(Role::Group)
+                    .aria_label("Search templates")
+                    .on_click({
+                        let search = self.search.clone();
+                        move |_, window, cx| {
+                            search.update(cx, |search, cx| search.focus(window, cx));
+                        }
+                    })
                     .child(Icon::new(IconName::Search).xsmall().text_color(quiet))
                     .child(
                         div()

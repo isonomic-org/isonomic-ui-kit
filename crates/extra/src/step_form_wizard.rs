@@ -1089,6 +1089,14 @@ impl Render for StepFormWizard {
                                 .id(SharedString::from(format!("wizard-field-{}", field.name)))
                                 .cursor_text()
                                 .press_tint(cx)
+                                .role(Role::Group)
+                                .aria_label(field.label.clone())
+                                .on_click({
+                                    let input = input.clone();
+                                    move |_, window, cx| {
+                                        input.update(cx, |input, cx| input.focus(window, cx));
+                                    }
+                                })
                                 .h(px(34.))
                                 .px_3()
                                 .rounded(radius)
@@ -1120,6 +1128,14 @@ impl Render for StepFormWizard {
                                 .id(SharedString::from(format!("wizard-field-{}", field.name)))
                                 .cursor_text()
                                 .press_tint(cx)
+                                .role(Role::Group)
+                                .aria_label(field.label.clone())
+                                .on_click({
+                                    let input = input.clone();
+                                    move |_, window, cx| {
+                                        input.update(cx, |input, cx| input.focus(window, cx));
+                                    }
+                                })
                                 .flex_wrap()
                                 .gap_1()
                                 .min_h(px(34.))

@@ -692,6 +692,9 @@ impl Render for RunSteeringPanel {
                             "end" => last,
                             _ => return,
                         };
+                        if to == ix {
+                            return;
+                        }
                         window.focus(&step_focus[to], cx);
                         cx.stop_propagation();
                     }

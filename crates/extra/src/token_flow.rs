@@ -1311,14 +1311,23 @@ impl RenderOnce for TokenFlow {
                         let mut moved = None;
                         match (key, at) {
                             ("escape", _) => {
-                                if !ui.open && ui.focused.is_none() && ui.hovered.is_none() {
+                                // A focused card stays lit, so only an open
+                                // detail, a hover or a remembered card that is
+                                // drawn without focus counts as a change.
+                                let valid = |n: &(usize, usize)| n.1 < cards_at[n.0].len();
+                                let remembered = ui.focused.filter(valid);
+                                let changes = (ui.open && at.is_some())
+                                    || ui.hovered.filter(valid).is_some()
+                                    || (on_card.is_none() && remembered.is_some());
+                                if !changes {
                                     return None;
                                 }
                                 ui.open = false;
                                 ui.focused = None;
                                 ui.hovered = None;
                             }
-                            ("enter" | "space", Some(at)) => {
+                            // On a card, its own keyboard click toggles it.
+                            ("enter" | "space", Some(at)) if on_card.is_none() => {
                                 ui.focused = Some(at);
                                 ui.open = !ui.open;
                             }

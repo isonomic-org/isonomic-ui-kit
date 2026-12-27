@@ -300,14 +300,6 @@ impl RenderOnce for BackgroundTasksPill {
                     toggle(window, cx);
                 }
             })
-            .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if open && event.keystroke.key == "escape" {
-                    if let Some(close) = &close {
-                        close(window, cx);
-                    }
-                    cx.stop_propagation();
-                }
-            })
             .map(|this| {
                 if segments.is_empty() {
                     this.child(
@@ -475,6 +467,16 @@ impl RenderOnce for BackgroundTasksPill {
             .id(self.id.clone())
             .relative()
             .flex_none()
+            // On the root, so Escape from a task row in the panel closes it too.
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if open
+                    && event.keystroke.key == "escape"
+                    && let Some(close) = &close
+                {
+                    close(window, cx);
+                    cx.stop_propagation();
+                }
+            })
             .child(pill)
             .children(panel)
             .refine_style(&self.style)
