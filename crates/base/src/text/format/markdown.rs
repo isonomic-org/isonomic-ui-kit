@@ -72,7 +72,7 @@ fn plain_text_root(source: &str) -> Node {
             column,
             start,
             line_no,
-            column + text.chars().count(),
+            column + text.len(),
             start + text.len(),
         );
         children.push(Node::Paragraph(mdast::Paragraph {
