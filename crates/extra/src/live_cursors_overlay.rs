@@ -451,6 +451,24 @@ impl RenderOnce for LiveCursorsOverlay {
                     }
                 })
         };
+        // Suggestions the table view or an out-of-range mark can't show one
+        // by one can still all be turned down at once.
+        let reject_all = {
+            let handler = self.on_resolve.clone();
+            let ids: Vec<SharedString> = self.suggestions.iter().map(|s| s.id.clone()).collect();
+            Button::new((self.id.clone(), "reject-all"))
+                .ghost()
+                .small()
+                .label("Reject all")
+                .disabled(ids.is_empty())
+                .on_click(move |_, window, cx| {
+                    if let Some(handler) = &handler {
+                        for id in &ids {
+                            handler(id, false, window, cx);
+                        }
+                    }
+                })
+        };
         let bar = h_flex()
             .gap_2()
             .pl_4()
@@ -480,6 +498,7 @@ impl RenderOnce for LiveCursorsOverlay {
                     .clone()
                     .map(|cost| div().flex_none().text_label_small().child(cost)),
             )
+            .child(reject_all)
             .child(accept_all);
         let tabs = (!self.table.is_empty()).then(|| {
             h_flex()
