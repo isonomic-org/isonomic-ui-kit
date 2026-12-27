@@ -21,8 +21,7 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, ThemeStyled as _, avatar::Avatar,
-    h_flex, look, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _, avatar::Avatar, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Context, ElementId, EventEmitter, FocusHandle,
@@ -1264,35 +1263,37 @@ impl VoiceCallMonitor {
                         p50(&self.turns).map(|p| stat(AssetIcon::Meter, format!("P50 {}", ms(p)))),
                     ),
             )
-            .child(
-                h_flex()
-                    .ml_auto()
-                    .flex_none()
-                    .gap(px(6.))
-                    .child(
-                        Button::new(self.key("pause"))
-                            .small()
-                            .outline()
-                            .disabled(ended)
-                            .toggled(self.paused)
-                            .icon(Icon::new(if self.paused {
-                                AssetIcon::Play
-                            } else {
-                                AssetIcon::Pause
-                            }))
-                            .label(if self.paused { "Resume" } else { "Pause" })
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
-                    )
-                    .child(
-                        Button::new(self.key("barge"))
-                            .small()
-                            .primary()
-                            .disabled(ended)
-                            .icon(Icon::new(AssetIcon::Microphone))
-                            .label("Barge in")
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(VoiceEvent::BargeIn))),
-                    ),
-            )
+            // An ended call has nothing to pause or cut into, so its
+            // controls leave rather than sit there greyed out.
+            .when(!ended, |this| {
+                this.child(
+                    h_flex()
+                        .ml_auto()
+                        .flex_none()
+                        .gap(px(6.))
+                        .child(
+                            Button::new(self.key("pause"))
+                                .small()
+                                .outline()
+                                .toggled(self.paused)
+                                .icon(Icon::new(if self.paused {
+                                    AssetIcon::Play
+                                } else {
+                                    AssetIcon::Pause
+                                }))
+                                .label(if self.paused { "Resume" } else { "Pause" })
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
+                        )
+                        .child(
+                            Button::new(self.key("barge"))
+                                .small()
+                                .primary()
+                                .icon(Icon::new(AssetIcon::Microphone))
+                                .label("Barge in")
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(VoiceEvent::BargeIn))),
+                        ),
+                )
+            })
             .into_any_element()
     }
 }
