@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnyElement, App, Context, DismissEvent, Element, ElementId, Entity, FocusHandle,
     Focusable, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
-    RenderOnce, SharedString, Styled, Window, prelude::FluentBuilder,
+    RenderOnce, SharedString, StyleRefinement, Styled, Window, prelude::FluentBuilder,
 };
 
 use crate::{Selectable, button::Button, menu::PopupMenu, popover::Popover};
@@ -42,6 +42,7 @@ pub struct DropdownMenuPopover<T: Selectable + IntoElement + 'static> {
     trigger: T,
     builder: Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>,
     on_open_change: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
+    trigger_style: Option<StyleRefinement>,
 }
 
 impl<T> DropdownMenuPopover<T>
@@ -60,7 +61,15 @@ where
             trigger,
             builder: Rc::new(builder),
             on_open_change: None,
+            trigger_style: None,
         }
+    }
+
+    /// Style the box the trigger sits in, as the parent lays it out: for
+    /// example `min_w_0` so a trigger with a truncating label can shrink.
+    pub fn trigger_style(mut self, style: StyleRefinement) -> Self {
+        self.trigger_style = Some(style);
+        self
     }
 
     /// Set the anchor corner for the dropdown menu popover.
@@ -117,6 +126,7 @@ where
             .overlay_closable(false)
             .trigger(self.trigger)
             .anchor(self.anchor)
+            .when_some(self.trigger_style, |this, style| this.trigger_style(style))
             .when_some(self.on_open_change, |this, callback| {
                 this.on_open_change(move |open, window, cx| callback(open, window, cx))
             })
