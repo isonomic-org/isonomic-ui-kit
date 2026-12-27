@@ -27,7 +27,7 @@ use isonomic_ui::component::{
     checkbox::Checkbox,
     h_flex,
     input::{Input, InputEvent, InputState},
-    look, v_flex,
+    look, press_fills, v_flex,
 };
 use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
@@ -697,6 +697,8 @@ impl Render for QuestionCard {
         let fades: Vec<f32> = (0..rows.len())
             .map(|ix| look::hover_fade(("row", ix), self.hovered == Some(ix), window, cx))
             .collect();
+        let (_, held) = press_fills(chip, cx);
+        let keyboard = window.last_input_was_keyboard();
         let mut row_elements = Vec::new();
         for (ix, row) in rows.iter().enumerate() {
             let answer = row.answer.clone();
@@ -754,7 +756,11 @@ impl Render for QuestionCard {
                 .cursor_pointer()
                 .rounded(radius + px(2.))
                 .bg(look::mix(chip.opacity(0.), chip, fades[ix]))
-                .when(focused, |this| this.bg(chip).focus_ring_style(window, cx))
+                .active(move |style| style.bg(held))
+                .when(focused, |this| this.bg(chip))
+                .when(focused && keyboard, |this| {
+                    this.focus_ring_style(window, cx)
+                })
                 .on_hover(cx.listener(move |this, over: &bool, _, cx| {
                     let next = if *over {
                         Some(ix)

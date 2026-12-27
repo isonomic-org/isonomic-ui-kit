@@ -179,6 +179,9 @@ pub struct PlanEditor {
     cancellable: bool,
     focus: FocusHandle,
     selected: Option<usize>,
+    /// Escape took the keyboard's step pick away; it comes back once focus
+    /// leaves the plan and returns.
+    picked_away: bool,
     renaming: Option<SharedString>,
     rename: Entity<InputState>,
     add: Entity<InputState>,
@@ -227,8 +230,9 @@ impl PlanEditor {
             steps: Vec::new(),
             phase: PlanPhase::Review,
             cancellable: false,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             selected: None,
+            picked_away: false,
             renaming: None,
             rename,
             add,
@@ -468,6 +472,15 @@ impl PlanEditor {
         if !self.focus.is_focused(window) || self.steps.is_empty() {
             return;
         }
+        if key == "escape" {
+            // Escape lets go of the picked step; with none picked it passes on.
+            if self.selected.take().is_some() {
+                self.picked_away = true;
+                cx.stop_propagation();
+                cx.notify();
+            }
+            return;
+        }
         let last = self.steps.len() - 1;
         let at = self.selected.unwrap_or(0).min(last);
         let alt = event.keystroke.modifiers.alt;
@@ -573,7 +586,20 @@ impl Render for PlanEditor {
         let mono = theme.mono_font_family.clone();
 
         let review = self.phase == PlanPhase::Review;
+        let keyboard = window.last_input_was_keyboard();
         let on_rows = self.focus.is_focused(window);
+        // Arriving from the keyboard picks the first step, so the arrows,
+        // Enter and Delete have something to act on that can be seen.
+        if !on_rows {
+            self.picked_away = false;
+        } else if review
+            && self.selected.is_none()
+            && !self.picked_away
+            && !self.steps.is_empty()
+            && window.last_input_was_keyboard()
+        {
+            self.selected = Some(0);
+        }
         let done = self
             .steps
             .iter()
@@ -675,12 +701,7 @@ impl Render for PlanEditor {
                         if is_renaming {
                             this.child(Input::new(&self.rename).small())
                         } else {
-                            this.child(
-                                div()
-                                    .font_medium()
-                                    .text_color(title_ink)
-                                    .child(step.title.clone()),
-                            )
+                            this.child(div().text_color(title_ink).child(step.title.clone()))
                         }
                     })
                     .when(step.detail.is_some() || step.tool.is_some(), |this| {
@@ -689,7 +710,7 @@ impl Render for PlanEditor {
                                 .flex_wrap()
                                 .gap_x_1p5()
                                 .gap_y_0p5()
-                                .text_caption()
+                                .text_size(px(13.5))
                                 .text_color(quiet)
                                 .children(step.detail.clone())
                                 .children(step.tool.clone().map(|tool| {
@@ -757,7 +778,11 @@ impl Render for PlanEditor {
                                 .px_0p5()
                                 .cursor_grab()
                                 .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-                                .child(grip(quiet.opacity(if is_selected { 0.9 } else { 0.4 }))),
+                                .child(grip(quiet.opacity(if is_selected {
+                                    0.9
+                                } else {
+                                    0.5 * hover_fade
+                                }))),
                         )
                     })
                     .child(
@@ -771,15 +796,24 @@ impl Render for PlanEditor {
                     .child(body)
                     .map(|this| {
                         if review {
+                            // The remove button shows on hover and on the
+                            // picked step; from the keyboard it always shows.
+                            let shown = if is_selected || keyboard {
+                                1.
+                            } else {
+                                hover_fade
+                            };
                             this.child(
-                                Button::new(("remove", ix))
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(IconName::Close)
-                                    .accessibility_label(format!("Remove {}", step.title))
-                                    .on_click(
-                                        cx.listener(move |this, _, _, cx| this.remove(ix, cx)),
-                                    ),
+                                div().flex_none().opacity(shown).child(
+                                    Button::new(("remove", ix))
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::Close)
+                                        .accessibility_label(format!("Remove {}", step.title))
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| this.remove(ix, cx)),
+                                        ),
+                                ),
                             )
                         } else {
                             this.child(
@@ -820,7 +854,7 @@ impl Render for PlanEditor {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_caption()
+                        .text_size(px(14.))
                         .text_color(quiet)
                         .child("Drag to move, Enter to rename"),
                 )
@@ -828,7 +862,6 @@ impl Render for PlanEditor {
                     this.child(
                         Button::new("plan-cancel")
                             .ghost()
-                            .small()
                             .label("Cancel")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PlanEditorEvent::Cancel))),
                     )
@@ -836,9 +869,13 @@ impl Render for PlanEditor {
                 .child(
                     Button::new("plan-run")
                         .primary()
-                        .small()
-                        .icon(IconName::Play)
-                        .label("Run plan")
+                        .accessibility_label("Run plan")
+                        .child(
+                            h_flex()
+                                .gap_1p5()
+                                .child("Run plan")
+                                .child(Icon::new(IconName::Play).xsmall()),
+                        )
                         .disabled(self.steps.is_empty())
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.renaming = None;
@@ -896,11 +933,12 @@ impl Render for PlanEditor {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .w_full()
-            .max_w(px(460.))
+            .max_w(px(444.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
             .text_body()
+            .text_size(px(15.))
             .line_height(relative(1.4))
             .shadow(resting_shadow(cx))
             .child(
@@ -912,14 +950,28 @@ impl Render for PlanEditor {
                     .child(
                         h_flex()
                             .gap_1p5()
-                            .text_caption()
+                            .text_size(px(14.))
                             .text_color(quiet)
-                            .child(Icon::new(IconName::Menu).xsmall())
+                            .child(Icon::new(IconName::Menu).small())
                             .child(format!("Plan, {}", steps_words(total)))
                             .child(div().flex_1())
-                            .when(review, |this| this.children(self.estimate.clone())),
+                            .when_some(
+                                self.estimate.clone().filter(|_| review),
+                                |this, estimate| {
+                                    this.child(
+                                        Icon::new(isonomic_ui::assets::IconName::Time).small(),
+                                    )
+                                    .child(estimate)
+                                },
+                            ),
                     )
-                    .child(div().text_base().font_medium().child(self.title.clone())),
+                    .child(
+                        div()
+                            .text_size(px(17.))
+                            .line_height(px(26.))
+                            .font_medium()
+                            .child(self.title.clone()),
+                    ),
             )
             .child(
                 v_flex()
