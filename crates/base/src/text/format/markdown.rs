@@ -22,13 +22,78 @@ use crate::text::{
 /// Parse Markdown into a tree of nodes.
 pub(crate) fn parse(source: &str, cx: &mut NodeContext) -> Result<ParsedDocument, SharedString> {
     let options = cx.markdown_extensions.parse_options();
-    let mut root =
-        markdown::to_mdast(source, &options).map_err(|e| SharedString::from(e.to_string()))?;
+    let mut root = match to_mdast_guarded(source, &options) {
+        Some(parsed) => parsed.map_err(|e| SharedString::from(e.to_string()))?,
+        None => plain_text_root(source),
+    };
     let mut prose = options;
     prose.constructs.math_text = false;
     prose.constructs.math_flow = false;
     flatten_unclaimed_math(&mut root, source, &prose, cx);
     Ok(ast_to_document(source, root, cx))
+}
+
+/// Runs the Markdown parser, turning a panic inside it into `None`.
+///
+/// The parser has inputs it cannot handle and panics on instead of returning
+/// an error. One is a list item whose first line opens a code fence followed
+/// by an ordered item ("- ```sh" then "1. next"), which hits an
+/// `unreachable!` in the parser. Text views show model output and saved
+/// chats, so such text must never take the app down, and it must not crash
+/// again every time the same chat is opened.
+fn to_mdast_guarded(
+    source: &str,
+    options: &ParseOptions,
+) -> Option<Result<Node, markdown::message::Message>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        markdown::to_mdast(source, options)
+    }))
+    .ok()
+}
+
+/// A root holding the source as plain paragraphs, one per non-empty line,
+/// with positions that map back into the source. Used when the parser cannot
+/// read the source, so the text still shows and stays selectable.
+fn plain_text_root(source: &str) -> Node {
+    let mut children = Vec::new();
+    let mut offset = 0;
+    for (ix, raw) in source.split_inclusive('\n').enumerate() {
+        let line = raw.trim_end_matches(['\n', '\r']);
+        let start = offset + (line.len() - line.trim_start().len());
+        let text = line.trim();
+        offset += raw.len();
+        if text.is_empty() {
+            continue;
+        }
+        let line_no = ix + 1;
+        let column = start - (offset - raw.len()) + 1;
+        let position = markdown::unist::Position::new(
+            line_no,
+            column,
+            start,
+            line_no,
+            column + text.chars().count(),
+            start + text.len(),
+        );
+        children.push(Node::Paragraph(mdast::Paragraph {
+            children: vec![Node::Text(mdast::Text {
+                value: text.to_string(),
+                position: Some(position.clone()),
+            })],
+            position: Some(position),
+        }));
+    }
+    Node::Root(mdast::Root {
+        children,
+        position: Some(markdown::unist::Position::new(
+            1,
+            1,
+            0,
+            source.lines().count().max(1),
+            1,
+            source.len(),
+        )),
+    })
 }
 
 /// Math parsing is on by default, so prose that merely contains two dollar
@@ -78,7 +143,7 @@ fn reparse_as_prose(node: &Node, source: &str, options: &ParseOptions) -> Option
     if !may_hold_inline_markup(literal) {
         return None;
     }
-    let Ok(Node::Root(mut root)) = markdown::to_mdast(literal, options) else {
+    let Some(Ok(Node::Root(mut root))) = to_mdast_guarded(literal, options) else {
         return None;
     };
     let [Node::Paragraph(paragraph)] = root.children.as_mut_slice() else {
@@ -1450,6 +1515,27 @@ mod tests {
     use gpui::ParentElement;
 
     use crate::text::{MarkdownExtensions, MarkdownNode, MarkdownPlugin};
+
+    /// Issue 702: a list item opening a code fence, then an ordered item,
+    /// panics inside the Markdown parser. The text view must show the text
+    /// instead of crashing the app.
+    #[test]
+    fn parser_panic_falls_back_to_plain_text() {
+        for source in [
+            "- ```sh\n1. next",
+            "- ```sh\n1. next\n",
+            "Intro\n\n- ```sh\n1. next\n\nAfter\n",
+        ] {
+            let document = parse(source, &mut NodeContext::default())
+                .unwrap_or_else(|err| panic!("{source:?} failed to parse: {err}"));
+            assert_eq!(document.source.as_ref(), source);
+            let texts: Vec<String> = document.blocks.iter().map(BlockNode::text).collect();
+            assert!(
+                texts.iter().any(|text| text.contains("next")),
+                "{source:?} lost its text: {texts:?}"
+            );
+        }
+    }
 
     fn first_paragraph(block: &BlockNode) -> Option<&Paragraph> {
         match block {
