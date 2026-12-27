@@ -194,6 +194,118 @@ fn shift_positions(node: &mut Node, origin: &Point) {
     }
 }
 
+/// The HTML tags Markdown text may hold that are drawn: as formatting, as
+/// the block they make, or as the words inside them.
+const DRAWN_HTML_TAGS: &[&str] = &[
+    "a",
+    "abbr",
+    "address",
+    "article",
+    "aside",
+    "b",
+    "blockquote",
+    "body",
+    "br",
+    "center",
+    "cite",
+    "code",
+    "dd",
+    "del",
+    "details",
+    "dfn",
+    "dialog",
+    "div",
+    "dl",
+    "dt",
+    "em",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "font",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "html",
+    "i",
+    "img",
+    "ins",
+    "kbd",
+    "li",
+    "main",
+    "mark",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "q",
+    "s",
+    "samp",
+    "section",
+    "small",
+    "span",
+    "strike",
+    "strong",
+    "sub",
+    "summary",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "time",
+    "tr",
+    "u",
+    "ul",
+    "var",
+    "wbr",
+];
+
+/// Whether a piece of HTML in Markdown text is shown as the text it is
+/// written in, rather than drawn.
+///
+/// The view draws the tags it knows. Any other tag (`<script>`, `<iframe>`,
+/// `<custom-tag>`) would be left out without a word, which hides that
+/// something is there, so the whole piece is shown as plain text instead.
+/// Nothing in it runs or is fetched either way. A comment stays hidden, as
+/// a Markdown author means it to.
+fn html_shows_as_text(html: &str) -> bool {
+    let mut rest = html;
+    while let Some(start) = rest.find('<') {
+        rest = &rest[start + 1..];
+        if let Some(comment) = rest.strip_prefix("!--") {
+            match comment.find("-->") {
+                Some(end) => rest = &comment[end + 3..],
+                None => return true,
+            }
+            continue;
+        }
+        if rest.starts_with(['!', '?']) {
+            return true;
+        }
+        let name = rest.strip_prefix('/').unwrap_or(rest);
+        let len = name
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .unwrap_or(name.len());
+        let name = &name[..len];
+        if name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && !DRAWN_HTML_TAGS
+                .iter()
+                .any(|tag| tag.eq_ignore_ascii_case(name))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 enum InlineGroup<'a> {
     Node(&'a Node),
     Marked(TextMark, &'a [Node]),
@@ -1090,6 +1202,10 @@ fn parse_paragraph(
                     .marks(vec![(0..text.len(), TextMark::default())]),
             );
         }
+        Node::Html(val) if html_shows_as_text(&val.value) => {
+            text = val.value.clone();
+            paragraph.push(mapped_inline(source, text.clone(), node, cx));
+        }
         Node::Html(val) => match super::html::parse(&val.value, cx) {
             Ok(el) => {
                 if let Some(inline_text) =
@@ -1416,6 +1532,11 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
                 CodeBlock::new(val.value.into(), None, span).source_segments(segments),
             )
         }
+        Node::Html(val) if html_shows_as_text(&val.value) => {
+            let mut paragraph = Paragraph::new(val.value);
+            paragraph.span = new_span(val.position, cx);
+            BlockNode::Paragraph(paragraph)
+        }
         Node::Html(val) => match super::html::parse(&val.value, cx) {
             Ok(el) => BlockNode::Root {
                 children: Arc::unwrap_or_clone(el.blocks),
@@ -1519,6 +1640,37 @@ mod tests {
     /// Issue 702: a list item opening a code fence, then an ordered item,
     /// panics inside the Markdown parser. The text view must show the text
     /// instead of crashing the app.
+    /// Issue 627: HTML the view does not draw is shown as the text it is
+    /// written in, not left out; HTML it draws is drawn as before.
+    #[test]
+    fn html_that_is_not_drawn_is_shown_as_text() {
+        for (source, shown) in [
+            ("<script>alert(1)</script>", "<script>alert(1)</script>"),
+            (
+                "Use <script>alert(1)</script> here",
+                "Use <script>alert(1)</script> here",
+            ),
+            ("<iframe src=\"x\"></iframe>", "<iframe src=\"x\"></iframe>"),
+            ("<style>p{}</style>", "<style>p{}</style>"),
+            ("x <custom-tag> y", "x <custom-tag> y"),
+            (
+                "<div>hi <video src=\"a\"></video></div>",
+                "<div>hi <video src=\"a\"></video></div>",
+            ),
+            ("<b>bold</b> and <i>it</i>", "bold and it"),
+            ("a <kbd>x</kbd> b", "a x b"),
+            ("<div>hi</div>", "hi"),
+            ("x <!-- note --> y", "x y"),
+        ] {
+            let document = parse(source, &mut NodeContext::default()).unwrap();
+            let text: Vec<String> = document.blocks.iter().map(BlockNode::text).collect();
+            assert_eq!(text.join("\n").trim(), shown, "{source:?}");
+        }
+        // Inside a code block nothing changes.
+        let document = parse("```\n<script>x</script>\n```", &mut NodeContext::default()).unwrap();
+        assert!(first_code_block(&document.blocks[0]).is_some());
+    }
+
     #[test]
     fn parser_panic_falls_back_to_plain_text() {
         for source in [

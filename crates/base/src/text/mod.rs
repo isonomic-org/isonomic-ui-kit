@@ -9,6 +9,8 @@ mod bidi_wrap_tests;
 mod block_surface_tests;
 #[cfg(test)]
 mod code_fence_tests;
+#[cfg(test)]
+mod contained_tests;
 mod document;
 pub mod editor_host;
 mod editor_seam;

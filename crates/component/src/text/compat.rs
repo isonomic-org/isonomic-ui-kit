@@ -111,6 +111,19 @@ impl TextView {
             table_lead_cell: None,
         }
     }
+    /// Load images the text names by address as well as `data:` images.
+    /// Off by default; see the base text view's `remote_images`.
+    pub fn remote_images(mut self, remote_images: bool) -> Self {
+        self.inner = self.inner.remote_images(remote_images);
+        self
+    }
+    /// Open every link on a click, whatever its scheme. Without it only
+    /// `https:`, `http:` and `mailto:` links open; see the base text view's
+    /// `open_any_link`.
+    pub fn open_any_link(mut self) -> Self {
+        self.inner = self.inner.open_any_link();
+        self
+    }
     /// Overrides the source of every document image, including embedded data URLs.
     ///
     /// Used for both rendering and intrinsic-size measurement. The returned source
@@ -283,7 +296,8 @@ impl TextView {
         self.inner = self.inner.table_actions(f);
         self
     }
-    /// Handles link clicks instead of opening the URL.
+    /// Handles link clicks instead of opening the URL. Without a handler only
+    /// `https:`, `http:` and `mailto:` links open.
     pub fn on_link_click<F>(mut self, f: F) -> Self
     where
         F: Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
