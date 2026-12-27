@@ -24,7 +24,7 @@ use isonomic_ui::{
 };
 
 use crate::common::{
-    ease, ease_out, hover_state, over, paint_tick, panel, resting_shadow, shell, track_hover,
+    ease, ease_out, hover_state, over, paint_tick, panel, resting_shadow, track_hover,
 };
 
 /// A group of options that filter by the same thing, such as "Stage".
@@ -312,6 +312,7 @@ impl RenderOnce for FilterMenu {
         let ink = look::ink::strong(cx);
         let quiet = cx.theme().muted_foreground;
         let wash = look::ink::wash(cx);
+        let hairline = look::ink::hairline(cx);
         let box_rest = cx.theme().input;
         let on_ink = cx.theme().background;
         let radius = cx.theme().radius;
@@ -525,7 +526,12 @@ impl RenderOnce for FilterMenu {
                         .text_color(quiet)
                         .rotate(percentage(turn)),
                 )
-                .child(div().font_medium().child(group.label.clone()))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .line_height(px(20.))
+                        .child(group.label.clone()),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -627,8 +633,9 @@ impl RenderOnce for FilterMenu {
             h_flex()
                 .justify_between()
                 .px_3()
-                .pt_2()
-                .pb_1()
+                .py_2()
+                .border_t_1()
+                .border_color(hairline)
                 .text_caption()
                 .text_color(quiet)
                 .child(
@@ -646,21 +653,26 @@ impl RenderOnce for FilterMenu {
                 )
         });
 
-        shell(cx)
+        // One flat card: the header and its chips, a rule, the groups, and
+        // the key hints under another rule.
+        panel(cx)
             .id(self.id.clone())
+            .v_flex()
+            .overflow_hidden()
             .max_w(px(432.))
             .text_color(ink)
             .text_body()
             .line_height(relative(1.45))
             .child(
-                panel(cx)
-                    .v_flex()
+                v_flex()
                     .child(
                         v_flex()
                             .gap_2()
                             .px_4()
                             .pt_3()
-                            .pb_2()
+                            .pb_3()
+                            .border_b_1()
+                            .border_color(hairline)
                             .child(
                                 h_flex()
                                     .justify_between()
