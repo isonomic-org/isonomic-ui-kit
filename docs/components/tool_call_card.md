@@ -157,7 +157,7 @@ all button to see the rest.
 | --- | --- | --- | --- |
 | `ToolCallGroup::new` | `impl Into<ElementId>` | none | An empty group, folded shut. Its line shows the calls' icons, their state and the total time. |
 | `call` | `ToolCallCard` | none | Adds a call after the others. |
-| `label` | `impl Into<SharedString>` | `"Used N tools"` | The line once nothing is running. |
+| `label` | `impl Into<SharedString>` | the calls' summaries, else `"Used N tools"` | The line once nothing is running: "Read plans.pdf, searched the web" when each of up to three calls has a summary. |
 | `running_label` | `impl Into<SharedString>` | `"Using tools…"` | The shimmering line while any call runs. |
 | `duration` | `Duration` | the sum of the calls | The total time. |
 | `default_open` | `bool` | `false` | Starts folded open. |
