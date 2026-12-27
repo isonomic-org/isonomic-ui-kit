@@ -21,8 +21,9 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, Bounds, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _, px, relative,
+    KeyDownEvent, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{
@@ -291,6 +292,30 @@ impl RenderOnce for EliminationBracket {
         };
         let rounds = round_count(self.contenders.len());
         let slots = slots(self.contenders.len(), &self.verdicts);
+        // Each match card's stored Tab stop, so the arrows carry focus along
+        // with the open match when a card holds the keyboard.
+        let card_stops: Vec<(MatchKey, FocusHandle)> = (0..rounds)
+            .flat_map(|round| (0..slots[round].len() / 2).map(move |position| (round, position)))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|(round, position)| {
+                let stop = window
+                    .use_keyed_state(
+                        (self.id.clone(), format!("match-focus-{round}-{position}")),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                ((round, position), stop)
+            })
+            .collect();
+        let card_stop = |key: MatchKey| {
+            card_stops
+                .iter()
+                .find(|(at, _)| *at == key)
+                .map(|(_, stop)| stop.clone())
+        };
         let total = (1usize << rounds).saturating_sub(1);
         let decided = self.verdicts.len().min(total);
         let champion = slots
@@ -487,6 +512,7 @@ impl RenderOnce for EliminationBracket {
                 let lower = slots[round][position * 2 + 1];
                 div()
                     .id(("match", round * 64 + position))
+                    .when_some(card_stop(key), |this, stop| this.track_focus(&stop))
                     .role(Role::Button)
                     .aria_label(match_words(key))
                     .aria_selected(is_shown)
@@ -580,21 +606,43 @@ impl RenderOnce for EliminationBracket {
             .on_key_down({
                 let state = state.clone();
                 let judging = self.judging;
-                move |event, _, cx| {
+                let card_stops = card_stops.clone();
+                move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                     if event.keystroke.modifiers.modified() {
                         return;
                     }
+                    // A focused card moves from where it is, and focus goes
+                    // with it.
+                    let focused_card = card_stops
+                        .iter()
+                        .find(|(_, stop)| stop.is_focused(window))
+                        .map(|(key, _)| *key);
+                    let from = focused_card.or(shown);
                     let next = match event.keystroke.key.as_str() {
                         // Escape closes an open match; with none open it is
                         // left for whatever holds the bracket.
                         "escape" if opened.is_none() => return,
                         "escape" => None,
-                        key => match shown.and_then(|at| step_match(at, rounds, key)) {
+                        key => match from.and_then(|at| step_match(at, rounds, key)) {
                             Some(next) => Some(next),
-                            None if shown.is_none() && rounds > 0 => Some((0, 0)),
+                            None if from.is_none()
+                                && rounds > 0
+                                && matches!(
+                                    key,
+                                    "left" | "right" | "up" | "down" | "home" | "end"
+                                ) =>
+                            {
+                                Some((0, 0))
+                            }
                             None => return,
                         },
                     };
+                    if focused_card.is_some()
+                        && let Some((_, stop)) =
+                            next.and_then(|next| card_stops.iter().find(|(key, _)| *key == next))
+                    {
+                        stop.focus(window, cx);
+                    }
                     state.update(cx, |state, cx| {
                         state.opened = next.filter(|next| Some(*next) != judging);
                         cx.notify();

@@ -401,18 +401,36 @@ impl CommandPalette {
 
 impl Render for CommandPalette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows = self.rows(cx);
+        let count = rows.len();
+        let hold_focus = self.options.hold_focus;
+        // Each row's stored Tab stop, so the arrows carry focus along with
+        // the highlight when a row, not the field, holds the keyboard.
+        let row_stops: Vec<FocusHandle> = if hold_focus {
+            Vec::new()
+        } else {
+            (0..count)
+                .map(|ix| {
+                    window
+                        .use_keyed_state(
+                            ElementId::Name(format!("palette-row-focus-{ix}").into()),
+                            cx,
+                            |_, cx| cx.focus_handle().tab_stop(true),
+                        )
+                        .read(cx)
+                        .clone()
+                })
+                .collect()
+        };
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let line = look::ink::hairline(cx);
         let chip = fill.blend(look::ink::wash_strong(cx));
-        let rows = self.rows(cx);
-        let count = rows.len();
         let selected = self.selected(count);
         let row_height = self.options.row_height;
         let field_focus = self.field.focus_handle(cx);
-        let hold_focus = self.options.hold_focus;
         let field_ring = field_focus.is_focused(window) && window.last_input_was_keyboard();
         let footer_hints: Vec<SharedString> =
             self.options.footer_hints.clone().unwrap_or_else(|| {
@@ -467,7 +485,9 @@ impl Render for CommandPalette {
                             })
                             // Tab moves from row to row, unless the palette
                             // holds the keyboard in its field.
-                            .when(!hold_focus, |this| this.key_stop_inside(cx))
+                            .when_some(row_stops.get(ix), |this, stop| {
+                                this.track_focus(stop).key_stop_inside(cx)
+                            })
                             .aria_selected(selected == Some(ix))
                             .role(Role::ListBoxOption)
                             .aria_label(match &command.unavailable {
@@ -556,28 +576,36 @@ impl Render for CommandPalette {
                     }
                 })
             })
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                // A focused row moves from where it is, and focus goes with it.
+                let focused_row = row_stops.iter().position(|stop| stop.is_focused(window));
+                let from = focused_row.or(selected);
+                let land = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    if focused_row.is_some()
+                        && let Some(stop) = row_stops.get(this.cursor)
+                    {
+                        stop.focus(window, cx);
+                    }
+                    this.scroll.scroll_to_item(this.cursor);
+                    this.touched = true;
+                    cx.notify();
+                    cx.stop_propagation();
+                };
                 match event.keystroke.key.as_str() {
                     "down" if count > 0 => {
                         // The first arrow lands on the first row when none was selected.
-                        this.cursor = match selected {
+                        this.cursor = match from {
                             Some(at) => (at + 1) % count,
                             None => 0,
                         };
-                        this.scroll.scroll_to_item(this.cursor);
-                        this.touched = true;
-                        cx.notify();
-                        cx.stop_propagation();
+                        land(this, window, cx);
                     }
                     "up" if count > 0 => {
-                        this.cursor = match selected {
+                        this.cursor = match from {
                             Some(at) => (at + count - 1) % count,
                             None => count - 1,
                         };
-                        this.scroll.scroll_to_item(this.cursor);
-                        this.touched = true;
-                        cx.notify();
-                        cx.stop_propagation();
+                        land(this, window, cx);
                     }
                     "escape" => cx.emit(PaletteEvent::Dismiss),
                     _ => {}

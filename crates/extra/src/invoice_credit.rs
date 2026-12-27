@@ -229,6 +229,8 @@ pub struct InvoiceCredit {
     sheet: Sheet,
     issued: bool,
     focus: FocusHandle,
+    /// The two sheet tabs' Tab stops, so arrow keys move focus with the pick.
+    sheet_stops: [FocusHandle; 2],
     width: Rc<Cell<f32>>,
     _subs: Vec<Subscription>,
 }
@@ -259,6 +261,10 @@ impl InvoiceCredit {
             sheet: Sheet::Invoice,
             issued: false,
             focus: cx.focus_handle(),
+            sheet_stops: [
+                cx.focus_handle().tab_stop(true),
+                cx.focus_handle().tab_stop(true),
+            ],
             width: Rc::new(Cell::new(0.)),
             _subs: Vec::new(),
         }
@@ -1122,13 +1128,15 @@ impl Render for InvoiceCredit {
                             .bg(look::ink::wash(cx))
                             .on_key_down({
                                 let entity = entity.clone();
-                                move |ev: &KeyDownEvent, _, cx| {
-                                    let sheet = match ev.keystroke.key.as_str() {
-                                        "left" | "home" => Sheet::Invoice,
-                                        "right" | "end" => Sheet::Credit,
+                                let stops = self.sheet_stops.clone();
+                                move |ev: &KeyDownEvent, window, cx| {
+                                    let (sheet, stop) = match ev.keystroke.key.as_str() {
+                                        "left" | "home" => (Sheet::Invoice, &stops[0]),
+                                        "right" | "end" => (Sheet::Credit, &stops[1]),
                                         _ => return,
                                     };
                                     cx.stop_propagation();
+                                    stop.focus(window, cx);
                                     _ = entity.update(cx, |this, cx| this.set_sheet(sheet, cx));
                                 }
                             })
@@ -1138,38 +1146,43 @@ impl Render for InvoiceCredit {
                                     (Sheet::Credit, "Credit note", "sheet-credit"),
                                 ]
                                 .into_iter()
-                                .map(|(sheet, label, key)| {
-                                    let on = sheet_now == sheet;
-                                    let entity = entity.clone();
-                                    div()
-                                        .id(self.key(key))
-                                        .role(Role::Tab)
-                                        .aria_label(label)
-                                        .aria_selected(on)
-                                        .h(px(26.))
-                                        .px(px(14.))
-                                        .flex()
-                                        .items_center()
-                                        .rounded(px(6.))
-                                        .text_caption()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .when(on, |d| {
-                                            d.bg(fill)
-                                                .shadow(look::surface::knob(cx))
-                                                .text_color(look::ink::strong(cx))
-                                                .press_tint_on(fill, cx)
-                                        })
-                                        .when(!on, |d| {
-                                            d.text_color(look::ink::subtle(cx)).press_tint(cx)
-                                        })
-                                        .key_stop(cx)
-                                        .pressable(true)
-                                        .on_click(move |_, _, cx| {
-                                            _ = entity
-                                                .update(cx, |this, cx| this.set_sheet(sheet, cx));
-                                        })
-                                        .child(label)
-                                }),
+                                .zip(self.sheet_stops.clone())
+                                .map(
+                                    |((sheet, label, key), stop)| {
+                                        let on = sheet_now == sheet;
+                                        let entity = entity.clone();
+                                        div()
+                                            .id(self.key(key))
+                                            .track_focus(&stop)
+                                            .role(Role::Tab)
+                                            .aria_label(label)
+                                            .aria_selected(on)
+                                            .h(px(26.))
+                                            .px(px(14.))
+                                            .flex()
+                                            .items_center()
+                                            .rounded(px(6.))
+                                            .text_caption()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .when(on, |d| {
+                                                d.bg(fill)
+                                                    .shadow(look::surface::knob(cx))
+                                                    .text_color(look::ink::strong(cx))
+                                                    .press_tint_on(fill, cx)
+                                            })
+                                            .when(!on, |d| {
+                                                d.text_color(look::ink::subtle(cx)).press_tint(cx)
+                                            })
+                                            .key_stop(cx)
+                                            .pressable(true)
+                                            .on_click(move |_, _, cx| {
+                                                _ = entity.update(cx, |this, cx| {
+                                                    this.set_sheet(sheet, cx)
+                                                });
+                                            })
+                                            .child(label)
+                                    },
+                                ),
                             ),
                     )
                     .child(

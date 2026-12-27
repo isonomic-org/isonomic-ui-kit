@@ -1832,9 +1832,10 @@ impl Render for AgentFinder {
                 } else {
                     theme.foreground.opacity(0.22)
                 })
-                .press_tint(cx)
-                .when(enabled, |this| this.key_stop(cx).on_click(on_click))
-                .pressable(true)
+                .when(enabled, |this| {
+                    this.press_tint(cx).key_stop(cx).on_click(on_click)
+                })
+                .pressable(enabled)
                 .child(Icon::new(icon).size(px(16.)))
         };
         let entity = cx.entity().downgrade();

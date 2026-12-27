@@ -16,7 +16,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    StyleRefinement, Styled, Toggled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{panel, shell, shell_header};
@@ -283,7 +283,10 @@ impl RenderOnce for AgentTimeSplit {
                     .clone()
             })
             .collect();
-        let focused = focus.iter().position(|handle| handle.is_focused(window));
+        let focused = focus
+            .iter()
+            .position(|handle| handle.is_focused(window))
+            .filter(|_| window.last_input_was_keyboard());
         // A part pressed stays picked until pressed again.
         let pinned = window.use_keyed_state(part("pinned".into()), cx, |_, _| None::<usize>);
         let pin = *pinned.read(cx);
@@ -410,7 +413,11 @@ impl RenderOnce for AgentTimeSplit {
                     .id(part(format!("part-{ix}")))
                     .role(Role::Button)
                     .aria_label(label)
-                    .aria_selected(pin == Some(ix))
+                    .aria_toggled(if pin == Some(ix) {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
                     .track_focus(&focus[ix])
                     .flex_1()
                     .min_w_0()

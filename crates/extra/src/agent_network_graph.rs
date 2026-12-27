@@ -21,10 +21,10 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, BoxShadow, ElementId, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, App, BoxShadow, ElementId, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
+    point, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{
@@ -351,6 +351,25 @@ impl RenderOnce for AgentNetworkGraph {
             .read(cx)
             .clone();
         let is_focused = focus.is_focused(window);
+        // Each node's stored Tab stop, so the arrows carry focus along with
+        // the selection when a node holds the keyboard.
+        let node_stops: Vec<FocusHandle> = self
+            .nodes
+            .iter()
+            .map(|node| {
+                window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("node-focus-{}", node.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
 
         let spots = place_nodes(&self.nodes);
         let index = |id: &SharedString| self.nodes.iter().position(|n| &n.id == id);
@@ -451,6 +470,7 @@ impl RenderOnce for AgentNetworkGraph {
                         self.id.clone().into(),
                         format!("node-{}", node.id).into(),
                     ))
+                    .track_focus(&node_stops[ix])
                     .absolute()
                     .left(relative(spot.0))
                     .top(relative(spot.1))
@@ -549,21 +569,31 @@ impl RenderOnce for AgentNetworkGraph {
             let ids: Vec<SharedString> = self.nodes.iter().map(|n| n.id.clone()).collect();
             let selected = selected.clone();
             let select = self.on_select.clone();
+            let node_stops = node_stops.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 if event.keystroke.modifiers.modified() || ids.is_empty() {
                     return;
                 }
-                let at = selected
-                    .as_ref()
-                    .and_then(|id| ids.iter().position(|i| i == id));
+                // A focused node moves from where it is, and focus goes with it.
+                let focused_node = node_stops.iter().position(|stop| stop.is_focused(window));
+                let at = focused_node.or_else(|| {
+                    selected
+                        .as_ref()
+                        .and_then(|id| ids.iter().position(|i| i == id))
+                });
                 let next = match (event.keystroke.key.as_str(), at) {
                     ("right" | "down", None) => Some(0),
                     ("left" | "up", None) => Some(ids.len() - 1),
                     ("right" | "down", Some(at)) => Some((at + 1) % ids.len()),
                     ("left" | "up", Some(at)) => Some((at + ids.len() - 1) % ids.len()),
-                    ("escape", Some(_)) => None,
+                    ("escape", Some(_)) if selected.is_some() => None,
                     _ => return,
                 };
+                if focused_node.is_some()
+                    && let Some(stop) = next.and_then(|ix| node_stops.get(ix))
+                {
+                    stop.focus(window, cx);
+                }
                 if let Some(select) = &select {
                     select(next.map(|ix| &ids[ix]), window, cx);
                 }

@@ -33,10 +33,10 @@ use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, PressTintExt as _, Sizable as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, Context, ElementId, EventEmitter, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
-    px,
+    AnyElement, App, Context, ElementId, EventEmitter, FocusHandle, FontWeight, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{KeyStopExt as _, ease_out, over, wire_port, wire_stroke};
@@ -613,7 +613,7 @@ impl ModelRouter {
             .into_any_element()
     }
 
-    fn render_switch(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_switch(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let selected = self
             .strategies
             .iter()
@@ -622,6 +622,19 @@ impl ModelRouter {
         let ids: Vec<SharedString> = self.strategies.iter().map(|s| s.id.clone()).collect();
         let entity = cx.entity().downgrade();
         let count = ids.len();
+        // One stored Tab stop per word, so the arrows move focus with the
+        // choice and Enter presses the one that shows the ring.
+        let stops: Vec<FocusHandle> = ids
+            .iter()
+            .map(|id| {
+                window
+                    .use_keyed_state(self.key(format!("strategy-focus-{id}")), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
         let on_fill = look::ink::wash_strong(cx);
         // Plain words, the chosen one on a soft pill; the arrows, Home and
         // End move the choice along.
@@ -633,7 +646,8 @@ impl ModelRouter {
             .on_key_down({
                 let ids = ids.clone();
                 let entity = entity.clone();
-                move |ev: &KeyDownEvent, _, cx| {
+                let stops = stops.clone();
+                move |ev: &KeyDownEvent, window, cx| {
                     if count == 0 {
                         return;
                     }
@@ -648,6 +662,9 @@ impl ModelRouter {
                     if next != selected
                         && let Some(id) = ids.get(next).cloned()
                     {
+                        if let Some(stop) = stops.get(next) {
+                            stop.focus(window, cx);
+                        }
                         _ = entity.update(cx, |this, cx| this.set_strategy(id, cx));
                     }
                 }
@@ -658,6 +675,7 @@ impl ModelRouter {
                 let entity = entity.clone();
                 div()
                     .id(self.key(format!("strategy-{}", s.id)))
+                    .when_some(stops.get(ix), |this, stop| this.track_focus(stop))
                     .role(Role::Tab)
                     .aria_label(s.label.clone())
                     .aria_selected(on)
@@ -1167,7 +1185,7 @@ impl Render for ModelRouter {
         };
 
         let cost_el = self.render_cost(cost, live_cost, cx);
-        let switch = (self.strategies.len() > 1).then(|| self.render_switch(cx));
+        let switch = (self.strategies.len() > 1).then(|| self.render_switch(window, cx));
         v_flex()
             .id(self.key("root"))
             .role(Role::Region)

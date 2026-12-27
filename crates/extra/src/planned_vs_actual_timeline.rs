@@ -18,7 +18,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, px, relative,
+    Toggled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{focus_ring_shadow, resting_shadow};
@@ -400,7 +400,7 @@ impl RenderOnce for PlannedVsActualTimeline {
 
                 h_flex()
                     .id(("step", ix))
-                    .role(Role::ListItem)
+                    .role(Role::Button)
                     .aria_label(spoken_step(
                         &step.title,
                         s,
@@ -411,9 +411,15 @@ impl RenderOnce for PlannedVsActualTimeline {
                     .h(px(ROW))
                     .rounded(px(6.))
                     .track_focus(&step_focus[ix])
-                    .aria_selected(pinned == Some(ix))
-                    .when(pinned == Some(ix), |this| this.bg(wash))
-                    .press_tint(cx)
+                    .aria_toggled(if pinned == Some(ix) {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                    .when(pinned == Some(ix), |this| {
+                        this.bg(wash).press_tint_on(wash, cx)
+                    })
+                    .when(pinned != Some(ix), |this| this.press_tint(cx))
                     .focus_visible(move |style| style.shadow(vec![ring]))
                     .cursor_pointer()
                     .on_click({
@@ -618,7 +624,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                     .child(
                         v_flex()
                             .id("steps")
-                            .role(Role::List)
+                            .role(Role::Group)
                             .aria_label("Steps")
                             .children(rows),
                     )

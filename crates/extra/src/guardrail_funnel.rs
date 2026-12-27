@@ -805,30 +805,38 @@ impl RenderOnce for GuardrailFunnel {
                 .focus_visible(|this| this.bg(ink.opacity(0.02)))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
+                    // With no stages there is nothing to move to or pick.
+                    if count == 0 {
+                        return;
+                    }
                     let mut chosen = None;
-                    ui.update(cx, |ui, cx| {
-                        let at = ui
-                            .focused
-                            .or(ui.picked)
-                            .unwrap_or(0)
-                            .min(count.saturating_sub(1));
+                    let handled = ui.update(cx, |ui, cx| {
+                        let at = ui.focused.or(ui.picked).unwrap_or(0).min(count - 1);
                         match key {
                             "up" => ui.focused = Some(at.saturating_sub(1)),
-                            "down" => ui.focused = Some((at + 1).min(count.saturating_sub(1))),
+                            "down" => ui.focused = Some((at + 1).min(count - 1)),
                             "home" => ui.focused = Some(0),
-                            "end" => ui.focused = Some(count.saturating_sub(1)),
+                            "end" => ui.focused = Some(count - 1),
                             "enter" | "space" => {
                                 ui.picked = Some(at);
                                 ui.focused = Some(at);
                                 chosen = Some(at);
                             }
-                            "escape" => ui.focused = None,
-                            _ => return,
+                            // Escape lets go of the focused stage; with none
+                            // focused it is left for whatever holds the funnel.
+                            "escape" if ui.focused.is_some() => ui.focused = None,
+                            _ => return false,
                         }
                         cx.notify();
+                        true
                     });
-                    if let (Some(at), Some(handler)) = (chosen, &handler) {
-                        handler(&ids[at], window, cx);
+                    if !handled {
+                        return;
+                    }
+                    if let (Some(at), Some(handler)) = (chosen, &handler)
+                        && let Some(id) = ids.get(at)
+                    {
+                        handler(id, window, cx);
                     }
                     cx.stop_propagation();
                 })

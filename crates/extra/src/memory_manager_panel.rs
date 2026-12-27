@@ -740,6 +740,20 @@ impl Render for MemoryManagerPanel {
         self.row_heights
             .borrow_mut()
             .retain(|id, _| drawn_ids.contains(id));
+        // One stored Tab stop per scope chip (All first), so the arrow keys
+        // move focus along with the pick.
+        let scope_stops: Vec<FocusHandle> = (0..=scopes.len())
+            .map(|ix| {
+                window
+                    .use_keyed_state(
+                        ElementId::Name(format!("memory-scope-focus-{ix}").into()),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -774,19 +788,25 @@ impl Render for MemoryManagerPanel {
                 .aria_label("Scopes")
                 .flex_wrap()
                 .gap_1()
-                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                    let next = match event.keystroke.key.as_str() {
-                        "left" => at.checked_sub(1),
-                        "right" => (at < last).then_some(at + 1),
-                        "home" => Some(0),
-                        "end" => Some(last),
-                        _ => return,
-                    };
-                    cx.stop_propagation();
-                    if let Some(next) = next.filter(|next| *next != at) {
-                        this.set_scope(order[next].clone(), cx);
-                    }
-                }))
+                .on_key_down({
+                    let stops = scope_stops.clone();
+                    cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        let next = match event.keystroke.key.as_str() {
+                            "left" => at.checked_sub(1),
+                            "right" => (at < last).then_some(at + 1),
+                            "home" => Some(0),
+                            "end" => Some(last),
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        if let Some(next) = next.filter(|next| *next != at) {
+                            if let Some(stop) = stops.get(next) {
+                                stop.focus(window, cx);
+                            }
+                            this.set_scope(order[next].clone(), cx);
+                        }
+                    })
+                })
                 .children(
                     chips
                         .into_iter()
@@ -795,6 +815,7 @@ impl Render for MemoryManagerPanel {
                             let on = ix == at;
                             div()
                                 .id(ElementId::Name(format!("memory-scope-{ix}").into()))
+                                .when_some(scope_stops.get(ix), |this, stop| this.track_focus(stop))
                                 .role(Role::Tab)
                                 .aria_label(format!("{name} {count}"))
                                 .aria_selected(on)
