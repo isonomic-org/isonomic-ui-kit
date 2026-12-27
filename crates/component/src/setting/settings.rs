@@ -338,9 +338,10 @@ impl Settings {
                         }
                     })
                     .child(
-                        // `Input::h` sizes a multi-line box; the 30 px row
-                        // height goes on the field's own style.
-                        Styled::h(Input::new(&search_input), px(30.))
+                        Input::new(&search_input)
+                            // `Input::h` sizes a multi-line box; the 30 px row
+                            // height goes on the field's own style.
+                            .map(|this| Styled::h(this, px(30.)))
                             .when_some(self.search_id.clone(), |this, id| this.id(id))
                             .prefix(IconName::Search)
                             .when_some(self.search_hint.clone(), |this, hint| {
