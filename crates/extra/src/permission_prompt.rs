@@ -13,6 +13,9 @@
 //! the modified Enter allows, a plain Enter does nothing, and Escape denies.
 //! A preview longer than its box has to be scrolled to its end before Allow
 //! works, by pointer or by key, and the card says so.
+//!
+//! A read-only prompt, for a view that cannot act such as an old chat opened
+//! to read, shows what was asked with no buttons and no shortcuts.
 
 use std::{
     rc::Rc,
@@ -180,6 +183,7 @@ pub struct PermissionPrompt {
     decision: Option<Option<PermissionDecision>>,
     on_decision_change: Option<DecisionHandler>,
     frozen: bool,
+    read_only: bool,
     unanswered: Option<Unanswered>,
 }
 
@@ -215,6 +219,7 @@ impl PermissionPrompt {
             decision: None,
             on_decision_change: None,
             frozen: false,
+            read_only: false,
             unanswered: None,
         }
     }
@@ -306,6 +311,15 @@ impl PermissionPrompt {
     /// from history; give it with [`Self::decision`].
     pub fn frozen(mut self, frozen: bool) -> Self {
         self.frozen = frozen;
+        self
+    }
+
+    /// Draw the prompt for a view that cannot act on it, such as an old chat
+    /// opened to read: who asked for what, with the preview and the things
+    /// that would happen, but no choice of how long, no buttons and no
+    /// shortcuts. Off by default.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
         self
     }
 
@@ -832,11 +846,13 @@ impl RenderOnce for PermissionPrompt {
             self.preview_limit.min(self.items.len())
         };
         let hidden = self.items.len() - shown;
+        let read_only = self.read_only;
 
         // A preview that is not laid out yet cannot say whether it fits:
         // draw again once it is. Once seen to its end, or seen to fit, it
         // stays read.
         let waits = has_preview
+            && !read_only
             && state.update(cx, |state, _| {
                 let scroll = &state.preview_scroll;
                 if scroll.bounds().size.height <= px(0.) {
@@ -858,13 +874,15 @@ impl RenderOnce for PermissionPrompt {
         };
         // The prompt is a named group a keyboard can land on. It says what is
         // picked and which keys answer, so a screen reader hears both.
-        let description = if waits {
+        let description = if read_only {
+            "Read only".to_string()
+        } else if waits {
             format!("{READ_TO_THE_END}. {keys_note}")
         } else {
             format!("{allow_label}. {keys_note}")
         };
         let card = card
-            .track_focus(&focus)
+            .when(!read_only, |card| card.track_focus(&focus))
             .role(Role::Group)
             .aria_label(format!("{} wants to {}", self.who, self.action))
             .aria_description(description);
@@ -874,6 +892,9 @@ impl RenderOnce for PermissionPrompt {
             let state = state.clone();
             let scopes = scopes.clone();
             move |event, window, cx| {
+                if read_only {
+                    return;
+                }
                 let stroke = &event.keystroke;
                 let press = PromptKey {
                     key: stroke.key.as_str(),
@@ -1093,140 +1114,146 @@ impl RenderOnce for PermissionPrompt {
                     }),
             )
         })
-        .child(
-            v_flex()
-                .gap_2()
-                .px_4()
-                .py_3()
-                .border_t_1()
-                .border_color(line)
-                .when(scopes.len() > 1, |this| {
-                    this.child(
-                        h_flex()
-                            .id((self.id.clone(), "scopes"))
-                            .role(Role::RadioGroup)
-                            .aria_label("How long")
-                            .gap_1()
-                            .p_0p5()
-                            .rounded(radius)
-                            .bg(chip)
-                            .children(scopes.iter().enumerate().map(|(ix, option)| {
-                                let picked = *option == scope;
-                                div()
-                                    .id((
-                                        self.id.clone(),
-                                        SharedString::from(format!("scope-{ix}")),
-                                    ))
-                                    .test_support()
-                                    .role(Role::RadioButton)
-                                    .aria_label(scope_label(*option))
-                                    .aria_toggled(if picked {
-                                        Toggled::True
-                                    } else {
-                                        Toggled::False
-                                    })
-                                    .aria_selected(picked)
-                                    .flex()
-                                    .flex_1()
-                                    .items_center()
-                                    .justify_center()
-                                    .h(px(28.))
-                                    .rounded(radius)
-                                    .cursor_pointer()
-                                    .map(|this| {
-                                        if *option == scope {
-                                            this.bg(fill).font_medium().shadow(resting_shadow(cx))
+        .when(!read_only, |this| {
+            this.child(
+                v_flex()
+                    .gap_2()
+                    .px_4()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(line)
+                    .when(scopes.len() > 1, |this| {
+                        this.child(
+                            h_flex()
+                                .id((self.id.clone(), "scopes"))
+                                .role(Role::RadioGroup)
+                                .aria_label("How long")
+                                .gap_1()
+                                .p_0p5()
+                                .rounded(radius)
+                                .bg(chip)
+                                .children(scopes.iter().enumerate().map(|(ix, option)| {
+                                    let picked = *option == scope;
+                                    div()
+                                        .id((
+                                            self.id.clone(),
+                                            SharedString::from(format!("scope-{ix}")),
+                                        ))
+                                        .test_support()
+                                        .role(Role::RadioButton)
+                                        .aria_label(scope_label(*option))
+                                        .aria_toggled(if picked {
+                                            Toggled::True
                                         } else {
-                                            this.text_color(quiet)
-                                        }
-                                    })
-                                    .on_click(pick(*option))
-                                    .child(scope_label(*option))
-                            })),
-                    )
-                })
-                .when(self.risk == PermissionRisk::Destructive, |this| {
-                    this.child(
-                        div()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child("What cannot be undone is never allowed for good"),
-                    )
-                })
-                .when(waits, |this| {
-                    this.child(
-                        h_flex()
-                            .id("read-first")
-                            .test_support()
-                            .gap_1p5()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(Icon::new(IconName::ArrowDown).xsmall().flex_none())
-                            .child(READ_TO_THE_END),
-                    )
-                })
-                .child(
-                    h_flex()
-                        .justify_end()
-                        .gap_2()
-                        .child(
-                            Button::new((self.id.clone(), "deny"))
-                                .large()
-                                .accessibility_label("Deny")
-                                .child(h_flex().gap_1p5().child("Deny").children(hint("escape")))
-                                .on_click(move |_, window, cx| deny(window, cx)),
+                                            Toggled::False
+                                        })
+                                        .aria_selected(picked)
+                                        .flex()
+                                        .flex_1()
+                                        .items_center()
+                                        .justify_center()
+                                        .h(px(28.))
+                                        .rounded(radius)
+                                        .cursor_pointer()
+                                        .map(|this| {
+                                            if *option == scope {
+                                                this.bg(fill)
+                                                    .font_medium()
+                                                    .shadow(resting_shadow(cx))
+                                            } else {
+                                                this.text_color(quiet)
+                                            }
+                                        })
+                                        .on_click(pick(*option))
+                                        .child(scope_label(*option))
+                                })),
                         )
-                        .child({
-                            let button = Button::new((self.id.clone(), "allow")).large();
-                            // Allowing something that cannot be undone is the one
-                            // place a danger action is solid.
-                            let on_fill = if self.risk == PermissionRisk::Destructive {
-                                cx.theme().danger_foreground
-                            } else {
-                                cx.theme().primary_foreground
-                            };
-                            let button = if self.risk == PermissionRisk::Destructive {
-                                let danger = cx.theme().danger;
-                                button.custom(
-                                    ButtonCustomVariant::new(cx)
-                                        .color(danger)
-                                        .solid(true)
-                                        .foreground(cx.theme().danger_foreground)
-                                        .hover(danger.opacity(0.9))
-                                        .active(danger.opacity(0.82)),
-                                )
-                            } else {
-                                button.primary()
-                            };
-                            button
-                                .disabled(waits)
-                                .accessibility_label(allow_label.clone())
-                                .child(
-                                    h_flex()
-                                        .gap_1p5()
-                                        .child(allow_label)
-                                        // The hint takes the filled button's
-                                        // own ink so it sits on the colour
-                                        // instead of punching a grey hole in it.
-                                        .children(hint(allow_keys).map(|key_hint| {
-                                            key_hint
-                                                .bg(on_fill.opacity(0.16))
-                                                .text_color(on_fill.opacity(0.72))
-                                        })),
-                                )
-                                .on_click(move |event, window, cx| {
-                                    // With a deliberate allow key, Enter or
-                                    // Space on a focused Allow button does
-                                    // nothing: only a pointer or the modified
-                                    // Enter allows.
-                                    if deliberate && matches!(event, ClickEvent::Keyboard(_)) {
-                                        return;
-                                    }
-                                    allow(window, cx)
-                                })
-                        }),
-                ),
-        )
+                    })
+                    .when(self.risk == PermissionRisk::Destructive, |this| {
+                        this.child(
+                            div()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child("What cannot be undone is never allowed for good"),
+                        )
+                    })
+                    .when(waits, |this| {
+                        this.child(
+                            h_flex()
+                                .id("read-first")
+                                .test_support()
+                                .gap_1p5()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(Icon::new(IconName::ArrowDown).xsmall().flex_none())
+                                .child(READ_TO_THE_END),
+                        )
+                    })
+                    .child(
+                        h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(
+                                Button::new((self.id.clone(), "deny"))
+                                    .large()
+                                    .accessibility_label("Deny")
+                                    .child(
+                                        h_flex().gap_1p5().child("Deny").children(hint("escape")),
+                                    )
+                                    .on_click(move |_, window, cx| deny(window, cx)),
+                            )
+                            .child({
+                                let button = Button::new((self.id.clone(), "allow")).large();
+                                // Allowing something that cannot be undone is the one
+                                // place a danger action is solid.
+                                let on_fill = if self.risk == PermissionRisk::Destructive {
+                                    cx.theme().danger_foreground
+                                } else {
+                                    cx.theme().primary_foreground
+                                };
+                                let button = if self.risk == PermissionRisk::Destructive {
+                                    let danger = cx.theme().danger;
+                                    button.custom(
+                                        ButtonCustomVariant::new(cx)
+                                            .color(danger)
+                                            .solid(true)
+                                            .foreground(cx.theme().danger_foreground)
+                                            .hover(danger.opacity(0.9))
+                                            .active(danger.opacity(0.82)),
+                                    )
+                                } else {
+                                    button.primary()
+                                };
+                                button
+                                    .disabled(waits)
+                                    .accessibility_label(allow_label.clone())
+                                    .child(
+                                        h_flex()
+                                            .gap_1p5()
+                                            .child(allow_label)
+                                            // The hint takes the filled button's
+                                            // own ink so it sits on the colour
+                                            // instead of punching a grey hole in it.
+                                            .children(hint(allow_keys).map(|key_hint| {
+                                                key_hint
+                                                    .bg(on_fill.opacity(0.16))
+                                                    .text_color(on_fill.opacity(0.72))
+                                            })),
+                                    )
+                                    .on_click(move |event, window, cx| {
+                                        // With a deliberate allow key, Enter or
+                                        // Space on a focused Allow button does
+                                        // nothing: only a pointer or the modified
+                                        // Enter allows.
+                                        if deliberate && matches!(event, ClickEvent::Keyboard(_)) {
+                                            return;
+                                        }
+                                        allow(window, cx)
+                                    })
+                            }),
+                    ),
+            )
+        })
         .refine_style(&self.style)
     }
 }
