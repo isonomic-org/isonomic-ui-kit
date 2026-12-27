@@ -382,7 +382,7 @@ impl Render for CommentsPanel {
             Button::new("comments-sort")
                 .ghost()
                 .small()
-                .icon(IconName::SortDescending)
+                .icon(Icon::new(CatalogIcon::TextAlignCenter))
                 .accessibility_label("Sort and show")
                 .dropdown_menu(move |menu, _, _| {
                     let (a, b, c) = (a.clone(), b.clone(), c.clone());
@@ -606,7 +606,7 @@ impl Render for CommentsPanel {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(15.))
+                                    .text_size(px(17.))
                                     .line_height(px(24.))
                                     .font_medium()
                                     .child(self.title.clone()),
