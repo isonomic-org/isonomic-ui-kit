@@ -59,6 +59,16 @@ pub fn spoken_label(label: &str, count: Option<u32>, live: bool) -> String {
     }
 }
 
+/// A badge's height and side padding: the small pill, the medium pill, or
+/// the tag.
+fn shape(medium: bool, tag: bool) -> (f32, f32) {
+    match (tag, medium) {
+        (true, _) => (18., 6.),
+        (false, true) => (24., 10.),
+        (false, false) => (20., 8.),
+    }
+}
+
 /// What leads the label.
 #[derive(Clone)]
 enum Lead {
@@ -85,6 +95,7 @@ pub struct StatusBadge {
     solid: bool,
     lead: Lead,
     medium: bool,
+    tag: bool,
     on_remove: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
 }
 
@@ -102,6 +113,7 @@ impl StatusBadge {
             solid: false,
             lead: Lead::None,
             medium: false,
+            tag: false,
             on_remove: None,
         }
     }
@@ -151,6 +163,15 @@ impl StatusBadge {
         self
     }
 
+    /// Draw it as a small tag rather than a pill: 18px tall, 4px corners,
+    /// 6px side padding, 11/16 medium text and no dot, even while live (a
+    /// live tag still says "in progress" to a screen reader). For a state
+    /// beside a title, such as a task's in a list or a card.
+    pub fn tag(mut self) -> Self {
+        self.tag = true;
+        self
+    }
+
     /// Fill it with the tone instead of tinting it.
     pub fn solid(mut self, solid: bool) -> Self {
         self.solid = solid;
@@ -195,32 +216,42 @@ impl RenderOnce for StatusBadge {
             (false, Tone::Neutral) => (color.opacity(0.07), theme.muted_foreground),
             (false, _) => (color.opacity(0.15), color),
         };
-        let medium = self.medium;
+        let tag = self.tag;
+        let medium = self.medium && !tag;
+        let dot = !tag;
         let label = self.label.clone();
+        let (height, pad_x) = shape(medium, tag);
         h_flex()
             .id(self.id.clone())
             .flex_none()
             .gap(px(if medium { 6. } else { 4. }))
-            .h(px(if medium { 24. } else { 20. }))
-            .px(px(if medium { 10. } else { 8. }))
+            .h(px(height))
+            .px(px(pad_x))
             .when(self.on_remove.is_some(), |this| this.pr_0p5())
-            .rounded_full()
+            .map(|this| {
+                if tag {
+                    this.rounded(px(4.))
+                } else {
+                    this.rounded_full()
+                }
+            })
             .bg(bg)
             .text_color(fg)
             .when(medium, |this| this.text_label_small())
             .when(!medium, |this| this.text_badge())
             .role(Role::Status)
             .aria_label(spoken_label(&self.label, self.count, self.live))
-            .when(self.live, |this| {
+            .when(self.live && dot, |this| {
                 this.child(div().size(px(6.)).rounded_full().bg(fg).with_animation(
                     ElementId::NamedChild(self.id.clone().into(), "pulse".into()),
                     Animation::new(std::time::Duration::from_millis(1200)).repeat(),
                     |dot, delta| dot.opacity(0.35 + 0.65 * (1. - (delta * 2. - 1.).abs())),
                 ))
             })
-            .when(!self.live && matches!(self.lead, Lead::Dot), |this| {
-                this.child(div().flex_none().size(px(6.)).rounded_full().bg(fg))
-            })
+            .when(
+                dot && !self.live && matches!(self.lead, Lead::Dot),
+                |this| this.child(div().flex_none().size(px(6.)).rounded_full().bg(fg)),
+            )
             .when_some(
                 match self.lead.clone() {
                     Lead::Icon(icon) if !self.live => Some(*icon),
@@ -288,6 +319,14 @@ impl RenderOnce for StatusBadge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tag_is_shorter_and_tighter_than_the_pill() {
+        assert_eq!(shape(false, false), (20., 8.));
+        assert_eq!(shape(true, false), (24., 10.));
+        assert_eq!(shape(false, true), (18., 6.));
+        assert_eq!(shape(true, true), (18., 6.));
+    }
 
     #[test]
     fn counts_are_capped() {
