@@ -30,6 +30,7 @@ mod tray;
 
 pub use tray::{ComposerMode, ContextItem, QueuedMessage, token_words};
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::spinner::Spinner;
 use std::path::PathBuf;
@@ -266,6 +267,7 @@ pub struct PromptComposer {
     dictation: bool,
     attach: bool,
     comfortable: bool,
+    min_height: Option<Pixels>,
     quiet_focus: bool,
     max_chars: Option<usize>,
     readonly: bool,
@@ -353,6 +355,7 @@ impl PromptComposer {
             dictation: true,
             attach: true,
             comfortable: false,
+            min_height: None,
             quiet_focus: false,
             max_chars: None,
             readonly: false,
@@ -672,6 +675,14 @@ impl PromptComposer {
     /// buttons, with Stop filled.
     pub fn set_comfortable(&mut self, comfortable: bool, cx: &mut Context<Self>) {
         self.comfortable = comfortable;
+        cx.notify();
+    }
+
+    /// Hold the composer at least this tall, as on a home screen where it
+    /// stands taller than in a chat. The room goes under the text; the
+    /// controls stay at the bottom. `None`, the default, fits the content.
+    pub fn set_min_height(&mut self, height: Option<Pixels>, cx: &mut Context<Self>) {
+        self.min_height = height;
         cx.notify();
     }
 
@@ -1109,13 +1120,18 @@ impl Render for PromptComposer {
         };
         let (idle_fill, idle_ink) = idle_send_colors(cx);
         let send = if self.busy {
+            // A round button in ink with a small filled square, in both
+            // sizes: never a white box that reads as a checkbox.
+            let size = if comfortable { 32. } else { TOOL_BUTTON };
             Button::new("stop")
                 .small()
-                .when(comfortable, |this| this.primary())
-                .icon(IconName::Square)
+                .primary()
+                .icon(Icon::new(CatalogIcon::SquareSolid).size(px(10.)))
                 .tooltip("Stop  Esc")
                 .accessibility_label("Stop the answer")
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PromptComposerEvent::Stop)))
+                .size(px(size))
+                .rounded_full()
         } else {
             Button::new("send")
                 .small()
@@ -1134,7 +1150,7 @@ impl Render for PromptComposer {
                 .accessibility_label("Send")
                 .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))
         };
-        let send = round(send);
+        let send = if self.busy { send } else { round(send) };
         // While busy with queueing on, a message can wait its turn.
         let queue_button = (self.busy && self.queue_while_busy && sendable).then(|| {
             Button::new("queue")
@@ -1166,11 +1182,14 @@ impl Render for PromptComposer {
                 }
             }))
             .w_full()
-            // Compact: 14px over the text, 10px at the sides and below.
-            .gap(px(14.))
-            .pt(px(14.))
+            // Compact: 92 px with one line. The text starts 14 px in and its
+            // first line 18 px down, in line with the tools under it; 10 px
+            // at the sides of the tools and below them.
+            .gap(px(18.))
+            .pt(px(8.))
             .px(px(10.))
             .pb(px(10.))
+            .when_some(self.min_height, |this, height| this.min_h(height))
             .when(comfortable, |this| {
                 this.gap(px(14.))
                     .pt(px(14.))
@@ -1186,7 +1205,8 @@ impl Render for PromptComposer {
             // a full pixel unless the caller asked for a quiet focus.
             .shadow(match (focused, self.quiet_focus) {
                 (true, false) => isonomic_ui::component::look::surface::field_focus(cx),
-                (true, true) => isonomic_ui::component::look::surface::field_hover(cx),
+                // Quiet: barely firmer than at rest, never the hover edge.
+                (true, true) => isonomic_ui::component::look::surface::resting_hover(cx),
                 (false, _) => resting_shadow(cx),
             })
             .when(disabled, |this| this.opacity(0.6))
@@ -1205,12 +1225,13 @@ impl Render for PromptComposer {
                 // 8 px at the sides, which the wrapper takes back so the text
                 // starts at the composer's own padding.
                 div()
-                    .when(!comfortable, |this| this.px_1())
+                    .flex_1()
+                    .when(!comfortable, |this| this.mx(px(-4.)))
                     .when(comfortable, |this| this.mx(px(-8.)))
                     .child(
                         Textarea::new(&self.field)
                             .appearance(false)
-                            .when(comfortable, |this| this.small())
+                            .small()
                             .disabled(disabled || readonly)
                             .aria_label("Message"),
                     ),

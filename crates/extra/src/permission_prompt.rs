@@ -920,7 +920,13 @@ impl RenderOnce for PermissionPrompt {
                 .border_t_1()
                 .border_color(line)
                 .child(div().text_color(quiet).child(preview.title.clone()))
-                .child(
+                // A wheel over the preview scrolls the preview. Without its
+                // own bounce area, the scroll area around the card (a chat
+                // thread) takes every wheel event first and the preview never
+                // moves.
+                .child(isonomic_ui::base::ScrollBounce::new(
+                    (self.id.clone(), "preview-bounce"),
+                    &scroll,
                     div()
                         .id((self.id.clone(), "preview"))
                         .test_support()
@@ -974,7 +980,7 @@ impl RenderOnce for PermissionPrompt {
                                 .font_family(body_font.clone())
                                 .child(diff)
                         })),
-                )
+                ))
         }))
         .when(!self.items.is_empty(), |this| {
             this.child(
@@ -1135,9 +1141,7 @@ impl RenderOnce for PermissionPrompt {
                                         // own ink so it sits on the colour
                                         // instead of punching a grey hole in it.
                                         .children(hint(allow_keys).map(|key_hint| {
-                                            key_hint
-                                                .bg(on_fill.opacity(0.16))
-                                                .text_color(on_fill.opacity(0.72))
+                                            key_hint.bg(on_fill.opacity(0.16)).text_color(on_fill)
                                         })),
                                 )
                                 .on_click(move |event, window, cx| {

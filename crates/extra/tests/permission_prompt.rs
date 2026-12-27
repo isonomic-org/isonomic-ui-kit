@@ -8,10 +8,12 @@
 use std::{cell::RefCell, rc::Rc};
 
 use isonomic_ui::{
-    AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Point, Render, Role,
-    Styled as _, TestAppContext, Window, WindowBounds, WindowHandle, WindowOptions,
-    base::Root,
-    div, px, size,
+    AppContext as _, Bounds, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    PlatformInput, Point, Render, Role, ScrollDelta, ScrollEvent, ScrollHandle,
+    StatefulInteractiveElement as _, Styled as _, TestAppContext, Window, WindowBounds,
+    WindowHandle, WindowOptions,
+    base::{Root, ScrollBounce},
+    div, point, px, size,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 use isonomic_ui_extra::permission_prompt::{
@@ -27,6 +29,8 @@ struct Harness {
     deliberate: Option<bool>,
     preview: Option<String>,
     answers: Answers,
+    /// Put the prompt in a tall scroll area, as a chat thread does.
+    thread: Option<ScrollHandle>,
 }
 
 impl Render for Harness {
@@ -44,7 +48,22 @@ impl Render for Harness {
         if let Some(text) = &self.preview {
             prompt = prompt.preview(PermissionPreview::new(text.clone()).title("Command"));
         }
-        div().size_full().p_4().child(prompt)
+        match &self.thread {
+            None => div().size_full().p_4().child(prompt).into_any_element(),
+            Some(thread) => ScrollBounce::new(
+                "thread-bounce",
+                thread,
+                div()
+                    .id("thread")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(thread)
+                    .p_4()
+                    .child(prompt)
+                    .child(div().h(px(3000.)).w_full()),
+            )
+            .into_any_element(),
+        }
     }
 }
 
@@ -53,6 +72,16 @@ fn open(
     risk: PermissionRisk,
     deliberate: Option<bool>,
     preview: Option<String>,
+) -> (WindowHandle<Root>, Answers) {
+    open_in(cx, risk, deliberate, preview, None)
+}
+
+fn open_in(
+    cx: &mut TestAppContext,
+    risk: PermissionRisk,
+    deliberate: Option<bool>,
+    preview: Option<String>,
+    thread: Option<ScrollHandle>,
 ) -> (WindowHandle<Root>, Answers) {
     let answers: Answers = Rc::default();
     let shared = answers.clone();
@@ -74,6 +103,7 @@ fn open(
                     deliberate,
                     preview,
                     answers: shared,
+                    thread,
                 })
             },
         )
@@ -285,4 +315,50 @@ fn a_two_thousand_character_preview_is_shown_whole_and_wrapped(cx: &mut TestAppC
         );
     })
     .unwrap();
+}
+
+#[isonomic_ui::test]
+fn the_wheel_scrolls_a_long_preview_inside_a_scrolling_thread(cx: &mut TestAppContext) {
+    let text: String = (1..=60)
+        .map(|line| format!("line {line} of the new file\n"))
+        .collect();
+    let thread = ScrollHandle::new();
+    let (window, _) = open_in(
+        cx,
+        PermissionRisk::Risky,
+        None,
+        Some(text),
+        Some(thread.clone()),
+    );
+    let (center, top) = cx
+        .update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let preview = window.find_by_label("Command").bounds();
+            let body = window.within("prompt").find("preview-text").bounds();
+            (preview.center(), body.origin.y)
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_event(
+            PlatformInput::Scroll(ScrollEvent {
+                position: center,
+                delta: ScrollDelta::Lines(point(0., -3.)),
+                ..Default::default()
+            }),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let body = window.within("prompt").find("preview-text").bounds();
+        assert!(
+            body.origin.y < top,
+            "the wheel did not scroll the preview: {top:?} -> {:?}",
+            body.origin.y
+        );
+    })
+    .unwrap();
+    assert_eq!(thread.offset().y, px(0.), "the thread took the wheel");
 }

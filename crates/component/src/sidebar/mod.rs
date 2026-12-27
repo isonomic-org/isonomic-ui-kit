@@ -501,7 +501,7 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                         .flex_row_dir(cx)
                         .id("header")
                         .pt_3()
-                        .px_3()
+                        .px_2()
                         .gap_2()
                         .when(layout.icon_collapsed, |this| this.pt_2().px_2())
                         .when_some(header_padding, |this, edges| {
@@ -518,7 +518,7 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                     v_flex()
                         .id("inner")
                         .size_full()
-                        .px_3()
+                        .px_2()
                         .gap_y_3()
                         .when(layout.icon_collapsed, |this| this.p_2())
                         .when_some(content_padding, |this, edges| {
@@ -570,7 +570,7 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                         .flex_row_dir(cx)
                         .id("footer")
                         .pb_3()
-                        .px_3()
+                        .px_2()
                         .gap_2()
                         .when(layout.icon_collapsed, |this| this.pt_2().px_2())
                         .when_some(footer_padding, |this, edges| {

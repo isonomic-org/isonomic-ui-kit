@@ -1,13 +1,14 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::{ops::Range, time::Duration};
+use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, FollowMode, Hsla, InteractiveElement as _,
-    IntoElement, ListAlignment, ListOffset, ListState, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    linear_color_stop, linear_gradient, list, prelude::FluentBuilder as _, px, rems,
+    AnyElement, App, Context, ElementId, Entity, FocusHandle, FollowMode, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, linear_color_stop, linear_gradient, list,
+    prelude::FluentBuilder as _, px, rems,
 };
 use isonomic_ui_base::motion::{Transition, transition};
 
@@ -25,6 +26,15 @@ const BOTTOM_FADE_TRANSITION: Duration = Duration::from_millis(200);
 /// [`MessageScroller::new`].
 pub struct MessageScrollerState {
     list_state: ListState,
+    /// Takes keys for the transcript: a click on a row that holds nothing
+    /// focusable lands here, so Page Up and Page Down still reach the list.
+    focus_handle: FocusHandle,
+    /// One handle per row, in row order. A row holding focus keeps being
+    /// drawn after it scrolls away, and keyboard focus that moves into a row
+    /// out of view scrolls it into view.
+    row_focus: Rc<Vec<FocusHandle>>,
+    /// The element that held focus inside a row when the list last drew.
+    last_focus: Rc<RefCell<Option<FocusHandle>>>,
 }
 
 impl MessageScrollerState {
@@ -35,6 +45,8 @@ impl MessageScrollerState {
     /// list's internal borrow.
     pub fn new(item_count: usize, cx: &mut Context<Self>) -> Self {
         let list_state = ListState::new(item_count, ListAlignment::Top, LIST_OVERDRAW);
+        let row_focus: Vec<FocusHandle> = (0..item_count).map(|_| cx.focus_handle()).collect();
+        list_state.splice_focusable(0..item_count, row_focus.iter().cloned().map(Some));
         list_state.set_follow_mode(FollowMode::Tail);
 
         let weak_state = cx.weak_entity();
@@ -46,7 +58,43 @@ impl MessageScrollerState {
             });
         });
 
-        Self { list_state }
+        Self {
+            list_state,
+            focus_handle: cx.focus_handle(),
+            row_focus: Rc::new(row_focus),
+            last_focus: Rc::default(),
+        }
+    }
+
+    /// The handle the transcript takes keys with.
+    ///
+    /// Focus it, or give it to a parent's key context, to let Page Up and
+    /// Page Down scroll the list. It is not a Tab stop.
+    pub fn focus_handle(&self) -> &FocusHandle {
+        &self.focus_handle
+    }
+
+    /// Scroll up by most of a viewport, as Page Up does.
+    ///
+    /// Call it from a control outside the list, such as a composer, that
+    /// should move the transcript with Page Up.
+    pub fn scroll_page_up(&mut self, cx: &mut Context<Self>) {
+        let page = self.page_height();
+        self.list_state.scroll_by(-page);
+        cx.notify();
+    }
+
+    /// Scroll down by most of a viewport, as Page Down does. Reaching the
+    /// end resumes tail following.
+    pub fn scroll_page_down(&mut self, cx: &mut Context<Self>) {
+        let page = self.page_height();
+        self.list_state.scroll_by(page);
+        cx.notify();
+    }
+
+    /// Most of a viewport, so a line of the old page stays in view.
+    fn page_height(&self) -> gpui::Pixels {
+        page_height(self.list_state.viewport_bounds().size.height)
     }
 
     /// Return the current number of rows known by the virtual list.
@@ -80,6 +128,10 @@ impl MessageScrollerState {
     /// Reset the list to `item_count` rows.
     pub fn reset(&mut self, item_count: usize, cx: &mut Context<Self>) {
         self.list_state.reset(item_count);
+        let row_focus: Vec<FocusHandle> = (0..item_count).map(|_| cx.focus_handle()).collect();
+        self.list_state
+            .splice_focusable(0..item_count, row_focus.iter().cloned().map(Some));
+        self.row_focus = Rc::new(row_focus);
         self.list_state.set_follow_mode(FollowMode::Tail);
         cx.notify();
     }
@@ -100,7 +152,10 @@ impl MessageScrollerState {
 
         let neighbor = old_range.start.checked_sub(1);
         let touches_start = old_range.start == 0;
-        self.list_state.splice(old_range, count);
+        let handles: Vec<FocusHandle> = (0..count).map(|_| cx.focus_handle()).collect();
+        Rc::make_mut(&mut self.row_focus).splice(old_range.clone(), handles.iter().cloned());
+        self.list_state
+            .splice_focusable(old_range, handles.into_iter().map(Some));
 
         // The default row wrapper pads every row except the last, so a row
         // whose "last" status may have flipped carries a stale measured
@@ -330,10 +385,21 @@ impl Styled for MessageScroller {
 impl RenderOnce for MessageScroller {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let root_id = self.id.clone();
-        let (list_state, scrolled_up) = {
+        let (list_state, scrolled_up, focus_handle, row_focus, last_focus) = {
             let state = self.state.read(cx);
-            (state.list_state.clone(), state.is_scrolled_up())
+            (
+                state.list_state.clone(),
+                state.is_scrolled_up(),
+                state.focus_handle.clone(),
+                state.row_focus.clone(),
+                state.last_focus.clone(),
+            )
         };
+        // Focus that leaves the transcript and comes back to the same
+        // element is a move again.
+        if !focus_handle.contains_focused(window, cx) {
+            last_focus.borrow_mut().take();
+        }
         let show_jump_button = self.jump_button && scrolled_up;
         let jump_button_visibility = if self.jump_button {
             transition(
@@ -386,9 +452,34 @@ impl RenderOnce for MessageScroller {
         // borrow of its state while rendering rows, so the closure must not
         // borrow it again. The count is stable within one render pass.
         let item_count = list_state.item_count();
+        let reveal_state = list_state.clone();
+        let weak_state = self.state.downgrade();
         let list = list(list_state.clone(), move |index, window, cx| {
+            let row_handle = row_focus.get(index).cloned();
+            if let Some(handle) = &row_handle
+                && handle.contains_focused(window, cx)
+            {
+                let focused = window.focused(cx);
+                let moved = *last_focus.borrow() != focused;
+                if moved {
+                    *last_focus.borrow_mut() = focused;
+                }
+                // Keyboard focus that lands in a row out of view brings the
+                // row into view; a click is already where the pointer is.
+                if moved && window.last_input_was_keyboard() {
+                    let list_state = reveal_state.clone();
+                    let weak_state = weak_state.clone();
+                    // The list is borrowed while it lays out its rows.
+                    cx.defer(move |cx| {
+                        if reveal_row(&list_state, index) {
+                            let _ = weak_state.update(cx, |_, cx| cx.notify());
+                        }
+                    });
+                }
+            }
             div()
                 .w_full()
+                .when_some(row_handle, |this, handle| this.track_focus(&handle))
                 .when(index == 0, |this| match row_inset_top {
                     Some(top) => this.pt(top),
                     None => this.pt_2(),
@@ -419,6 +510,28 @@ impl RenderOnce for MessageScroller {
             // Announce appended rows as a log region, like the reference design's
             // `role="log"` transcript content.
             .role(Role::Log)
+            .track_focus(&focus_handle)
+            .on_key_down({
+                let state = self.state.downgrade();
+                move |event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.modifiers.modified() {
+                        return;
+                    }
+                    let up = match event.keystroke.key.as_str() {
+                        "pageup" => true,
+                        "pagedown" => false,
+                        _ => return,
+                    };
+                    let _ = state.update(cx, |state, cx| {
+                        if up {
+                            state.scroll_page_up(cx);
+                        } else {
+                            state.scroll_page_down(cx);
+                        }
+                    });
+                    cx.stop_propagation();
+                }
+            })
             .size_full()
             .min_h_0()
             .min_w_0()
@@ -503,6 +616,30 @@ impl RenderOnce for MessageScroller {
             })
             .refine_style(&self.style)
     }
+}
+
+/// Most of a viewport `height`: one page less a line, so the reader keeps
+/// their place.
+fn page_height(height: gpui::Pixels) -> gpui::Pixels {
+    (height - px(40.)).max(height * 0.5).max(px(1.))
+}
+
+/// Scroll `index` into view unless it already shows whole, or it is taller
+/// than the viewport and part of it shows. Returns whether it scrolled.
+fn reveal_row(list_state: &ListState, index: usize) -> bool {
+    let viewport = list_state.viewport_bounds();
+    if let Some(row) = list_state.bounds_for_item(index) {
+        let whole = row.top() >= viewport.top() && row.bottom() <= viewport.bottom();
+        let tall_and_showing = row.size.height > viewport.size.height
+            && row.top() < viewport.bottom()
+            && row.bottom() > viewport.top();
+        if whole || tall_and_showing {
+            return false;
+        }
+    }
+    list_state.pause_following_tail();
+    list_state.scroll_to_reveal_item(index);
+    true
 }
 
 #[cfg(test)]
@@ -596,6 +733,117 @@ mod tests {
             (after_wheel.item_ix, after_wheel.offset_in_item),
             (11, px(0.))
         );
+    }
+
+    struct ButtonRowsHarness {
+        state: Entity<MessageScrollerState>,
+    }
+
+    impl gpui::Render for ButtonRowsHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size(px(400.)).child(
+                MessageScroller::new("messages", self.state.clone(), |ix, _, _| {
+                    div()
+                        .h(px(40.))
+                        .child(Button::new(("edit", ix)).label(format!("Edit {ix}")))
+                })
+                .scrollbar(false)
+                .jump_button(false),
+            )
+        }
+    }
+
+    fn button_rows(
+        cx: &mut gpui::TestAppContext,
+    ) -> (Entity<MessageScrollerState>, &mut gpui::VisualTestContext) {
+        cx.update(crate::init);
+        let state = cx.new(|cx| MessageScrollerState::new(30, cx));
+        let (_, cx) = cx.add_window_view({
+            let state = state.clone();
+            move |_, _| ButtonRowsHarness { state }
+        });
+        draw(cx);
+        (state, cx)
+    }
+
+    fn draw(cx: &mut gpui::VisualTestContext) {
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            _ = window.draw(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            _ = window.draw(cx);
+        });
+    }
+
+    #[gpui::test]
+    fn test_page_up_and_page_down_scroll_the_thread(cx: &mut gpui::TestAppContext) {
+        let (state, cx) = button_rows(cx);
+        let top = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| state.read(cx).logical_scroll_top())
+        };
+        let tail = top(cx);
+        // A click on the thread gives it the keys.
+        cx.update(|window, cx| {
+            let handle = state.read(cx).focus_handle().clone();
+            window.focus(&handle, cx);
+        });
+        cx.simulate_keystrokes("pageup");
+        draw(cx);
+        let up = top(cx);
+        assert!(
+            up.item_ix + 3 <= tail.item_ix,
+            "Page Up moved from {tail:?} to {up:?}"
+        );
+        assert!(cx.update(|_, cx| state.read(cx).is_scrolled_up()));
+
+        cx.simulate_keystrokes("pagedown");
+        draw(cx);
+        assert!(top(cx).item_ix > up.item_ix, "Page Down did not move back");
+
+        // A control outside the thread, such as the composer, can page it.
+        cx.update(|_, cx| state.update(cx, |state, cx| state.scroll_page_up(cx)));
+        draw(cx);
+        assert!(top(cx).item_ix < tail.item_ix);
+    }
+
+    #[gpui::test]
+    fn test_keyboard_focus_above_the_view_scrolls_its_row_into_view(cx: &mut gpui::TestAppContext) {
+        let (state, cx) = button_rows(cx);
+        let top = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| state.read(cx).logical_scroll_top())
+        };
+        let tail = top(cx);
+        assert_eq!(tail.item_ix, 24);
+        assert!(tail.offset_in_item > px(0.), "the top row is cut: {tail:?}");
+        // Keys in use, then Shift+Tab from the end up to the top row, whose
+        // top is cut off.
+        cx.simulate_keystrokes("x");
+        for _ in 24..30 {
+            cx.update(|window, cx| window.focus_prev(cx));
+            draw(cx);
+        }
+        assert!(cx.update(|window, _| window.last_input_was_keyboard()));
+        let now = top(cx);
+        assert_eq!(
+            (now.item_ix, now.offset_in_item),
+            (24, px(0.)),
+            "focus went to a row cut off at the top, but the thread stayed put"
+        );
+        // The focused row shows whole.
+        let shown = cx.update(|window, cx| {
+            let state = state.read(cx);
+            let row = state
+                .row_focus
+                .iter()
+                .position(|handle| handle.contains_focused(window, cx))
+                .expect("a row holds focus");
+            let viewport = state.list_state.viewport_bounds();
+            let bounds = state.list_state.bounds_for_item(row).expect("drawn");
+            bounds.top() >= viewport.top() && bounds.bottom() <= viewport.bottom()
+        });
+        assert!(shown, "the focused row is not in view");
     }
 
     #[gpui::test]

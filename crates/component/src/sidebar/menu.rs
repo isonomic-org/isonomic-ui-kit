@@ -90,8 +90,8 @@ impl SidebarItem for SidebarMenu {
     ) -> impl IntoElement {
         let id = id.into();
 
+        // Rows sit flush: 30 px apart, as the design's side items do.
         v_flex()
-            .gap_2()
             .refine_style(&self.style)
             .children(self.items.into_iter().enumerate().map(|(ix, item)| {
                 let id = SharedString::from(format!("{}-{}", id, ix));

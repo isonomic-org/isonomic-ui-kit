@@ -529,6 +529,7 @@ impl RenderOnce for ApprovalCard {
                 .flatten()
         };
         let has_preview = self.preview.is_some() || !self.details.is_empty();
+        let on_fill = cx.theme().primary_foreground;
 
         card.on_hover({
             let state = state.clone();
@@ -701,8 +702,9 @@ impl RenderOnce for ApprovalCard {
                                 .accessibility_label(self.approve_label.clone())
                                 .child(h_flex().gap_1p5().child(self.approve_label).children(
                                     hint("secondary-enter").map(|hint| {
-                                        // A key cap that reads on the dark button.
-                                        hint.bg(fill.opacity(0.14)).text_color(fill.opacity(0.75))
+                                        // A key cap in the button's own ink, so
+                                        // it reads on the fill at full contrast.
+                                        hint.bg(on_fill.opacity(0.14)).text_color(on_fill)
                                     }),
                                 ))
                                 .on_click(move |_, window, cx| approve(window, cx)),

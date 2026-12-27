@@ -378,7 +378,10 @@ impl Settings {
         // Going to a page opens its groups; clicking the title of
         // the page on display again folds or unfolds them.
         let is_page_shown = selected_index.page_ix == page_ix;
+        // Every page and group row is a Tab stop, so the list can be walked
+        // and opened without a pointer.
         SidebarMenuItem::new(page.title.clone())
+            .focusable(true)
             .when_some(page.sidebar_id.clone(), |this, id| this.id(id))
             .click_to_open(!is_page_shown)
             .click_to_toggle(is_page_shown)
@@ -403,14 +406,17 @@ impl Settings {
                                 && selected_index.group_ix == Some(group_ix);
                             let title = group.title.clone().unwrap_or_default();
 
-                            SidebarMenuItem::new(title).active(is_active).on_click({
-                                let selection = selection.clone();
-                                move |_, _, cx| {
-                                    selection.update(cx, |selection, cx| {
-                                        selection.select_group(page_ix, group_ix, cx)
-                                    })
-                                }
-                            })
+                            SidebarMenuItem::new(title)
+                                .focusable(true)
+                                .active(is_active)
+                                .on_click({
+                                    let selection = selection.clone();
+                                    move |_, _, cx| {
+                                        selection.update(cx, |selection, cx| {
+                                            selection.select_group(page_ix, group_ix, cx)
+                                        })
+                                    }
+                                })
                         }),
                 )
             })
