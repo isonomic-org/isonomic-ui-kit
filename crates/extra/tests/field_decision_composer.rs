@@ -1,16 +1,20 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A long hint wraps, in a headless window.
+//! A long hint wraps, and each decision's buttons say which decision
+//! they answer, in a headless window.
 
 use std::{cell::RefCell, rc::Rc};
 
 use isonomic_ui::{
-    AnyView, AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Point,
-    Render, SharedString, Styled as _, TestAppContext, VisualTestContext, Window, WindowBounds,
-    WindowHandle, WindowOptions, base::Root, div, px, size, test::TestWindowExt as _,
+    AnyView, AppContext as _, Bounds, Context, ElementId, Entity, IntoElement, ParentElement as _,
+    Point, Render, SharedString, Styled as _, TestAppContext, VisualTestContext, Window,
+    WindowBounds, WindowHandle, WindowOptions, base::Root, div, px, size, test::TestWindowExt as _,
 };
-use isonomic_ui_extra::labelled_field::LabelledField;
+use isonomic_ui_extra::{
+    labelled_field::LabelledField,
+    quick_decision_list::{QuickDecision, QuickDecisionList},
+};
 
 struct Holder(AnyView);
 
@@ -89,4 +93,39 @@ fn a_long_hint_or_error_wraps_inside_the_field(cx: &mut TestAppContext) {
         assert!(note.size.width <= px(200.), "{error}: {note:?}");
         assert!(note.size.height > px(30.), "{error}: {note:?}");
     }
+}
+
+/// The id of a button of decision `decision` in the list "decisions".
+fn decision_button(decision: &'static str, button: &'static str) -> ElementId {
+    let row = ElementId::NamedChild(
+        std::sync::Arc::new(ElementId::from("decisions")),
+        decision.into(),
+    );
+    ElementId::NamedChild(std::sync::Arc::new(row), button.into())
+}
+
+struct Decisions;
+
+impl Render for Decisions {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        QuickDecisionList::new("decisions")
+            .decision(QuickDecision::new("a", "Send it?"))
+            .decision(QuickDecision::new("b", "Archive it?"))
+            .on_skip(|_, _, _| {})
+    }
+}
+
+#[isonomic_ui::test]
+fn each_decision_button_is_named_with_its_decision(cx: &mut TestAppContext) {
+    let (window, _) = open(cx, |_, _| Decisions);
+    cx.update_window(window.into(), |_, window, _| {
+        for (decision, title) in [("a", "Send it?"), ("b", "Archive it?")] {
+            for (button, answer) in [("primary", "Yes"), ("secondary", "No"), ("skip", "Skip")] {
+                let name = format!("{answer}: {title}");
+                let found = window.find(decision_button(decision, button));
+                assert_eq!(found.label(), Some(name.as_str()));
+            }
+        }
+    })
+    .unwrap();
 }

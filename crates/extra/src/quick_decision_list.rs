@@ -500,6 +500,16 @@ impl RenderOnce for QuickDecisionList {
                                 }
                             }
                         };
+                        // Each button is named with its decision, so that
+                        // one row's "Yes" is not mistaken for another's.
+                        let title = decision.title.clone();
+                        let name = move |label: &str| -> SharedString {
+                            if title.is_empty() {
+                                label.to_string().into()
+                            } else {
+                                format!("{label}: {title}").into()
+                            }
+                        };
                         h_flex()
                             .gap_2()
                             .child(
@@ -508,6 +518,7 @@ impl RenderOnce for QuickDecisionList {
                                     .h(px(32.))
                                     .text_size(px(14.))
                                     .label(decision.primary.clone())
+                                    .accessibility_label(name(&decision.primary))
                                     .disabled(writing)
                                     .when(!writing, |this| {
                                         this.on_click(pick(
@@ -522,6 +533,7 @@ impl RenderOnce for QuickDecisionList {
                                     .h(px(32.))
                                     .text_size(px(14.))
                                     .label(decision.secondary.clone())
+                                    .accessibility_label(name(&decision.secondary))
                                     .disabled(writing)
                                     .when(!writing, |this| {
                                         this.on_click(pick(
@@ -533,12 +545,14 @@ impl RenderOnce for QuickDecisionList {
                             .when(on_skip.is_some(), |this| {
                                 let skip_row = skip_row.clone();
                                 let id = id.clone();
+                                let skip_name = name("Skip");
                                 this.child(
                                     Button::new((row_id.clone(), "skip"))
                                         .ghost()
                                         .h(px(32.))
                                         .text_size(px(14.))
                                         .label("Skip")
+                                        .accessibility_label(skip_name)
                                         .on_click(move |_, window, cx| skip_row(&id, window, cx)),
                                 )
                             })
