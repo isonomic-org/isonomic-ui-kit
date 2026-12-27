@@ -20,7 +20,8 @@ mod lifecycle;
 mod textarea;
 use isonomic_ui::test::TestWindowExt;
 use isonomic_ui::{
-    AppContext, Context, Entity, TestAppContext, Window, WindowHandle, div, prelude::*, px,
+    AppContext, Context, Entity, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput,
+    TestAppContext, Window, WindowHandle, div, prelude::*, px,
 };
 use isonomic_ui_component::input::{Input, InputState};
 
@@ -342,6 +343,32 @@ fn scoped_keyboard_rejects_focus_outside_the_selected_scope(cx: &mut TestAppCont
         }
         assert_eq!(window.within("left").find("name").value(), Some(""));
         assert_eq!(window.within("right").find("name").value(), Some(""));
+    })
+    .unwrap();
+}
+
+#[isonomic_ui::test]
+fn the_show_password_button_is_reached_with_tab(cx: &mut TestAppContext) {
+    let (handle, _) = inputs(cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click("secret", cx);
+        window.press("tab", cx);
+        assert_eq!(window.find("toggle-mask").focused(), Some(true));
+        assert_eq!(window.find("toggle-mask").label(), Some("Show password"));
+        for (key, then) in [("enter", "Hide password"), ("space", "Show password")] {
+            let keystroke = Keystroke::parse(key).unwrap();
+            window.dispatch_event(
+                PlatformInput::KeyDown(KeyDownEvent {
+                    keystroke: keystroke.clone(),
+                    is_held: false,
+                    prefer_character_input: false,
+                }),
+                cx,
+            );
+            window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+            window.render_frame(cx);
+            assert_eq!(window.find("toggle-mask").label(), Some(then), "{key}");
+        }
     })
     .unwrap();
 }
