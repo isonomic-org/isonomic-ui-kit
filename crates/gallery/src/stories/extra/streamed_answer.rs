@@ -23,7 +23,7 @@ const ANSWER: &str =
 Spread the renewal over twelve months to keep the monthly figures comparable [5].";
 
 /// Plays what a session would do: no words while the sources are read, then
-/// the whole answer at once, streamed in at the answer's own pace.
+/// the first part of the answer, and the answer stays writing until Stop.
 fn ask(answer: &Entity<StreamedAnswer>, cx: &mut App) {
     answer.update(cx, |answer, cx| {
         answer.set_streaming(true, cx);
@@ -37,8 +37,8 @@ fn ask(answer: &Entity<StreamedAnswer>, cx: &mut App) {
             .await;
         answer
             .update(cx, |answer, cx| {
-                answer.set_answer(ANSWER, cx);
-                answer.set_streaming(false, cx);
+                let first = ANSWER.split("\n\n").next().unwrap_or(ANSWER);
+                answer.set_answer(first, cx);
             })
             .ok();
     })
