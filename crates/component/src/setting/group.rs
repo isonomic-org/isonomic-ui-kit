@@ -17,6 +17,10 @@ use crate::{
     v_flex,
 };
 
+/// The least height of a settings row: one line of title, or a title and a
+/// line of description, stands this tall.
+pub const SETTING_ROW_HEIGHT: Pixels = px(60.);
+
 /// Called with a row's bounds when it is laid out.
 pub(super) type OnRowLayout = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &mut App)>;
 
@@ -135,9 +139,12 @@ impl SettingGroup {
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
+        let variant = self.variant.unwrap_or(options.group_variant());
+        // Fill and Outline draw a surface the rows sit on.
+        let card = variant != GroupBoxVariant::Normal;
         GroupBox::new()
             .id(SharedString::from(format!("group-{}", options.group_ix())))
-            .with_variant(self.variant.unwrap_or(options.group_variant()))
+            .with_variant(variant)
             .when_some(self.title.clone(), |this, title| {
                 // The heading leads in the strong ink at 14/20 semibold; its
                 // description sits under it in the regular muted ink.
@@ -163,8 +170,12 @@ impl SettingGroup {
                 )
             })
             .gap_4()
-            // Rows are split by a hairline rather than a gap.
-            .content_style(StyleRefinement::default().gap_0())
+            // Rows stand 60 px tall with no rule between them; on a card they
+            // fill it edge to edge, 16 px in at the start and 12 px at the end.
+            .content_style({
+                let rows = StyleRefinement::default().gap_0();
+                if card { rows.p_0() } else { rows }
+            })
             .children({
                 let rows = self
                     .items
@@ -172,18 +183,16 @@ impl SettingGroup {
                     .enumerate()
                     .filter(|(_, item)| item.is_match(&query, cx))
                     .collect::<Vec<_>>();
-                let last = rows.len().saturating_sub(1);
-                let hairline = crate::look::ink::hairline(cx);
                 rows.into_iter()
-                    .enumerate()
-                    .map(|(shown_ix, (item_ix, item))| {
+                    .map(|(item_ix, item)| {
                         let row = item
                             .clone()
                             .render_item(&options.with_item_ix(item_ix), window, cx)
-                            .when(shown_ix > 0, |row| {
-                                row.border_t_1().border_color(hairline).pt_3()
-                            })
-                            .when(shown_ix < last, |row| row.pb_3());
+                            .flex()
+                            .items_center()
+                            .min_h(SETTING_ROW_HEIGHT)
+                            .py_2()
+                            .when(card, |row| row.pl_4().pr_3());
                         let on_layout = on_layout.take_if(|(ix, _)| *ix == item_ix);
                         row.when_some(on_layout, |row, (_, on_layout)| row.on_prepaint(on_layout))
                     })
