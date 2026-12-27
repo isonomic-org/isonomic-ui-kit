@@ -127,7 +127,6 @@ impl Settings {
         self
     }
 
-    /// Set the width of the sidebar, default is [`SETTINGS_SIDEBAR_WIDTH`] (272px).
     /// Give the search field at the top of the sidebar an element id of its
     /// own, so a test finds it by id rather than by its placeholder.
     pub fn search_id(mut self, id: impl Into<ElementId>) -> Self {
@@ -135,6 +134,7 @@ impl Settings {
         self
     }
 
+    /// Set the width of the sidebar, default is [`SETTINGS_SIDEBAR_WIDTH`] (272px).
     pub fn sidebar_width(mut self, width: impl Into<Pixels>) -> Self {
         self.sidebar_width = width.into();
         self
