@@ -4,7 +4,7 @@
 //! Gallery story for the onboarding checklist.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, IconName, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div,
@@ -27,9 +27,9 @@ impl OnboardingChecklistStory {
     fn steps() -> Vec<ChecklistStep> {
         vec![
             ChecklistStep::new("workspace", "Name the workspace").done(true),
-            ChecklistStep::new("import", "Import last year's ledger").icon(IconName::FileText),
-            ChecklistStep::new("team", "Invite the finance team").icon(IconName::User),
-            ChecklistStep::new("alerts", "Choose which alerts to get").icon(IconName::Bell),
+            ChecklistStep::new("import", "Import last year's ledger"),
+            ChecklistStep::new("team", "Invite the finance team"),
+            ChecklistStep::new("alerts", "Choose which alerts to get"),
         ]
     }
 }
