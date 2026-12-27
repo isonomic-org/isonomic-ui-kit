@@ -6,11 +6,7 @@
 use std::time::Duration;
 
 use crate::Story;
-use isonomic_ui::component::v_flex;
-use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Task, Window,
-};
+use isonomic_ui::{App, AppContext as _, Context, Entity, IntoElement, Render, Task, Window};
 use isonomic_ui_extra::run_monitor_card::{FinishedStep, MonitorState, RunMonitorCard};
 
 const PLAN: [&str; 7] = [
@@ -23,8 +19,7 @@ const PLAN: [&str; 7] = [
     "Write the close note",
 ];
 
-/// Plays a reconciliation run that advances every two seconds, beside a
-/// finished one. The story keeps the clock, the steps and the fold.
+/// Plays a reconciliation run that advances every two seconds. The story keeps the clock, the steps and the fold.
 pub struct RunMonitorCardStory {
     done: Vec<FinishedStep>,
     elapsed: u32,
@@ -109,52 +104,32 @@ impl Render for RunMonitorCardStory {
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| "Wrote the close note".into())
         };
-        v_flex()
-            .w_full()
-            .gap_4()
-            .child(
-                RunMonitorCard::new("live-run", "Reconcile March")
-                    .state(state, current)
-                    .usage(self.elapsed, 4 + self.done.len() as u32 * 3)
-                    .budget(25)
-                    .steps(self.done.clone(), Some(PLAN.len()))
-                    .folded(self.folded)
-                    .on_fold(move |_, cx| {
-                        fold.update(cx, |this, cx| {
-                            this.folded = !this.folded;
-                            cx.notify();
-                        })
-                    })
-                    .on_pause(move |_, cx| {
-                        pause.update(cx, |this, cx| {
-                            this.paused = !this.paused;
-                            cx.notify();
-                        })
-                    })
-                    .on_stop(move |_, cx| {
-                        stop.update(cx, |this, cx| {
-                            this.stopped = true;
-                            cx.notify();
-                        })
-                    }),
-            )
-            .child(
-                RunMonitorCard::new("done-run", "Chase overdue invoices")
-                    .state(
-                        MonitorState::Failed,
-                        "Sending the third reminder: the mail service refused it",
-                    )
-                    .usage(4_380, 61)
-                    .budget(50)
-                    .steps(
-                        vec![
-                            FinishedStep::new("Find invoices over 30 days", 41),
-                            FinishedStep::new("Draft seven reminders", 312),
-                            FinishedStep::new("Send the first two", 18),
-                            FinishedStep::new("Send the third", 6).failed(),
-                        ],
-                        Some(5),
-                    ),
-            )
+        RunMonitorCard::new("live-run", "Reconcile March")
+            .subtitle("Close assistant \u{b7} march-books")
+            .state(state, current)
+            .step_time(self.elapsed % 2)
+            .usage(self.elapsed, 4 + self.done.len() as u32 * 3)
+            .budget(25)
+            .steps(self.done.clone(), Some(PLAN.len()))
+            .folded(self.folded)
+            .on_fold(move |_, cx| {
+                fold.update(cx, |this, cx| {
+                    this.folded = !this.folded;
+                    cx.notify();
+                })
+            })
+            .on_pause(move |_, cx| {
+                pause.update(cx, |this, cx| {
+                    this.paused = !this.paused;
+                    cx.notify();
+                })
+            })
+            .on_stop(move |_, cx| {
+                stop.update(cx, |this, cx| {
+                    this.stopped = true;
+                    cx.notify();
+                })
+            })
+            .on_log(|_, _| {})
     }
 }
