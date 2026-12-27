@@ -38,6 +38,7 @@ use isonomic_ui::{
 
 mod answered;
 
+use crate::chat_thread::CHAT_COLUMN_WIDTH;
 use crate::common::pending_line;
 
 pub use answered::{AnsweredQuestion, QuestionOutcome};
@@ -632,8 +633,10 @@ impl Render for QuestionCard {
         };
         let card = v_flex()
             .id("question-card")
+            .debug_selector(|| "question-card".into())
+            // It fills the chat column, as wide as the composer under it.
             .w_full()
-            .max_w(px(600.))
+            .max_w(CHAT_COLUMN_WIDTH)
             .rounded(if radius_lg > px(0.) {
                 radius_lg + px(6.)
             } else {
