@@ -206,7 +206,8 @@ impl RenderOnce for ScoreRating {
                 .read(cx)
                 .clone()
         });
-        let focused = focus.as_ref().is_some_and(|f| f.is_focused(window));
+        let focused = focus.as_ref().is_some_and(|f| f.is_focused(window))
+            && window.last_input_was_keyboard();
         // The score under the pointer, shown in place of the real one.
         let preview = window.use_keyed_state(
             ElementId::NamedChild(self.id.clone().into(), "preview".into()),

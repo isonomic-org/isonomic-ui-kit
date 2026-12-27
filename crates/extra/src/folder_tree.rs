@@ -313,7 +313,7 @@ impl Render for FolderTree {
         let hover = look::ink::wash_strong(cx);
         let (_, held) = press_fills(isonomic_ui::transparent_black(), cx);
         let ring = theme.ring;
-        let focused = self.focus.is_focused(window);
+        let focused = self.focus.is_focused(window) && window.last_input_was_keyboard();
         let rows = visible_rows(&self.nodes, &self.open);
         let hovers: Vec<_> = rows
             .iter()
