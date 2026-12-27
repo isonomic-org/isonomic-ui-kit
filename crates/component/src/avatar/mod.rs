@@ -3,9 +3,13 @@
 
 mod avatar;
 mod avatar_group;
+mod identity;
+mod maker_mark;
 
 pub use avatar::*;
 pub use avatar_group::*;
+pub(crate) use identity::IdentityColor;
+pub use maker_mark::*;
 
 use crate::Size;
 use gpui::{Pixels, px};

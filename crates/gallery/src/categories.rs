@@ -584,6 +584,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "grouped_setup_checklist",
             "tips_grid",
             "app_directory",
+            "catalog_card",
             "integration_picker",
             "tool_server_list",
             "pricing_plans",
