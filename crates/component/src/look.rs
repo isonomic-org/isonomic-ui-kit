@@ -830,6 +830,24 @@ mod tests {
         });
     }
 
+    /// Muted words still read at 4.5:1 on a chip or a highlighted row.
+    #[gpui::test]
+    fn muted_ink_reads_on_chips_and_highlights(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        for (mode, grounds) in [
+            (crate::ThemeMode::Light, [0xf2f2f2, 0xf7f7f7]),
+            (crate::ThemeMode::Dark, [0x252526, 0x28282b]),
+        ] {
+            cx.update(|cx| {
+                crate::Theme::change(mode, None, cx);
+                for ground in grounds {
+                    let ratio = contrast(cx.theme().muted_foreground, gpui::rgb(ground));
+                    assert!(ratio >= 4.5, "{mode:?} on #{ground:06x}: {ratio:.2}:1");
+                }
+            });
+        }
+    }
+
     #[gpui::test]
     fn an_invalid_field_firms_its_red_ring_with_the_caret_in_it(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);

@@ -32,7 +32,7 @@ from the theme (`cx.theme()`); nothing hard-codes a colour, radius or duration.
 |---|---|---|
 | Background | `#ffffff` | `#121213` |
 | Foreground (ink) | `#1f1f1f` | `#e8e8e8` |
-| Muted foreground | `#707070` | `#8a8a8b` |
+| Muted foreground | `#6e6e6e` | `#8f8f90` |
 | Border | black 8% | white 14% |
 | Input border | black 13% | white 20% |
 | Muted fill | black 3% | white 4% |
