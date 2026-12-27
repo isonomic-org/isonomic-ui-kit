@@ -23,9 +23,7 @@ use isonomic_ui::{
     Styled, Task, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{
-    Unanswered, ease, ease_out, over, panel, pending_line, shell, unanswered_note,
-};
+use crate::common::{Unanswered, ease, ease_out, over, pending_line, unanswered_note};
 
 /// How long the confirmation stays before the row leaves.
 const CONFIRM: Duration = Duration::from_millis(1100);
@@ -623,28 +621,40 @@ impl RenderOnce for QuickDecisionList {
             .transition(over(420, ease()).delay(Duration::from_millis(300)))
             .sample(window, cx);
 
-        shell(cx)
+        let hairline = look::ink::hairline(cx);
+        // One white card: the heading on top, split from the decisions by a
+        // hairline.
+        div()
+            .w_full()
+            .rounded(cx.theme().radius_lg)
+            .border_1()
+            .border_color(hairline)
+            .bg(cx.theme().background)
+            .shadow(look::surface::resting(cx))
+            .overflow_hidden()
             .id(self.id)
             .track_focus(&focus)
             .max_w(px(440.))
             .text_color(ink)
             .text_body()
+            .text_size(px(14.))
             .line_height(relative(1.5))
             .child(
                 h_flex()
-                    .gap_2()
-                    .h(px(36.))
-                    .px(px(10.))
-                    .mb(px(6.))
-                    .font_medium()
-                    .text_color(head_color)
+                    .gap_2p5()
+                    .h(px(44.))
+                    .px_4()
+                    .border_b_1()
+                    .border_color(hairline)
+                    .text_color(if moved_on && waiting > 0 { quiet } else { ink })
                     .child(
                         Icon::new(if waiting > 0 {
                             AssetIcon::WarningAltFilled
                         } else {
                             AssetIcon::CheckmarkFilled
                         })
-                        .size(px(16.)),
+                        .size(px(16.))
+                        .text_color(head_color),
                     )
                     .child(match unanswered {
                         Some(why) if waiting > 0 => SharedString::from(why.label()),
@@ -652,19 +662,20 @@ impl RenderOnce for QuickDecisionList {
                         _ => heading(waiting),
                     }),
             )
-            .child(panel(cx).overflow_hidden().children(items).when(
-                is_empty && empty.should_render(),
-                |this| {
-                    this.child(
-                        div()
-                            .px_4()
-                            .py_3()
-                            .opacity(empty.progress)
-                            .text_color(quiet)
-                            .child(EMPTY),
-                    )
-                },
-            ))
+            .child(
+                div()
+                    .children(items)
+                    .when(is_empty && empty.should_render(), |this| {
+                        this.child(
+                            div()
+                                .px_4()
+                                .py_3()
+                                .opacity(empty.progress)
+                                .text_color(quiet)
+                                .child(EMPTY),
+                        )
+                    }),
+            )
             .refine_style(&self.style)
     }
 }

@@ -191,7 +191,7 @@ impl RenderOnce for OnboardingChecklist {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
+        let line = theme.foreground.opacity(0.22);
         let accent = theme.info;
         let on_accent = theme.info_foreground;
         let wash = theme.foreground.opacity(0.04);
@@ -285,8 +285,9 @@ impl RenderOnce for OnboardingChecklist {
                 .h_flex()
                 .gap_2p5()
                 .w_full()
-                .h(px(32.))
+                .h(px(36.))
                 .px_1()
+                .text_size(px(15.))
                 .rounded(radius)
                 .cursor_pointer()
                 .bg(crate::common::faded(wash, hover_fade))
@@ -300,7 +301,7 @@ impl RenderOnce for OnboardingChecklist {
                         .justify_center()
                         .size(px(18.))
                         .rounded_full_style(cx)
-                        .border_1()
+                        .border(px(1.5))
                         .map(|this| {
                             if checked {
                                 this.border_color(accent)
@@ -338,9 +339,11 @@ impl RenderOnce for OnboardingChecklist {
         v_flex()
             .id(self.id)
             .w_full()
-            .max_w(px(380.))
+            .max_w(px(384.))
             .gap_3()
-            .p_4()
+            .px(px(18.))
+            .pt(px(16.))
+            .pb(px(12.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
@@ -357,13 +360,15 @@ impl RenderOnce for OnboardingChecklist {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_base()
+                            .text_size(px(18.))
+                            .line_height(px(26.))
                             .font_medium()
                             .child(self.title.clone()),
                     )
                     .child(
                         h_flex()
                             .flex_none()
+                            .text_size(px(15.))
                             .text_color(quiet)
                             .child(div().text_color(ink).child(count.to_string()))
                             .child(format!("/{total}")),

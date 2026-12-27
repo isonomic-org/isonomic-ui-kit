@@ -4,11 +4,14 @@
 //! Gallery story for the question card.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, button::Button, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, IconName, Sizable as _, button::Button, h_flex, v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Subscription, Window, div,
+    Styled as _, Subscription, Window, div, px,
 };
+use isonomic_ui_extra::prompt_composer::PromptComposer;
 use isonomic_ui_extra::question_card::{
     Question, QuestionAnswer, QuestionCard, QuestionCardEvent, QuestionLayout, QuestionOption,
 };
@@ -102,6 +105,8 @@ fn answer_words(question: &SharedString, answer: &QuestionAnswer) -> String {
 /// Shows a card with an approval and a choice waiting, and reports each answer.
 pub struct QuestionCardStory {
     card: Entity<QuestionCard>,
+    /// The composer the card sits on, as in a chat.
+    composer: Entity<PromptComposer>,
     /// Choice cards and a question with several answers.
     agent_card: Entity<QuestionCard>,
     agent_last: SharedString,
@@ -138,8 +143,10 @@ impl QuestionCardStory {
                 cx.notify();
             });
 
+            let composer = cx.new(|cx| PromptComposer::new("Ask for anything\u{2026}", window, cx));
             Self {
                 card,
+                composer,
                 agent_card,
                 agent_last: "Arrows move across the cards; Space ticks, Enter sends".into(),
                 _agent_events: agent_events,
@@ -170,7 +177,22 @@ impl Render for QuestionCardStory {
 
         v_flex()
             .gap_3()
-            .child(self.card.clone())
+            .child(
+                // What waits, then the card on top of the chat's composer.
+                v_flex()
+                    .gap_2()
+                    .max_w(px(600.))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(Icon::new(IconName::LayoutDashboard).small())
+                            .child("Three tasks wait on you, everything else keeps running."),
+                    )
+                    .child(self.card.clone())
+                    .child(self.composer.clone()),
+            )
             .child(
                 div()
                     .text_xs()

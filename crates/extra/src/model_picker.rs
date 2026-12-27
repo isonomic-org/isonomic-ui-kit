@@ -466,6 +466,8 @@ struct PickerState {
     active: Option<usize>,
     /// Each setting's switch and level, in order.
     settings: Vec<(bool, usize)>,
+    /// Whether the menu is open.
+    open: bool,
     focus: FocusHandle,
     search: Entity<InputState>,
     /// What Enter in the search does, set by the open menu on each draw:
@@ -1071,6 +1073,7 @@ impl RenderOnce for ModelPicker {
                     .or_else(|| self.models.first().map(|model| model.id.clone())),
                 active: None,
                 settings: Vec::new(),
+                open: false,
                 focus: cx.focus_handle(),
                 search,
                 enter,
@@ -1201,16 +1204,19 @@ impl RenderOnce for ModelPicker {
             set,
         });
 
-        Popover::new((self.id, "menu"))
-            .anchor(menu_anchor(self.above, self.align_end))
-            .trigger(trigger)
-            .on_open_change(move |open, window, cx| {
-                if !*open {
-                    return;
-                }
+        let is_open = state.read(cx).open;
+        let search_for_arrow = search.clone();
+        let menu_focus = match &search {
+            Some(search) => search.focus_handle(cx),
+            None => focus.clone(),
+        };
+        let open_menu: Rc<dyn Fn(&mut Window, &mut App)> = {
+            let state = state.clone();
+            Rc::new(move |window, cx| {
                 // Start on the chosen model, with the keyboard on the list or
                 // in the search, which starts empty.
                 state.update(cx, |state, cx| {
+                    state.open = true;
                     state.active = chosen;
                     cx.notify();
                 });
@@ -1222,10 +1228,57 @@ impl RenderOnce for ModelPicker {
                     None => focus.focus(window, cx),
                 }
             })
+        };
+        // The arrow path only opens: the popover then keeps the trigger as
+        // the place to return to and moves the keyboard to the tracked
+        // list or search itself.
+        let open_on_arrow = {
+            let state = state.clone();
+            move |window: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    state.open = true;
+                    state.active = chosen;
+                    cx.notify();
+                });
+                if let Some(search) = &search_for_arrow {
+                    search.update(cx, |search, cx| search.set_value("", window, cx));
+                }
+            }
+        };
+        let close_state = state.clone();
+        let popover = Popover::new((self.id.clone(), "menu"))
+            .anchor(menu_anchor(self.above, self.align_end))
+            .trigger(trigger)
+            .open(is_open)
+            .track_focus(&menu_focus)
+            .on_open_change(move |open, window, cx| {
+                if *open {
+                    open_menu(window, cx);
+                } else {
+                    close_state.update(cx, |state, cx| {
+                        state.open = false;
+                        cx.notify();
+                    });
+                }
+            })
             .content(move |_, window, cx| menu.render(window, cx))
             .p_0()
             .w(px(width))
-            .refine_style(&self.style)
+            .refine_style(&self.style);
+        // Down or Up on the closed trigger opens the menu, the way a select
+        // does. While the menu is open its own list takes the arrows.
+        div()
+            .id((self.id, "picker"))
+            .on_key_down(move |event, window, cx| {
+                if is_open || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                if matches!(event.keystroke.key.as_str(), "down" | "up") {
+                    open_on_arrow(window, cx);
+                    cx.stop_propagation();
+                }
+            })
+            .child(popover)
     }
 }
 

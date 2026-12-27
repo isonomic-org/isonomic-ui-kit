@@ -5,16 +5,21 @@
 //!
 //! The first place and the last few always show; the ones between fold into
 //! a "…" button whose menu lists them. Every place but the current one is a
-//! link. A copy button puts the whole path on the clipboard as text.
+//! link, a Tab stop with its own hover and pressed look; the current place
+//! answers the same way and moves to itself. Places are split by the
+//! separator, a slash by default, and the first can lead with an icon. A copy
+//! button puts the whole path on the clipboard as text.
 
 use std::rc::Rc;
 
+use crate::common::KeyStopExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, look,
     menu::{DropdownMenu as _, PopupMenuItem},
+    press_fills,
 };
 use isonomic_ui::{
     App, ClipboardItem, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -43,6 +48,7 @@ pub struct PathBreadcrumb {
     places: Vec<SharedString>,
     keep_last: usize,
     separator: SharedString,
+    icon: Option<IconName>,
     on_go: Option<GoHandler>,
 }
 
@@ -55,6 +61,7 @@ impl PathBreadcrumb {
             places,
             keep_last: 2,
             separator: "/".into(),
+            icon: None,
             on_go: None,
         }
     }
@@ -65,7 +72,14 @@ impl PathBreadcrumb {
         self
     }
 
-    /// Set the text the copy button joins places with.
+    /// Lead the first place with this icon, such as the workspace's.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Set the text drawn between places, which the copy button also joins
+    /// them with. A slash by default.
     pub fn separator(mut self, separator: impl Into<SharedString>) -> Self {
         self.separator = separator.into();
         self
@@ -108,9 +122,10 @@ impl RenderOnce for PathBreadcrumb {
         for (n, slot) in layout.iter().enumerate() {
             if n > 0 {
                 items.push(
-                    Icon::new(IconName::ChevronRight)
-                        .xsmall()
-                        .text_color(quiet)
+                    div()
+                        .px_0p5()
+                        .text_color(quiet.opacity(0.6))
+                        .child(self.separator.clone())
                         .into_any_element(),
                 );
             }
@@ -124,31 +139,42 @@ impl RenderOnce for PathBreadcrumb {
                             self.id.clone().into(),
                             format!("place-hover-{ix}").into(),
                         ),
-                        !current,
+                        true,
                         window,
                         cx,
                     );
+                    let hover_fill = crate::common::faded(chip, fade);
+                    let (_, held) = press_fills(chip, cx);
+                    let lead = self.icon.clone().filter(|_| ix == 0);
                     items.push(
                         div()
                             .id(ElementId::NamedChild(
                                 self.id.clone().into(),
                                 format!("place-{ix}").into(),
                             ))
-                            .max_w(px(180.))
-                            .truncate()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .min_w_0()
+                            .max_w(px(if current { 260. } else { 180. }))
                             .px_1()
                             .rounded(px(4.))
                             .when(current, |this| this.text_color(ink).font_medium())
                             .when(!current, |this| {
                                 this.text_color(look::mix(quiet, ink, fade))
-                                    .bg(crate::common::faded(chip, fade))
-                                    .cursor_pointer()
-                                    .on_hover(on_hover)
-                                    .on_click(move |_, window, cx| {
-                                        if let Some(go) = &go {
-                                            go(ix, window, cx);
-                                        }
-                                    })
+                            })
+                            .bg(hover_fill)
+                            .active(move |style| style.bg(held))
+                            .cursor_pointer()
+                            .key_stop(cx)
+                            .on_hover(on_hover)
+                            .on_click(move |_, window, cx| {
+                                if let Some(go) = &go {
+                                    go(ix, window, cx);
+                                }
+                            })
+                            .when_some(lead, |this, icon| {
+                                this.child(Icon::new(icon).small().text_color(quiet).flex_none())
                             })
                             .role(Role::Link)
                             .aria_label(if current {
@@ -156,7 +182,7 @@ impl RenderOnce for PathBreadcrumb {
                             } else {
                                 self.places[ix].to_string()
                             })
-                            .child(self.places[ix].clone())
+                            .child(div().min_w_0().truncate().child(self.places[ix].clone()))
                             .into_any_element(),
                     );
                 }
@@ -170,7 +196,7 @@ impl RenderOnce for PathBreadcrumb {
                         Button::new(ElementId::NamedChild(self.id.clone().into(), "fold".into()))
                             .xsmall()
                             .ghost()
-                            .label("\u{2026}")
+                            .icon(IconName::Ellipsis)
                             .accessibility_label(format!("{} more places", entries.len()))
                             .dropdown_menu(move |menu, _, _| {
                                 entries.iter().fold(menu, |menu, (ix, name)| {
@@ -193,7 +219,7 @@ impl RenderOnce for PathBreadcrumb {
 
         h_flex()
             .id(self.id.clone())
-            .gap_0p5()
+            .gap_1()
             .min_w_0()
             .text_body()
             .role(Role::Navigation)

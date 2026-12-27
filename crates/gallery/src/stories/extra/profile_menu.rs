@@ -70,6 +70,11 @@ impl Render for ProfileMenuStory {
                             .on_select(report("Billing")),
                     )
                     .item(
+                        ProfileMenuItem::new("apps", "Apps")
+                            .icon(IconName::LayoutDashboard)
+                            .on_select(report("Apps")),
+                    )
+                    .item(
                         ProfileMenuItem::new("sign-out", "Sign out")
                             .icon(IconName::ExternalLink)
                             .on_select(report("Sign out")),
