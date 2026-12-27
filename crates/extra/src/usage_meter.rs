@@ -29,21 +29,22 @@ use std::{rc::Rc, time::Duration};
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, look,
-    tab::{Tab, TabBar},
     tooltip::Tooltip,
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, PathBuilder, RenderOnce, Role, SharedString,
+    App, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, PathBuilder, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
     prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
+use crate::toggle_button_set::{PressMode, ToggleButtonSet, ToggleItem};
 
 /// Something the allowance went into.
 #[derive(Debug, Clone)]
@@ -543,6 +544,22 @@ struct MeterState {
     day: Option<usize>,
     /// What the history counts, once switched.
     metric: Option<UsageMetric>,
+    /// The part a click or Enter kept highlighted.
+    kept: Option<usize>,
+}
+
+/// Where an arrow, Home or End key moves from position `at` in a run of
+/// `count`, or `None` for any other key. `forward` and `back` name the
+/// arrows that step.
+fn step_along(key: &str, at: usize, count: usize, forward: &str, back: &str) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    match key {
+        "home" => Some(0),
+        "end" => Some(last),
+        key if key == forward => Some((at + 1).min(last)),
+        key if key == back => Some(at.saturating_sub(1)),
+        _ => None,
+    }
 }
 
 impl RenderOnce for UsageMeter {
@@ -564,11 +581,39 @@ impl RenderOnce for UsageMeter {
             period: None,
             day: None,
             metric: None,
+            kept: None,
         });
-        let (hovered, kept_period) = {
+        let (hovered, kept, kept_period) = {
             let state = state.read(cx);
-            (state.hovered, state.period.clone())
+            (state.hovered, state.kept, state.period.clone())
         };
+        let keyed_focus = |name: String, window: &mut Window, cx: &mut App| {
+            window
+                .use_keyed_state(
+                    ElementId::NamedChild(self.id.clone().into(), name.into()),
+                    cx,
+                    |_, cx| cx.focus_handle().tab_stop(true),
+                )
+                .read(cx)
+                .clone()
+        };
+        let row_focus: Vec<FocusHandle> = (0..self.parts.len())
+            .map(|ix| keyed_focus(format!("row-focus-{ix}"), window, cx))
+            .collect();
+        let period_focus: Rc<Vec<FocusHandle>> = Rc::new(
+            (0..self.periods.len())
+                .map(|ix| keyed_focus(format!("period-focus-{ix}"), window, cx))
+                .collect(),
+        );
+        let keyboard = window.last_input_was_keyboard();
+        // The row the keyboard is on is highlighted as if pointed at.
+        let focused_row = row_focus
+            .iter()
+            .position(|handle| handle.is_focused(window));
+        let hovered = hovered
+            .or(focused_row)
+            .or(kept)
+            .filter(|ix| *ix < self.parts.len());
         let period = self
             .period
             .clone()
@@ -608,15 +653,49 @@ impl RenderOnce for UsageMeter {
             (None, Some(renewal)) => Some(renewal),
             (None, None) => None,
         };
+        let periods: Vec<SharedString> = self.periods.iter().map(|(id, _)| id.clone()).collect();
+        let pick_period: Rc<dyn Fn(usize, &mut Window, &mut App)> = {
+            let state = state.clone();
+            let on_period_change = self.on_period_change.clone();
+            let current = period.clone();
+            Rc::new(move |ix, window, cx| {
+                let Some(id) = periods.get(ix).cloned() else {
+                    return;
+                };
+                if current.as_ref() == Some(&id) {
+                    return;
+                }
+                state.update(cx, |state, cx| {
+                    state.period = Some(id.clone());
+                    cx.notify();
+                });
+                if let Some(handler) = &on_period_change {
+                    handler(&id, window, cx);
+                }
+            })
+        };
         let switch = (!self.periods.is_empty()).then(|| {
             h_flex()
                 .flex_none()
                 .gap_1()
                 .children(self.periods.iter().enumerate().map(|(ix, (id, label))| {
-                    let id = id.clone();
-                    let is_selected = period.as_ref() == Some(&id);
+                    let is_selected = period.as_ref() == Some(id);
+                    let handle = period_focus[ix].clone();
+                    let ring = keyboard && handle.is_focused(window);
+                    let rest = if is_selected {
+                        chip
+                    } else {
+                        isonomic_ui::transparent_black()
+                    };
+                    let pick = pick_period.clone();
+                    let key_pick = pick_period.clone();
+                    let around = period_focus.clone();
                     div()
                         .id(("period", ix))
+                        .track_focus(&handle)
+                        .role(Role::RadioButton)
+                        .aria_label(label.clone())
+                        .aria_selected(is_selected)
                         .flex()
                         .items_center()
                         .h(px(26.))
@@ -626,29 +705,30 @@ impl RenderOnce for UsageMeter {
                         .border_color(line)
                         .text_caption()
                         .cursor_pointer()
+                        .bg(rest)
+                        .press_tint_on(rest, cx)
                         .map(|this| {
                             if is_selected {
-                                this.bg(chip).font_medium()
+                                this.font_medium()
                             } else {
                                 this.text_color(quiet)
                             }
                         })
-                        .on_click({
-                            let state = state.clone();
-                            let on_period_change = self.on_period_change.clone();
-                            move |_, window, cx| {
-                                if is_selected {
-                                    return;
-                                }
-                                state.update(cx, |state, cx| {
-                                    state.period = Some(id.clone());
-                                    cx.notify();
-                                });
-                                if let Some(handler) = &on_period_change {
-                                    handler(&id, window, cx);
-                                }
+                        .when(ring, |this| this.focus_ring_style(window, cx))
+                        .on_key_down(move |event, window, cx| {
+                            if event.keystroke.modifiers.modified() {
+                                return;
+                            }
+                            let key = event.keystroke.key.as_str();
+                            // Arrows move along the switch and pick, as in a
+                            // set of radio buttons.
+                            if let Some(next) = step_along(key, ix, around.len(), "right", "left") {
+                                around[next].focus(window, cx);
+                                key_pick(next, window, cx);
+                                cx.stop_propagation();
                             }
                         })
+                        .on_click(move |_, window, cx| pick(ix, window, cx))
                         .child(label.clone())
                 }))
         });
@@ -704,14 +784,57 @@ impl RenderOnce for UsageMeter {
             }));
 
         let list = self.parts.iter().enumerate().map(|(ix, part)| {
+            let rest = if hovered == Some(ix) {
+                chip
+            } else {
+                isonomic_ui::transparent_black()
+            };
+            let count = self.parts.len();
             h_flex()
                 .id(("row", ix))
+                .track_focus(&row_focus[ix])
+                .role(Role::ListItem)
+                .aria_label(format!(
+                    "{}: {} {}, {}%",
+                    part.label,
+                    amount_words(part.amount),
+                    self.unit,
+                    percent(part.amount, used)
+                ))
+                .aria_selected(kept == Some(ix))
                 .gap_2()
                 .h(px(28.))
                 .px_1()
                 .rounded(radius)
-                .when(hovered == Some(ix), |this| this.bg(chip))
+                .cursor_pointer()
+                .bg(rest)
+                .press_tint_on(rest, cx)
+                .when(keyboard && focused_row == Some(ix), |this| {
+                    this.focus_ring_style(window, cx)
+                })
                 .on_hover(hover(ix))
+                .on_key_down({
+                    let row_focus = row_focus.clone();
+                    move |event, window, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let key = event.keystroke.key.as_str();
+                        if let Some(next) = step_along(key, ix, count, "down", "up") {
+                            row_focus[next].focus(window, cx);
+                            cx.stop_propagation();
+                        }
+                    }
+                })
+                .on_click({
+                    let state = state.clone();
+                    move |_, _, cx| {
+                        state.update(cx, |state, cx| {
+                            state.kept = (state.kept != Some(ix)).then_some(ix);
+                            cx.notify();
+                        })
+                    }
+                })
                 .child(div().flex_none().size_2().rounded(px(2.)).bg(colors[ix]))
                 .child(
                     div()
@@ -970,22 +1093,27 @@ impl RenderOnce for UsageMeter {
                                 .child("By model, each day"),
                         )
                         .child(
-                            TabBar::new((self.id.clone(), "history-metric"))
-                                .segmented()
-                                .small()
-                                .selected_index(usize::from(metric == UsageMetric::Cost))
-                                .on_click(move |ix: &usize, _, cx| {
-                                    metric_state.update(cx, |state, cx| {
-                                        state.metric = Some(if *ix == 0 {
-                                            UsageMetric::Tokens
-                                        } else {
-                                            UsageMetric::Cost
-                                        });
-                                        cx.notify();
-                                    })
+                            ToggleButtonSet::new(
+                                ElementId::NamedChild(
+                                    self.id.clone().into(),
+                                    "history-metric".into(),
+                                ),
+                                vec![ToggleItem::text("Tokens"), ToggleItem::text("Cost")],
+                                vec![metric == UsageMetric::Tokens, metric == UsageMetric::Cost],
+                            )
+                            .segmented(true)
+                            .mode(PressMode::ExactlyOne)
+                            .label("Count by")
+                            .on_change(move |next, _, cx| {
+                                metric_state.update(cx, |state, cx| {
+                                    state.metric = Some(if next.get(1).copied().unwrap_or(false) {
+                                        UsageMetric::Cost
+                                    } else {
+                                        UsageMetric::Tokens
+                                    });
+                                    cx.notify();
                                 })
-                                .child(Tab::new().label("Tokens"))
-                                .child(Tab::new().label("Cost")),
+                            }),
                         ),
                 )
                 .child(
@@ -1350,6 +1478,15 @@ mod tests {
         assert_eq!(step_day(Some(2), "escape", 5), Some(None));
         assert_eq!(step_day(Some(2), "x", 5), None);
         assert_eq!(step_day(None, "right", 0), None);
+    }
+
+    #[test]
+    fn rows_and_periods_step_and_stop_at_the_ends() {
+        assert_eq!(step_along("down", 0, 4, "down", "up"), Some(1));
+        assert_eq!(step_along("down", 3, 4, "down", "up"), Some(3));
+        assert_eq!(step_along("home", 3, 4, "down", "up"), Some(0));
+        assert_eq!(step_along("end", 0, 4, "down", "up"), Some(3));
+        assert_eq!(step_along("left", 1, 4, "down", "up"), None);
     }
 
     #[test]
