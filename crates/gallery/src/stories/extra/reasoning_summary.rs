@@ -76,6 +76,21 @@ impl Render for ReasoningSummaryStory {
             .max_w(px(460.))
             .child(
                 ReasoningSummary::new(
+                    "reasoning-searching",
+                    [ReasonStep::new("q1", "search")
+                        .label("Searching the guide for upload caps")
+                        .model("large")
+                        .ms(3400.)
+                        .running(true)],
+                )
+                .models(models())
+                .sources(sources(), Some(24))
+                .running(true)
+                .estimate(9_000.)
+                .agent("helper", None),
+            )
+            .child(
+                ReasoningSummary::new(
                     "reasoning-done",
                     [
                         ReasonStep::new("s1", "search")
@@ -130,8 +145,7 @@ impl Render for ReasoningSummaryStory {
                 .models(models().into_iter().filter(|m| m.id() != "fast"))
                 .running(true)
                 .estimate(9_000.)
-                .agent("fixer", None)
-                .default_open(true),
+                .agent("fixer", None),
             )
     }
 }

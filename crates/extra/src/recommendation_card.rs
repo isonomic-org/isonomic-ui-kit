@@ -6,7 +6,9 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::Button as Pressable;
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -285,10 +287,11 @@ impl RenderOnce for RecommendationCard {
             .px_4()
             .line_height(relative(1.4))
             .cursor_pointer()
+            .press_tint(cx)
             .when(head_focused, |this| this.focus_ring_style(window, cx))
             .child(
                 self.icon
-                    .unwrap_or_else(|| Icon::new(IconName::Star))
+                    .unwrap_or_else(|| Icon::new(CatalogIcon::Sparkles))
                     .small()
                     .flex_none()
                     .text_color(accent),
@@ -315,9 +318,9 @@ impl RenderOnce for RecommendationCard {
             })
             .child(
                 Icon::new(if open {
-                    IconName::ChevronUp
-                } else {
                     IconName::ChevronDown
+                } else {
+                    IconName::ChevronRight
                 })
                 .small()
                 .flex_none()
@@ -327,7 +330,7 @@ impl RenderOnce for RecommendationCard {
         let alternatives = (self.options.len() > 1 && !done).then(|| {
             let button = Button::new((self.id.clone(), "alternatives"))
                 .outline()
-                .small()
+                .icon(Icon::new(CatalogIcon::ArrowsVertical))
                 .label("Alternatives");
             if writing {
                 return button.disabled(true).into_any_element();
@@ -396,7 +399,6 @@ impl RenderOnce for RecommendationCard {
                 .child(
                     Button::new((self.id.clone(), "undo"))
                         .outline()
-                        .small()
                         .icon(IconName::Undo)
                         .label("Undo")
                         .on_click(decide(false, self.on_undo)),
@@ -405,7 +407,6 @@ impl RenderOnce for RecommendationCard {
             h_flex().gap_2().min_w_0().children(alternatives).child(
                 Button::new((self.id.clone(), "accept"))
                     .primary()
-                    .small()
                     .label(format!("Accept {}", lower_first(&current.label)))
                     .disabled(writing)
                     .when(!writing, |this| this.on_click(decide(true, self.on_accept))),
@@ -413,7 +414,24 @@ impl RenderOnce for RecommendationCard {
         };
 
         let level = current.confidence.level();
-        root.overflow_hidden()
+        // Escape folds an open reason away, the way the heading does; with
+        // the reason already folded it passes on to whatever holds the card.
+        let has_reason = writing || !current.reason.is_empty();
+        let escape = {
+            let state = state.clone();
+            move |event: &isonomic_ui::KeyDownEvent, _: &mut Window, cx: &mut App| {
+                if event.keystroke.key != "escape" || !has_reason || !state.read(cx).open {
+                    return;
+                }
+                state.update(cx, |state, cx| {
+                    state.open = false;
+                    cx.notify();
+                });
+                cx.stop_propagation();
+            }
+        };
+        root.on_key_down(escape)
+            .overflow_hidden()
             .rounded(radius)
             .bg(fill)
             .text_color(ink)
@@ -430,7 +448,6 @@ impl RenderOnce for RecommendationCard {
             })
             .child(
                 h_flex()
-                    .flex_wrap()
                     .justify_between()
                     .gap_2()
                     .px_4()

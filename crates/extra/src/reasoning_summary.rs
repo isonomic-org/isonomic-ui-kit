@@ -685,14 +685,14 @@ impl RenderOnce for ReasoningSummary {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_caption()
+                                .text_label()
                                 .text_color(ink)
                                 .child(label),
                         )
                         .child(
                             div()
                                 .flex_none()
-                                .text_caption()
+                                .text_label()
                                 .text_color(quiet)
                                 .child(format_ms(*t)),
                         )
@@ -838,7 +838,7 @@ impl RenderOnce for ReasoningSummary {
                                 .flex_shrink(0.3)
                                 .min_w_0()
                                 .truncate()
-                                .text_caption()
+                                .text_label()
                                 .font_medium()
                                 .text_color(ink)
                                 .child(model.name.clone()),
@@ -863,15 +863,17 @@ impl RenderOnce for ReasoningSummary {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_caption()
+                                .text_right()
+                                .text_label()
                                 .text_color(quiet)
                                 .children(model.role.clone()),
                         )
                         .child(
                             div()
                                 .flex_none()
-                                .text_caption()
-                                .text_color(quiet)
+                                .text_label()
+                                .font_medium()
+                                .text_color(ink)
                                 .child(format_ms(model_time[m])),
                         )
                 }))

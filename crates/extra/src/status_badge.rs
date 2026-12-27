@@ -204,7 +204,8 @@ impl RenderOnce for StatusBadge {
             .h(px(if medium { 24. } else { 20. }))
             .px(px(if medium { 10. } else { 8. }))
             .when(self.on_remove.is_some(), |this| this.pr_0p5())
-            .rounded_full()
+            // A soft rectangle rather than a pill.
+            .rounded(px(if medium { 6. } else { 5. }))
             .bg(bg)
             .text_color(fg)
             .when(medium, |this| this.text_label_small())

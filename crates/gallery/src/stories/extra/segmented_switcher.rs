@@ -6,26 +6,27 @@
 use crate::Story;
 use isonomic_ui::component::{ActiveTheme as _, IconName, Sizable as _, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, div, px,
+    AnyElement, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
+    Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::segmented_switcher::{Segment, SegmentedSwitcher};
 
-/// Filtering invoices by status, switching a report between periods, and a
-/// small view switch.
+/// A settings card with the three looks: outlined pills for a dashboard's
+/// pages, a small joined track for the layout and an underlined pair for
+/// billing.
 pub struct SegmentedSwitcherStory {
-    status: usize,
-    period: usize,
-    view: usize,
+    page: usize,
+    layout: usize,
+    billing: usize,
 }
 
 impl SegmentedSwitcherStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
-            status: 1,
-            period: 0,
-            view: 0,
+            page: 1,
+            layout: 1,
+            billing: 1,
         })
     }
 }
@@ -44,77 +45,98 @@ impl Story for SegmentedSwitcherStory {
     }
 }
 
+/// A quiet heading over one switcher.
+fn section(title: &'static str, control: impl IntoElement, cx: &App) -> AnyElement {
+    v_flex()
+        .gap_2()
+        .child(
+            div()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(title),
+        )
+        .child(control)
+        .into_any_element()
+}
+
+/// A hairline between sections.
+fn rule(cx: &App) -> AnyElement {
+    div()
+        .h(px(1.))
+        .w_full()
+        .bg(cx.theme().border)
+        .into_any_element()
+}
+
 impl Render for SegmentedSwitcherStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quiet = cx.theme().muted_foreground;
-        let status = cx.entity();
-        let period = cx.entity();
-        let view = cx.entity();
-        let statuses = ["All", "Unpaid", "Overdue", "Paid", "Void"];
+        let page = cx.entity();
+        let layout = cx.entity();
+        let billing = cx.entity();
+        let pages = SegmentedSwitcher::new(
+            "dashboard-page",
+            vec![
+                Segment::new("Overview"),
+                Segment::new("Analytics"),
+                Segment::new("Reports"),
+                Segment::new("Notifications").count(3),
+            ],
+            self.page,
+        )
+        .label("Dashboard")
+        .pills()
+        .on_select(move |ix, _, cx| {
+            page.update(cx, |this, cx| {
+                this.page = ix;
+                cx.notify();
+            })
+        });
+        let layouts = SegmentedSwitcher::new(
+            "layout",
+            vec![
+                Segment::new("List").icon(IconName::Menu),
+                Segment::new("Board").icon(IconName::LayoutDashboard),
+                Segment::new("Calendar").icon(IconName::Calendar),
+            ],
+            self.layout,
+        )
+        .label("Layout")
+        .small()
+        .on_select(move |ix, _, cx| {
+            layout.update(cx, |this, cx| {
+                this.layout = ix;
+                cx.notify();
+            })
+        });
+        let plans = SegmentedSwitcher::new(
+            "billing",
+            vec![
+                Segment::new("Monthly"),
+                Segment::new("Yearly").badge("Save 20%"),
+            ],
+            self.billing,
+        )
+        .label("Billing")
+        .underline()
+        .on_select(move |ix, _, cx| {
+            billing.update(cx, |this, cx| {
+                this.billing = ix;
+                cx.notify();
+            })
+        });
+
         v_flex()
+            .w(px(440.))
             .gap_4()
-            .child(
-                SegmentedSwitcher::new(
-                    "invoice-status",
-                    vec![
-                        Segment::new("All").count(1250),
-                        Segment::new("Unpaid").count(12),
-                        Segment::new("Overdue").count(3),
-                        Segment::new("Paid").count(1231),
-                        Segment::new("Void").count(4).disabled(true),
-                    ],
-                    self.status,
-                )
-                .label("Invoice status")
-                .on_select(move |ix, _, cx| {
-                    status.update(cx, |this, cx| {
-                        this.status = ix;
-                        cx.notify();
-                    })
-                }),
-            )
-            .child(div().text_xs().text_color(quiet).child(format!(
-                "Showing {} invoices. Arrow keys switch at once; a click slides.",
-                statuses[self.status].to_lowercase()
-            )))
-            .child(
-                div().w(px(360.)).child(
-                    SegmentedSwitcher::new(
-                        "report-period",
-                        vec![
-                            Segment::new("Month").icon(IconName::Calendar),
-                            Segment::new("Quarter"),
-                            Segment::new("Year"),
-                        ],
-                        self.period,
-                    )
-                    .label("Report period")
-                    .fill()
-                    .on_select(move |ix, _, cx| {
-                        period.update(cx, |this, cx| {
-                            this.period = ix;
-                            cx.notify();
-                        })
-                    }),
-                ),
-            )
-            .child(
-                SegmentedSwitcher::new(
-                    "ledger-view",
-                    vec![
-                        Segment::new("List").icon(IconName::Menu),
-                        Segment::new("Board").icon(IconName::LayoutDashboard),
-                    ],
-                    self.view,
-                )
-                .label("Ledger view")
-                .small()
-                .on_select(move |ix, _, cx| {
-                    view.update(cx, |this, cx| {
-                        this.view = ix;
-                        cx.notify();
-                    })
-                }),
-            )
+            .p_5()
+            .rounded(cx.theme().radius_lg)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().background)
+            .child(section("Dashboard", pages, cx))
+            .child(rule(cx))
+            .child(section("Layout", layouts, cx))
+            .child(rule(cx))
+            .child(section("Billing", plans, cx))
     }
 }
