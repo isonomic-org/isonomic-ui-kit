@@ -197,8 +197,12 @@ impl VerificationCodeField {
                 cx.stop_propagation();
             }
             "escape" => {
-                self.code.clear();
-                cx.notify();
+                if !self.code.is_empty() || self.error.is_some() {
+                    self.code.clear();
+                    self.error = None;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
             }
             _ => {
                 if let Some(ch) = keys.key_char.as_deref() {
@@ -224,6 +228,7 @@ impl Render for VerificationCodeField {
         let danger = theme.danger;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
+        let (_, held) = isonomic_ui::component::press_fills(fill, cx);
         let link = theme.link;
         let radius = theme.radius;
         let focused = self.focus.is_focused(window);
@@ -244,6 +249,7 @@ impl Render for VerificationCodeField {
                     let digit = digits.get(ix).copied();
                     let here = focused && !self.checking && ix == active;
                     div()
+                        .id(("code-box", ix))
                         .size(px(40.))
                         .flex()
                         .items_center()
@@ -257,6 +263,9 @@ impl Render for VerificationCodeField {
                             cx,
                         ))
                         .bg(fill)
+                        .when(!self.checking, |this| {
+                            this.active(move |this| this.bg(held))
+                        })
                         .text_heading_small()
                         .when(self.checking, |this| this.opacity(0.6))
                         .children(digit.map(|d| d.to_string()))
