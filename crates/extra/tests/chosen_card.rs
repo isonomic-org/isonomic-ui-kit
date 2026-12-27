@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A chosen card carries a filled check in its top end corner.
+//! A chosen card reads by its gray fill alone: it carries no check mark.
 
 use isonomic_ui::component::Selectable as _;
 use isonomic_ui::{
@@ -25,12 +25,9 @@ impl Render for Choices {
 }
 
 #[isonomic_ui::test]
-fn a_chosen_card_shows_its_check_in_the_top_corner(cx: &mut TestAppContext) {
+fn a_chosen_card_has_no_check_mark(cx: &mut TestAppContext) {
     cx.update(isonomic_ui::init);
     let (_, view) = cx.add_window_view(|_, _| Choices);
     view.update(|window, cx| window.draw(cx).clear(cx));
-    let check = view.debug_bounds("card-check").expect("the check");
-    assert_eq!(check.size.width, px(18.));
-    assert_eq!(check.origin.y, px(12.));
-    assert_eq!(check.origin.x, px(256. - 12. - 18.));
+    assert!(view.debug_bounds("card-check").is_none());
 }
