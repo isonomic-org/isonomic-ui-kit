@@ -167,3 +167,20 @@ fn a_group_reads_what_its_calls_did() {
     assert_eq!(summary_label([Some("  ")]), None);
     assert_eq!(summary_label(Vec::<Option<&str>>::new()), None);
 }
+
+#[test]
+fn names_and_acronyms_keep_their_capitals_mid_sentence() {
+    assert_eq!(
+        summary_label([
+            Some("Read plans.pdf"),
+            Some("GitHub search"),
+            Some("PR opened")
+        ])
+        .as_deref(),
+        Some("Read plans.pdf, GitHub search, PR opened")
+    );
+    assert_eq!(
+        summary_label([Some("Read a file"), Some("Ran Python tests")]).as_deref(),
+        Some("Read a file, ran Python tests")
+    );
+}

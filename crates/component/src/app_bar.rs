@@ -184,7 +184,8 @@ impl AppBar {
     /// Create the header of a pane inside a window, not the window's own
     /// banner: 52 high, no border, a plain region whose title is a level 2
     /// heading, ghost 28 px commands 12 apart. `bordered(true)` still draws
-    /// the border under it.
+    /// the border under it. The region is named by the title; without one
+    /// it is called "Pane header", so give panes a title where you can.
     pub fn pane(id: impl Into<ElementId>) -> Self {
         let mut bar = Self::new(id);
         bar.pane = true;
@@ -310,7 +311,7 @@ impl RenderOnce for AppBar {
             _ => Size::Small,
         };
         let level = self.heading_level.unwrap_or(if pane { 2 } else { 1 });
-        let region_label = self.title.clone();
+        let region_label = region_name(self.title.as_ref());
         let more = (!overflow.is_empty()).then(|| {
             let label = SharedString::from(t!("AppBar.more"));
             let overflow = Rc::new(overflow);
@@ -391,8 +392,7 @@ impl RenderOnce for AppBar {
                 if pane {
                     // A pane's header is a region named by its title, so a
                     // window with two panes has one banner, not three.
-                    this.role(Role::Region)
-                        .when_some(region_label, |this, label| this.aria_label(label))
+                    this.role(Role::Region).aria_label(region_label)
                 } else {
                     this.role(Role::Banner)
                 }
@@ -442,9 +442,23 @@ impl RenderOnce for AppBar {
     }
 }
 
+/// What a pane header's region is called: its title, or a plain name when
+/// it has none, so the region is never left unnamed.
+fn region_name(title: Option<&SharedString>) -> SharedString {
+    title
+        .cloned()
+        .unwrap_or_else(|| SharedString::from(t!("AppBar.pane")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pane_without_a_title_still_names_its_region() {
+        assert_eq!(region_name(Some(&"Inbox".into())), "Inbox");
+        assert_eq!(region_name(None), "Pane header");
+    }
 
     fn bar(count: usize) -> AppBar {
         AppBar::new("bar")

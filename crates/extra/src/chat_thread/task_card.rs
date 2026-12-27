@@ -11,7 +11,7 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, button::Button, h_flex};
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
     SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
@@ -19,7 +19,7 @@ use crate::common::Tone;
 use crate::status_badge::{StatusBadge, tone_icon};
 
 /// How tall the card is.
-pub const TASK_CARD_HEIGHT: f32 = 40.;
+pub const TASK_CARD_HEIGHT: Pixels = px(40.);
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -97,7 +97,7 @@ impl RenderOnce for TaskCard {
         let mut card = Button::new(self.id)
             .debug_selector(|| "task-card".into())
             .accessibility_label(spoken)
-            .h(px(TASK_CARD_HEIGHT))
+            .h(TASK_CARD_HEIGHT)
             .max_w_full()
             .rounded(theme.radius_lg)
             .pl(px(12.))
@@ -109,8 +109,15 @@ impl RenderOnce for TaskCard {
                     .gap_2()
                     .child(icon)
                     .child(div().min_w_0().truncate().child(self.title))
+                    // The card's name already says the state, so the tag is
+                    // only seen, not read a second time.
                     .when_some(self.state, |this, (label, tone)| {
-                        this.child(StatusBadge::new(badge_id, label).tone(tone).tag())
+                        this.child(
+                            StatusBadge::new(badge_id, label)
+                                .tone(tone)
+                                .tag()
+                                .unspoken(),
+                        )
                     })
                     .child(
                         Icon::new(CatalogIcon::ChevronRight)

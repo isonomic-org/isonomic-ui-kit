@@ -23,14 +23,14 @@ use std::{
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative, white,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window,
+    div, prelude::FluentBuilder as _, px, relative, white,
 };
 
 use crate::common::{pending_line, resting_shadow};
@@ -386,6 +386,15 @@ struct TrailUi {
     /// The waiting step whose answer row is open.
     answering: Option<SharedString>,
     ticker: Option<Task<()>>,
+}
+
+/// What a file row reads as to assistive technology: "Open close-note.md,
+/// 4 KB".
+fn file_words(name: &str, detail: Option<&SharedString>) -> String {
+    match detail {
+        Some(detail) => format!("Open {name}, {detail}"),
+        None => format!("Open {name}"),
+    }
 }
 
 /// A step's time in a few characters: "<1s", "8s", "1m 4s", "1h 2m".
@@ -890,31 +899,58 @@ impl RenderOnce for StepTrail {
                 }))
         });
         let open_file = self.on_open_file.clone();
+        let mut file_rows = Vec::with_capacity(self.files.len());
+        for (ix, file) in self.files.iter().enumerate() {
+            let id = file.id.clone();
+            // A file that opens is a button: Tab reaches it, and Enter or
+            // Space opens it as a click does.
+            let opens = open_file.clone().map(|open| {
+                let focus = window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("file-{}", file.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                let ring = focus.is_focused(window) && window.last_input_was_keyboard();
+                (open, focus, ring)
+            });
+            file_rows.push(
+                h_flex()
+                    .id(("trail-file", ix))
+                    .h(px(30.))
+                    .gap_2()
+                    .min_w_0()
+                    .rounded(px(6.))
+                    .child(Icon::new(IconName::File).small().text_color(quiet))
+                    .child(div().flex_1().min_w_0().truncate().child(file.name.clone()))
+                    .children(file.detail.clone().map(|detail| {
+                        div()
+                            .flex_none()
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(detail)
+                    }))
+                    .when_some(opens, |this, (open, focus, ring)| {
+                        this.role(Role::Button)
+                            .aria_label(file_words(&file.name, file.detail.as_ref()))
+                            .track_focus(&focus)
+                            .when(ring, |this| this.focus_ring_style(window, cx))
+                            .cursor_pointer()
+                            .on_click(move |_, window, cx| open(&id, window, cx))
+                    }),
+            );
+        }
         let files = (!self.files.is_empty()).then(|| {
-            v_flex().px_4().pb_2().child(label(FILES_LABEL)).children(
-                self.files.iter().enumerate().map(|(ix, file)| {
-                    let id = file.id.clone();
-                    let open = open_file.clone();
-                    h_flex()
-                        .id(("trail-file", ix))
-                        .h(px(30.))
-                        .gap_2()
-                        .min_w_0()
-                        .child(Icon::new(IconName::File).small().text_color(quiet))
-                        .child(div().flex_1().min_w_0().truncate().child(file.name.clone()))
-                        .children(file.detail.clone().map(|detail| {
-                            div()
-                                .flex_none()
-                                .text_caption()
-                                .text_color(quiet)
-                                .child(detail)
-                        }))
-                        .when_some(open, |this, open| {
-                            this.cursor_pointer()
-                                .on_click(move |_, window, cx| open(&id, window, cx))
-                        })
-                }),
-            )
+            v_flex()
+                .px_4()
+                .pb_2()
+                .child(label(FILES_LABEL))
+                .children(file_rows)
         });
 
         v_flex()
@@ -1041,6 +1077,56 @@ mod tests {
             (STEPS_LABEL, FOUND_LABEL, FILES_LABEL),
             ("Steps", "What it found", "Files it made")
         );
+    }
+
+    struct Files(Rc<std::cell::RefCell<Vec<SharedString>>>);
+
+    impl isonomic_ui::Render for Files {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut isonomic_ui::Context<Self>,
+        ) -> impl IntoElement {
+            let opened = self.0.clone();
+            div().w(px(480.)).child(
+                StepTrail::new("files")
+                    .file(TrailFile::new("note", "close-note.md").detail("4 KB"))
+                    .on_open_file(move |id, _, _| opened.borrow_mut().push(id.clone())),
+            )
+        }
+    }
+
+    #[test]
+    fn a_file_row_reads_as_opening_the_file() {
+        assert_eq!(
+            file_words("close-note.md", Some(&"4 KB".into())),
+            "Open close-note.md, 4 KB"
+        );
+        assert_eq!(file_words("a.md", None), "Open a.md");
+    }
+
+    #[isonomic_ui::test]
+    fn tab_and_enter_open_a_file(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::init);
+        let opened = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view({
+            let opened = opened.clone();
+            move |_, _| Files(opened)
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        for key in ["enter", "space"] {
+            let keystroke = isonomic_ui::Keystroke::parse(key).unwrap();
+            cx.simulate_event(isonomic_ui::KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            // A keyboard click lands on key up.
+            cx.simulate_event(isonomic_ui::KeyUpEvent { keystroke });
+        }
+        assert_eq!(*opened.borrow(), ["note", "note"]);
     }
 
     #[isonomic_ui::test]

@@ -25,7 +25,7 @@ use std::{cell::RefCell, rc::Rc};
 use isonomic_ui::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, Size, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, Size, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -283,8 +283,9 @@ impl ModelPicker {
 
     /// End the menu with a row that leads to more models, with this label,
     /// such as "Get more models". It takes the footer's place, so the note
-    /// and key hints give way to it. Picking it closes the menu and runs
-    /// `handler`.
+    /// and key hints give way to it, unless [`footer`](Self::footer) was
+    /// asked for. The arrows reach it after the last model; picking it, by
+    /// pointer or with Enter or Space, closes the menu and runs `handler`.
     pub fn more_models(
         mut self,
         label: impl Into<SharedString>,
@@ -346,6 +347,7 @@ impl ModelPicker {
     /// hints. Shown by default.
     pub fn footer(mut self, footer: bool) -> Self {
         self.look.footer = footer;
+        self.look.footer_asked = true;
         self
     }
 
@@ -465,6 +467,12 @@ fn step_active(active: Option<usize>, rows: usize, key: &str) -> Option<usize> {
     }
 }
 
+/// Whether the footer shows: a more-models row takes its place unless the
+/// app asked for the footer itself.
+fn footer_shows(look: &Look, has_more: bool) -> bool {
+    look.footer && (!has_more || look.footer_asked)
+}
+
 /// How many steps of a meter are lit.
 fn lit_steps(rating: u8) -> usize {
     (rating as usize).min(STEPS)
@@ -553,6 +561,8 @@ struct Look {
     row_padding: Option<Edges<Pixels>>,
     row_gap: Option<Pixels>,
     footer: bool,
+    /// Whether the app set the footer itself, so a more-models row keeps it.
+    footer_asked: bool,
     meter_style: MeterStyle,
     context_column: Option<SharedString>,
 }
@@ -568,6 +578,7 @@ impl Default for Look {
             row_padding: None,
             row_gap: None,
             footer: true,
+            footer_asked: false,
             meter_style: MeterStyle::Steps,
             context_column: None,
         }
@@ -615,6 +626,33 @@ impl Menu {
         list::visible_models(&self.models, &query)
     }
 
+    /// The more-models row's place in the arrow-key order: just after the
+    /// models, as one past the last of them.
+    fn more_at(&self) -> Option<usize> {
+        self.more.as_ref().map(|_| self.models.len())
+    }
+
+    /// What the arrows move through: the models the search leaves, then the
+    /// more-models row.
+    fn steps(&self, cx: &App) -> Vec<usize> {
+        let mut steps = self.visible(cx);
+        steps.extend(self.more_at());
+        steps
+    }
+
+    /// Close the menu and run the more-models handler.
+    fn open_more(
+        &self,
+        popover: &mut PopoverState,
+        window: &mut Window,
+        cx: &mut Context<PopoverState>,
+    ) {
+        popover.dismiss(window, cx);
+        if let Some((_, handler)) = &self.more {
+            handler(window, cx);
+        }
+    }
+
     fn search_focused(&self, window: &Window, cx: &App) -> bool {
         self.search
             .as_ref()
@@ -634,12 +672,15 @@ impl Menu {
         if !(self.focus.is_focused(window) || in_search) || event.keystroke.modifiers.modified() {
             return;
         }
-        let visible = self.visible(cx);
+        let visible = self.steps(cx);
         let at = self
             .active
             .or(self.chosen)
             .filter(|ix| visible.contains(ix));
         match event.keystroke.key.as_str() {
+            "enter" | "space" if !in_search && at.is_some() && at == self.more_at() => {
+                self.open_more(popover, window, cx);
+            }
             "enter" | "space" if !in_search => {
                 if let Some(model) = at.and_then(|ix| self.models.get(ix)) {
                     (self.pick)(&model.id, window, cx);
@@ -721,10 +762,16 @@ impl Menu {
         if self.search.is_some() {
             let menu = self.clone();
             let popover = cx.entity();
+            let steps = self.steps(cx);
             let target = lit_row
-                .filter(|ix| visible.contains(ix))
+                .filter(|ix| steps.contains(ix))
                 .or(visible.first().copied());
             let enter: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
+                if target.is_some() && target == menu.more_at() {
+                    let menu = menu.clone();
+                    popover.update(cx, |popover, cx| menu.open_more(popover, window, cx));
+                    return;
+                }
                 if let Some(model) = target.and_then(|ix| menu.models.get(ix)) {
                     (menu.pick)(&model.id, window, cx);
                 }
@@ -1103,7 +1150,11 @@ impl Menu {
                         .children(settings),
                 )
             })
-            .when_some(self.more.clone(), |this, (label, handler)| {
+            .when_some(self.more.clone(), |this, (label, _)| {
+                let more_at = self.models.len();
+                let is_active = self.active == Some(more_at);
+                // The ring is for the keyboard; the pointer gets the wash.
+                let ring = is_active && window.last_input_was_keyboard();
                 this.child(
                     div().p_1().border_t_1().border_color(line).child(
                         h_flex()
@@ -1116,10 +1167,25 @@ impl Menu {
                             .px_2()
                             .rounded(radius)
                             .cursor_pointer()
-                            .hover(move |this| this.bg(chip))
-                            .on_click(cx.listener(move |popover, _, window, cx| {
-                                popover.dismiss(window, cx);
-                                handler(window, cx);
+                            .when(is_active, |this| this.bg(chip))
+                            .when(ring, |this| this.focus_ring_style(window, cx))
+                            .on_hover({
+                                let state = self.state.clone();
+                                move |hovered, _, cx| {
+                                    if !*hovered {
+                                        return;
+                                    }
+                                    state.update(cx, |state, cx| {
+                                        if state.active != Some(more_at) {
+                                            state.active = Some(more_at);
+                                            cx.notify();
+                                        }
+                                    })
+                                }
+                            })
+                            .on_click(cx.listener({
+                                let menu = self.clone();
+                                move |popover, _, window, cx| menu.open_more(popover, window, cx)
                             }))
                             .child(
                                 div()
@@ -1134,7 +1200,7 @@ impl Menu {
                     ),
                 )
             })
-            .when(self.look.footer && self.more.is_none(), |this| {
+            .when(footer_shows(&self.look, self.more.is_some()), |this| {
                 this.child(
                     h_flex()
                         .gap_1()
@@ -1368,6 +1434,26 @@ mod tests {
         assert_eq!(step_active(Some(0), 4, "end"), Some(3));
         assert_eq!(step_active(Some(0), 4, "left"), None);
         assert_eq!(step_active(None, 0, "down"), None);
+    }
+
+    #[test]
+    fn a_more_models_row_takes_the_footer_only_when_it_was_not_asked_for() {
+        let look = Look::default();
+        assert!(footer_shows(&look, false));
+        assert!(!footer_shows(&look, true));
+        let asked = ModelPicker::new("p").footer(true).look;
+        assert!(footer_shows(&asked, true));
+        let off = ModelPicker::new("p").footer(false).look;
+        assert!(!footer_shows(&off, false));
+    }
+
+    #[test]
+    fn the_arrows_reach_the_more_models_row_after_the_models() {
+        // The row sits one past the last model.
+        let steps = [0, 2, 3];
+        assert_eq!(list::step_visible(Some(2), &steps, "down"), Some(3));
+        assert_eq!(list::step_visible(Some(3), &steps, "down"), Some(3));
+        assert_eq!(list::step_visible(Some(3), &steps, "up"), Some(2));
     }
 
     #[test]

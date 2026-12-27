@@ -96,6 +96,9 @@ pub struct StatusBadge {
     lead: Lead,
     medium: bool,
     tag: bool,
+    /// Whether it reads as a status of its own. Off inside something that
+    /// already says the state in its name.
+    spoken: bool,
     on_remove: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
 }
 
@@ -114,6 +117,7 @@ impl StatusBadge {
             lead: Lead::None,
             medium: false,
             tag: false,
+            spoken: true,
             on_remove: None,
         }
     }
@@ -169,6 +173,13 @@ impl StatusBadge {
     /// beside a title, such as a task's in a list or a card.
     pub fn tag(mut self) -> Self {
         self.tag = true;
+        self
+    }
+
+    /// Draw it without a status of its own for assistive technology, for a
+    /// badge inside a control whose name already says the state.
+    pub(crate) fn unspoken(mut self) -> Self {
+        self.spoken = false;
         self
     }
 
@@ -239,8 +250,10 @@ impl RenderOnce for StatusBadge {
             .text_color(fg)
             .when(medium, |this| this.text_label_small())
             .when(!medium, |this| this.text_badge())
-            .role(Role::Status)
-            .aria_label(spoken_label(&self.label, self.count, self.live))
+            .when(self.spoken, |this| {
+                this.role(Role::Status)
+                    .aria_label(spoken_label(&self.label, self.count, self.live))
+            })
             .when(self.live && dot, |this| {
                 this.child(div().size(px(6.)).rounded_full().bg(fg).with_animation(
                     ElementId::NamedChild(self.id.clone().into(), "pulse".into()),

@@ -323,6 +323,9 @@ pub struct MemoryManagerPanel {
     adding: Option<(Entity<InputState>, Subscription)>,
     /// The New memory row, which takes the focus back from that field.
     add_focus: FocusHandle,
+    /// The panel itself, which takes the focus back when the New memory row
+    /// is hidden. Tab passes it by.
+    focus: FocusHandle,
     _search_events: Subscription,
     _edit_events: Option<Subscription>,
     _undo_timer: Option<Task<()>>,
@@ -367,6 +370,7 @@ impl MemoryManagerPanel {
             show_footer: true,
             adding: None,
             add_focus: cx.focus_handle().tab_stop(true),
+            focus: cx.focus_handle(),
             _search_events: search_events,
             _edit_events: None,
             _undo_timer: None,
@@ -644,6 +648,18 @@ fn pill(fill: Hsla, ink: Hsla, label: impl Into<SharedString>) -> isonomic_ui::D
         .text_color(ink)
         .text_label_small()
         .child(label.into())
+}
+
+impl MemoryManagerPanel {
+    /// Where the focus goes when the new-memory field closes: back to the
+    /// New memory row, or to the panel while that row is hidden.
+    fn focus_after_adding(&self) -> &FocusHandle {
+        if self.show_add {
+            &self.add_focus
+        } else {
+            &self.focus
+        }
+    }
 }
 
 impl Render for MemoryManagerPanel {
@@ -1121,7 +1137,7 @@ impl Render for MemoryManagerPanel {
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                         if event.keystroke.key == "escape" {
                             this.adding = None;
-                            this.add_focus.focus(window, cx);
+                            this.focus_after_adding().focus(window, cx);
                             cx.stop_propagation();
                             cx.notify();
                         }
@@ -1263,6 +1279,7 @@ impl Render for MemoryManagerPanel {
             .children(inner_add);
 
         v_flex()
+            .track_focus(&self.focus)
             .w_full()
             .text_color(ink)
             .text_body()
@@ -1422,6 +1439,20 @@ mod tests {
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         panel.read_with(cx, |panel, _| assert!(panel.show_in_use && panel.show_add));
+    }
+
+    #[isonomic_ui::test]
+    fn closing_the_new_memory_field_keeps_the_focus_on_what_is_drawn(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        let (panel, cx) = page(cx, |panel| panel);
+        panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.focus_after_adding(), &panel.add_focus)
+        });
+        panel.update(cx, |panel, cx| panel.set_add_row(false, cx));
+        panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.focus_after_adding(), &panel.focus)
+        });
     }
 
     #[isonomic_ui::test]

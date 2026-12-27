@@ -522,16 +522,30 @@ fn summary_label<'a>(summaries: impl IntoIterator<Item = Option<&'a str>>) -> Op
         if summary.is_empty() {
             return None;
         }
-        // Later parts join the sentence, so they start in lower case.
-        let mut chars = summary.chars();
-        let first = chars.next()?;
         words.push(if ix == 0 {
             summary.to_string()
         } else {
-            first.to_lowercase().chain(chars).collect()
+            join_case(summary)
         });
     }
     Some(words.join(", "))
+}
+
+/// A later part of the summary sentence starts in lower case, unless its
+/// first word looks like a name or an acronym ("GitHub", "PR", "I"): only a
+/// word whose other letters are all lower case drops its capital.
+fn join_case(summary: &str) -> String {
+    let word = summary.split_whitespace().next().unwrap_or_default();
+    let mut chars = summary.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let plain = word != "I" && !word.chars().skip(1).any(char::is_uppercase);
+    if plain {
+        first.to_lowercase().chain(chars).collect()
+    } else {
+        summary.to_string()
+    }
 }
 
 fn count_label(count: usize) -> String {

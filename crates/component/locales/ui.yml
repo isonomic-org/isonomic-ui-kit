@@ -23,6 +23,14 @@ AppBar:
     zh-HK: 更多操作
     zh-TW: 更多動作
     it: "Altre azioni"
+  pane:
+    en: "Pane header"
+    pt-BR: "Cabeçalho do painel"
+    ru: "Заголовок панели"
+    zh-CN: 面板标题
+    zh-HK: 面板標題
+    zh-TW: 面板標題
+    it: "Intestazione del riquadro"
 Calendar:
   week.0:
     en: Su

@@ -235,8 +235,9 @@ impl ApprovalCard {
     /// Offer "always allow" from a menu on the Approve button instead of a
     /// checkbox: the button allows once, its menu item (the `always_label`,
     /// such as "Allow for this chat") allows for good. The buttons sit at
-    /// the start of the row at their own width, Approve first. Off by
-    /// default.
+    /// the start of the row at their own width, Approve first. With
+    /// `allow_always(false)` the menu has nothing to offer, so Approve is a
+    /// plain button. Off by default.
     pub fn split_approve(mut self, split: bool) -> Self {
         self.split = split;
         self
@@ -691,32 +692,39 @@ impl RenderOnce for ApprovalCard {
                     .pt(px(14.))
                     .border_t_1()
                     .border_color(hairline)
-                    .child(
-                        DropdownButton::new((self.id.clone(), "approve-split"))
+                    .map(|this| {
+                        let button = Button::new((self.id.clone(), "approve"))
                             .primary()
-                            .disabled(self.busy)
-                            .menu_accessibility_label(format!(
-                                "More ways to {}",
-                                self.approve_label.to_lowercase()
-                            ))
-                            .button(
-                                Button::new((self.id.clone(), "approve"))
-                                    .primary()
-                                    .loading(self.busy)
-                                    .label(self.approve_label.clone())
-                                    .on_click({
-                                        let approve = approve.clone();
-                                        move |_, window, cx| approve(window, cx)
-                                    }),
-                            )
-                            .dropdown_menu(move |menu, _, _| {
-                                let approve = menu_approve.clone();
-                                menu.item(
-                                    PopupMenuItem::new(always_label.clone())
-                                        .on_click(move |_, window, cx| approve(true, window, cx)),
-                                )
-                            }),
-                    )
+                            .loading(self.busy)
+                            .label(self.approve_label.clone())
+                            .on_click({
+                                let approve = approve.clone();
+                                move |_, window, cx| approve(window, cx)
+                            });
+                        // With nothing to put in the menu, Approve is a
+                        // plain button.
+                        if !split_menu(true, self.allow_always) {
+                            return this.child(button);
+                        }
+                        this.child(
+                            DropdownButton::new((self.id.clone(), "approve-split"))
+                                .primary()
+                                .disabled(self.busy)
+                                .menu_accessibility_label(format!(
+                                    "More ways to {}",
+                                    self.approve_label.to_lowercase()
+                                ))
+                                .button(button)
+                                .dropdown_menu(move |menu, _, _| {
+                                    let approve = menu_approve.clone();
+                                    menu.item(
+                                        PopupMenuItem::new(always_label.clone()).on_click(
+                                            move |_, window, cx| approve(true, window, cx),
+                                        ),
+                                    )
+                                }),
+                        )
+                    })
                     .child(
                         Button::new((self.id.clone(), "deny"))
                             .ghost()
@@ -832,9 +840,22 @@ impl RenderOnce for ApprovalCard {
     }
 }
 
+/// Whether the split Approve button has a menu: only when it has the
+/// "always allow" item to offer.
+fn split_menu(split: bool, allow_always: bool) -> bool {
+    split && allow_always
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_split_button_has_a_menu_only_with_always_allow() {
+        assert!(split_menu(true, true));
+        assert!(!split_menu(true, false));
+        assert!(!split_menu(false, true));
+    }
 
     #[test]
     fn the_countdown_loses_a_second_unless_paused() {

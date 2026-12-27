@@ -136,6 +136,6 @@ fn a_task_card_under_a_reply_is_forty_high(cx: &mut TestAppContext) {
     linked.update(|window, cx| window.draw(cx).clear(cx));
     let card = linked.debug_bounds("task-card").expect("a task card");
     let below = linked.debug_bounds("chat-turn-below").expect("the row");
-    assert_eq!(card.size.height, px(TASK_CARD_HEIGHT), "{card:?}");
+    assert_eq!(card.size.height, TASK_CARD_HEIGHT, "{card:?}");
     assert!(card.top() >= below.top() && card.bottom() <= below.bottom());
 }
