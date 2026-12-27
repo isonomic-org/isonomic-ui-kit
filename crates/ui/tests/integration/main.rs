@@ -86,6 +86,8 @@ mod test_macro;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod text_selection;
 #[cfg(all(feature = "test-support", feature = "component"))]
+mod touch_fingers;
+#[cfg(all(feature = "test-support", feature = "component"))]
 mod touch_selection;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod wallet_parts;

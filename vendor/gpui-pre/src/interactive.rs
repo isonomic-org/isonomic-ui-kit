@@ -108,13 +108,18 @@ pub enum TouchPhase {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TouchId(pub u64);
 
-/// A raw touch event from the platform.
+/// A raw touch event from the platform: one finger (or stylus contact) of
+/// possibly several down at once, told apart by [`Self::id`].
 ///
-///
-/// Dispatch contract (core implementation pending): a touch is hit-tested
-/// once, at [`TouchPhase::Started`], occlusion-aware; all subsequent events
-/// for the same [`TouchId`] are delivered to the elements under the starting
-/// position, even after the touch moves outside them.
+/// Elements receive every finger through
+/// [`InteractiveElement::on_touch`](crate::InteractiveElement::on_touch), or
+/// [`Window::on_mouse_event`](crate::Window::on_mouse_event) for a custom
+/// element. A touch is hit-tested at its starting position, occlusion-aware;
+/// every later event for the same [`TouchId`] is delivered to the elements
+/// under that position, even after the touch moves outside them. An element
+/// that calls [`Window::prevent_default`](crate::Window::prevent_default) on
+/// the [`TouchPhase::Started`] event claims the touch, and GPUI's own
+/// recognizer then makes no scroll, tap, long press or touch drag from it.
 #[derive(Clone, Debug, Default)]
 pub struct TouchEvent {
     /// Which touch this event belongs to.
@@ -142,6 +147,7 @@ impl InputEvent for TouchEvent {
         PlatformInput::Touch(self)
     }
 }
+impl MouseEvent for TouchEvent {}
 
 /// A mouse down event from the platform
 #[derive(Clone, Debug, Default)]

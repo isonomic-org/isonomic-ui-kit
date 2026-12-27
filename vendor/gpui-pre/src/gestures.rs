@@ -5,6 +5,9 @@
 //! existing click listeners and text selection work on mobile. Pans produce
 //! [`ScrollEvent`](crate::ScrollEvent)s, including post-release
 //! momentum. Long presses and touch drags can be claimed by element listeners.
+//! Elements see every raw finger first, and a finger an element claims never
+//! reaches the recognizer (see
+//! [`InteractiveElement::on_touch`](crate::InteractiveElement::on_touch)).
 
 use std::collections::VecDeque;
 use std::mem;
@@ -1021,6 +1024,17 @@ impl TouchGestureRecognizer {
             } => TouchGestureState::TouchDragging(touch),
             other => other,
         };
+    }
+
+    /// Ends a fling in progress, as a new touch would, for a touch that an
+    /// element claimed before the recognizer could see it.
+    pub(crate) fn stop_momentum(&mut self) -> Option<RecognizedTouchGesture> {
+        let momentum = self.momentum.take()?;
+        Some(RecognizedTouchGesture::Scroll(scroll_event(
+            momentum.position,
+            Point::default(),
+            TouchPhase::Ended,
+        )))
     }
 
     pub(crate) fn has_momentum(&self) -> bool {

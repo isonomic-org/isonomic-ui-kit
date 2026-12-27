@@ -27,6 +27,7 @@ use crate::{
     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
 };
 
+use crate::element_touch::ElementTouches;
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
 use crate::interactive::TouchEvent;
 use anyhow::{Context as _, Result, anyhow};
@@ -1284,6 +1285,7 @@ pub struct Window {
     pub(crate) window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
     touch_gestures: TouchGestureRecognizer,
+    element_touches: ElementTouches,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
@@ -2408,6 +2410,7 @@ impl Window {
                     .gestures()
                     .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
             ),
+            element_touches: ElementTouches::default(),
             touch_prediction_enabled: true,
             long_press_timer: None,
             long_press_capture: None,
@@ -6081,13 +6084,17 @@ impl Window {
         self.touch_prediction_enabled = enabled;
     }
 
-    /// Runs the portable gesture recognizer over a raw touch event and
-    /// dispatches whatever it resolves (scroll steps, synthesized taps)
-    /// through the ordinary mouse-event path.
+    /// Delivers a raw touch event to the elements under where its touch
+    /// started, then, unless one of them claimed the touch, runs the portable
+    /// gesture recognizer over it and dispatches whatever it resolves (scroll
+    /// steps, synthesized taps) through the ordinary mouse-event path.
     fn dispatch_touch_event(&mut self, event: &TouchEvent, cx: &mut App) {
         let mut event = event.clone();
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
+        }
+        if self.deliver_touch_to_elements(&event, cx) {
+            return;
         }
         let recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started
@@ -6121,6 +6128,29 @@ impl Window {
         if self.touch_gestures.has_momentum() {
             self.schedule_touch_momentum_tick();
         }
+    }
+
+    /// Sends a raw touch event to element touch listeners, hit-tested where
+    /// its touch started, and returns whether an element has claimed the
+    /// touch (see the `element_touch` module).
+    fn deliver_touch_to_elements(&mut self, event: &TouchEvent, cx: &mut App) -> bool {
+        let mouse_position = self.mouse_position;
+        self.mouse_position = self.element_touches.hit_position(event);
+        cx.propagate_event = true;
+        self.default_prevented = false;
+        self.dispatch_mouse_event(event, cx);
+        self.mouse_position = mouse_position;
+        self.mouse_hit_test = self.rendered_frame.hit_test(mouse_position);
+        if event.phase == crate::TouchPhase::Started && self.default_prevented {
+            self.element_touches.claim(event.id);
+            if let Some(stop) = self.touch_gestures.stop_momentum() {
+                self.dispatch_recognized_touch_gesture(stop, cx);
+            }
+            self.default_prevented = true;
+        }
+        let claimed = self.element_touches.is_claimed(event.id);
+        self.element_touches.finish(event);
+        claimed
     }
 
     fn dispatch_recognized_touch_gesture(&mut self, gesture: RecognizedTouchGesture, cx: &mut App) {
