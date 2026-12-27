@@ -448,7 +448,6 @@ impl RenderOnce for RecommendationCard {
             })
             .child(
                 h_flex()
-                    .flex_wrap()
                     .justify_between()
                     .gap_2()
                     .px_4()
