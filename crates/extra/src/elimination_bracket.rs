@@ -11,10 +11,9 @@
 
 use std::{collections::HashMap, rc::Rc};
 
-use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, look,
     spinner::Spinner,
@@ -26,10 +25,12 @@ use isonomic_ui::{
     StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{pixel_mark, resting_shadow, round_corners, wire_stroke};
+use crate::common::{
+    KeyStopExt as _, focus_ring_shadow, pixel_mark, resting_shadow, round_corners, wire_stroke,
+};
 
 /// The height of one contender's slot.
-const SLOT: f32 = 34.;
+const SLOT: f32 = 38.;
 
 /// One answer in the bracket.
 #[derive(Clone)]
@@ -363,7 +364,11 @@ impl RenderOnce for EliminationBracket {
                 3.,
             )
         };
-        let contender_row = |slot: Option<usize>, side: Side, key: MatchKey| {
+        let held = fill.blend(look::ink::wash_strong(cx));
+        let hovered = held;
+        let held = held.blend(look::ink::wash_strong(cx));
+        let shadow = resting_shadow(cx);
+        let contender_row = |slot: Option<usize>, side: Side, key: MatchKey, is_shown: bool| {
             let verdict = self.verdicts.get(&key);
             let lost = verdict.is_some_and(|verdict| verdict.winner != side);
             let won = verdict.is_some_and(|verdict| verdict.winner == side);
@@ -374,10 +379,24 @@ impl RenderOnce for EliminationBracket {
                     Side::Lower => scores.1,
                 });
             let contender = slot.and_then(|ix| self.contenders.get(ix));
+            // Each side sits on its own card; the match's two cards answer
+            // its hover and press together.
+            let spot = key.0 * 128 + key.1 * 2 + matches!(side, Side::Lower) as usize;
             h_flex()
+                .id(("slot", spot))
                 .gap_2()
                 .h(px(SLOT))
-                .px_2()
+                .px_3()
+                .rounded(radius_lg)
+                .border_1()
+                .border_color(if is_shown { accent } else { line })
+                .bg(fill)
+                .when(contender.is_some(), |this| this.shadow(shadow.clone()))
+                .when(contender.is_none(), |this| {
+                    this.border_dashed().bg(fill.opacity(0.))
+                })
+                .group_hover("match", |this| this.bg(hovered))
+                .group_active("match", |this| this.bg(held))
                 .when(lost, |this| this.opacity(0.45))
                 .map(|this| match contender {
                     Some(contender) => this
@@ -472,19 +491,16 @@ impl RenderOnce for EliminationBracket {
                     .aria_label(match_words(key))
                     .aria_selected(is_shown)
                     .relative()
-                    .rounded(radius)
-                    .border_1()
-                    .border_color(if is_shown { accent } else { line })
-                    .when(upper.is_none() && lower.is_none(), |this| {
-                        this.border_dashed()
-                    })
-                    .bg(fill)
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .rounded(radius_lg)
+                    .group("match")
                     .cursor_pointer()
-                    .press_tint_on(fill, cx)
+                    .key_stop(cx)
                     .on_click(open(key))
-                    .child(contender_row(upper, Side::Upper, key))
-                    .child(div().h(px(1.)).bg(line))
-                    .child(contender_row(lower, Side::Lower, key))
+                    .child(contender_row(upper, Side::Upper, key, is_shown))
+                    .child(contender_row(lower, Side::Lower, key, is_shown))
                     .when(is_judging, |this| {
                         this.child(
                             div()
@@ -569,6 +585,9 @@ impl RenderOnce for EliminationBracket {
                         return;
                     }
                     let next = match event.keystroke.key.as_str() {
+                        // Escape closes an open match; with none open it is
+                        // left for whatever holds the bracket.
+                        "escape" if opened.is_none() => return,
                         "escape" => None,
                         key => match shown.and_then(|at| step_match(at, rounds, key)) {
                             Some(next) => Some(next),
@@ -586,7 +605,9 @@ impl RenderOnce for EliminationBracket {
             .items_stretch()
             .p_1()
             .rounded(radius)
-            .when(is_focused, |this| this.focus_ring_style(window, cx))
+            .when(is_focused && window.last_input_was_keyboard(), |this| {
+                this.shadow(vec![focus_ring_shadow(true, cx)])
+            })
             .children(columns)
             .children(winner_column);
 
