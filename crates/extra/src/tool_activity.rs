@@ -14,8 +14,8 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
+    Animation, AnimationExt as _, App, ElementId, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
@@ -411,13 +411,13 @@ impl RenderOnce for ToolActivity {
             Some((row, day)) => (
                 self.days[day].label.to_uppercase(),
                 Some((self.tools[row].name.clone(), colors[row])),
-                format!("{} {unit}", compact(calls[row][day])),
+                compact(calls[row][day]),
                 format!("{} in all", compact(calls[row].iter().sum())),
             ),
             None => (
                 "TODAY".to_string(),
                 Some((compact(today).into(), theme.magenta)),
-                format!("{} {unit}", compact(total)),
+                compact(total),
                 format!("{days} days \u{b7} {rows} tools"),
             ),
         };
@@ -479,7 +479,19 @@ impl RenderOnce for ToolActivity {
                 action,
                 cx,
             ))
-            .child(figure_beside(tag, tag_value, value, note, chart, cx))
+            .child(figure_beside(
+                tag,
+                tag_value,
+                h_flex().items_baseline().gap_1().child(value).child(
+                    div()
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(theme.muted_foreground)
+                        .child(unit.clone()),
+                ),
+                note,
+                chart,
+                cx,
+            ))
             .refine_style(&self.style)
     }
 }
