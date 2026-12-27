@@ -468,23 +468,26 @@ mod tests {
 
     #[test]
     fn the_byline_names_the_maker_and_on_a_card_the_kind() {
-        let card = CatalogCard::new("m", "Whisper")
-            .maker("OpenAI")
+        let card = CatalogCard::new("m", "Tidewater")
+            .maker("Harbor Audio")
             .kind("Speech to text");
-        assert_eq!(card.byline().as_deref(), Some("OpenAI · Speech to text"));
+        assert_eq!(
+            card.byline().as_deref(),
+            Some("Harbor Audio · Speech to text")
+        );
         let row = card.layout(CatalogLayout::Row);
-        assert_eq!(row.byline().as_deref(), Some("OpenAI"));
-        assert_eq!(CatalogCard::new("m", "Whisper").byline(), None);
+        assert_eq!(row.byline().as_deref(), Some("Harbor Audio"));
+        assert_eq!(CatalogCard::new("m", "Tidewater").byline(), None);
     }
 
     #[test]
     fn missing_facts_close_up() {
-        let card = CatalogCard::new("m", "Qwen3")
+        let card = CatalogCard::new("m", "Tidewater 8B")
             .fact("8B parameters")
             .fact("")
             .fact("2025");
         assert_eq!(card.fact_line().as_deref(), Some("8B parameters · 2025"));
-        assert_eq!(CatalogCard::new("m", "Qwen3").fact_line(), None);
+        assert_eq!(CatalogCard::new("m", "Tidewater 8B").fact_line(), None);
     }
 
     #[test]
@@ -510,10 +513,10 @@ mod tests {
     #[test]
     fn a_screen_reader_hears_the_name_and_the_maker() {
         assert_eq!(
-            CatalogCard::new("c", "Linear")
-                .maker("Linear")
+            CatalogCard::new("c", "Ledger")
+                .maker("Ledger")
                 .spoken_name(),
-            "Linear, by Linear"
+            "Ledger, by Ledger"
         );
         assert_eq!(
             CatalogCard::new("c", "Custom server").spoken_name(),

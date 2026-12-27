@@ -285,14 +285,14 @@ mod tests {
 
     #[test]
     fn the_monogram_is_the_first_letter_of_the_name() {
-        assert_eq!(MakerMark::new("qwen").name("Qwen").monogram(), "Q");
+        assert_eq!(MakerMark::new("lumen").name("Lumen").monogram(), "L");
         assert_eq!(MakerMark::new("ai2").name("  ai2").monogram(), "A");
         assert_eq!(MakerMark::new("01-ai").monogram(), "0");
     }
 
     #[test]
     fn letters_set_by_hand_win_and_stop_at_two() {
-        let mark = MakerMark::new("mistral").name("Mistral").letters("Mis");
+        let mark = MakerMark::new("mosaic").name("Mosaic").letters("Mos");
         assert_eq!(mark.monogram(), "Mi");
     }
 
