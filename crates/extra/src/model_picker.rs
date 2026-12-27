@@ -1205,6 +1205,11 @@ impl RenderOnce for ModelPicker {
         });
 
         let is_open = state.read(cx).open;
+        let search_for_arrow = search.clone();
+        let menu_focus = match &search {
+            Some(search) => search.focus_handle(cx),
+            None => focus.clone(),
+        };
         let open_menu: Rc<dyn Fn(&mut Window, &mut App)> = {
             let state = state.clone();
             Rc::new(move |window, cx| {
@@ -1224,12 +1229,28 @@ impl RenderOnce for ModelPicker {
                 }
             })
         };
-        let open_on_arrow = open_menu.clone();
+        // The arrow path only opens: the popover then keeps the trigger as
+        // the place to return to and moves the keyboard to the tracked
+        // list or search itself.
+        let open_on_arrow = {
+            let state = state.clone();
+            move |window: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    state.open = true;
+                    state.active = chosen;
+                    cx.notify();
+                });
+                if let Some(search) = &search_for_arrow {
+                    search.update(cx, |search, cx| search.set_value("", window, cx));
+                }
+            }
+        };
         let close_state = state.clone();
         let popover = Popover::new((self.id.clone(), "menu"))
             .anchor(menu_anchor(self.above, self.align_end))
             .trigger(trigger)
             .open(is_open)
+            .track_focus(&menu_focus)
             .on_open_change(move |open, window, cx| {
                 if *open {
                     open_menu(window, cx);

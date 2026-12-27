@@ -451,6 +451,9 @@ fn preview_scroll(key: &str, height: Pixels) -> Option<Pixels> {
         "up" => Some(-line),
         "pagedown" | "space" => Some(page),
         "pageup" => Some(-page),
+        // The offset is clamped, so these land on the top or the bottom.
+        "home" => Some(px(-1.0e6)),
+        "end" => Some(px(1.0e6)),
         _ => None,
     }
 }
@@ -1312,6 +1315,8 @@ mod tests {
         assert_eq!(preview_scroll("up", height), Some(px(-36.)));
         assert_eq!(preview_scroll("pagedown", height), Some(px(204.)));
         assert_eq!(preview_scroll("pageup", height), Some(px(-204.)));
+        assert!(preview_scroll("home", height).is_some_and(|d| d < px(0.)));
+        assert!(preview_scroll("end", height).is_some_and(|d| d > px(0.)));
         assert_eq!(preview_scroll("pagedown", px(10.)), Some(px(36.)));
         assert_eq!(preview_scroll("enter", height), None);
     }
