@@ -7,7 +7,6 @@ use gpui::{
     AnyElement, App, Background, Bounds, Corners, ElementId, Hsla, IntoElement, LinearColorStop,
     Pixels, Point, SharedString, Size, TextAlign, Window, linear_gradient, point, px,
 };
-use isonomic_ui_macros::IntoPlot;
 
 use crate::{
     ActiveTheme,
@@ -22,7 +21,7 @@ use crate::{
 
 use super::{
     AXIS_GAP, ChartAppear, MAX_BAND_WIDTH, TickFormat, TooltipContent, VALUE_AXIS_GAP,
-    build_band_labels, caller_id, format_tick, labeled_items, value_axis_gap,
+    accessible_chart, build_band_labels, caller_id, format_tick, labeled_items, value_axis_gap,
 };
 
 /// How much the bars away from the hovered one fade, as a share of their opacity.
@@ -37,13 +36,14 @@ struct BarHover {
     focus: f32,
 }
 
-#[derive(IntoPlot)]
 pub struct BarChart<T, B, V>
 where
     T: 'static,
     B: Eq + Hash + Into<SharedString> + 'static,
     V: PlotValue,
 {
+    accessibility_label: Option<SharedString>,
+    accessibility_description: Option<SharedString>,
     data: Vec<T>,
     band: Option<Rc<dyn Fn(&T) -> B>>,
     value: Option<Rc<dyn Fn(&T) -> V>>,
@@ -118,6 +118,8 @@ where
             max_band_width: px(MAX_BAND_WIDTH),
             min_length: 0.,
             id: caller_id(),
+            accessibility_label: None,
+            accessibility_description: None,
             interactive: true,
             appear: ChartAppear::default(),
             name: None,
@@ -136,6 +138,22 @@ where
     /// state and one path cache. The id must be unique among those siblings.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = id.into();
+        self
+    }
+
+    /// Name this chart for a screen reader, such as "Visitors by month".
+    ///
+    /// The chart is an image to assistive technology, and is called "Chart"
+    /// until it is named. The series name in the tooltip is a different thing.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Say what the chart shows, such as its trend or its highest value, for
+    /// a screen reader to read after the name.
+    pub fn accessibility_description(mut self, description: impl Into<SharedString>) -> Self {
+        self.accessibility_description = Some(description.into());
         self
     }
 
@@ -743,6 +761,22 @@ where
             (start..=start + length).contains(&position.y.as_f32())
                 && position.x.as_f32() >= self.band_offset()
         }
+    }
+}
+
+impl<T, B, V> IntoElement for BarChart<T, B, V>
+where
+    T: 'static,
+    B: Eq + Hash + Into<SharedString> + 'static,
+    V: PlotValue,
+{
+    type Element = AnyElement;
+
+    fn into_element(self) -> Self::Element {
+        let id = self.id.clone();
+        let label = self.accessibility_label.clone();
+        let description = self.accessibility_description.clone();
+        accessible_chart(self, id, label, description)
     }
 }
 
