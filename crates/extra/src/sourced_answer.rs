@@ -964,7 +964,7 @@ impl RenderOnce for SourcedAnswer {
             })
             .w_full()
             .max_w(px(460.))
-            .gap_3()
+            .gap_4()
             .p_4()
             .rounded(radius_lg)
             .bg(fill)
@@ -1000,6 +1000,9 @@ impl RenderOnce for SourcedAnswer {
                     .flex()
                     .flex_col()
                     .gap_3()
+                    // The answer reads at message size.
+                    .text_size(px(15.))
+                    .line_height(px(22.))
                     .on_hover({
                         let state = state.clone();
                         move |hovered, _, cx| {
