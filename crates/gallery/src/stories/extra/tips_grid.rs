@@ -4,24 +4,21 @@
 //! Gallery story for the tips grid.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, h_flex, key_hint::KeyHint, v_flex};
+use isonomic_ui::component::{h_flex, key_hint::KeyHint};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, Keystroke, ParentElement as _, Render,
-    SharedString, Styled as _, Window, div, px,
+    Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::tips_grid::{Tip, TipsGrid};
 
-/// Shows six tips in three columns, one of them with a key cap, and a close row.
-pub struct TipsGridStory {
-    last: SharedString,
-}
+/// Shows nine tips in three columns, the third row peeking out above the
+/// close row, one of them with a key cap in its sentence.
+pub struct TipsGridStory;
 
 impl TipsGridStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self {
-            last: "Nothing taken yet".into(),
-        })
+        cx.new(|_| Self)
     }
 }
 
@@ -40,79 +37,69 @@ impl Story for TipsGridStory {
 }
 
 impl Render for TipsGridStory {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let view = cx.entity();
-        let report = move |line: &'static str| {
-            let view = view.clone();
-            move |_: &mut Window, cx: &mut App| {
-                view.update(cx, |this, cx| {
-                    this.last = line.into();
-                    cx.notify();
-                })
-            }
-        };
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let find = Keystroke::parse("cmd-f").ok().map(KeyHint::new);
+        // Words wrap one by one around the key cap, as in a sentence.
+        let sentence = h_flex()
+            .flex_wrap()
+            .gap_x_1()
+            .child("Press")
+            .children(find)
+            .children(
+                "to search every entry in the ledger."
+                    .split(' ')
+                    .map(|word| div().child(word)),
+            );
 
-        v_flex()
-            .w_full()
-            .max_w(px(680.))
-            .gap_3()
-            .child(
-                TipsGrid::new("tips")
-                    .title("Worth a try")
-                    .max_height(px(300.))
-                    .tip(
-                        Tip::new("find", "Find in ledger")
-                            .description(
-                                h_flex()
-                                    .flex_wrap()
-                                    .gap_1()
-                                    .child("Press")
-                                    .children(find)
-                                    .child("to search every entry."),
-                            )
-                            .on_action(report("Find in ledger")),
-                    )
-                    .tip(
-                        Tip::new("rules", "Matching rules")
-                            .description(
-                                "Let recurring payments match their invoices by themselves.",
-                            )
-                            .action("Set up")
-                            .done_label("Set up")
-                            .on_action(report("Matching rules")),
-                    )
-                    .tip(
-                        Tip::new("digest", "Friday digest")
-                            .description("A short mail with what is still unmatched.")
-                            .action("Turn on")
-                            .done_label("Turned on")
-                            .on_action(report("Friday digest")),
-                    )
-                    .tip(
-                        Tip::new("export", "Export for your accountant")
-                            .description("One file with the year's entries and receipts.")
-                            .action("Export")
-                            .on_action(report("Export")),
-                    )
-                    .tip(
-                        Tip::new("phone", "Receipts from your phone")
-                            .description("Photograph a receipt and it lands on the right entry.")
-                            .action("Get the app"),
-                    )
-                    .tip(
-                        Tip::new("plan", "More than one company?")
-                            .description("Keep separate ledgers under one sign-in.")
-                            .action("See plans")
-                            .primary(true),
-                    )
-                    .on_close(report("Closed")),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(self.last.clone()),
-            )
+        div().w_full().max_w(px(720.)).child(
+            TipsGrid::new("tips")
+                .max_height(px(278.))
+                .tip(Tip::new("find", "Find in ledger").description(sentence))
+                .tip(
+                    Tip::new("rules", "Matching rules")
+                        .description("Let recurring payments match their invoices by themselves.")
+                        .action("Set up")
+                        .done_label("Set up"),
+                )
+                .tip(
+                    Tip::new("digest", "Friday digest")
+                        .description("A short mail every Friday with what is still unmatched.")
+                        .action("Turn on")
+                        .done_label("Turned on"),
+                )
+                .tip(
+                    Tip::new("team", "Invite your accountant")
+                        .description("Share the books and keep their questions in one place.")
+                        .action("Invite")
+                        .done_label("Invited"),
+                )
+                .tip(
+                    Tip::new("phone", "Receipts from your phone")
+                        .description("Photograph a receipt and it lands on the right entry.")
+                        .action("Get the app"),
+                )
+                .tip(
+                    Tip::new("plan", "More than one company?")
+                        .description("Keep separate ledgers under one sign-in.")
+                        .action("See plans")
+                        .primary(true),
+                )
+                .tip(
+                    Tip::new("export", "Export for tax time")
+                        .description("One file with the year's entries and receipts.")
+                        .action("Export"),
+                )
+                .tip(
+                    Tip::new("bank", "Connect a bank")
+                        .description("New payments arrive every morning, ready to match.")
+                        .action("Connect"),
+                )
+                .tip(
+                    Tip::new("rules-import", "Bring your categories")
+                        .description("Import the categories you already use from a sheet.")
+                        .action("Import"),
+                )
+                .on_close(|_, _| {}),
+        )
     }
 }
