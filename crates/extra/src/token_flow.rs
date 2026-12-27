@@ -16,14 +16,14 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _,
     px,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, resting_shadow};
 
 type UnitHandler = Rc<dyn Fn(FlowUnit, &mut Window, &mut App)>;
 
@@ -724,9 +724,29 @@ impl RenderOnce for TokenFlow {
             .read(cx)
             .clone();
 
+        // Each card is its own Tab stop; the arrows move between them.
+        let card_focus: Rc<[Vec<FocusHandle>; 3]> = Rc::new(std::array::from_fn(|col| {
+            (0..lens[col])
+                .map(|ix| {
+                    window
+                        .use_keyed_state(part(format!("card-focus-{col}-{ix}")), cx, |_, cx| {
+                            cx.focus_handle().tab_stop(true)
+                        })
+                        .read(cx)
+                        .clone()
+                })
+                .collect()
+        }));
+        let focused_card = (0..3).find_map(|col| {
+            card_focus[col]
+                .iter()
+                .position(|handle| handle.is_focused(window))
+                .map(|ix| (col, ix))
+        });
+
         let unit = self.unit.unwrap_or(ui.read(cx).unit);
         let valid = |node: (usize, usize)| node.1 < lens[node.0];
-        let focused = ui.read(cx).focused.filter(|n| valid(*n));
+        let focused = focused_card.or(ui.read(cx).focused.filter(|n| valid(*n)));
         let hovered = ui.read(cx).hovered.filter(|n| valid(*n));
         let open = ui.read(cx).open && focused.is_some();
         let lit_node = hovered.or(focused);
@@ -950,6 +970,8 @@ impl RenderOnce for TokenFlow {
                 .inset_0()
         };
 
+        let (card_hover, card_held) =
+            isonomic_ui::component::press_fills(cx.theme().background, cx);
         let card = |node: (usize, usize)| -> AnyElement {
             let (col, ix) = node;
             let info = &nodes[col][ix];
@@ -1032,8 +1054,10 @@ impl RenderOnce for TokenFlow {
             let words = describe(node);
             let ui_hover = ui.clone();
             let ui_click = ui.clone();
-            let focus = focus.clone();
+            let focus = card_focus[col][ix].clone();
             x.id(part(format!("card-{col}-{ix}")))
+                .track_focus(&focus)
+                .key_stop(cx)
                 .absolute()
                 .top(px(top))
                 .h(px(h))
@@ -1050,7 +1074,11 @@ impl RenderOnce for TokenFlow {
                 .when(here, |this| this.border_2().border_color(theme.blue))
                 .opacity(if dim { 0.4 } else { 1. })
                 .cursor_pointer()
-                .hover(|this| this.shadow(resting_hover_shadow(cx)))
+                .hover({
+                    let lifted = resting_hover_shadow(cx);
+                    move |this| this.shadow(lifted).bg(card_hover)
+                })
+                .active(move |this| this.bg(card_held))
                 .role(Role::Button)
                 .aria_label(words)
                 .on_hover(move |inside, _, cx| {
@@ -1246,6 +1274,8 @@ impl RenderOnce for TokenFlow {
         let diagram = {
             let ui = ui.clone();
             let cards_at = placement.cards.clone();
+            let card_keys = card_focus.clone();
+            let diagram_focus = focus.clone();
             div()
                 .id(part("diagram".into()))
                 .test_support()
@@ -1265,34 +1295,60 @@ impl RenderOnce for TokenFlow {
                 .h(px(placement.height))
                 .rounded(px(8.))
                 .focus_visible(|this| this.bg(ink.opacity(0.03)))
-                .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    let on_card = (0..3).find_map(|col| {
+                        card_keys[col]
+                            .iter()
+                            .position(|handle| handle.is_focused(window))
+                            .map(|ix| (col, ix))
+                    });
+                    if on_card.is_none() && !diagram_focus.is_focused(window) {
+                        return;
+                    }
                     let key = event.keystroke.key.as_str();
-                    ui.update(cx, |ui, cx| {
-                        let at = ui.focused.filter(|n| n.1 < cards_at[n.0].len());
+                    let moved = ui.update(cx, |ui, cx| {
+                        let at = on_card.or(ui.focused.filter(|n| n.1 < cards_at[n.0].len()));
+                        let mut moved = None;
                         match (key, at) {
                             ("escape", _) => {
+                                if !ui.open && ui.focused.is_none() && ui.hovered.is_none() {
+                                    return None;
+                                }
                                 ui.open = false;
                                 ui.focused = None;
                                 ui.hovered = None;
                             }
-                            ("enter" | "space", Some(_)) => ui.open = !ui.open,
+                            ("enter" | "space", Some(at)) => {
+                                ui.focused = Some(at);
+                                ui.open = !ui.open;
+                            }
                             ("up" | "down" | "left" | "right" | "home" | "end", None) => {
                                 match step((0, 0), "home", &cards_at) {
-                                    Some(first) => ui.focused = Some(first),
-                                    None => return,
+                                    Some(first) => moved = Some(first),
+                                    None => return None,
                                 }
                             }
                             (_, Some(at)) => match step(at, key, &cards_at) {
-                                Some(next) => {
-                                    ui.focused = Some(next);
-                                    ui.open = false;
-                                }
-                                None => return,
+                                Some(next) => moved = Some(next),
+                                None => return None,
                             },
-                            _ => return,
+                            _ => return None,
+                        }
+                        if let Some(next) = moved {
+                            ui.focused = Some(next);
+                            ui.open = false;
                         }
                         cx.notify();
+                        Some(moved)
                     });
+                    let Some(moved) = moved else {
+                        return;
+                    };
+                    if let Some((col, ix)) = moved
+                        && let Some(handle) = card_keys[col].get(ix)
+                    {
+                        window.focus(handle, cx);
+                    }
                     cx.stop_propagation();
                 })
                 .child(measure)
