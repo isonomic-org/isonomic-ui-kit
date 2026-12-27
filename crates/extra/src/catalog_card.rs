@@ -444,7 +444,7 @@ impl RenderOnce for CatalogCard {
                             .small()
                             .icon(link.kind.icon())
                             .tooltip(label)
-                            .accessibility_label(label)
+                            .accessibility_label(format!("{label}, {}", self.name))
                             .on_click(move |_, window, cx| match &on_link {
                                 Some(on_link) => on_link(&link, window, cx),
                                 None => cx.open_url(&link.url),

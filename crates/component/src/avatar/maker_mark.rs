@@ -73,8 +73,10 @@ impl MakerMark {
         }
     }
 
-    /// The maker's name. A screen reader reads it, and without
-    /// [`MakerMark::letters`] its first letter is the monogram.
+    /// The maker's name: the mark's alternative text in UI tests, and
+    /// without [`MakerMark::letters`] its first letter is the monogram. The
+    /// mark itself is not announced; put the name in the text beside it, as
+    /// the catalog card does.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
         self
@@ -94,8 +96,12 @@ impl MakerMark {
         self
     }
 
-    /// The maker's logo as an SVG in the app's assets, drawn in the text
-    /// colour, for a maker that asks for its logo in one colour only.
+    /// The maker's logo as an SVG in the app's assets, drawn in one colour:
+    /// the text colour, or black on a [`LogoBackdrop::Light`] square and
+    /// white on a [`LogoBackdrop::Dark`] one. For a maker that asks for its
+    /// logo in one colour only, and for black logos that must turn light in
+    /// dark mode. Unlike [`MakerMark::logo`], a missing file draws nothing,
+    /// so only pass a file the app ships.
     pub fn mono_logo(mut self, path: impl Into<SharedString>) -> Self {
         self.logo = Some(Logo::Mono(path.into()));
         self
@@ -161,6 +167,7 @@ impl Styled for MakerMark {
 fn monogram(letters: SharedString, side: Pixels, identity: IdentityColor) -> AnyElement {
     div()
         .size_full()
+        .rounded(side / 4.)
         .flex()
         .items_center()
         .justify_center()
@@ -203,16 +210,45 @@ impl RenderOnce for MakerMark {
                     Logo::Picture(source) => img(source)
                         .size_full()
                         .object_fit(ObjectFit::Contain)
-                        // A file that is missing or broken shows the monogram.
-                        .with_fallback(move || monogram(letters.clone(), side, identity))
+                        // A file that is missing or broken shows the
+                        // monogram over the whole mark, past the logo's
+                        // clear space, with the tint's own edge.
+                        .with_fallback(move || {
+                            div()
+                                .absolute()
+                                .top(-inset)
+                                .left(-inset)
+                                .size(side)
+                                .rounded(radius)
+                                .overflow_hidden()
+                                .shadow(vec![gpui::BoxShadow {
+                                    color: identity.border.alpha(0.5),
+                                    offset: gpui::point(px(0.), px(0.)),
+                                    blur_radius: px(0.),
+                                    spread_radius: px(0.5),
+                                    inset: true,
+                                }])
+                                .child(monogram(letters.clone(), side, identity))
+                                .into_any_element()
+                        })
                         .into_any_element(),
-                    Logo::Mono(path) => Icon::empty()
-                        .path(path)
-                        .with_size(Size::Size(side - inset * 2.))
-                        .text_color(crate::look::ink::strong(cx))
-                        .into_any_element(),
+                    Logo::Mono(path) => {
+                        // Fixed squares get a fixed ink so the logo never
+                        // vanishes into them in the other theme.
+                        let ink = match self.backdrop {
+                            LogoBackdrop::Light => hsla(0., 0., 0.09, 1.),
+                            LogoBackdrop::Dark => hsla(0., 0., 1., 1.),
+                            LogoBackdrop::Auto | LogoBackdrop::Full => crate::look::ink::strong(cx),
+                        };
+                        Icon::empty()
+                            .path(path)
+                            .with_size(Size::Size(side - inset * 2.))
+                            .text_color(ink)
+                            .into_any_element()
+                    }
                 };
                 let framed = div()
+                    .relative()
                     .size_full()
                     .flex()
                     .items_center()
