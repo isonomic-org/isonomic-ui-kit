@@ -155,3 +155,7 @@ ignored = ["log", "anyhow", "serde"]
 [patch.crates-io]
 gpui-pre-macros = { path = "vendor/gpui-pre-macros" }
 gpui-pre = { path = "vendor/gpui-pre" }
+# The X11 input method client quit the app on Chinese or Korean preedit text
+# (`compound_text_to_utf8(..).expect(..)`); this copy decodes every segment.
+# Apps that build the kit add the same line.
+xim-ctext = { path = "vendor/xim-ctext" }

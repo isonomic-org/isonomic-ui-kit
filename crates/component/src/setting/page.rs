@@ -20,7 +20,10 @@ use crate::{
     look::TextRole as _,
     scroll::ScrollableElement,
     setting::{
-        RenderOptions, SettingGroup, SettingsSelection, group::OnRowLayout, settings::SettingsState,
+        RenderOptions, SettingGroup, SettingsSelection,
+        group::OnRowLayout,
+        settings::SettingsState,
+        tab_edges::{self, TabEdges},
     },
     tab::{Tab, TabBar},
     v_flex,
@@ -339,7 +342,8 @@ impl SettingPage {
             .collect::<Vec<_>>();
         let groups_count = groups.len();
 
-        let page_state = window.use_keyed_state(chrome.list_key.clone(), cx, |_, _| PageState {
+        let page_state = window.use_keyed_state(chrome.list_key.clone(), cx, |_, cx| PageState {
+            tab_edges: TabEdges::new(cx),
             list: ListState::new(groups_count, ListAlignment::Top, px(100.)),
             query: query.clone(),
             groups: group_indices.to_vec(),
@@ -386,6 +390,19 @@ impl SettingPage {
                 offset_in_item: px(0.),
             });
         }
+
+        // Tab and Shift+Tab reach the groups the list has not drawn.
+        tab_edges::track(
+            &page_state,
+            |state| &mut state.tab_edges,
+            &list_state,
+            window,
+            cx,
+        );
+        let (tab_before, tab_after) = {
+            let edges = &page_state.read(cx).tab_edges;
+            (edges.before.clone(), edges.after.clone())
+        };
 
         // Follow the scroll position in the sidebar, like a table of contents.
         let scroll_top = list_state.logical_scroll_top();
@@ -531,6 +548,13 @@ impl SettingPage {
                     // Groups scrolled up, and their shadows, stay under the
                     // header rather than drawing over its tabs.
                     .overflow_hidden()
+                    .child(
+                        div()
+                            .id("tab-before-list")
+                            .absolute()
+                            .size_0()
+                            .track_focus(&tab_before),
+                    )
                     .child(isonomic_ui_base::ScrollBounce::new(
                         "bounce",
                         &list_state,
@@ -586,6 +610,13 @@ impl SettingPage {
                         })
                         .size_full(),
                     ))
+                    .child(
+                        div()
+                            .id("tab-after-list")
+                            .absolute()
+                            .size_0()
+                            .track_focus(&tab_after),
+                    )
                     .vertical_scrollbar(&list_state),
             )
     }
@@ -670,6 +701,7 @@ impl SettingPage {
 }
 
 struct PageState {
+    tab_edges: TabEdges,
     list: ListState,
     query: SharedString,
     groups: Vec<usize>,
