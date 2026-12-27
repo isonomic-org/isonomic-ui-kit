@@ -61,14 +61,11 @@ impl Inbox {
 }
 
 impl Render for Inbox {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().relative().size_full().child(
-            div()
-                .absolute()
-                .bottom_4()
-                .right_4()
-                .child(self.toasts.clone()),
-        )
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .child(ToastQueue::layer(&self.toasts, cx))
     }
 }
 ```
@@ -153,6 +150,7 @@ impl Render for SidePanel {
 | `update` | `(u64, Toast, &mut Context<Self>) -> bool` | none | Changes a notice in place; `false` when it has already left. |
 | `dismiss` | `(u64, &mut Context<Self>)` | none | Takes a notice away. |
 | `len` / `is_empty` | `usize` / `bool` | none | How many notices are queued. |
+| `ToastQueue::layer` | `(&Entity<ToastQueue>, &App) -> impl IntoElement` | none | The queue placed in the bottom end corner, `TOAST_INSET` (16 px) in, clear of page headers and first-row actions. Add it last to a window-filling, `relative` root. |
 
 ### Toast
 
