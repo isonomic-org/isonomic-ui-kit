@@ -290,6 +290,8 @@ impl RenderOnce for SegmentedSwitcher {
         let pick = self.on_select.clone();
         let bar = TabBar::new(self.id.clone())
             .with_variant(look.variant())
+            // Pills mark the chosen one with a gray fill, not a dark ring.
+            .when(matches!(look, Look::Pills), |bar| bar.outline_filled())
             .activate_on_focus(true)
             .with_size(self.size)
             .selected_index(selected)
