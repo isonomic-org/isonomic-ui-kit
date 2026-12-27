@@ -443,8 +443,8 @@ impl RenderOnce for FindingsFeed {
                 .child(
                     div()
                         .flex_none()
-                        .w(px(96.))
-                        .h(px(5.))
+                        .w(px(128.))
+                        .h(px(6.))
                         .rounded_full()
                         .bg(chip)
                         .child(div().h_full().w(relative(share)).rounded_full().bg(
@@ -605,11 +605,11 @@ impl RenderOnce for FindingsFeed {
                             .px_4()
                             .pt_2p5()
                             .pb_1()
-                            .text_label_small()
+                            .text_eyebrow()
                             .text_color(quiet)
                             .child(match &picked_name {
-                                Some(name) => format!("Found by {name}"),
-                                None => "Latest findings".to_string(),
+                                Some(name) => format!("FOUND BY {}", name.to_uppercase()),
+                                None => "LATEST FINDINGS".to_string(),
                             })
                             .when(picked_name.is_some(), |this| {
                                 let ui = ui.clone();
