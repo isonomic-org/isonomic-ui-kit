@@ -47,7 +47,7 @@ enum Logo {
 /// Sizes follow the kit's icon sizes: `xsmall` 16 px (a trigger), `small`
 /// 24 px (a row), the default 40 px (a card) and `large` 64 px (a page
 /// header). The corner is a quarter of the side.
-#[derive(IntoElement)]
+#[derive(IntoElement, Clone)]
 pub struct MakerMark {
     id: SharedString,
     name: Option<SharedString>,
@@ -56,6 +56,19 @@ pub struct MakerMark {
     backdrop: LogoBackdrop,
     size: Size,
     style: StyleRefinement,
+}
+
+impl std::fmt::Debug for MakerMark {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MakerMark")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("letters", &self.letters)
+            .field("has_logo", &self.logo.is_some())
+            .field("backdrop", &self.backdrop)
+            .field("size", &self.size)
+            .finish()
+    }
 }
 
 impl MakerMark {

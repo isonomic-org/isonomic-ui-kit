@@ -13,7 +13,7 @@ use isonomic_ui::{
     Styled as _, Subscription, Window, div, px,
 };
 use isonomic_ui_extra::app_directory::{
-    AppCategory, AppDirectory, AppDirectoryEvent, AppTile, ConnectState, DirectoryApp,
+    AppCategory, AppDirectory, AppDirectoryEvent, ConnectState, DirectoryApp,
 };
 
 /// A workspace's directory at full width with the side list, and the same
@@ -40,8 +40,7 @@ fn categories() -> Vec<AppCategory> {
     ]
 }
 
-fn apps(cx: &App) -> Vec<DirectoryApp> {
-    let theme = cx.theme();
+fn apps(_cx: &App) -> Vec<DirectoryApp> {
     vec![
         DirectoryApp::new(
             "relay",
@@ -52,7 +51,6 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
         )
         .essential(true)
         .verified(true)
-        .tile(AppTile::Filled(AssetIcon::Chat, theme.chart_2))
         .state(ConnectState::On),
         DirectoryApp::new(
             "pagewise",
@@ -62,8 +60,7 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "docs",
         )
         .essential(true)
-        .verified(true)
-        .tile(AppTile::Icon(AssetIcon::Document)),
+        .verified(true),
         DirectoryApp::new(
             "trackline",
             "Trackline",
@@ -72,8 +69,7 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "dev",
         )
         .essential(true)
-        .verified(true)
-        .tile(AppTile::Filled(AssetIcon::Flow, theme.chart_4)),
+        .verified(true),
         DirectoryApp::new(
             "sketchpad",
             "Sketchpad",
@@ -82,8 +78,7 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "design",
         )
         .essential(true)
-        .verified(true)
-        .tile(AppTile::Filled(AssetIcon::Pen, theme.chart_5)),
+        .verified(true),
         DirectoryApp::new(
             "forge",
             "Forge",
@@ -92,8 +87,7 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "dev",
         )
         .essential(true)
-        .verified(true)
-        .tile(AppTile::Icon(AssetIcon::Code)),
+        .verified(true),
         DirectoryApp::new(
             "ledgerly",
             "Ledgerly",
@@ -102,8 +96,7 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "billing",
         )
         .essential(true)
-        .verified(true)
-        .tile(AppTile::Filled(AssetIcon::Money, theme.info)),
+        .verified(true),
         DirectoryApp::new(
             "chain",
             "Chainwork",
@@ -111,8 +104,7 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "Join thousands of apps with steps you set up without code.",
             "automation",
         )
-        .essential(true)
-        .tile(AppTile::Filled(AssetIcon::Flow, theme.warning)),
+        .essential(true),
         DirectoryApp::new(
             "roster",
             "Roster",
@@ -121,8 +113,7 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "crm",
         )
         .essential(true)
-        .verified(true)
-        .tile(AppTile::Initial("R".into(), Some(theme.danger))),
+        .verified(true),
         DirectoryApp::new(
             "tally",
             "Tally",
@@ -130,24 +121,21 @@ fn apps(cx: &App) -> Vec<DirectoryApp> {
             "Count what visitors do and send the trends to a weekly note.",
             "analytics",
         )
-        .verified(true)
-        .tile(AppTile::Filled(AssetIcon::ChartLine, theme.chart_1)),
+        .verified(true),
         DirectoryApp::new(
             "slotted",
             "Slotted",
             "Slotted",
             "Let customers book a time that is free for everyone.",
             "calendar",
-        )
-        .tile(AppTile::Filled(AssetIcon::Calendar, theme.chart_3)),
+        ),
         DirectoryApp::new(
             "boxroom",
             "Boxroom",
             "Boxroom",
             "Attach files from shared folders and keep one copy of each.",
             "files",
-        )
-        .tile(AppTile::Initial("B".into(), None)),
+        ),
     ]
 }
 

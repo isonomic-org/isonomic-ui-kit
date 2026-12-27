@@ -204,7 +204,7 @@ fn on_device_model() -> impl IntoElement {
 | `meter_style` | `MeterStyle` | `MeterStyle::Steps` | Five steps, or one thin bar with `MeterStyle::Bar`. |
 | `context_column` | `impl Into<SharedString>` | none | Adds a column with each model's context window as a bar. |
 | `header` | `impl Into<SharedString>` | `"Model"` with columns | A header row above the models. |
-| `tile` / `caret` / `footer` | `bool` | `true` | Show the name tile, the trigger's chevron and the footer. |
+| `tile` / `caret` / `footer` | `bool` | `true` | Show the maker mark, the trigger's chevron and the footer. |
 | `trailing_check` / `chosen_fill` | `bool` | `false` | Check at the row's end; fill the chosen row. |
 | `row_padding` / `row_gap` | `Edges<Pixels>` / `Pixels` | 8 px sides / none | Spacing of the model rows. Rows are 48 high with a tagline, 32 without. |
 | `more_models` | `(label, Fn(&mut Window, &mut App))` | none | A closing row, such as "Get more models", in the footer's place. |
@@ -217,8 +217,9 @@ fn on_device_model() -> impl IntoElement {
 | `ModelOption::new` | `(id, name)` | none | A model on offer. |
 | `ModelOption::tagline` / `note` | `impl Into<SharedString>` | none | A short line on the row; the footer line while it is in focus. |
 | `ModelOption::ratings` | `impl IntoIterator<Item = u8>` | none | Ratings from 0 to 5 under each column. |
-| `ModelOption::icon` | `IconName` | the first letter | The model's mark, drawn bare: 24 px on the row, 16 px on the trigger. |
-| `ModelOption::logo` | SVG path | none | The model's logo from the app's assets, drawn in the text colour; wins over `icon`. |
+| `ModelOption::mark` | `MakerMark` | the monogram | The maker's mark, such as its logo in its own colours; wins over `logo` and `icon`. Without any of the three the model shows the `MakerMark` monogram. |
+| `ModelOption::icon` | `IconName` | none | An icon drawn bare in place of a maker's mark, for a model that is no one maker's, such as a router: 24 px on the row, 16 px on the trigger. |
+| `ModelOption::logo` | SVG path | none | The maker's logo from the app's assets, drawn in one colour inside its `MakerMark`; wins over `icon`. |
 | `ModelOption::provider` | `impl Into<SharedString>` | none | Groups the model under its provider and makes it findable by it. |
 | `ModelOption::context_window` | `u64` | none | Tokens the model holds at once, for the context column. |
 | `PickerSetting::new` | `(id, label)` | off | A switch under the models. |

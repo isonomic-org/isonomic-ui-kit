@@ -27,9 +27,10 @@ search or filter the list, and connect or disconnect each app from its card.
 
 ```rust
 use isonomic_ui::assets::IconName;
+use isonomic_ui::component::avatar::MakerMark;
 use isonomic_ui::*;
 use isonomic_ui_extra::app_directory::{
-    AppCategory, AppDirectory, AppDirectoryEvent, AppTile, ConnectState, DirectoryApp,
+    AppCategory, AppDirectory, AppDirectoryEvent, ConnectState, DirectoryApp,
 };
 
 struct Integrations {
@@ -57,7 +58,7 @@ impl Integrations {
                     )
                     .essential(true)
                     .verified(true)
-                    .tile(AppTile::Icon(IconName::Document)),
+                    .mark(MakerMark::new("jotter").name("Jotter").logo("logos/jotter.svg")),
                     DirectoryApp::new(
                         "paydesk",
                         "Paydesk",
@@ -115,7 +116,7 @@ impl Render for Integrations {
 | `DirectoryApp::new` | `(id, name, vendor, description, category id)` | none | An app, its maker, a sentence on what it does and where it belongs. |
 | `essential` | `bool` | `false` | Puts the app on the short "Essentials" list. |
 | `verified` | `bool` | `false` | Shows a check beside the name for a verified maker. |
-| `tile` | `AppTile` | first letter | `Icon(IconName)`, `Filled(IconName, Hsla)` or `Initial(text, Option<Hsla>)`. |
+| `mark` | `MakerMark` | monogram of the name | The maker's mark: its logo, or a monogram on a tint from the app id. The same mark the catalog card uses. |
 | `state` | `ConnectState` | `Off` | `Off`, `Busy` (connecting) or `On`. |
 | `AppCategory::new` | `(id, name, IconName)` | none | A sidebar entry with its icon. |
 

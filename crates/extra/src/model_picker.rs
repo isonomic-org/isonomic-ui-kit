@@ -24,6 +24,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use isonomic_ui::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::avatar::MakerMark;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, Size, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -68,6 +69,7 @@ pub struct ModelOption {
     tagline: Option<SharedString>,
     icon: Option<IconName>,
     logo: Option<SharedString>,
+    mark: Option<MakerMark>,
     ratings: Vec<u8>,
     note: Option<SharedString>,
     provider: Option<SharedString>,
@@ -83,6 +85,7 @@ impl ModelOption {
             tagline: None,
             icon: None,
             logo: None,
+            mark: None,
             ratings: Vec::new(),
             note: None,
             provider: None,
@@ -111,19 +114,28 @@ impl ModelOption {
         self
     }
 
-    /// An icon for the model's mark. A model with an icon or a logo shows
-    /// it bare, 24 px on its row and 16 px on the trigger; without either
-    /// the mark is a small square with the first letter.
+    /// An icon in place of a maker's mark, for a model that is not one
+    /// maker's, such as a router. It is drawn bare, 24 px on its row and
+    /// 16 px on the trigger. Without an icon, a logo or a mark, the model
+    /// shows the kit's [`MakerMark`] monogram: its first letter on a tint
+    /// picked from its id.
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self
     }
 
-    /// The model's logo, as the path of an SVG in the app's assets, such as
-    /// `logos/maker.svg`. It is drawn in the text colour, like an icon, and
-    /// wins over `icon`.
+    /// The maker's logo, as the path of an SVG in the app's assets, such as
+    /// `logos/maker.svg`, drawn in one colour in the maker's mark. It wins
+    /// over `icon`.
     pub fn logo(mut self, path: impl Into<SharedString>) -> Self {
         self.logo = Some(path.into());
+        self
+    }
+
+    /// The maker's full mark, such as its logo in its own colours. It wins
+    /// over `logo` and `icon`; the picker sets its size.
+    pub fn mark(mut self, mark: MakerMark) -> Self {
+        self.mark = Some(mark);
         self
     }
 
@@ -478,49 +490,40 @@ fn lit_steps(rating: u8) -> usize {
     (rating as usize).min(STEPS)
 }
 
-/// The letter that stands for a model without an icon.
-fn initial(name: &str) -> String {
-    name.chars()
-        .find(|ch| ch.is_alphanumeric())
-        .map(|ch| ch.to_uppercase().collect())
-        .unwrap_or_default()
-}
-
 /// The side of a model's mark on its row.
 const ROW_MARK: f32 = 24.;
 /// The side of a model's mark on the trigger.
 const TRIGGER_MARK: f32 = 16.;
 
-/// The model's own mark, when it has a logo or an icon.
-fn logo_mark(model: &ModelOption) -> Option<Icon> {
-    match (&model.logo, &model.icon) {
-        (Some(path), _) => Some(Icon::empty().path(path.clone())),
-        (None, Some(icon)) => Some(Icon::new(icon.clone())),
-        (None, None) => None,
+/// The maker's mark for a model, when it is drawn as one: its own mark, its
+/// logo in a mark, or the monogram. `None` for a model with a bare icon.
+fn maker_mark(model: &ModelOption) -> Option<MakerMark> {
+    match (&model.mark, &model.logo, &model.icon) {
+        (Some(mark), _, _) => Some(mark.clone()),
+        (None, Some(path), _) => Some(
+            MakerMark::new(model.id.clone())
+                .name(model.name.clone())
+                .mono_logo(path.clone()),
+        ),
+        (None, None, Some(_)) => None,
+        (None, None, None) => Some(MakerMark::new(model.id.clone()).name(model.name.clone())),
     }
 }
 
-/// The mark in front of a model's name: its logo or icon drawn bare, or a
-/// small square with its first letter.
-fn tile(model: &ModelOption, side: f32, cx: &App) -> isonomic_ui::Div {
-    let theme = cx.theme();
-    let frame = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(side));
-    match logo_mark(model) {
-        Some(mark) => frame
-            .text_color(theme.foreground)
-            .child(mark.with_size(Size::Size(px(side)))),
-        None => frame
-            .rounded(px(5.))
-            .border_1()
-            .border_color(theme.border)
-            .text_caption()
-            .text_color(theme.foreground)
-            .child(initial(&model.name)),
+/// The mark in front of a model's name: the maker's mark, or a bare icon.
+fn tile(model: &ModelOption, side: f32, cx: &App) -> AnyElement {
+    match (maker_mark(model), &model.icon) {
+        (Some(mark), _) => mark.with_size(Size::Size(px(side))).into_any_element(),
+        (None, Some(icon)) => div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(side))
+            .text_color(cx.theme().foreground)
+            .child(Icon::new(icon.clone()).with_size(Size::Size(px(side))))
+            .into_any_element(),
+        (None, None) => div().size(px(side)).flex_none().into_any_element(),
     }
 }
 
@@ -1491,33 +1494,6 @@ mod tests {
 
     /// The letter is caption text, so 4.5:1 wherever the tile sits: a plain
     /// row, an active or chosen row, and the trigger while its menu is open.
-    #[isonomic_ui::test]
-    fn a_tile_letter_reads_at_4_5_to_1(cx: &mut isonomic_ui::TestAppContext) {
-        use crate::contrast_color_picker::contrast_ratio;
-        use isonomic_ui::component::{Theme, ThemeMode};
-        cx.update(isonomic_ui::component::init);
-        for mode in [ThemeMode::Light, ThemeMode::Dark] {
-            cx.update(|cx| {
-                Theme::change(mode, None, cx);
-                let model = ModelOption::new("a", "Atlas");
-                let ink = tile(&model, ROW_MARK, cx)
-                    .style()
-                    .text
-                    .color
-                    .expect("letter ink");
-                let theme = cx.theme();
-                let menu = theme.popover.to_rgb();
-                let lit_row = menu.blend(theme.muted.to_rgb());
-                let page = theme.background.to_rgb();
-                let open_trigger = page.blend(theme.secondary_active.to_rgb());
-                for ground in [menu, lit_row, open_trigger] {
-                    let painted = ground.blend(ink.to_rgb());
-                    let ratio = contrast_ratio(painted.into(), ground.into());
-                    assert!(ratio >= 4.5, "{mode:?}: {ratio:.2}:1");
-                }
-            });
-        }
-    }
 
     #[test]
     fn a_more_models_row_takes_the_footer_only_when_it_was_not_asked_for() {
@@ -1547,21 +1523,25 @@ mod tests {
     }
 
     #[test]
-    fn the_tile_shows_the_first_letter() {
-        assert_eq!(initial("tally"), "T");
-        assert_eq!(initial(" 4-way router"), "4");
-        assert_eq!(initial(""), "");
+    fn a_model_without_a_mark_shows_the_maker_monogram() {
+        let mark = maker_mark(&ModelOption::new("tally", "tally")).expect("a monogram");
+        assert!(!mark.has_logo());
+        assert_eq!(mark.monogram(), "T");
+        let router = maker_mark(&ModelOption::new("r", " 4-way router")).expect("a monogram");
+        assert_eq!(router.monogram(), "4");
     }
 
     #[test]
-    fn a_logo_wins_over_an_icon_and_either_drops_the_letter_tile() {
-        let bare = ModelOption::new("a", "Atlas");
-        assert!(logo_mark(&bare).is_none());
+    fn a_mark_wins_over_a_logo_and_a_logo_over_an_icon() {
         let icon = ModelOption::new("a", "Atlas").icon(IconName::Globe);
-        assert!(logo_mark(&icon).is_some());
+        assert!(maker_mark(&icon).is_none());
         let logo = icon.logo("logos/atlas.svg");
-        assert!(matches!(logo.logo.as_deref(), Some("logos/atlas.svg")));
-        assert!(logo_mark(&logo).is_some());
+        assert!(maker_mark(&logo).is_some_and(|mark| mark.has_logo()));
+        let marked = logo.mark(MakerMark::new("atlas").letters("At"));
+        assert_eq!(
+            maker_mark(&marked).map(|mark| mark.monogram()).as_deref(),
+            Some("At")
+        );
     }
 
     #[test]

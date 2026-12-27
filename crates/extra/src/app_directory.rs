@@ -7,7 +7,7 @@
 //! The head names the page and counts what is connected. A search field and
 //! a filter (all, connected, not connected) sit over the categories, which
 //! run as a row on a narrow page and as a side list with counts on a wide
-//! one. Apps show as cards in a grid: a tile, the name with a check when the
+//! one. Apps show as cards in a grid: the maker's mark, the name with a check when the
 //! maker is verified, who makes it, two lines on what it does, and the
 //! connect button. Connect turns into a quiet "Connecting" while the owner
 //! works, then "Connected"; pointing at or focusing a connected button turns
@@ -23,11 +23,12 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::avatar::MakerMark;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, look, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _, Size, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
@@ -68,17 +69,6 @@ impl AppCategory {
             icon,
         }
     }
-}
-
-/// How an app's tile is drawn.
-#[derive(Debug, Clone)]
-pub enum AppTile {
-    /// An icon on a plain tile.
-    Icon(AssetIcon),
-    /// A white icon on a tile filled with the app's color.
-    Filled(AssetIcon, Hsla),
-    /// A letter, on the app's color when given.
-    Initial(SharedString, Option<Hsla>),
 }
 
 /// Where an app's connection stands.
@@ -141,7 +131,7 @@ pub struct DirectoryApp {
     category: SharedString,
     essential: bool,
     verified: bool,
-    tile: AppTile,
+    mark: MakerMark,
     state: ConnectState,
 }
 
@@ -154,10 +144,11 @@ impl DirectoryApp {
         description: impl Into<SharedString>,
         category: impl Into<SharedString>,
     ) -> Self {
+        let id = id.into();
         let name = name.into();
         Self {
-            id: id.into(),
-            tile: AppTile::Initial(name.chars().next().unwrap_or('?').to_string().into(), None),
+            mark: MakerMark::new(id.clone()).name(name.clone()),
+            id,
             name,
             vendor: vendor.into(),
             description: description.into(),
@@ -180,9 +171,10 @@ impl DirectoryApp {
         self
     }
 
-    /// How its tile is drawn.
-    pub fn tile(mut self, tile: AppTile) -> Self {
-        self.tile = tile;
+    /// Its maker's mark: the app's logo, or a monogram. A monogram of the
+    /// app's name on a tint picked from its id by default.
+    pub fn mark(mut self, mark: MakerMark) -> Self {
+        self.mark = mark;
         self
     }
 
@@ -390,42 +382,6 @@ impl AppDirectory {
         }
     }
 
-    fn render_tile(&self, tile: &AppTile, size: f32, cx: &App) -> AnyElement {
-        let plain = Self::card_fill(cx).blend(look::ink::wash_strong(cx));
-        let (fill, ink, ring) = match tile {
-            AppTile::Icon(_) | AppTile::Initial(_, None) => {
-                (plain, look::ink::strong(cx), look::ink::hairline(cx))
-            }
-            AppTile::Filled(_, color) | AppTile::Initial(_, Some(color)) => {
-                (*color, hsla(0., 0., 1., 1.), hsla(0., 0., 1., 0.1))
-            }
-        };
-        let body = match tile {
-            AppTile::Icon(icon) | AppTile::Filled(icon, _) => Icon::new(*icon)
-                .size(px((size * 0.53).round()))
-                .text_color(ink)
-                .into_any_element(),
-            AppTile::Initial(letter, _) => div()
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(ink)
-                .child(letter.clone())
-                .into_any_element(),
-        };
-        div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .flex_none()
-            .size(px(size))
-            .rounded(px(size / 4.))
-            .bg(fill)
-            .border_1()
-            .border_color(ring)
-            .child(body)
-            .into_any_element()
-    }
-
     fn render_connect(
         &self,
         app: &DirectoryApp,
@@ -503,7 +459,7 @@ impl AppDirectory {
             .child(
                 h_flex()
                     .gap(px(12.))
-                    .child(self.render_tile(&app.tile, 32., cx))
+                    .child(app.mark.clone().with_size(Size::Size(px(32.))))
                     .child(
                         v_flex()
                             .min_w_0()
@@ -561,7 +517,7 @@ impl AppDirectory {
                     .rounded(px(7.))
                     .border_2()
                     .border_color(fill)
-                    .child(self.render_tile(&a.tile, 24., cx))
+                    .child(a.mark.clone().small())
                     .into_any_element()
             })
             .collect();
