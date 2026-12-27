@@ -23,16 +23,15 @@ use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
-use isonomic_ui::component::tab::{Tab, TabBar};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, h_flex, look, rolling_number::RollingNumber,
-    tooltip::Tooltip, v_flex,
+    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, h_flex, look,
+    rolling_number::RollingNumber, tooltip::Tooltip, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, BoxShadow, Context, ElementId, EventEmitter, FocusHandle, Focusable,
-    FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px,
+    FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    point, prelude::FluentBuilder as _, px,
 };
 
 /// From this width the cards sit side by side.
@@ -281,7 +280,7 @@ impl PricingPlans {
             currency: "$".into(),
             billing: Billing::Yearly,
             closed: HashSet::new(),
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             width: Rc::new(Cell::new(0.)),
         }
     }
@@ -329,6 +328,11 @@ impl PricingPlans {
             cx.emit(PricingEvent::Billing(billing));
             cx.notify();
         }
+    }
+
+    /// The soft lift under the picked billing segment.
+    fn segment_shadow(cx: &App) -> Vec<BoxShadow> {
+        look::surface::resting(cx)
     }
 
     /// The billing shown now.
@@ -479,7 +483,9 @@ impl PricingPlans {
                         h_flex()
                             .id(self.key(format!("{}-feature-{ix}", plan.id)))
                             .test_support()
-                            .role(Role::ListItem)
+                            // Plain text that says whether the plan has it;
+                            // nothing here is pressed or picked.
+                            .role(Role::Label)
                             .aria_label(if f.included {
                                 f.label.to_string()
                             } else {
@@ -700,7 +706,7 @@ impl PricingPlans {
 }
 
 impl Render for PricingPlans {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let measured = self.width.clone();
         let ruler_entity = cx.entity().downgrade();
@@ -742,24 +748,60 @@ impl Render for PricingPlans {
                     .into_any_element(),
             );
         }
-        let entity = cx.entity().downgrade();
-        let yearly = Tab::new().label("Yearly").when_some(saving, |t, s| {
-            t.suffix(
-                div()
-                    .ml(px(6.))
-                    .px(px(5.))
-                    .rounded(px(4.))
-                    .bg(theme.info.opacity(0.14))
-                    .text_color(theme.info)
-                    .text_size(px(11.))
-                    .line_height(px(16.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(format!("\u{2212}{s}%")),
-            )
+        let saving_badge = saving.map(|s| {
+            div()
+                .ml(px(6.))
+                .px(px(5.))
+                .rounded(px(4.))
+                .bg(theme.info.opacity(0.14))
+                .text_color(theme.info)
+                .text_size(px(11.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(format!("\u{2212}{s}%"))
         });
+        let focused = self.focus.is_focused(window) && window.last_input_was_keyboard();
+        let ring = crate::common::focus_ring_shadow(false, cx);
+        let fill = theme.background;
+        let segment = |billing: Billing, label: &'static str, cx: &mut Context<Self>| {
+            let picked = self.billing == billing;
+            div()
+                .id(self.key(format!("billing-{label}")))
+                .role(Role::RadioButton)
+                .aria_label(label)
+                .aria_selected(picked)
+                .flex()
+                .items_center()
+                .h(px(26.))
+                .px(px(10.))
+                .rounded(px(6.))
+                .text_size(px(13.))
+                .cursor_pointer()
+                .map(|d| {
+                    if picked {
+                        d.bg(fill)
+                            .text_color(look::ink::strong(cx))
+                            .font_weight(FontWeight::MEDIUM)
+                            .shadow(if focused {
+                                vec![ring.clone()]
+                            } else {
+                                Self::segment_shadow(cx)
+                            })
+                            .press_tint_on(fill, cx)
+                    } else {
+                        d.text_color(look::ink::muted(cx)).press_tint(cx)
+                    }
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.focus.focus(window, cx);
+                    this.set_billing(billing, cx);
+                }))
+                .child(label)
+        };
+        let monthly = segment(Billing::Monthly, "Monthly", cx);
+        let yearly = segment(Billing::Yearly, "Yearly", cx).children(saving_badge);
         v_flex()
             .id(self.key("root"))
-            .track_focus(&self.focus)
             .role(Role::Group)
             .aria_label(self.title.clone())
             .relative()
@@ -808,25 +850,37 @@ impl Render for PricingPlans {
                                     Billing::Yearly => "yearly",
                                 }
                             ))
-                            .child(
-                                TabBar::new(self.key("switch"))
-                                    .segmented()
-                                    .small()
-                                    .selected_index(match self.billing {
-                                        Billing::Monthly => 0,
-                                        Billing::Yearly => 1,
-                                    })
-                                    .children([Tab::new().label("Monthly"), yearly])
-                                    .on_click(move |ix: &usize, _, cx| {
-                                        let billing = if *ix == 0 {
-                                            Billing::Monthly
-                                        } else {
-                                            Billing::Yearly
-                                        };
-                                        _ = entity
-                                            .update(cx, |this, cx| this.set_billing(billing, cx));
-                                    }),
-                            ),
+                            // One Tab stop: the arrows, Home and End pick.
+                            .track_focus(&self.focus)
+                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                                if !this.focus.is_focused(window)
+                                    || event.keystroke.modifiers.modified()
+                                {
+                                    return;
+                                }
+                                // The arrows go round, as in any radio
+                                // group; Home and End jump to the ends.
+                                let other = match this.billing {
+                                    Billing::Monthly => Billing::Yearly,
+                                    Billing::Yearly => Billing::Monthly,
+                                };
+                                let billing = match event.keystroke.key.as_str() {
+                                    "left" | "up" | "right" | "down" => other,
+                                    "home" => Billing::Monthly,
+                                    "end" => Billing::Yearly,
+                                    _ => return,
+                                };
+                                this.set_billing(billing, cx);
+                                cx.stop_propagation();
+                            }))
+                            .flex()
+                            .items_center()
+                            .gap(px(2.))
+                            .p(px(2.))
+                            .rounded(px(8.))
+                            .bg(look::ink::wash(cx))
+                            .child(monthly)
+                            .child(yearly),
                     ),
             )
             .when(self.plans.is_empty(), |d| {
