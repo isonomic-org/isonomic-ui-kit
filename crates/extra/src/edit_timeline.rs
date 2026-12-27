@@ -559,7 +559,7 @@ impl RenderOnce for EditTimeline {
                     .px_2()
                     .rounded(radius)
                     .cursor_pointer()
-                    .when(is_picked, |this| this.bg(chip))
+                    .when(is_picked, |this| this.bg(chip).press_tint_on(chip, cx))
                     .when(!is_picked, |this| this.press_tint(cx))
                     .key_stop_inside(cx)
                     .role(Role::Button)

@@ -926,6 +926,9 @@ impl RenderOnce for RateLimitScheduler {
                             "escape" if current.is_some() => None,
                             _ => return,
                         };
+                        if next == current {
+                            return;
+                        }
                         key_state.update(cx, |cursor, cx| {
                             *cursor = next;
                             cx.notify();
@@ -991,8 +994,13 @@ impl RenderOnce for RateLimitScheduler {
                     .h(px(34.))
                     .rounded(px(6.))
                     .cursor_pointer()
-                    .when(on, |this| this.bg(chip))
-                    .press_tint(cx)
+                    .map(|this| {
+                        if on {
+                            this.bg(chip).press_tint_on(chip, cx)
+                        } else {
+                            this.press_tint(cx)
+                        }
+                    })
                     .key_stop(cx)
                     .role(Role::Button)
                     .aria_label(format!(
@@ -1020,16 +1028,16 @@ impl RenderOnce for RateLimitScheduler {
                                 } else {
                                     (start + 30).min(to)
                                 };
-                                if let Some(handler) = &on_shift {
+                                if let (Some(handler), true) = (&on_shift, next != start) {
                                     handler(&key_rid, next, window, cx);
+                                    cx.stop_propagation();
                                 }
-                                cx.stop_propagation();
                             }
                             "escape" if on => {
                                 if let Some(handler) = &on_key_pick {
                                     handler(None, window, cx);
+                                    cx.stop_propagation();
                                 }
-                                cx.stop_propagation();
                             }
                             _ => {}
                         }
@@ -1175,8 +1183,8 @@ impl RenderOnce for RateLimitScheduler {
                 if event.keystroke.key == "escape" && has_pick {
                     if let Some(handler) = &escape_pick {
                         handler(None, window, cx);
+                        cx.stop_propagation();
                     }
-                    cx.stop_propagation();
                 }
             })
             .refine_style(&self.style)

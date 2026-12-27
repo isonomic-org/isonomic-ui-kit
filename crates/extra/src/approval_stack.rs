@@ -28,7 +28,7 @@ use isonomic_ui::component::{
     StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
-    h_flex, look, v_flex,
+    h_flex, look, press_fills, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
@@ -644,6 +644,7 @@ impl ApprovalStack {
                 cx,
             );
             let rest = if is_picked { selected_fill } else { fill };
+            let (_, held) = press_fills(rest.blend(chip), cx);
             let id = request.id.clone();
             rows.push(
                 h_flex()
@@ -656,6 +657,7 @@ impl ApprovalStack {
                     .py_1p5()
                     .rounded(radius)
                     .bg(look::mix(rest, rest.blend(chip), hover))
+                    .active(move |style| style.bg(held))
                     .when(is_cursor, |this| this.focus_ring_style(window, cx))
                     .pressable(true)
                     .on_hover({
@@ -774,6 +776,9 @@ impl ApprovalStack {
                     }
                     let key = event.keystroke.key.as_str();
                     if let Some(next) = queue_step(cursor_at, shown.len(), key) {
+                        if cursor_at == Some(next) {
+                            return;
+                        }
                         let id = shown[next].clone();
                         ui.update(cx, |ui, cx| {
                             ui.cursor = Some(id);
@@ -784,12 +789,13 @@ impl ApprovalStack {
                     }
                     match key {
                         "space" => {
-                            if let Some(id) = cursor_at.and_then(|at| shown.get(at)).cloned() {
-                                ui.update(cx, |ui, cx| {
-                                    toggle_pick(&mut ui.picked, &id);
-                                    cx.notify();
-                                });
-                            }
+                            let Some(id) = cursor_at.and_then(|at| shown.get(at)).cloned() else {
+                                return;
+                            };
+                            ui.update(cx, |ui, cx| {
+                                toggle_pick(&mut ui.picked, &id);
+                                cx.notify();
+                            });
                         }
                         "f" => ui.update(cx, |ui, cx| {
                             ui.filter = next_filter(ui.filter);
@@ -1470,7 +1476,14 @@ impl RenderOnce for ApprovalStack {
         v_flex()
             .id(self.id.clone())
             .track_focus(&focus)
-            .on_key_down(move |event, window, cx| key_down(event, window, cx))
+            .on_key_down({
+                let focus = focus.clone();
+                move |event, window, cx| {
+                    if focus.is_focused(window) {
+                        key_down(event, window, cx);
+                    }
+                }
+            })
             .role(Role::Region)
             .aria_label(words)
             .w_full()

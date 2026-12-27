@@ -714,17 +714,12 @@ impl RenderOnce for ToolReachMap {
                 if event.keystroke.key != "escape" {
                     return;
                 }
-                if has_pick {
-                    if let Some(handler) = &on_select {
-                        handler(None, window, cx);
-                    }
-                    cx.stop_propagation();
-                } else if has_filter {
-                    if let Some(handler) = &on_filter {
-                        handler(None, window, cx);
-                    }
-                    cx.stop_propagation();
+                match (&on_select, &on_filter) {
+                    (Some(handler), _) if has_pick => handler(None, window, cx),
+                    (_, Some(handler)) if has_filter => handler(None, window, cx),
+                    _ => return,
                 }
+                cx.stop_propagation();
             })
             .child(
                 h_flex()

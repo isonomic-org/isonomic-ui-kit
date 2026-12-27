@@ -453,6 +453,9 @@ impl RenderOnce for AssignmentBoard {
                     ))
                     .aria_selected(is_selected)
                     .on_click(move |event, window, cx| {
+                        // The lane around the card takes a press as a hand
+                        // over, so keep this one on the card.
+                        cx.stop_propagation();
                         if event.click_count() > 1 {
                             if let Some(open) = &open {
                                 open(&id, window, cx);
@@ -506,7 +509,7 @@ impl RenderOnce for AssignmentBoard {
                     .border_color(if is_selected { ink } else { line })
                     .bg(if is_selected { chip } else { fill })
                     .shadow(resting_shadow(cx))
-                    .when(!is_selected, |this| this.press_tint_on(fill, cx))
+                    .press_tint_on(if is_selected { chip } else { fill }, cx)
                     .child(
                         h_flex()
                             .gap_1()

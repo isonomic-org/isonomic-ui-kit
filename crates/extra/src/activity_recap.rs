@@ -493,8 +493,8 @@ impl RenderOnce for ActivityRecap {
                             {
                                 if let Some(handler) = &on_key {
                                     handler(next, window, cx);
+                                    cx.stop_propagation();
                                 }
-                                cx.stop_propagation();
                             }
                         })
                         .child(plot)
