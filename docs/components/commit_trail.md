@@ -227,6 +227,7 @@ Source: [`commit_trail.rs`](https://github.com/isonomic-org/isonomic-ui-kit/blob
 | --- | --- |
 | `Tab` | Reaches the branch menu, then the trail, which is a single stop on the row at the cursor |
 | `Up` / `Down` | Moves focus between commits, including those of an unfolded merge |
+| `Down` on the branch menu | Steps into the trail, on the row at the cursor |
 | `Home` / `End` | Jumps to the newest or the oldest row |
 | `Enter` / `Space` | Opens the commit under the cursor, or toggles a merge's commits |
 | `Escape` | Closes an open commit, or folds the current merge |

@@ -219,6 +219,9 @@ struct ListState {
     rows: Vec<(SharedString, Row)>,
     /// Timers that end confirmations. Dropped with the list, which cancels them.
     timers: Vec<Task<()>>,
+    /// What the list last announced, such as "Answered: Refund". It stays
+    /// after the row leaves, until the next answer or skip replaces it.
+    announced: Option<SharedString>,
 }
 
 impl ListState {
@@ -301,9 +304,9 @@ impl RenderOnce for QuickDecisionList {
         let success = theme.success;
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ListState::default());
-        let (rows, waiting) = state.update(cx, |state, _| {
+        let (rows, waiting, announced) = state.update(cx, |state, _| {
             state.sync(&self.decisions);
-            (state.rows.clone(), state.waiting())
+            (state.rows.clone(), state.waiting(), state.announced.clone())
         });
         let on_decide = self.on_decide;
         let unanswered = self.unanswered;
@@ -339,6 +342,7 @@ impl RenderOnce for QuickDecisionList {
                         }
                         row.answered = Some("Skipped".into());
                         row.skipped = true;
+                        state.announced = Some("Skipped".into());
                         let id = id.clone();
                         let timer = cx.spawn(async move |this, cx| {
                             cx.background_executor().timer(CONFIRM).await;
@@ -467,11 +471,9 @@ impl RenderOnce for QuickDecisionList {
                                 .sample(window, cx)
                                 .progress
                         };
-                        // The confirmation is announced as well as shown.
+                        // The list's status line announces the answer; the
+                        // row shows it.
                         h_flex()
-                            .id(part(format!("{id}-confirmation")))
-                            .role(Role::Status)
-                            .aria_label(format!("Answered: {answer}"))
                             .h(px(32.))
                             .gap_1p5()
                             .opacity(entered)
@@ -490,6 +492,7 @@ impl RenderOnce for QuickDecisionList {
                                     if let Some(row) = state.row(&id) {
                                         row.answered = Some(label.clone());
                                     }
+                                    state.announced = Some(format!("Answered: {label}").into());
                                     let id = id.clone();
                                     let timer = cx.spawn(async move |this, cx| {
                                         cx.background_executor().timer(CONFIRM).await;
@@ -639,6 +642,7 @@ impl RenderOnce for QuickDecisionList {
             .border_color(hairline)
             .bg(cx.theme().background)
             .shadow(look::surface::resting(cx))
+            .relative()
             .overflow_hidden()
             .id(self.id)
             .track_focus(&focus)
@@ -684,6 +688,21 @@ impl RenderOnce for QuickDecisionList {
                         )
                     }),
             )
+            // The status line: it announces the last answer as soon as it is
+            // picked, and keeps saying it after the row has left.
+            .when_some(announced, |this, announced| {
+                this.child(
+                    div()
+                        .id(part("announced".into()))
+                        .role(Role::Status)
+                        .aria_label(announced)
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size(px(1.))
+                        .overflow_hidden(),
+                )
+            })
             .refine_style(&self.style)
     }
 }

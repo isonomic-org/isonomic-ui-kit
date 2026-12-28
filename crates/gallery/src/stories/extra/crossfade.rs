@@ -4,8 +4,11 @@
 //! Gallery story for the crossfade.
 
 use crate::Story;
+use isonomic_ui::base;
 use isonomic_ui::component::button::{Button, ButtonRounded, ButtonVariants as _};
-use isonomic_ui::component::{ActiveTheme as _, Sizable as _, TextRole as _, h_flex, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, PressTintExt as _, Sizable as _, TextRole as _, h_flex, v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Render, Styled as _, Window, div, px,
@@ -22,8 +25,8 @@ const STAGES: [(&str, &str); 3] = [
     ("Coming soon", "Shared folders."),
 ];
 
-/// A release card: Publish swaps its label in place, and Next swaps the note
-/// inside, each old copy fading out as the new one fades in.
+/// A release card: Publish swaps its label in place, and Back, Next or a page
+/// dot swaps the note inside, each old copy fading out as the new one fades in.
 pub struct CrossfadeStory {
     publish: usize,
     stage: usize,
@@ -72,17 +75,42 @@ impl Render for CrossfadeStory {
         let publish = cx.entity();
         let next = cx.entity();
         let stage = self.stage;
+        let back = cx.entity();
+        // Each page dot jumps to its note. Back and Next are the keyboard's
+        // way through the notes, so the dots stay out of the Tab order.
         let dots = (0..STAGES.len()).map(|ix| {
             let on = ix == stage;
-            div()
-                .h(px(6.))
-                .w(px(if on { 16. } else { 6. }))
+            let card = cx.entity();
+            base::Button::new(("crossfade-dot", ix))
+                .accessibility_label(format!("Note {} of {}", ix + 1, STAGES.len()))
+                .selected(on)
+                .tab_stop(false)
+                .focusable(false)
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(20.))
+                .px(px(4.))
                 .rounded_full()
-                .bg(if on {
-                    theme.foreground
-                } else {
-                    theme.foreground.opacity(0.12)
+                .cursor_pointer()
+                .press_tint_on(theme.background, cx)
+                .on_click(move |_, _, cx| {
+                    card.update(cx, |this, cx| {
+                        this.stage = ix;
+                        cx.notify();
+                    })
                 })
+                .child(
+                    div()
+                        .h(px(6.))
+                        .w(px(if on { 16. } else { 6. }))
+                        .rounded_full()
+                        .bg(if on {
+                            theme.foreground
+                        } else {
+                            theme.foreground.opacity(0.12)
+                        }),
+                )
         });
 
         v_flex()
@@ -190,19 +218,37 @@ impl Render for CrossfadeStory {
             .child(
                 h_flex()
                     .justify_between()
-                    .child(h_flex().gap_1().children(dots))
+                    .child(h_flex().children(dots))
                     .child(
-                        Button::new("crossfade-next")
-                            .outline()
-                            .large()
-                            .rounded(ButtonRounded::Size(px(10.)))
-                            .label("Next")
-                            .on_click(move |_, _, cx| {
-                                next.update(cx, |this, cx| {
-                                    this.stage = (this.stage + 1) % STAGES.len();
-                                    cx.notify();
-                                })
-                            }),
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                Button::new("crossfade-back")
+                                    .ghost()
+                                    .large()
+                                    .rounded(ButtonRounded::Size(px(10.)))
+                                    .label("Back")
+                                    .on_click(move |_, _, cx| {
+                                        back.update(cx, |this, cx| {
+                                            this.stage =
+                                                (this.stage + STAGES.len() - 1) % STAGES.len();
+                                            cx.notify();
+                                        })
+                                    }),
+                            )
+                            .child(
+                                Button::new("crossfade-next")
+                                    .outline()
+                                    .large()
+                                    .rounded(ButtonRounded::Size(px(10.)))
+                                    .label("Next")
+                                    .on_click(move |_, _, cx| {
+                                        next.update(cx, |this, cx| {
+                                            this.stage = (this.stage + 1) % STAGES.len();
+                                            cx.notify();
+                                        })
+                                    }),
+                            ),
                     ),
             )
     }

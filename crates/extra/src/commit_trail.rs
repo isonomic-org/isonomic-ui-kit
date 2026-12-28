@@ -339,6 +339,8 @@ pub struct CommitTrail {
     focus: FocusHandle,
     /// Each row's own focus; only the row at the cursor is a Tab stop.
     row_focus: HashMap<SharedString, FocusHandle>,
+    /// The branch switcher's focus, so Down on it can step into the rows.
+    branch_focus: FocusHandle,
 }
 
 impl EventEmitter<CommitTrailEvent> for CommitTrail {}
@@ -368,6 +370,7 @@ impl CommitTrail {
             has_more: false,
             focus: cx.focus_handle(),
             row_focus: HashMap::new(),
+            branch_focus: cx.focus_handle(),
         }
     }
 
@@ -1120,8 +1123,23 @@ impl Render for CommitTrail {
                     .px(px(8.))
                     .justify_between()
                     .gap(px(8.))
+                    // Down on the branch switcher steps into the rows, at
+                    // the cursor.
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.key != "down"
+                            || event.keystroke.modifiers.modified()
+                            || !this.branch_focus.is_focused(window)
+                            || this.commits.is_empty()
+                        {
+                            return;
+                        }
+                        this.focus_cursor(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }))
                     .child(if branches.len() > 1 {
                         Button::new(self.key("branch"))
+                            .track_focus(&self.branch_focus)
                             .ghost()
                             .small()
                             .label(self.branch.clone())
