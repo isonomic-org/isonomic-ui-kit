@@ -867,13 +867,13 @@ impl RenderOnce for RunScheduleBoard {
                                     .mx_1()
                                     .mb_0p5()
                                     .h(px(4.))
-                                    .rounded(px(2.))
+                                    .rounded(corner::xs(cx))
                                     .bg(wash)
                                     .child(
                                         div()
                                             .h_full()
                                             .w(relative((used as f32 / 100.).min(1.)))
-                                            .rounded(px(2.))
+                                            .rounded(corner::xs(cx))
                                             .bg(if over { danger } else { ink.opacity(0.3) }),
                                     ),
                             )

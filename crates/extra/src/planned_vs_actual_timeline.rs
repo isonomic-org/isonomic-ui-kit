@@ -11,6 +11,8 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
     spinner::Spinner, v_flex,
@@ -276,11 +278,12 @@ fn finish_tag(
     other: std::cmp::Ordering,
     bg: Hsla,
     ink: Hsla,
+    corner: isonomic_ui::Pixels,
 ) -> impl IntoElement {
     let tag = div()
         .flex_none()
         .px_1p5()
-        .rounded(px(4.))
+        .rounded(corner)
         .bg(bg)
         .text_color(ink)
         .child(words);
@@ -402,7 +405,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                     StepState::Running => Spinner::new().xsmall().color(accent).into_any_element(),
                     StepState::Waiting => div()
                         .size(px(10.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .border_1()
                         .border_color(quiet)
                         .into_any_element(),
@@ -436,7 +439,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                         format.as_ref(),
                     ))
                     .h(px(ROW))
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .track_focus(&step_focus[ix])
                     .aria_toggled(if pinned == Some(ix) {
                         Toggled::True
@@ -514,7 +517,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                                     .h(px(14.))
                                     .left(relative(at(s.planned_start)))
                                     .w(relative(at(s.planned_end) - at(s.planned_start)))
-                                    .rounded(px(3.))
+                                    .rounded(corner::xs(cx))
                                     .border_1()
                                     .border_dashed()
                                     .border_color(quiet.opacity(0.6)),
@@ -528,8 +531,8 @@ impl RenderOnce for PlannedVsActualTimeline {
                                         .h(px(10.))
                                         .left(relative(at(s.start)))
                                         .w(relative(at(on_plan_end) - at(s.start)))
-                                        .rounded_l(px(2.))
-                                        .when(!over, |this| this.rounded_r(px(2.)))
+                                        .rounded_l(corner::xs(cx))
+                                        .when(!over, |this| this.rounded_r(corner::xs(cx)))
                                         .bg(accent.opacity(0.55)),
                                 )
                                 .when(over, |this| {
@@ -540,7 +543,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                                             .h(px(10.))
                                             .left(relative(at(on_plan_end)))
                                             .w(relative(at(solid_end) - at(on_plan_end)))
-                                            .rounded_r(px(2.))
+                                            .rounded_r(corner::xs(cx))
                                             .bg(warning.opacity(0.7)),
                                     )
                                 })
@@ -567,7 +570,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                                     .children(delta.map(|delta| {
                                         div()
                                             .px_1()
-                                            .rounded(px(4.))
+                                            .rounded(corner::sm(cx))
                                             .when(late, |this| this.bg(warning.opacity(0.18)))
                                             .when(early, |this| this.bg(success.opacity(0.16)))
                                             .child(delta)
@@ -613,7 +616,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                 div()
                     .flex_none()
                     .px_1p5()
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .text_label_small()
                     .bg(if behind {
                         warning.opacity(0.18)
@@ -693,7 +696,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                         div()
                             .w(px(14.))
                             .h(px(8.))
-                            .rounded(px(2.))
+                            .rounded(corner::xs(cx))
                             .border_1()
                             .border_dashed()
                             .border_color(quiet),
@@ -707,7 +710,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                         div()
                             .w(px(14.))
                             .h(px(8.))
-                            .rounded(px(2.))
+                            .rounded(corner::xs(cx))
                             .bg(accent.opacity(0.55)),
                     )
                     .child("Ran"),
@@ -719,7 +722,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                         div()
                             .w(px(14.))
                             .h(px(8.))
-                            .rounded(px(2.))
+                            .rounded(corner::xs(cx))
                             .bg(warning.opacity(0.7)),
                     )
                     .child("Past the plan"),
@@ -739,6 +742,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                         expected_finish.cmp(&planned_finish),
                         chip,
                         ink,
+                        corner::sm(cx),
                     ))
                     .when(expected_finish != planned_finish, |this| {
                         this.child(finish_tag(
@@ -747,6 +751,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                             planned_finish.cmp(&expected_finish),
                             if behind { warning.opacity(0.18) } else { chip },
                             ink,
+                            corner::sm(cx),
                         ))
                     }),
             );

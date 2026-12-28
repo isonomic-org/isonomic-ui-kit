@@ -1977,7 +1977,7 @@ impl Render for AgentFinder {
                 div()
                     .flex_none()
                     .w(px(170.))
-                    .rounded(px(7.))
+                    .rounded(corner::md(cx))
                     .border_1()
                     .border_color(if search_ring {
                         cx.theme().ring
