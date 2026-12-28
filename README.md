@@ -17,6 +17,7 @@ Shared GPUI component library and design system for Isonomic apps.
 | `isonomic-ui-fps` | `crates/fps` | Performance HUD used by the gallery. |
 | `isonomic-ui-docs` | `crates/docs` | Compiles the examples of the component pages in `docs/components`. |
 | `isonomic-ui-automation-guard` | `crates/automation-guard` | Stops a build without debug assertions that turns on the automation port. |
+| `isonomic-ui-style-check` | `crates/style-check` | The style check the kit and every app run over all their crates (binary `isonomic-style-check`). See [docs/style-check.md](docs/style-check.md). |
 
 This is the only repository that names a GPUI version. Every other Isonomic
 repository gets GPUI through `isonomic-ui`.
@@ -142,7 +143,8 @@ field in the library has an id, a role and a name.
 ## Design
 
 See [docs/design-language.md](docs/design-language.md) and
-[docs/brand.md](docs/brand.md).
+[docs/brand.md](docs/brand.md). [docs/style-check.md](docs/style-check.md)
+shows how an app checks that it uses the kit's roles and tokens.
 
 ## Scope
 
