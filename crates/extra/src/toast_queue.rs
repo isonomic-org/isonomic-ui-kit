@@ -20,7 +20,7 @@ use isonomic_ui::base::LogicalStyledExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     spinner::Spinner,
@@ -416,15 +416,15 @@ impl Render for ToastQueue {
                             .flex_1()
                             .min_w_0()
                             .gap_0p5()
-                            .child(div().text_body().font_medium().child(toast.title.clone()))
+                            .child(div().text_body_large().child(toast.title.clone()))
                             .when_some(toast.body.clone(), |this, body| {
-                                this.child(div().text_caption().text_color(quiet).child(body))
+                                this.child(div().text_body().text_color(quiet).child(body))
                             }),
                     )
                     .when_some(toast.second_action.clone(), |this, label| {
                         this.child(
                             Button::new(ElementId::Name(format!("toast-{id}-second").into()))
-                                .xsmall()
+                                .small()
                                 .ghost()
                                 .label(label)
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -437,7 +437,7 @@ impl Render for ToastQueue {
                     .when_some(toast.action.clone(), |this, label| {
                         this.child(
                             Button::new(ElementId::Name(format!("toast-{id}-action").into()))
-                                .xsmall()
+                                .small()
                                 .outline()
                                 .label(label)
                                 .on_click(cx.listener(move |this, _, _, cx| {

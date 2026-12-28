@@ -7,8 +7,8 @@
 //! a "…" button whose menu lists them. Every place but the current one is a
 //! link, a Tab stop with its own hover and pressed look; the current place
 //! answers the same way and moves to itself. Places are split by the
-//! separator, a slash by default, and the first can lead with an icon. A copy
-//! button puts the whole path on the clipboard as text.
+//! separator, a slash by default, and the first can lead with an icon. A copy button,
+//! off by default, puts the whole path on the clipboard as text.
 
 use std::rc::Rc;
 
@@ -49,6 +49,7 @@ pub struct PathBreadcrumb {
     keep_last: usize,
     separator: SharedString,
     icon: Option<IconName>,
+    copyable: bool,
     on_go: Option<GoHandler>,
 }
 
@@ -62,8 +63,15 @@ impl PathBreadcrumb {
             keep_last: 2,
             separator: "/".into(),
             icon: None,
+            copyable: false,
             on_go: None,
         }
+    }
+
+    /// Add a button at the end that copies the whole path. Off by default.
+    pub fn copyable(mut self, copyable: bool) -> Self {
+        self.copyable = copyable;
+        self
     }
 
     /// Keep this many places at the end before folding. Two by default.
@@ -225,16 +233,18 @@ impl RenderOnce for PathBreadcrumb {
             .role(Role::Navigation)
             .aria_label(format!("Path: {joined}"))
             .children(items)
-            .child(
-                Button::new(ElementId::NamedChild(self.id.clone().into(), "copy".into()))
-                    .xsmall()
-                    .ghost()
-                    .icon(IconName::Copy)
-                    .accessibility_label("Copy the path")
-                    .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(joined.clone()))
-                    }),
-            )
+            .when(self.copyable, |this| {
+                this.child(
+                    Button::new(ElementId::NamedChild(self.id.clone().into(), "copy".into()))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::Copy)
+                        .accessibility_label("Copy the path")
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(joined.clone()))
+                        }),
+                )
+            })
             .refine_style(&self.style)
     }
 }

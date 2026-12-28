@@ -572,6 +572,7 @@ impl RenderOnce for UsageMeter {
         let chip = theme.muted;
         let accent = theme.info;
         let warning = theme.warning;
+        let amber = theme.yellow;
         let danger = theme.danger;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
@@ -1235,9 +1236,7 @@ impl RenderOnce for UsageMeter {
                                 .child(div().truncate().child(limit.label.clone()))
                                 .when(near, |this| {
                                     this.child(
-                                        Icon::new(IconName::TriangleAlert)
-                                            .size_3()
-                                            .text_color(warning),
+                                        div().flex_none().size(px(6.)).rounded_full().bg(amber),
                                     )
                                 }),
                         )
@@ -1259,7 +1258,7 @@ impl RenderOnce for UsageMeter {
                                         .h_full()
                                         .w(relative(share))
                                         .rounded(px(2.))
-                                        .bg(if near { warning } else { accent }),
+                                        .bg(if near { amber } else { accent }),
                                 ),
                             ),
                             // No cap: a dashed line where the track would be.

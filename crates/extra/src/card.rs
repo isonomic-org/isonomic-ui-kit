@@ -10,16 +10,14 @@
 use std::rc::Rc;
 
 use isonomic_ui::base::Button as Pressable;
-use isonomic_ui::base::LogicalStyledExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable, Icon, IconName, Selectable, StyledExt as _, ThemeStyled as _,
-    h_flex, v_flex,
+    ActiveTheme as _, Disableable, Selectable, StyledExt as _, ThemeStyled as _, h_flex, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, BoxShadow, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
     ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, hsla, point, prelude::FluentBuilder as _, px,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::common::{lifted_shadow, resting_shadow};
@@ -119,50 +117,6 @@ impl Disableable for Card {
     }
 }
 
-/// Width of a chosen card's ink edge.
-const CHOSEN_EDGE: f32 = 1.5;
-/// Size of a chosen card's check.
-const CHOSEN_CHECK: f32 = 18.;
-
-/// A chosen card's edge: a 1.5px ink ring, with the contact shadow under it.
-fn chosen_shadow(cx: &App) -> Vec<BoxShadow> {
-    let mut shadow = vec![BoxShadow {
-        color: cx.theme().foreground,
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(CHOSEN_EDGE),
-        inset: false,
-    }];
-    if cx.theme().shadow {
-        let contact = if cx.theme().mode.is_dark() { 0.3 } else { 0.05 };
-        shadow.push(BoxShadow {
-            color: hsla(0., 0., 0., contact),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(2.),
-            spread_radius: px(0.),
-            inset: false,
-        });
-    }
-    shadow
-}
-
-/// The filled check in a chosen card's top end corner.
-fn chosen_check(cx: &App) -> impl IntoElement {
-    div()
-        .absolute()
-        .top(px(12.))
-        .inset_e(px(12.), cx)
-        .size(px(CHOSEN_CHECK))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_full_style(cx)
-        .bg(cx.theme().foreground)
-        .text_color(cx.theme().background)
-        .debug_selector(|| "card-check".into())
-        .child(Icon::new(IconName::Check).size(px(12.)))
-}
-
 /// Paint the card's surface on any element.
 fn surface<E: Styled>(
     element: E,
@@ -192,16 +146,14 @@ impl RenderOnce for Card {
         let theme = cx.theme();
         let ink = theme.foreground;
         let radius = theme.radius_lg;
-        // A chosen card is drawn round with a firm ink edge and carries a
-        // filled check at its top corner, so the choice reads at a glance.
-        // No card has a border: the edge is a ring outside the box.
-        let fill = theme.background;
-        let resting = if self.selected {
-            chosen_shadow(cx)
+        // A chosen card sinks into a quiet gray fill, keeping its hairline
+        // edge, so the choice reads without a ring or a mark.
+        let fill = if self.selected {
+            theme.secondary
         } else {
-            resting_shadow(cx)
+            theme.background
         };
-        let check = self.selected.then(|| chosen_check(cx).into_any_element());
+        let resting = resting_shadow(cx);
         let lifted = lifted_shadow(cx);
         let name = self
             .accessibility_label
@@ -209,25 +161,18 @@ impl RenderOnce for Card {
 
         let content = (!self.children.is_empty())
             .then(|| div().min_w_0().children(self.children).into_any_element());
-        // A card that can be chosen keeps its header clear of the check,
-        // chosen or not, so picking it never reflows the text.
-        let choosable = self.on_click.is_some();
         let parts = self
             .header
-            .map(|header| {
-                div()
-                    .min_w_0()
-                    .when(choosable, |this| this.pe(px(CHOSEN_CHECK + 4.), cx))
-                    .child(header)
-                    .into_any_element()
-            })
+            .map(|header| div().min_w_0().child(header).into_any_element())
             .into_iter()
             .chain(content)
-            .chain(self.footer.map(IntoElement::into_any_element))
-            .chain(check);
+            .chain(self.footer.map(IntoElement::into_any_element));
 
+        // Tests find a card by `card-` and its id.
+        let selector = format!("card-{}", self.id);
         let Some(on_click) = self.on_click else {
             return surface(div().id(self.id), fill, ink, radius, resting)
+                .debug_selector(move || selector)
                 .children(parts)
                 .refine_style(&self.style)
                 .into_any_element();
@@ -254,6 +199,7 @@ impl RenderOnce for Card {
             radius,
             resting,
         )
+        .debug_selector(move || selector)
         .disabled(self.disabled)
         .selected(self.selected)
         .aria_selected(self.selected)

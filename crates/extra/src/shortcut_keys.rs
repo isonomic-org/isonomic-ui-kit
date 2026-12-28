@@ -8,8 +8,8 @@
 //! the steps of a sequence. Each step shows as key caps; a screen reader
 //! hears it in words, such as "Command K, then P".
 //!
-//! Caps are the base key cap. A joined hint puts each step in one cap, the
-//! way a menu writes it: "⌘⇧P" on a Mac, "Ctrl+Shift+P" elsewhere. The
+//! Caps are the base key cap. By default each step sits in one cap: "⌘⇧P"
+//! on a Mac, "Ctrl Shift P" elsewhere; it can show one cap per key. The
 //! platform defaults to the one the build runs on and can be set, so a
 //! settings page can show each platform's keys side by side.
 
@@ -46,9 +46,10 @@ impl KeyPlatform {
     }
 
     /// What joins the keys of one step in a joined hint: nothing on a Mac,
-    /// "+" elsewhere.
+    /// where the symbols sit together, and a space elsewhere, as a key sheet
+    /// writes them.
     pub fn joiner(self) -> &'static str {
-        if self == Self::Mac { "" } else { "+" }
+        if self == Self::Mac { "" } else { " " }
     }
 }
 
@@ -118,7 +119,7 @@ pub fn parse_shortcut(shortcut: &str) -> Vec<Vec<String>> {
 }
 
 /// One step's keys as a single joined label, such as "⌘⇧P" or
-/// "Ctrl+Shift+P".
+/// "Ctrl Shift P".
 pub fn joined_step(step: &[String], platform: KeyPlatform) -> String {
     step.iter()
         .map(|k| key_cap(k, platform).0)
@@ -158,13 +159,12 @@ impl ShortcutKeys {
             style: StyleRefinement::default(),
             shortcuts: vec![shortcut.into()],
             platform: KeyPlatform::current(),
-            joined: false,
+            joined: true,
         }
     }
 
-    /// Put each step's keys in one cap, the way a menu writes a shortcut:
-    /// "⌘⇧P" on a Mac, "Ctrl+Shift+P" elsewhere. Off by default: one cap
-    /// per key.
+    /// Put each step's keys in one cap: "⌘⇧P" on a Mac, "Ctrl Shift P"
+    /// elsewhere. On by default; turn it off for one cap per key.
     pub fn joined(mut self, joined: bool) -> Self {
         self.joined = joined;
         self
@@ -275,8 +275,8 @@ mod tests {
     fn joined_steps_follow_the_platform() {
         let step = parse_shortcut("mod-shift-p").remove(0);
         assert_eq!(joined_step(&step, KeyPlatform::Mac), "\u{2318}\u{21e7}P");
-        assert_eq!(joined_step(&step, KeyPlatform::Windows), "Ctrl+Shift+P");
-        assert_eq!(joined_step(&step, KeyPlatform::Other), "Ctrl+Shift+P");
+        assert_eq!(joined_step(&step, KeyPlatform::Windows), "Ctrl Shift P");
+        assert_eq!(joined_step(&step, KeyPlatform::Other), "Ctrl Shift P");
     }
 
     #[test]

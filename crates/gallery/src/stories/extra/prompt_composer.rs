@@ -6,7 +6,12 @@
 use std::time::Duration;
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, Selectable as _,
+    button::{Button, ButtonVariants as _},
+    v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Subscription, Task, Window, div, px,
@@ -15,6 +20,26 @@ use isonomic_ui_extra::prompt_composer::{
     AttachKind, ComposerAttachment, ComposerChoice, ComposerMode, ContextItem, PromptComposer,
     PromptComposerEvent, QueuedMessage, SuggestTrigger,
 };
+
+/// A chip in the composer's toolbar that asks for approval before acting.
+pub(crate) struct ApprovalChip {
+    pub(crate) on: bool,
+}
+
+impl Render for ApprovalChip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Button::new("request-approval")
+            .ghost()
+            .icon(Icon::new(CatalogIcon::Touch1))
+            .label("Request approval")
+            .selected(self.on)
+            .accessibility_label("Request approval")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.on = !this.on;
+                cx.notify();
+            }))
+    }
+}
 
 /// The agent composer's ways of working.
 fn agent_modes() -> Vec<ComposerMode> {
@@ -148,6 +173,8 @@ impl PromptComposerStory {
                 composer.set_max_chars(Some(400), cx);
                 composer.set_comfortable(true, cx);
                 composer.set_apps_below(true, cx);
+                let chip = cx.new(|_| ApprovalChip { on: false });
+                composer.set_leading_slot(Some(chip.into()), cx);
             });
             let plain =
                 cx.new(|cx| PromptComposer::new("Message a local model\u{2026}", window, cx));

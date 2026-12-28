@@ -19,7 +19,7 @@ use isonomic_ui::{
     div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, pixel_mark, shell, shell_header};
+use crate::common::pixel_mark;
 
 const HEIGHT: f32 = 320.;
 const NARROW_HEIGHT: f32 = 420.;
@@ -472,6 +472,7 @@ impl RenderOnce for RepoMap {
                 let here = focused == Some(t);
                 let added: u32 = file.edits.iter().map(|e| e.added).sum();
                 let removed: u32 = file.edits.iter().map(|e| e.removed).sum();
+                let lines = file.lines;
                 let name = file.path.rsplit('/').next().unwrap_or("").to_string();
                 let roomy = *w > 64. && *h > 28.;
                 let fill = match (tint, eds.is_empty()) {
@@ -535,6 +536,15 @@ impl RenderOnce for RepoMap {
                                         .text_color(ink)
                                         .child(name.clone()),
                                 )
+                                .when(added + removed == 0 && *h > 48., |this| {
+                                    this.child(
+                                        div()
+                                            .truncate()
+                                            .text_caption()
+                                            .text_color(theme.muted_foreground)
+                                            .child(format!("{} lines", format_lines(lines))),
+                                    )
+                                })
                                 .when(added + removed > 0 && *h > 48., |this| {
                                     this.child(
                                         h_flex()
@@ -915,42 +925,66 @@ impl RenderOnce for RepoMap {
             })
             .collect::<Vec<_>>()
             .join(", ");
+        let changed = self.files.iter().filter(|f| !f.edits.is_empty()).count();
+        let quiet = theme.muted_foreground;
+        // The name, the branch on a soft chip, and how many files changed.
         let head = h_flex()
-            .gap_1p5()
+            .gap_2()
+            .child(
+                Icon::new(CatalogIcon::Folder)
+                    .size(px(15.))
+                    .text_color(quiet),
+            )
+            .child(
+                div()
+                    .text_body_large()
+                    .font_medium()
+                    .child(self.title.clone().unwrap_or("Repository".into())),
+            )
             .children(self.branch.clone().map(|b| {
                 h_flex()
                     .gap_1()
-                    .child(Icon::new(CatalogIcon::Flow).size(px(12.)))
+                    .px_1p5()
+                    .rounded(px(5.))
+                    .bg(theme.muted)
+                    .text_body()
+                    .text_color(quiet)
+                    .child(Icon::new(CatalogIcon::Branch).size(px(12.)))
                     .child(b)
             }))
-            .child(format!("{} files", count))
-            .into_any_element();
-
-        shell(cx)
-            .id(self.id.clone())
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::DataBase)),
-                self.title.clone().unwrap_or("Repository".into()),
-                Some(head),
-                None,
-                cx,
-            ))
+            .child(div().flex_1())
             .child(
-                panel(cx)
-                    .p_4()
-                    .v_flex()
-                    .gap_3()
-                    .when(!self.agents.is_empty(), |this| this.child(chips))
-                    .child(map)
-                    .children(card)
-                    .child(
-                        div()
-                            .id(part("said".into()))
-                            .role(Role::Status)
-                            .aria_label(moved)
-                            .h(px(1.))
-                            .overflow_hidden(),
-                    ),
+                h_flex()
+                    .gap_1()
+                    .text_body()
+                    .text_color(quiet)
+                    .when(changed > 0, |this| {
+                        this.child(
+                            div()
+                                .font_medium()
+                                .text_color(theme.foreground)
+                                .child(changed.to_string()),
+                        )
+                        .child(format!("of {count} files changed"))
+                    })
+                    .when(changed == 0, |this| this.child(format!("{count} files"))),
+            );
+
+        v_flex()
+            .id(self.id.clone())
+            .w_full()
+            .gap_3()
+            .child(head)
+            .when(!self.agents.is_empty(), |this| this.child(chips))
+            .child(map)
+            .children(card)
+            .child(
+                div()
+                    .id(part("said".into()))
+                    .role(Role::Status)
+                    .aria_label(moved)
+                    .h(px(1.))
+                    .overflow_hidden(),
             )
             .refine_style(&self.style)
     }

@@ -289,7 +289,9 @@ impl RenderOnce for MetricChangeList {
                             .font_medium()
                             .child(
                                 self.icon
-                                    .unwrap_or_else(|| Icon::new(IconName::Replace))
+                                    .unwrap_or_else(|| {
+                                        Icon::new(isonomic_ui::assets::IconName::TextIndent)
+                                    })
                                     .size_4()
                                     .flex_none()
                                     .text_color(quiet),

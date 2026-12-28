@@ -292,7 +292,7 @@ impl RenderOnce for RunWindow {
 
         let theme = cx.theme();
         // Pink into red, as the window's colours.
-        let (from, to) = (theme.red.blend(theme.magenta.opacity(0.55)), theme.red);
+        let (from, to) = (theme.red.blend(theme.magenta.opacity(0.7)), theme.red);
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let track = theme.foreground.opacity(0.05);
@@ -330,6 +330,8 @@ impl RenderOnce for RunWindow {
         let behind = now_at
             .filter(|_| running)
             .map(|now| ((now - left) / (right - left).max(0.001)).clamp(0., 1.));
+        // While it runs, the part still ahead is a little fainter.
+        let ahead = if behind.is_some() { 0.75 } else { 1. };
         let block = {
             let name = self.agent.as_ref().map(|agent| agent.name.clone());
             let mark = self.agent.as_ref().map(|agent| {
@@ -355,11 +357,19 @@ impl RenderOnce for RunWindow {
                 .w(isonomic_ui::relative((right - left).max(0.)))
                 .rounded(px(10.))
                 .overflow_hidden()
+                // A full-strength pink-to-red bar with a soft glow under it.
                 .bg(linear_gradient(
                     90.,
-                    linear_color_stop(from.opacity(0.8), 0.),
-                    linear_color_stop(to.opacity(0.8), 1.),
+                    linear_color_stop(from.opacity(ahead), 0.),
+                    linear_color_stop(to.opacity(ahead), 1.),
                 ))
+                .shadow(vec![isonomic_ui::BoxShadow {
+                    color: to.opacity(0.3),
+                    offset: isonomic_ui::point(px(0.), px(4.)),
+                    blur_radius: px(14.),
+                    spread_radius: px(-2.),
+                    inset: false,
+                }])
                 .when_some(behind, |this, behind| {
                     this.child(
                         div()

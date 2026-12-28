@@ -28,16 +28,17 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, AppContext as _, Bounds, Context, Entity, EventEmitter,
-    FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Point,
-    Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    Window, canvas, div, ease_in_out, linear_color_stop, linear_gradient, point,
-    prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, App, AppContext as _, Bounds, BoxShadow, Context, Entity,
+    EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder,
+    Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Task, Window, canvas, div, ease_in_out, point, prelude::FluentBuilder as _, px,
+    relative,
 };
 
 use crate::common::resting_shadow;
 use crate::toggle_button_set::{PressMode, ToggleButtonSet, ToggleItem};
+use isonomic_ui::assets::IconName as CatalogIcon;
 
 /// What happened in the card.
 #[derive(Debug, Clone)]
@@ -686,19 +687,39 @@ impl Render for WritingAssistantCard {
         let typed = !self.field.read(cx).value().trim().is_empty();
         let busy = self.state != State::Idle;
 
+        // A soft cloud low in the card: pink to the left, lavender in the
+        // middle and a little blue under the field, each a blurred blob.
+        let strength = if chatting { 0.4 } else { 1. };
+        let blob = |left: f32, bottom: f32, size: f32, color: Hsla, alpha: f32| {
+            let color = color.opacity(alpha * strength);
+            div()
+                .absolute()
+                .left(relative(left))
+                .bottom(px(bottom))
+                .size(px(size))
+                .rounded_full()
+                .bg(color)
+                .shadow(vec![BoxShadow {
+                    color,
+                    offset: point(px(0.), px(0.)),
+                    blur_radius: px(size * 0.9),
+                    spread_radius: px(size * 0.35),
+                    inset: false,
+                }])
+        };
         let glow = div()
             .absolute()
             .inset_0()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(fill.opacity(0.), 0.35),
-                linear_color_stop(accent.opacity(if chatting { 0.04 } else { 0.11 }), 1.),
+            .child(blob(0.12, 120., 70., accent, 0.07))
+            .child(blob(
+                0.5,
+                90.,
+                80.,
+                isonomic_ui::component::look::mix(accent, listen, 0.5),
+                0.07,
             ))
-            .child(div().absolute().inset_0().bg(linear_gradient(
-                135.,
-                linear_color_stop(fill.opacity(0.), 0.6),
-                linear_color_stop(listen.opacity(if chatting { 0.015 } else { 0.035 }), 1.),
-            )));
+            .child(blob(0.3, 10., 60., listen, 0.06))
+            .child(blob(0.62, 30., 50., listen, 0.04));
 
         let welcome = (!chatting).then(|| {
             v_flex()
@@ -709,7 +730,7 @@ impl Render for WritingAssistantCard {
                         let text = suggestion.clone();
                         Button::new(("assistant-suggestion", ix))
                             .outline()
-                            .small()
+                            .border_color(fill.opacity(0.))
                             .label(suggestion.clone())
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.send(text.clone(), cx)),
@@ -1070,7 +1091,11 @@ impl Render for WritingAssistantCard {
                             .child(
                                 h_flex()
                                     .gap_1p5()
-                                    .child(Icon::new(IconName::Star).xsmall().text_color(accent))
+                                    .child(
+                                        Icon::new(CatalogIcon::Sparkles)
+                                            .size(px(12.))
+                                            .text_color(accent),
+                                    )
                                     .child(div().font_medium().child(self.name.clone())),
                             )
                             .child(
@@ -1110,8 +1135,7 @@ impl Render for WritingAssistantCard {
                     .gap_1()
                     .px_3()
                     .py_2()
-                    .border_t_1()
-                    .border_color(line)
+                    .when(rewriting, |this| this.border_t_1().border_color(line))
                     .child(
                         div()
                             .flex_1()

@@ -701,7 +701,9 @@ def keyboard_walk(app: App) -> dict:
     # keyboard focus, so an element is only flagged if it never shows a change
     # on any press that lands on it.
     arrivals = [i for i in range(len(seq)) if seq[i] and (i == 0 or seq[i] != seq[i - 1])]
-    shown = {seq[i] for i in arrivals if ring[i] and i > 0}
+    # Any key press that lands on a stop counts, including a Tab that comes
+    # back round to the only stop there is.
+    shown = {seq[i] for i in range(1, len(seq)) if seq[i] and ring[i]}
     no_ring = list(dict.fromkeys(seq[i] for i in arrivals if not ring[i] and seq[i] not in shown))
     # A control below the bottom of the test window cannot show anything, so it is not judged.
     below = [k for k in no_ring if off_screen(on_screen, labels.get(k, ""))]
@@ -985,7 +987,7 @@ def check(app: App, c: dict, before, after) -> tuple[bool, str]:
         return ok, ("" if ok else f"expected focus on {want}; focus is on {f.get('element_id') if f else 'nothing'}")
     if "text" in c:
         text = ocr(after)
-        ok = c["text"].lower() in text.lower()
+        ok = ocr_has(text, c["text"])
         return ok, ("" if ok else f"expected the text {c['text']!r} on screen")
     if "no_text" in c:
         text = ocr(after)
@@ -1008,6 +1010,13 @@ def check(app: App, c: dict, before, after) -> tuple[bool, str]:
 
 def ctx_point(app: App):
     return getattr(app, "last_point", None)
+
+
+def ocr_has(text: str, want: str) -> bool:
+    """Whether recognised text holds `want`. Text recognition often runs two
+    words together at small sizes ("Donein 34s"), so spaces are not required."""
+    squash = lambda s: "".join(s.lower().split())
+    return want.lower() in text.lower() or squash(want) in squash(text)
 
 
 def ocr(img) -> str:

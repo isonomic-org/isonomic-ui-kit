@@ -1023,14 +1023,23 @@ impl ClientContext {
                             ","
                         });
                     }
+                    // A file wears its type's colour: red for a PDF,
+                    // green for a spreadsheet, quiet for anything else.
+                    let lower = file.to_lowercase();
+                    let (glyph, tint) = if lower.ends_with(".pdf") {
+                        (AssetIcon::DocumentPdf, cx.theme().danger)
+                    } else if [".xlsx", ".xls", ".csv"]
+                        .iter()
+                        .any(|ext| lower.ends_with(ext))
+                    {
+                        (AssetIcon::DataTable, cx.theme().success)
+                    } else {
+                        (AssetIcon::Document, muted)
+                    };
                     line = line.child(
                         h_flex()
                             .gap(px(4.))
-                            .child(
-                                Icon::new(AssetIcon::Document)
-                                    .size(px(12.))
-                                    .text_color(muted),
-                            )
+                            .child(Icon::new(glyph).size(px(12.)).text_color(tint))
                             .child(reference(file.clone())),
                     );
                 }

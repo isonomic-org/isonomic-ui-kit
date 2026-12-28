@@ -551,9 +551,10 @@ impl RenderOnce for StepTrail {
                         .border_2()
                         .border_color(accent.opacity(0.3))
                         .child(Spinner::new().xsmall().color(accent)),
-                    TrailState::Waiting => ring
-                        .bg(warning)
-                        .child(Icon::new(IconName::Pause).xsmall().text_color(fill)),
+                    // Waiting on a person: a dashed amber ring, empty.
+                    TrailState::Waiting => {
+                        ring.border(px(1.5)).border_dashed().border_color(warning)
+                    }
                     TrailState::Failed => ring
                         .bg(danger)
                         .child(Icon::new(IconName::Close).xsmall().text_color(fill)),
@@ -615,8 +616,10 @@ impl RenderOnce for StepTrail {
                     let id = step.id.clone();
                     Some(
                         Button::new(("trail-needs", ix))
-                            .outline()
+                            .ghost()
                             .xsmall()
+                            .bg(warning.opacity(0.14))
+                            .text_color(warning)
                             .label("Needs you")
                             .on_click(move |_, _, cx| {
                                 ui.update(cx, |ui, cx| {
@@ -723,6 +726,9 @@ impl RenderOnce for StepTrail {
                         })
                 };
                 v_flex()
+                    // The branch leaves the main thread in a curve and comes
+                    // back to it in another.
+                    .child(branch_curve(true, branch))
                     .when(from > 0, |this| {
                         this.child(toggle(format!("+{from} earlier"), ("trail-earlier", ix)))
                     })
@@ -791,6 +797,7 @@ impl RenderOnce for StepTrail {
                     .when(folds && whole, |this| {
                         this.child(toggle("Show fewer".into(), ("trail-fewer", ix)))
                     })
+                    .child(branch_curve(false, branch))
             });
 
             let answer = (step.state == TrailState::Waiting
@@ -1002,6 +1009,46 @@ impl RenderOnce for StepTrail {
             .children(files)
             .refine_style(&self.style)
     }
+}
+
+/// How far the sub-steps' line sits right of the main thread: half the
+/// marker column, the gap to the content, and half the dot column.
+const BRANCH_SHIFT: f32 = 8. + 10. + 7.5;
+
+/// A short curve between the main thread and the sub-steps' line: out of the
+/// thread at the top of the branch, back into it at the bottom.
+fn branch_curve(out: bool, color: Hsla) -> impl IntoElement {
+    isonomic_ui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let left = f32::from(bounds.left());
+            let top = f32::from(bounds.top());
+            let h = f32::from(bounds.size.height);
+            let branch = left + 7.5;
+            let rail = branch - BRANCH_SHIFT;
+            let (a, b) = if out {
+                ((rail, top), (branch, top + h))
+            } else {
+                ((branch, top), (rail, top + h))
+            };
+            let points: Vec<(f32, f32)> = (0..=16)
+                .map(|i| {
+                    let t = i as f32 / 16.;
+                    let u = 1. - t;
+                    // An S from one line to the other, upright at both ends.
+                    let x = u * u * u * a.0
+                        + 3. * u * u * t * a.0
+                        + 3. * u * t * t * b.0
+                        + t * t * t * b.0;
+                    let y = a.1 + (b.1 - a.1) * t;
+                    (x, y)
+                })
+                .collect();
+            crate::common::wire_stroke(&points, 1., color, window);
+        },
+    )
+    .w(px(16.))
+    .h(px(10.))
 }
 
 /// A small tinted label.

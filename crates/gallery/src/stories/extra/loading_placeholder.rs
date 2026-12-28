@@ -5,15 +5,14 @@
 
 use crate::Story;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, TextRole as _, h_flex, look,
-    tab::{Tab, TabBar},
-    v_flex,
+    ActiveTheme as _, Icon, IconName, TextRole as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window, div, prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_extra::loading_placeholder::{LoadingPlaceholder, PlaceholderShape};
+use isonomic_ui_extra::segmented_switcher::{Segment, SegmentedSwitcher};
 
 /// The runs the card lists once they have loaded.
 const RUNS: [(&str, &str, &str); 5] = [
@@ -60,6 +59,7 @@ impl Render for LoadingPlaceholderStory {
             (theme.muted_foreground, theme.border, theme.background)
         };
         let shadow = look::surface::resting(cx);
+        let view = cx.entity();
         let caption = |text: &'static str| div().text_xs().text_color(quiet).child(text);
         let rows = RUNS.iter().enumerate().map(|(ix, (title, detail, age))| {
             h_flex()
@@ -99,15 +99,20 @@ impl Render for LoadingPlaceholderStory {
                     .border_color(line)
                     .child(div().text_title().child("Recent runs"))
                     .child(
-                        TabBar::new("runs-view")
-                            .segmented()
-                            .selected_index(usize::from(self.loading))
-                            .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                                this.loading = *ix == 1;
+                        // The switcher gives both segments a hover and a press
+                        // look, the chosen one included.
+                        SegmentedSwitcher::new(
+                            "runs-view",
+                            vec![Segment::new("Data"), Segment::new("Loading")],
+                            usize::from(self.loading),
+                        )
+                        .label("Runs view")
+                        .on_select(move |ix, _, cx| {
+                            view.update(cx, |this, cx| {
+                                this.loading = ix == 1;
                                 cx.notify();
-                            }))
-                            .child(Tab::new().label("Data"))
-                            .child(Tab::new().label("Loading")),
+                            });
+                        }),
                     ),
             )
             .child(div().map(|this| {

@@ -350,7 +350,7 @@ impl RenderOnce for ReasoningStepsPanel {
                 .border_1()
                 .border_color(line)
                 .bg(fill)
-                .text_label()
+                .text_body()
                 .text_color(ink)
                 .child(Icon::new(IconName::Globe).small().text_color(quiet))
                 .child(div().max_w(px(220.)).truncate().child(source.title))
@@ -404,7 +404,7 @@ impl RenderOnce for ReasoningStepsPanel {
                     };
 
                     let marker = if searched {
-                        Icon::new(IconName::Search)
+                        Icon::new(isonomic_ui::assets::IconName::Earth)
                             .small()
                             .text_color(quiet)
                             .into_any_element()
@@ -502,7 +502,7 @@ impl RenderOnce for ReasoningStepsPanel {
             .id(self.id.clone())
             .w_full()
             .max_w(px(520.))
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.5))
             .text_color(ink)
             .child(h_flex().child(header))
