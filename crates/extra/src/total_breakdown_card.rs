@@ -210,6 +210,9 @@ fn part_strength(ix: usize) -> Option<f32> {
     [1., 0.72, 0.5, 0.32, 0.2].get(ix).copied()
 }
 
+/// The height of the bar's hover band around the 6px it draws.
+const BAR_TARGET: f32 = 14.;
+
 struct CardState {
     /// The part the pointer is on, by the order the parts were given in.
     hovered: Option<usize>,
@@ -394,8 +397,13 @@ impl RenderOnce for TotalBreakdownCard {
                                 return;
                             }
                             let key = event.keystroke.key.as_str();
-                            // Arrows move along the switch and pick, as in a
-                            // set of radio buttons.
+                            // Any arrow moves along the switch and picks, as
+                            // in a set of radio buttons.
+                            let key = match key {
+                                "down" => "right",
+                                "up" => "left",
+                                key => key,
+                            };
                             if let Some(next) = step(key, ix, around.len(), "right", "left") {
                                 around[next].focus(window, cx);
                                 key_pick(next, window, cx);
@@ -431,26 +439,43 @@ impl RenderOnce for TotalBreakdownCard {
             None => (format(total), self.total_label.clone()),
         };
 
-        let bar =
-            h_flex()
-                .w_full()
-                .h(px(6.))
-                .gap(px(2.))
-                .children(self.parts.iter().enumerate().map(|(ix, _)| {
-                    let width = if total > 0. {
-                        (values[ix] / total) as f32
-                    } else {
-                        0.
-                    };
-                    let dimmed = hovered.is_some_and(|hovered| hovered != ix);
-                    div()
-                        .id(("part", ix))
-                        .h_full()
-                        .w(relative(width))
-                        .rounded(px(2.))
-                        .bg(colors[ix].opacity(if dimmed { 0.35 } else { 1. }))
-                        .on_hover(hover(ix))
-                }));
+        // Each part of the bar is a hover target taller than the 6px it
+        // draws, so pointing at it is easy; its figure takes the headline.
+        let bar = h_flex()
+            .w_full()
+            .h(px(BAR_TARGET))
+            // The band reaches into the gaps around the bar, so the layout
+            // is as if the bar were only 6px tall.
+            .my(px(-(BAR_TARGET - 6.) / 2.))
+            .gap(px(2.))
+            .children(self.parts.iter().enumerate().map(|(ix, part)| {
+                let width = if total > 0. {
+                    (values[ix] / total) as f32
+                } else {
+                    0.
+                };
+                let dimmed = hovered.is_some_and(|hovered| hovered != ix);
+                div()
+                    .id(("part", ix))
+                    .flex()
+                    .items_center()
+                    .h_full()
+                    .w(relative(width))
+                    .aria_label(format!(
+                        "{}: {}, {}%",
+                        part.label,
+                        format(values[ix]),
+                        share(values[ix], total)
+                    ))
+                    .on_hover(hover(ix))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(6.))
+                            .rounded(px(2.))
+                            .bg(colors[ix].opacity(if dimmed { 0.35 } else { 1. })),
+                    )
+            }));
 
         let rows = order.iter().map(|&ix| {
             let part = &self.parts[ix];
