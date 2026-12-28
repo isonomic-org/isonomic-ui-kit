@@ -216,7 +216,7 @@ walks them.
 
 ## Responsive behavior
 
-- The builder grows to at most 640 px wide and sits on a faint tinted card;
+- The builder grows to at most 640 px wide and sits straight on the page with no frame;
   the two lanes of a branch share its width side by side.
 - Long step names are cut short with an ellipsis.
 - Colours come from the active theme, so light and dark themes need no
