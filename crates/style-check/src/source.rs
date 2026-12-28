@@ -128,8 +128,8 @@ fn lex(text: &str) -> (String, String) {
                 }
                 i = open + 1;
                 while i < n {
-                    let closes = chars[i] == '"'
-                        && (1..=hashes).all(|k| chars.get(i + k) == Some(&'#'));
+                    let closes =
+                        chars[i] == '"' && (1..=hashes).all(|k| chars.get(i + k) == Some(&'#'));
                     if closes {
                         for &p in &chars[i..=i + hashes] {
                             code.push(p);

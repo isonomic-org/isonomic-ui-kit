@@ -441,11 +441,19 @@ fn writing_the_baseline_for_some_rules_keeps_the_others() {
     let run = |args: &[&str]| Command::new(bin).arg(&root).args(args).output().unwrap();
     assert_eq!(run(&["--write-baseline"]).status.code(), Some(0));
     let full = fs::read_to_string(root.join("kit-style-baseline.txt")).unwrap();
-    assert!(full.contains("fixed-corner 1 crates/shell/src/lib.rs"), "{full}");
-    assert!(full.contains("fixed-colour 2 crates/ui/src/onboarding.rs"), "{full}");
+    assert!(
+        full.contains("fixed-corner 1 crates/shell/src/lib.rs"),
+        "{full}"
+    );
+    assert!(
+        full.contains("fixed-colour 2 crates/ui/src/onboarding.rs"),
+        "{full}"
+    );
 
     assert_eq!(
-        run(&["--only", "fixed-colour", "--write-baseline"]).status.code(),
+        run(&["--only", "fixed-colour", "--write-baseline"])
+            .status
+            .code(),
         Some(0)
     );
     assert_eq!(

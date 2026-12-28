@@ -12,14 +12,17 @@ cursor 1 base/src/text/node.rs::render_list_item_row  # the task checkbox is a C
 cursor 1 base/src/time_field.rs::render  # a press on the field's frame focuses it; the field keeps the text cursor
 cursor 1 component/src/app_bar.rs::into_button  # a Button, rebound through a match
 cursor 1 component/src/app_bar.rs::into_menu_item  # a PopupMenuItem, rebound through a match
+cursor 1 component/src/attachment.rs::render  # found when the check began reading past test-module declarations; decide with design
 cursor 2 component/src/button/button_group.rs::render  # the children are Buttons; the group's own handler only records the choice
 cursor 1 component/src/button/call_to_action.rs::on_click  # forwarded to the Button underneath, which sets the cursor and states
 cursor 1 component/src/button/toggle.rs::render  # the group's items are Toggles
 cursor 1 component/src/carousel/carousel.rs::render  # a press on the carousel region takes focus; its controls carry the hand
 cursor 1 component/src/checkbox.rs::render  # the press only keeps focus where it was; the base Checkbox sets the hand
 cursor 1 component/src/combobox.rs::render  # the clear control is a Button
-cursor 2 component/src/dialog/dialog.rs::render  # the dialog's trigger is a Button; the other handler is a test view's background
+cursor 1 component/src/dialog/dialog.rs::render  # the dialog's trigger is a Button
 cursor 1 component/src/dialog/footer.rs::render  # the action wrapper: the control passed in draws the cursor and states
+cursor 2 component/src/diff/mod.rs::code_line  # found when the check began reading past test-module declarations; decide with design
+cursor 1 component/src/diff/mod.rs::render_gutter  # found when the check began reading past test-module declarations; decide with design
 cursor 1 component/src/input/group.rs::on_click  # forwards to the group's Button
 cursor 1 component/src/input/group.rs::render  # a press on an input group's frame focuses the field, which keeps the text cursor
 cursor 2 component/src/radio.rs::render  # the press only keeps focus where it was (the base Radio sets the hand), and the group items are Radios
