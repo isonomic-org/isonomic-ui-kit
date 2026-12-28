@@ -6,19 +6,20 @@
 //! Only the front notice can be read and used. The next ones peek out below
 //! it, and dismissing the front notice brings the next one forward.
 
-use std::{rc::Rc, time::Duration};
+use std::{rc::Rc, sync::Arc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, press_fills, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ClickEvent, ElementId, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas,
-    div, point, prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Div, ElementId, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -204,6 +205,8 @@ impl Styled for NoticeStack {
 #[derive(Default)]
 struct StackState {
     dismissed: Vec<SharedString>,
+    /// Every notice laid out in full, rather than the front one alone.
+    expanded: bool,
 }
 
 /// The notices still to show, in order.
@@ -214,46 +217,152 @@ fn remaining(notices: Vec<Notice>, dismissed: &[SharedString]) -> Vec<Notice> {
         .collect()
 }
 
+/// The spoken name of the control that lays out the notices behind.
+fn show_more_words(behind: usize) -> String {
+    match behind {
+        1 => "Show 1 more notice".into(),
+        n => format!("Show {n} more notices"),
+    }
+}
+
+/// The colours a notice card is drawn with.
+#[derive(Clone, Copy)]
+struct Look {
+    ink: Hsla,
+    quiet: Hsla,
+    fill: Hsla,
+    pill: Hsla,
+    art_line: Hsla,
+    art_dot: Hsla,
+    radius: Pixels,
+}
+
+/// One notice as a card: its badge and close button, title, text and action.
+fn notice_card(
+    stack: &ElementId,
+    notice: Notice,
+    with_art: bool,
+    look: Look,
+    on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    let part = |name: &str| {
+        ElementId::NamedChild(
+            Arc::new(stack.clone()),
+            format!("{name}-{}", notice.id).into(),
+        )
+    };
+    v_flex()
+        .relative()
+        .w_full()
+        .gap_1()
+        .p_4()
+        .rounded(look.radius)
+        .bg(look.fill)
+        .text_color(look.ink)
+        .text_body()
+        .shadow(resting_shadow(cx))
+        .when(with_art, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(look.radius)
+                    .overflow_hidden()
+                    .child(corner_art(look.art_line, look.art_dot)),
+            )
+        })
+        .child(
+            h_flex()
+                .justify_between()
+                .mb_1()
+                .child(div().when_some(notice.badge, |this, badge| {
+                    this.px_1p5()
+                        .py(px(2.))
+                        .rounded(px(5.))
+                        .bg(look.pill)
+                        .text_color(look.quiet)
+                        .text_eyebrow()
+                        .child(badge.to_uppercase())
+                }))
+                .child(
+                    Button::new(part("dismiss"))
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Close)
+                        .accessibility_label(format!("Dismiss {}", notice.title))
+                        .on_click(on_dismiss),
+                ),
+        )
+        .child(
+            div()
+                .text_size(px(15.))
+                .line_height(px(24.))
+                .font_medium()
+                .child(notice.title),
+        )
+        .when_some(notice.text, |this, text| {
+            this.child(div().pr_8().text_color(look.quiet).child(text))
+        })
+        .when_some(notice.action, |this, (label, external, handler)| {
+            this.child(
+                h_flex().mt_2().child(
+                    Button::new(part("action"))
+                        .accessibility_label(if external {
+                            format!("{label}, opens outside the app")
+                        } else {
+                            label.to_string()
+                        })
+                        .child(h_flex().gap_1().child(label).when(external, |this| {
+                            this.child(Icon::new(IconName::ExternalLink).xsmall())
+                        }))
+                        .on_click(move |event, window, cx| handler(event, window, cx)),
+                ),
+            )
+        })
+}
+
 impl RenderOnce for NoticeStack {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let ink = theme.foreground;
-        let quiet = theme.muted_foreground;
-        let fill = theme.background;
-        let art_dot = theme.primary.opacity(0.45);
-        let pill = isonomic_ui::component::look::ink::wash_strong(cx);
-        let radius = theme.radius_lg;
+        let look = Look {
+            ink: theme.foreground,
+            quiet: theme.muted_foreground,
+            fill: theme.background,
+            pill: isonomic_ui::component::look::ink::wash_strong(cx),
+            art_line: theme.foreground.opacity(0.07),
+            art_dot: theme.primary.opacity(0.45),
+            radius: theme.radius_lg,
+        };
         let shadow = resting_shadow(cx);
         let animate = !cx.reduce_motion();
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| StackState::default());
-        let mut visible = remaining(self.notices, &state.read(cx).dismissed).into_iter();
-        let root = div().id(self.id.clone()).w_full().max_w(px(384.));
-        let art_line = ink.opacity(0.07);
-        let Some(front) = visible.next() else {
-            return root.refine_style(&self.style);
+        // One focus handle for the control that lays the notices out and the
+        // one that stacks them again, so focus stays put across the switch.
+        let toggle_focus = window
+            .use_keyed_state(
+                ElementId::NamedChild(Arc::new(self.id.clone()), "toggle-focus".into()),
+                cx,
+                |_, cx| cx.focus_handle().tab_stop(true),
+            )
+            .read(cx)
+            .clone();
+        let (visible, expanded) = {
+            let state = state.read(cx);
+            (remaining(self.notices, &state.dismissed), state.expanded)
         };
-        let behind = visible.len().min(MAX_BEHIND);
+        let root = div().id(self.id.clone()).w_full().max_w(px(384.));
+        if visible.is_empty() {
+            return root.refine_style(&self.style);
+        }
+        let behind = visible.len() - 1;
+        let expanded = expanded && behind > 0;
 
-        // The notices behind are drawn as empty edges below the front one,
-        // each a little lower and narrower, deepest first so nearer ones cover it.
-        let edges = (1..=behind).rev().map(|depth| {
-            let inset = relative(0.025 * depth as f32);
-            div()
-                .absolute()
-                .left(inset)
-                .right(inset)
-                .bottom(PEEK * (behind - depth) as f32)
-                .h(px(40.))
-                .rounded(radius)
-                .bg(fill)
-                .shadow(shadow.clone())
-        });
-
-        let front_id = front.id.clone();
         let on_dismiss = self.on_dismiss;
-        let dismiss = {
-            let id = front.id.clone();
+        let dismiss = |id: SharedString| {
+            let state = state.clone();
+            let on_dismiss = on_dismiss.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
                 state.update(cx, |state, cx| {
                     state.dismissed.push(id.clone());
@@ -264,73 +373,131 @@ impl RenderOnce for NoticeStack {
                 }
             }
         };
-
-        let card = v_flex()
+        let set_expanded = |open: bool| {
+            let state = state.clone();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    state.expanded = open;
+                    cx.notify();
+                })
+            }
+        };
+        let toggle_ring = toggle_focus.is_focused(window);
+        // Escape stacks the notices again; it passes on when they already are.
+        let escape = {
+            let state = state.clone();
+            let toggle_focus = toggle_focus.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let changed = state.update(cx, |state, cx| {
+                    let was = state.expanded;
+                    state.expanded = false;
+                    if was {
+                        cx.notify();
+                    }
+                    was
+                });
+                if changed {
+                    window.focus(&toggle_focus, cx);
+                    cx.stop_propagation();
+                }
+            }
+        };
+        let root = root
             .relative()
-            .w_full()
-            .gap_1()
-            .p_4()
-            .rounded(radius)
-            .bg(fill)
-            .text_color(ink)
-            .text_body()
-            .shadow(shadow.clone())
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(radius)
-                    .overflow_hidden()
-                    .child(corner_art(art_line, art_dot)),
-            )
-            .child(
-                h_flex()
-                    .justify_between()
-                    .mb_1()
-                    .child(div().when_some(front.badge, |this, badge| {
-                        this.px_1p5()
-                            .py(px(2.))
-                            .rounded(px(5.))
-                            .bg(pill)
-                            .text_color(quiet)
-                            .text_eyebrow()
-                            .child(badge.to_uppercase())
-                    }))
-                    .child(
-                        Button::new((self.id.clone(), "dismiss"))
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Close)
-                            .accessibility_label(format!("Dismiss {}", front.title))
-                            .on_click(dismiss),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(15.))
-                    .line_height(px(24.))
-                    .font_medium()
-                    .child(front.title),
-            )
-            .when_some(front.text, |this, text| {
-                this.child(div().pr_8().text_color(quiet).child(text))
-            })
-            .when_some(front.action, |this, (label, external, handler)| {
-                this.child(
-                    h_flex().mt_2().child(
-                        Button::new((self.id.clone(), "action"))
-                            .accessibility_label(if external {
-                                format!("{label}, opens outside the app")
-                            } else {
-                                label.to_string()
-                            })
-                            .child(h_flex().gap_1().child(label).when(external, |this| {
-                                this.child(Icon::new(IconName::ExternalLink).xsmall())
-                            }))
-                            .on_click(move |event, window, cx| handler(event, window, cx)),
+            .role(Role::Region)
+            .aria_label("Notifications")
+            .on_key_down(escape);
+
+        if expanded {
+            // Every notice in full, each with its own controls, and a way
+            // to stack them again.
+            let cards = visible.into_iter().enumerate().map(|(ix, notice)| {
+                let on_dismiss = dismiss(notice.id.clone());
+                notice_card(&self.id, notice, ix == 0, look, on_dismiss, cx)
+            });
+            return root
+                .child(
+                    v_flex().gap_2().children(cards).child(
+                        h_flex().justify_center().child(
+                            div()
+                                .id((self.id.clone(), "show-less"))
+                                .track_focus(&toggle_focus)
+                                .role(Role::Button)
+                                .aria_label("Show fewer notices")
+                                .aria_expanded(true)
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .h(px(24.))
+                                .px_2()
+                                .rounded(look.radius)
+                                .text_caption()
+                                .text_color(look.quiet)
+                                .cursor_pointer()
+                                .press_tint(cx)
+                                .when(toggle_ring, |this| this.focus_ring_style(window, cx))
+                                .on_click(set_expanded(false))
+                                .child(Icon::new(IconName::ChevronUp).xsmall())
+                                .child("Show less"),
+                        ),
                     ),
                 )
-            });
+                .refine_style(&self.style);
+        }
+
+        let mut visible = visible.into_iter();
+        let Some(front) = visible.next() else {
+            return root.refine_style(&self.style);
+        };
+        let behind = behind.min(MAX_BEHIND);
+
+        // The notices behind are drawn as empty edges below the front one,
+        // each a little lower and narrower, deepest first so nearer ones
+        // cover it. Together they are one control that lays every notice out.
+        let peek_group: SharedString = format!("notice-peek-{}", self.id).into();
+        let (peek_hover, peek_held) = press_fills(look.fill, cx);
+        let edges = (1..=behind).rev().map(|depth| {
+            let inset = relative(0.025 * depth as f32);
+            div()
+                .id(("edge", depth))
+                .absolute()
+                .left(inset)
+                .right(inset)
+                .bottom(PEEK * (behind - depth) as f32)
+                .h(px(40.))
+                .rounded(look.radius)
+                .bg(look.fill)
+                .shadow(shadow.clone())
+                .group_hover(peek_group.clone(), move |style| style.bg(peek_hover))
+                .group_active(peek_group.clone(), move |style| style.bg(peek_held))
+        });
+        let peeks = (behind > 0).then(|| {
+            div()
+                .id((self.id.clone(), "show-more"))
+                .group(peek_group.clone())
+                .track_focus(&toggle_focus)
+                .role(Role::Button)
+                .aria_label(show_more_words(visible.len()))
+                .aria_expanded(false)
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(px(40.) + PEEK * (behind - 1) as f32)
+                .rounded(look.radius)
+                .cursor_pointer()
+                .when(toggle_ring, |this| this.focus_ring_style(window, cx))
+                .on_click(set_expanded(true))
+                .children(edges)
+        });
+
+        let front_id = front.id.clone();
+        let on_front_dismiss = dismiss(front.id.clone());
+        // The front card takes the pointer where it covers the edges.
+        let card = notice_card(&self.id, front, true, look, on_front_dismiss, cx).occlude();
         // A notice that has just come to the front rises into place.
         let card = if animate {
             card.with_animation(
@@ -346,11 +513,8 @@ impl RenderOnce for NoticeStack {
             card.into_any_element()
         };
 
-        root.relative()
-            .role(Role::Region)
-            .aria_label("Notifications")
-            .pb(PEEK * behind as f32)
-            .children(edges)
+        root.pb(PEEK * behind as f32)
+            .children(peeks)
             .child(card)
             .refine_style(&self.style)
     }
@@ -373,6 +537,12 @@ mod tests {
         ];
         let left = remaining(notices, &["a".into(), "c".into()]);
         assert_eq!(ids(&left), ["b"]);
+    }
+
+    #[test]
+    fn the_show_more_control_counts_what_is_behind() {
+        assert_eq!(show_more_words(1), "Show 1 more notice");
+        assert_eq!(show_more_words(2), "Show 2 more notices");
     }
 
     #[test]
