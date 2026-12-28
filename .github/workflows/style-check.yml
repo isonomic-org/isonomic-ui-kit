@@ -1,0 +1,105 @@
+name: kit style
+
+# The kit's style check, for any app built on the kit. An app calls it with
+# one job (see docs/style-check.md):
+#
+#   jobs:
+#     kit-style:
+#       uses: isonomic-org/isonomic-ui-kit/.github/workflows/style-check.yml@<kit commit>
+#       secrets: inherit
+#
+# It reads every Rust source in the app, all crates, with the app's
+# kit-style.txt and kit-style-baseline.txt, and fails on new findings, each
+# shown on its line in the pull request.
+
+on:
+  workflow_call:
+    inputs:
+      kit-ref:
+        description: >-
+          The kit commit (full 40-character SHA) whose check runs. Empty: the
+          commit in the app's UI_REF, so the rules move with the kit the app
+          builds with.
+        type: string
+        default: ""
+      path:
+        description: The app's root, inside its repository.
+        type: string
+        default: "."
+      args:
+        description: More options for isonomic-style-check, such as --strict or --enable fixed-size.
+        type: string
+        default: ""
+    secrets:
+      UI_DEPLOY_KEY:
+        description: Read-only deploy key of isonomic-ui-kit, when the caller cannot read it otherwise.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  style:
+    name: kit style
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: app
+          persist-credentials: false
+
+      - name: Read the kit commit
+        id: kit
+        shell: bash
+        working-directory: app
+        env:
+          GIVEN: ${{ inputs.kit-ref }}
+        run: |
+          ref="$GIVEN"
+          if [ -z "$ref" ]; then
+            [ -f UI_REF ] || { echo "::error::No kit-ref given and no UI_REF in the app."; exit 1; }
+            ref="$(tr -d '[:space:]' < UI_REF)"
+          fi
+          [ -n "$ref" ] || { echo "::error::The kit commit is empty."; exit 1; }
+          if ! [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The kit commit must be a full 40-character SHA: $ref"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: isonomic-org/isonomic-ui-kit
+          ref: ${{ steps.kit.outputs.ref }}
+          path: kit
+          ssh-key: ${{ secrets.UI_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            kit/target
+          key: kit-style-${{ runner.os }}-${{ steps.kit.outputs.ref }}
+
+      # The check has no dependencies, so any recent stable toolchain builds
+      # it in seconds.
+      - name: Build the check
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          cargo +stable build --release --locked --manifest-path kit/Cargo.toml -p isonomic-ui-style-check
+
+      - name: Check the app
+        shell: bash
+        working-directory: app/${{ inputs.path }}
+        env:
+          ARGS: ${{ inputs.args }}
+          APP_PATH: ${{ inputs.path }}
+        run: |
+          # Annotations name files from the repository's root, so the check
+          # is told where the app's root sits inside it.
+          # shellcheck disable=SC2086
+          "$GITHUB_WORKSPACE/kit/target/release/isonomic-style-check" . --format github \
+            --path-prefix "$APP_PATH" $ARGS

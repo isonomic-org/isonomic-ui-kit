@@ -102,6 +102,7 @@ gpui-fast-web = { workspace = true, optional = true }
 
 [dev-dependencies]
 chrono = "0.4.38"
+isonomic-ui-style-check.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 gpui-fast = { workspace = true, features = ["test-support"] }
 lsp-types.workspace = true
