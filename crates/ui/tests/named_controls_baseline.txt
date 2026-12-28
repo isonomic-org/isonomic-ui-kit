@@ -72,7 +72,7 @@ id 1 extra/src/question_card.rs::render
 id 1 extra/src/quick_decision_list.rs::render
 id 1 extra/src/quick_edit_popover.rs::render
 id 2 extra/src/reasoning_steps_panel.rs::render
-id 2 extra/src/recommendation_card.rs::render
+id 3 extra/src/recommendation_card.rs::render
 id 1 extra/src/row_actions_menu.rs::build_menu
 id 2 extra/src/run_status_bar.rs::render
 id 1 extra/src/run_steering_panel.rs::render

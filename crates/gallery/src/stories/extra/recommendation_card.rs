@@ -13,7 +13,8 @@ use isonomic_ui_extra::recommendation_card::{
     Confidence, RecommendationCard, RecommendationOption,
 };
 
-/// Shows a recommendation with two alternatives and reports accept and undo.
+/// Shows a recommendation with two alternatives, a second one folded, and
+/// reports accept and undo.
 pub struct RecommendationCardStory {
     last: SharedString,
 }
@@ -82,6 +83,22 @@ impl Render for RecommendationCardStory {
                             cx.notify();
                         })
                     }),
+            )
+            .child(
+                // A second suggestion, folded down to its heading and actions.
+                RecommendationCard::new("export")
+                    .title("Export format")
+                    .default_open(false)
+                    .option(
+                        RecommendationOption::new("csv", "CSV export")
+                            .reason("The accountant's tools read CSV directly.")
+                            .confidence(Confidence::Medium),
+                    )
+                    .option(
+                        RecommendationOption::new("pdf", "PDF summary")
+                            .reason("Easier to read, but cannot be imported.")
+                            .confidence(Confidence::Low),
+                    ),
             )
             .child(
                 div()
