@@ -146,6 +146,8 @@ adds up the buckets as done, failed and review counts.
 | --- | --- |
 | `Tab` | Moves through the Open buttons of the review items. |
 | `Enter` or `Space` | Runs `on_open` for the focused item. |
+| `Left` / `Right` | On the timeline: picks the stretch before or after. |
+| `Escape` | On the timeline: lets go of the picked stretch, or leaves the timeline when none is picked. |
 
 ## Accessibility
 
