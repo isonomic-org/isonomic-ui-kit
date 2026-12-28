@@ -317,6 +317,9 @@ fn ranked_columns(row: &[f64], hidden: &[usize]) -> Vec<usize> {
     order
 }
 
+/// Segment ids are the bar's position times this, plus the column.
+const SEGMENT_IDS: usize = 1000;
+
 struct ChartState {
     measure: usize,
     slice: usize,
@@ -325,6 +328,8 @@ struct ChartState {
     hidden: Vec<usize>,
     /// The bar the pointer is on.
     hovered: Option<usize>,
+    /// The segment of that bar the pointer is on, by its column.
+    hovered_segment: Option<usize>,
     /// The bar whose readout Escape put away while it kept focus.
     hushed: Option<usize>,
 }
@@ -357,9 +362,10 @@ impl RenderOnce for StackedBreakdownChart {
             segment: self.default_segment,
             hidden: Vec::new(),
             hovered: None,
+            hovered_segment: None,
             hushed: None,
         });
-        let (measure_ix, slice_ix, segment_ix, hidden, hovered, hushed) = {
+        let (measure_ix, slice_ix, segment_ix, hidden, hovered, hovered_segment, hushed) = {
             let state = state.read(cx);
             (
                 state.measure,
@@ -367,6 +373,7 @@ impl RenderOnce for StackedBreakdownChart {
                 state.segment,
                 state.hidden.clone(),
                 state.hovered,
+                state.hovered_segment,
                 state.hushed,
             )
         };
@@ -483,6 +490,7 @@ impl RenderOnce for StackedBreakdownChart {
                     }
                     state.hushed = shown.or(state.hovered);
                     state.hovered = None;
+                    state.hovered_segment = None;
                     cx.notify();
                     true
                 });
@@ -507,6 +515,7 @@ impl RenderOnce for StackedBreakdownChart {
                 state.update(cx, |state, cx| {
                     change(state, ix);
                     state.hovered = None;
+                    state.hovered_segment = None;
                     cx.notify();
                 })
             })
@@ -593,6 +602,7 @@ impl RenderOnce for StackedBreakdownChart {
                                 state.segment = (ix < plain).then_some(ix);
                                 state.hidden.clear();
                                 state.hovered = None;
+                                state.hovered_segment = None;
                                 cx.notify();
                             }
                         })
@@ -609,12 +619,32 @@ impl RenderOnce for StackedBreakdownChart {
                         state.hovered = next;
                         if *hovered {
                             state.hushed = None;
+                        } else {
+                            state.hovered_segment = None;
                         }
                         cx.notify();
                     }
                 })
             }
         };
+        // A segment under the pointer shows its own value in the readout.
+        let hover_segment = |ix: usize, column: usize| {
+            let state = state.clone();
+            move |hovered: &bool, _: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    if *hovered {
+                        state.hovered = Some(ix);
+                        state.hovered_segment = Some(column);
+                        state.hushed = None;
+                        cx.notify();
+                    } else if state.hovered == Some(ix) && state.hovered_segment == Some(column) {
+                        state.hovered_segment = None;
+                        cx.notify();
+                    }
+                })
+            }
+        };
+        let segment_of = |ix: usize| hovered_segment.filter(|_| hovered == Some(ix));
         let swatch = |color: Hsla| div().flex_none().size_2().rounded(px(2.)).bg(color);
 
         let bars =
@@ -672,7 +702,8 @@ impl RenderOnce for StackedBreakdownChart {
                         .when(hovered == Some(ix), |this| this.bg(chip.opacity(0.6)))
                         .on_hover(hover(ix))
                         .child(
-                            // The first segment value sits at the bottom.
+                            // The first segment value sits at the bottom. Each
+                            // segment is a hover target of its own.
                             v_flex()
                                 .flex_col_reverse()
                                 .w(px(14.))
@@ -683,10 +714,37 @@ impl RenderOnce for StackedBreakdownChart {
                                         return None;
                                     }
                                     let height = (value / top) as f32 * PLOT_HEIGHT;
-                                    Some(
-                                        div().w_full().h(px(height)).bg(
-                                            colors[column].opacity(if dimmed { 0.35 } else { 1. })
+                                    let pointed = segment_of(ix);
+                                    let faded =
+                                        dimmed || pointed.is_some_and(|pointed| pointed != column);
+                                    let name = match segment {
+                                        Some(segment) => format!(
+                                            "{}, {}: {} {}",
+                                            slice.values[ix].0,
+                                            segment.values[column].0,
+                                            amount_words(*value),
+                                            measure.unit
                                         ),
+                                        None => format!(
+                                            "{}: {} {}",
+                                            slice.values[ix].0,
+                                            amount_words(*value),
+                                            measure.unit
+                                        ),
+                                    };
+                                    Some(
+                                        div()
+                                            .id(("segment", ix * SEGMENT_IDS + column))
+                                            .role(Role::ListItem)
+                                            .aria_label(name)
+                                            .w_full()
+                                            .h(px(height))
+                                            .bg(colors[column].opacity(if faded {
+                                                0.35
+                                            } else {
+                                                1.
+                                            }))
+                                            .on_hover(hover_segment(ix, column)),
                                     )
                                 })),
                         )
@@ -721,9 +779,14 @@ impl RenderOnce for StackedBreakdownChart {
                         .child(amount_words(totals[ix])),
                 )
                 .when_some(segment, |this, segment| {
+                    let pointed = segment_of(ix);
                     this.children(ranked_columns(row, &hidden).into_iter().map(|column| {
                         h_flex()
                             .gap_2()
+                            .mx(px(-4.))
+                            .px_1()
+                            .rounded(px(4.))
+                            .when(pointed == Some(column), |this| this.bg(chip).font_medium())
                             .child(swatch(colors[column]))
                             .child(
                                 div()
