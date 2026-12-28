@@ -182,6 +182,43 @@ Fixed colours stay only where the colour itself carries meaning:
   icon and its label is 6px, 4px in a small button. Icons are 16px, 14px in a
   small button. A text field pads 10px each side.
 
+### Layout sizes
+
+The sizes of a window's regions, which apps share, are the theme's
+`layout` (`LayoutTokens`), read as `cx.theme().layout`. The kit's own parts
+read them there: the sidebar its width, Settings its sidebar and column, the
+title bar its height, the model row its bar's least width. An app that needs
+another size sets it once, `Theme::global_mut(cx).layout.sidebar_width =
+px(236.)`, and keeps in its own table only what is truly its own.
+
+| Token | Size | For |
+| --- | --- | --- |
+| `window_min_size` | 720 × 600 | the smallest a main window may be made |
+| `top_bar_height` | 40 | the bar across a window's top |
+| `panel_gap` | 8 | between the window's edges and its panels, and between panels |
+| `sidebar_width` (min, max, collapsed) | 272 (220, 380, 48) | an app's sidebar |
+| `settings_sidebar_width` (min, max) | 272 (160, 360) | the Settings sidebar |
+| `reading_width` | 720 | a conversation's column, its composer, a home column |
+| `content_width` | 640 | a page of text and controls |
+| `settings_column_width` | 696 | a Settings page's column |
+| `wide_width` | 960 | a page of cards |
+| `dashboard_width` | 1080 | a dashboard of several columns |
+| `side_pane_width` | 300 | a pane beside the main column |
+| `sheet_width` | 640 | a sheet over the side of a window |
+| `palette_width`, `palette_top_share`, `palette_list_height` | 640, 14 % of the window, 420 | a search or command palette |
+| `menu_width` | 220 | a row's or a title's menu |
+| `dialog_width`, `dialog_wide_width` | 440, 560 | a dialog that asks one thing, and one with a form |
+| `control_width` | 300 | a field or slider at a settings row's end, a field renamed in place |
+| `search_width` | 172 | a short search over a list |
+| `progress_min_width` | 80 | the least width of a download's bar |
+| `row_height`, `tall_row_height` | 32, 52 | a list or palette row, with one line or two |
+| `bar_button` | 28 | a square icon button in a bar |
+| `status_dot`, `status_box` | 8, 20 | a status dot and the box it sits in |
+
+`sidebar_breakpoint()` (sidebar, reading column and two gaps: 1008) and
+`side_pane_breakpoint()` (and a side pane and a gap: 1316) say when to fold
+the sidebar and close the pane; they follow the sizes above.
+
 ## Elevation
 
 Edges come from a hairline ring, depth from a soft shadow. Borders are not
