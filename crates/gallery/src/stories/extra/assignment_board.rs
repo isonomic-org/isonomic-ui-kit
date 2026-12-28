@@ -27,19 +27,15 @@ fn lanes() -> Vec<AssigneeLane> {
     vec![
         AssigneeLane::new("open", "Not picked up", AssigneeKind::Unassigned),
         AssigneeLane::new("recon", "Reconciler", AssigneeKind::Agent)
-            .capacity(8)
             .detail("Close model \u{b7} $0.08/min")
             .availability(Availability::Busy("until 6:03".into())),
         AssigneeLane::new("payables", "Payables assistant", AssigneeKind::Agent)
-            .capacity(5)
             .detail("Small model \u{b7} $0.01/min")
             .availability(Availability::Free),
         AssigneeLane::new("maya", "Maya Okafor", AssigneeKind::Person)
-            .capacity(4)
             .detail("Controller")
             .availability(Availability::Free),
         AssigneeLane::new("tom", "Tom Brandt", AssigneeKind::Person)
-            .capacity(3)
             .detail("Bookkeeper")
             .availability(Availability::Away("Back Monday".into())),
     ]

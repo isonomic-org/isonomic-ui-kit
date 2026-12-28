@@ -822,13 +822,18 @@ impl Render for RunSteeringPanel {
                 .py_3()
                 .border_t_1()
                 .border_color(line)
+                // The field and its send button share one soft grey well.
                 .child(
                     h_flex()
-                        .items_end()
+                        .items_center()
                         .gap_2()
+                        .p_1()
+                        .rounded(corner::lg(cx))
+                        .bg(chip)
                         .child(
-                            div().flex_1().child(
+                            div().flex_1().min_w_0().child(
                                 Input::new(&self.input)
+                                    .appearance(false)
                                     .small()
                                     .aria_label("Note for the agent"),
                             ),

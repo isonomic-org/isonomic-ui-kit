@@ -71,7 +71,7 @@ impl AgentHierarchyCardsStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             folded: Vec::new(),
-            selected: Some("lead".into()),
+            selected: None,
         })
     }
 }

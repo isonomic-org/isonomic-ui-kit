@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{self, corner};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -218,6 +218,9 @@ struct Paint {
     quiet: Hsla,
     fill: Hsla,
     line: Hsla,
+    /// The connectors between cards: firmer than a card's edge, so the
+    /// tree reads at a glance.
+    wire: Hsla,
     chip: Hsla,
     danger: Hsla,
     radius: isonomic_ui::Pixels,
@@ -274,7 +277,7 @@ fn file_chip(name: SharedString, paint: Paint) -> impl IntoElement {
 fn gate_stem(gate: Gate, paint: Paint) -> impl IntoElement {
     v_flex()
         .items_center()
-        .child(div().w(px(1.)).h(px(6.)).bg(paint.line))
+        .child(div().w(px(1.)).h(px(6.)).bg(paint.wire))
         .child(
             div()
                 .px_1()
@@ -287,7 +290,7 @@ fn gate_stem(gate: Gate, paint: Paint) -> impl IntoElement {
                     Gate::All => "AND",
                 }),
         )
-        .child(div().w(px(1.)).h(px(4.)).bg(paint.line))
+        .child(div().w(px(1.)).h(px(4.)).bg(paint.wire))
 }
 
 /// The elbow over one cause in a row: the shared rail, rounded at the ends,
@@ -308,7 +311,7 @@ fn rail(ix: usize, count: usize, paint: Paint) -> impl IntoElement {
                     .top_0()
                     .w(px(1.))
                     .h_full()
-                    .bg(paint.line),
+                    .bg(paint.wire),
             )
         })
         .when(count > 1, |this| {
@@ -319,10 +322,10 @@ fn rail(ix: usize, count: usize, paint: Paint) -> impl IntoElement {
                     .left_0()
                     .w_1_2()
                     .h_full()
-                    .when(!first, |this| this.border_t_1().border_color(paint.line))
+                    .when(!first, |this| this.border_t_1().border_color(paint.wire))
                     .when(last, |this| {
                         this.border_r_1()
-                            .border_color(paint.line)
+                            .border_color(paint.wire)
                             .rounded_tr(corner)
                     }),
             )
@@ -333,10 +336,10 @@ fn rail(ix: usize, count: usize, paint: Paint) -> impl IntoElement {
                     .right_0()
                     .w_1_2()
                     .h_full()
-                    .when(!last, |this| this.border_t_1().border_color(paint.line))
+                    .when(!last, |this| this.border_t_1().border_color(paint.wire))
                     .when(first, |this| {
                         this.border_l_1()
-                            .border_color(paint.line)
+                            .border_color(paint.wire)
                             .rounded_tl(corner)
                     })
                     .when(!first && !last, |this| this.border_l_1()),
@@ -405,7 +408,7 @@ fn card(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement {
         .p_2p5()
         .rounded(paint.radius)
         .border_1()
-        .border_color(if is_selected { paint.quiet } else { paint.line })
+        .border_color(if is_selected { paint.quiet } else { paint.wire })
         .bg(paint.fill)
         .shadow(resting_shadow(cx))
         .cursor_pointer()
@@ -483,6 +486,7 @@ impl RenderOnce for FaultTree {
             quiet: theme.muted_foreground,
             fill: theme.background,
             line: theme.border,
+            wire: look::mix(theme.border, theme.muted_foreground, 0.4),
             chip: theme.muted,
             danger: theme.danger,
             radius: theme.radius_lg,

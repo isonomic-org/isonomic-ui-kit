@@ -557,10 +557,12 @@ impl RenderOnce for GuardrailFunnel {
             words
         };
 
-        // The funnel, drawn behind the rows' middle column.
+        // The funnel, drawn over the rows' middle column.
         let funnel = {
             let tones = tones.clone();
-            let lit = shown;
+            // Pointing at or stepping onto a stage brings its band forward;
+            // a picked stage alone leaves every band as it is.
+            let lit = hovered.or(focused);
             let (flow, done, paper) = (theme.info, theme.green, theme.background);
             let still = cx.reduce_motion();
             div().absolute().inset_0().with_animation(
@@ -745,8 +747,12 @@ impl RenderOnce for GuardrailFunnel {
                             .child(
                                 div()
                                     .flex_none()
-                                    .text_color(if ix == 0 || ix + 1 == count {
-                                        quiet
+                                    // The ends take their band's colour: what
+                                    // came in, and what was delivered.
+                                    .text_color(if ix == 0 {
+                                        theme.info
+                                    } else if ix + 1 == count {
+                                        theme.green
                                     } else {
                                         tones[ix]
                                     })
@@ -852,6 +858,8 @@ impl RenderOnce for GuardrailFunnel {
                     }
                     cx.stop_propagation();
                 })
+                .child(v_flex().children(rows))
+                // Over the rows, so a picked row's tint never greys its band.
                 .child(
                     div()
                         .absolute()
@@ -861,7 +869,6 @@ impl RenderOnce for GuardrailFunnel {
                         .right(px(NUMBERS + 24.))
                         .child(funnel),
                 )
-                .child(v_flex().children(rows))
         };
 
         // What the shown stage caught, in three fixed slots.

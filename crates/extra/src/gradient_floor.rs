@@ -20,7 +20,7 @@ use isonomic_ui::{
 /// Points along each wave.
 const STEPS: usize = 72;
 /// Bands the colour is painted in, from the crest down.
-const BANDS: usize = 72;
+const BANDS: usize = 144;
 
 /// A glowing floor of colour behind its children.
 #[derive(IntoElement)]
@@ -108,7 +108,7 @@ pub fn shade(colors: &[Hsla; 3], share: f32) -> Hsla {
 /// it: nothing at the top, easing in, never more than a tint.
 fn gather(share: f32) -> f32 {
     let s = share.clamp(0., 1.);
-    0.055 * s * s * (3. - 2. * s) + 0.002
+    (0.055 * s * s * (3. - 2. * s) + 0.002) * 72. / BANDS as f32
 }
 
 /// The lowest a point may sit at `x` and stay inside the bottom corners.
@@ -190,6 +190,8 @@ impl Floor {
         let rings = 48;
         for ring in 0..rings {
             let k = 1. - ring as f32 / rings as f32;
+            // The outer rings are the faintest, so the glow has no rim.
+            let share = 2. * (ring as f32 + 0.5) / rings as f32;
             let mut path = PathBuilder::fill();
             let points = 48;
             for n in 0..=points {
@@ -206,7 +208,7 @@ impl Floor {
             }
             path.close();
             if let Ok(path) = path.build() {
-                window.paint_path(path, color.opacity(strength / rings as f32));
+                window.paint_path(path, color.opacity(strength * share / rings as f32));
             }
         }
     }
@@ -216,18 +218,30 @@ impl RenderOnce for GradientFloor {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let custom = self.colors.is_some();
-        let colors = self.colors.unwrap_or([
-            theme.magenta.mix_oklab(theme.red, 0.5),
-            theme.magenta.mix_oklab(theme.blue, 0.62),
-            theme.blue.mix_oklab(theme.magenta, 0.35),
-        ]);
-        let warm = theme.red.mix_oklab(theme.yellow, 0.55);
-        let rose = theme.magenta.mix_oklab(theme.red, 0.45);
         let (light, sheen_alpha) = if theme.is_dark() {
             (theme.foreground, 0.025)
         } else {
-            (theme.background, 0.06)
+            (theme.background, 0.035)
         };
+        // Pastel by default: a rose crest over soft violet, settling into a
+        // pale blue at the very bottom.
+        let colors = self.colors.unwrap_or([
+            theme.magenta.mix_oklab(theme.red, 0.5),
+            theme
+                .magenta
+                .mix_oklab(theme.blue, 0.7)
+                .mix_oklab(light, 0.85),
+            theme
+                .blue
+                .mix_oklab(theme.magenta, 0.6)
+                .mix_oklab(light, 0.5),
+        ]);
+        let warm = theme.red.mix_oklab(theme.yellow, 0.55);
+        // A clear pink, lightened so it glows over the violet, not muddies it.
+        let rose = theme
+            .magenta
+            .mix_oklab(theme.red, 0.4)
+            .mix_oklab(light, 0.7);
         let started = window.use_keyed_state(
             ElementId::NamedChild(self.id.clone().into(), "started".into()),
             cx,
@@ -262,13 +276,13 @@ impl RenderOnce for GradientFloor {
                     t,
                     drift,
                 };
-                let rest = h * 0.7;
+                let rest = h * 0.76;
                 let amp = h * 0.07;
                 let main = (rest, amp, 0.);
                 // The colour starts well above the crest as nothing and
                 // gathers all the way to the bottom: every band is faint and
                 // covers all below it, so no edge shows anywhere.
-                let feather = h * 0.4;
+                let feather = h * 0.32;
                 let depth = feather + h - rest + amp;
                 for n in 0..BANDS {
                     let share = n as f32 / BANDS as f32;
@@ -281,34 +295,43 @@ impl RenderOnce for GradientFloor {
                     let sway = 0.04 * w * (TAU * t).sin();
                     floor.glow(
                         bounds,
-                        (sway, h * 0.62),
-                        (w * 0.17, h * 0.4),
+                        (sway, h * 0.66),
+                        (w * 0.17, h * 0.38),
                         warm,
-                        0.8,
+                        1.3,
                         window,
                     );
                     floor.glow(
                         bounds,
-                        (w - sway, h * 0.66),
-                        (w * 0.15, h * 0.38),
+                        (w - sway, h * 0.72),
+                        (w * 0.16, h * 0.4),
                         rose,
-                        0.75,
+                        1.6,
+                        window,
+                    );
+                    // Pink light in the bottom corners, under the white pools.
+                    floor.glow(
+                        bounds,
+                        (0., h * 0.86),
+                        (w * 0.1, h * 0.22),
+                        rose,
+                        1.2,
                         window,
                     );
                     floor.glow(
                         bounds,
-                        (w * 0.1 + sway, h * 1.02),
-                        (w * 0.14, h * 0.24),
+                        (w * 0.13 + sway, h * 0.98),
+                        (w * 0.15, h * 0.22),
                         light,
-                        1.,
+                        3.2,
                         window,
                     );
                     floor.glow(
                         bounds,
-                        (w * 0.94 - sway, h * 1.02),
+                        (w * 0.92 - sway, h * 0.98),
                         (w * 0.12, h * 0.2),
                         light,
-                        0.9,
+                        3.,
                         window,
                     );
                 }
@@ -318,9 +341,12 @@ impl RenderOnce for GradientFloor {
                     drift: drift * 0.6,
                     ..floor
                 };
-                for n in 0..12 {
-                    let share = n as f32 / 12.;
-                    let alpha = sheen_alpha * (1. - share);
+                // Each band adds a sliver, so the sheen fades in from nothing
+                // at its crest and no edge shows.
+                let sheen_bands = 24;
+                for n in 0..sheen_bands {
+                    let share = n as f32 / sheen_bands as f32;
+                    let alpha = sheen_alpha * 2. * (1. - share) / sheen_bands as f32;
                     floor.paint(bounds, sheen, share * h * 0.2, light.opacity(alpha), window);
                 }
             },

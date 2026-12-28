@@ -191,7 +191,7 @@ fn waiting_items() -> Vec<WorkItem> {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `AssigneeLane::new` | `(id, name, AssigneeKind)` | none | A column with no limit. |
-| `capacity` | `u32` | none | The points of work the column can hold; adds a load meter. |
+| `capacity` | `u32` | none | The points of work the column can hold; adds a load meter. Points show on cards and rows only once some column has a capacity. |
 | `availability` | `Availability` | `Free` | `Free`, `Busy(note)` or `Away(note)`, shown under the name. |
 
 ### WorkItem
@@ -253,6 +253,8 @@ fn waiting_items() -> Vec<WorkItem> {
 
 - Points are unitless: use them for minutes, hours or effort, as long as a
   column's capacity uses the same unit.
+- A board where no column has a capacity hides points altogether: cards,
+  rows and the header show no point counts.
 - Load is counted from the items you pass, so the meter is always in step
   with your state.
 

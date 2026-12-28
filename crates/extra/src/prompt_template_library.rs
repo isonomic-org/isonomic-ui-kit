@@ -544,7 +544,8 @@ impl Render for PromptTemplateLibrary {
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
         let font = isonomic_ui::font(theme.font_family.clone());
-        let text_size = window.rem_size() * 0.875;
+        // The size a small field writes in, so blanks are measured as drawn.
+        let text_size = px(13.);
         let palette = isonomic_ui::component::look::data_palette(cx);
 
         // Categories take colours in the order they first appear.
@@ -729,11 +730,21 @@ impl Render for PromptTemplateLibrary {
                             } else {
                                 typed.clone().into()
                             };
-                            // Size the field to what it shows, with room for the caret and the
-                            // next letter, so the text never scrolls inside it.
+                            let empty = typed.trim().is_empty();
+                            // What was typed reads as a bold word in a snug tinted pill.
+                            let shown_font = if empty {
+                                font.clone()
+                            } else {
+                                isonomic_ui::Font {
+                                    weight: FontWeight::SEMIBOLD,
+                                    ..font.clone()
+                                }
+                            };
+                            // Size the field to what it shows, with room for the caret, so
+                            // the text never scrolls inside it.
                             let run = TextRun {
                                 len: shown.len(),
-                                font: font.clone(),
+                                font: shown_font,
                                 color: ink,
                                 background_color: None,
                                 underline: None,
@@ -744,15 +755,14 @@ impl Render for PromptTemplateLibrary {
                                 .shape_line(shown, text_size, &[run], None)
                                 .width
                                 .max(px(24.))
-                                + px(22.);
+                                + if empty { px(22.) } else { px(16.) };
                             let lit = focused_blank.as_deref() == Some(name.as_str());
-                            let empty = typed.trim().is_empty();
                             let fill = if lit {
                                 accent.opacity(0.16)
                             } else if empty {
                                 chip.opacity(0.6)
                             } else {
-                                chip
+                                accent.opacity(0.08)
                             };
                             field
                                 .map(|field| {
@@ -770,7 +780,13 @@ impl Render for PromptTemplateLibrary {
                                         .when(empty, |this| {
                                             this.border_1().border_dashed().border_color(line)
                                         })
-                                        .child(Input::new(field).appearance(false).small())
+                                        .when(!empty, |this| this.font_semibold())
+                                        .child(
+                                            Input::new(field)
+                                                .appearance(false)
+                                                .small()
+                                                .when(!empty, |this| this.px(px(6.))),
+                                        )
                                         .into_any_element()
                                 })
                                 .into_iter()
