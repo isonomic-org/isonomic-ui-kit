@@ -60,8 +60,7 @@ impl Render for ModelRowStory {
             .fit(
                 true,
                 Some("It fits in this computer's 16 GB of memory with room to spare.".into()),
-            )
-            .divided(true);
+            );
         let available = match self.downloading {
             Some(tenths) => available
                 .download(tenths * 210_000_000, Some(21 * 100_000_000))
@@ -86,6 +85,7 @@ impl Render for ModelRowStory {
             .gap_3()
             .child(
                 v_flex()
+                    .gap_2()
                     .child(
                         ModelRow::new("row-tidewater", "Tidewater 8B")
                             .mark(MakerMark::new("harbor").name("Harbor Audio"))
@@ -101,8 +101,7 @@ impl Render for ModelRowStory {
                                         this.last = "More for Tidewater 8B".into();
                                         cx.notify();
                                     })),
-                            )
-                            .divided(true),
+                            ),
                     )
                     .child(available)
                     .child(
@@ -115,7 +114,9 @@ impl Render for ModelRowStory {
                             )
                             .download(3 * GB, None)
                             .cancelling(true)
-                            .divided(true),
+                            // Cancel was pressed; it stays busy until the
+                            // download stops.
+                            .on_cancel(|_, _, _| {}),
                     )
                     .child(
                         ModelRow::new("row-atlas", "Atlas 70B")
@@ -123,8 +124,7 @@ impl Render for ModelRowStory {
                             .details("Chat · 40 GB")
                             .failure("The download stopped: the disk is full.")
                             .state("Not installed", Tone::Neutral)
-                            .action(Button::new("row-atlas-retry").label("Retry").small())
-                            .divided(true),
+                            .action(Button::new("row-atlas-retry").label("Retry").small()),
                     )
                     .child(
                         ModelRow::new("row-brook", "Brook 1B")

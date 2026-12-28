@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A model row shows its actions until it downloads; then the kit's bar,
-//! the words and Cancel take their place, and the bar is at least as wide as
-//! the theme's layout says.
+//! the words and Cancel (when there is a handler) take their place, and the
+//! bar is at least as wide as the theme's layout says.
 
 use isonomic_ui::component::button::Button;
 use isonomic_ui::component::{Sizable as _, Theme};
@@ -32,11 +32,17 @@ impl Render for Rows {
                     .details("Writing · 2.1 GB")
                     .fit(true, None)
                     .download(1_050_000_000, Some(2_100_000_000))
+                    .on_cancel(|_, _, _| {})
                     .action(
                         Button::new("downloading-download")
                             .label("Download")
                             .small(),
                     ),
+            )
+            .child(
+                ModelRow::new("no-cancel", "Brook 1B")
+                    .details("Speech · 600 MB")
+                    .download(100_000_000, Some(600_000_000)),
             )
     }
 }
@@ -49,7 +55,7 @@ fn part(row: &str, name: &str) -> ElementId {
 fn a_download_takes_the_place_of_the_actions(cx: &mut TestAppContext) {
     cx.update(isonomic_ui::init);
     // An app that wants a wider bar says so once, on the theme.
-    cx.update(|cx| Theme::global_mut(cx).layout.progress_min_width = px(200.));
+    cx.update(|cx| Theme::update(cx, |theme| theme.layout.progress_min_width = px(200.)));
     let window = cx.update(|cx| {
         isonomic_ui::open_window(
             WindowOptions {
@@ -79,6 +85,10 @@ fn a_download_takes_the_place_of_the_actions(cx: &mut TestAppContext) {
         assert_eq!(bar.role(), Some(Role::ProgressIndicator));
         assert!(bar.bounds().size.width >= px(200.));
         assert!(window.try_find(part("downloading", "cancel")).is_some());
+
+        // Without a handler Cancel would do nothing, so there is none.
+        assert!(window.try_find(part("no-cancel", "progress")).is_some());
+        assert!(window.try_find(part("no-cancel", "cancel")).is_none());
     })
     .unwrap();
 }

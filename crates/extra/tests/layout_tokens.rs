@@ -28,7 +28,7 @@ impl Render for Shell {
 fn the_sidebar_is_as_wide_as_the_theme_says(cx: &mut TestAppContext) {
     cx.update(isonomic_ui::init);
     assert_eq!(LayoutTokens::DEFAULT.sidebar_width, SIDEBAR_DEFAULT_WIDTH);
-    cx.update(|cx| Theme::global_mut(cx).layout.sidebar_width = px(236.));
+    cx.update(|cx| Theme::update(cx, |theme| theme.layout.sidebar_width = px(236.)));
     let (_, cx) = cx.add_window_view(|_, _| Shell);
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let main = cx.debug_bounds("main").expect("the main column");

@@ -17,7 +17,7 @@ use lsp_types::{
 use ropey::Rope;
 
 use crate::{
-    ActiveTheme, IconName, Selectable, Sizable, TITLE_BAR_HEIGHT,
+    ActiveTheme, IconName, Selectable, Sizable,
     alert::Alert,
     button::{Button, ButtonVariants},
     copy_button::CopyButton,
@@ -504,8 +504,8 @@ fn render_inspector(
                 .w_full()
                 .justify_between()
                 .gap_2()
-                .h(TITLE_BAR_HEIGHT)
-                .line_height(TITLE_BAR_HEIGHT)
+                .h(cx.theme().layout.top_bar_height)
+                .line_height(cx.theme().layout.top_bar_height)
                 .overflow_x_hidden()
                 .px_2()
                 .border_b_1()

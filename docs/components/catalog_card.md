@@ -22,6 +22,8 @@ initials. A logo file that fails to load shows the monogram too.
 
 - People: use `Avatar` or the identity avatar.
 - Picking one model in a composer: use the model picker.
+- A model a person installs, runs or removes, with its fit, state and
+  download: use `ModelRow`, which is this card's row with those on it.
 
 ## Usage
 
@@ -68,6 +70,30 @@ fn github_row() -> impl IntoElement {
         .about("Read issues and pull requests, and open new ones.")
         .chip(CatalogChip::browser_sign_in())
         .chip(CatalogChip::online())
+}
+```
+
+### State, actions and a download
+
+An entry can carry pills at its end (`status`), actions (`action`), a
+download under way (`download`, with `on_cancel` for Cancel and
+`cancelling` while it stops) and what went wrong (`failure`, in the danger
+colour in place of the line about it). The download's bar, at least the
+theme's `layout.progress_min_width` wide, how much has come and Cancel take
+the actions' place. In a row they sit at its end; on a card, under the
+chips. `role(Role::ListItem)` names a row of a list for screen readers.
+
+```rust
+use isonomic_ui::*;
+use isonomic_ui_extra::catalog_card::{CatalogCard, CatalogLayout};
+
+fn downloading_row() -> impl IntoElement {
+    CatalogCard::new("tidewater", "Tidewater 8B")
+        .layout(CatalogLayout::Row)
+        .role(Role::ListItem)
+        .about("Chat · 4.9 GB")
+        .download(1_200_000_000, Some(4_900_000_000))
+        .on_cancel(|_, _, _| {})
 }
 ```
 

@@ -200,7 +200,7 @@ impl RenderOnce for ControlIcon {
             .id(self.id())
             .test_support()
             .flex()
-            .w(TITLE_BAR_HEIGHT)
+            .w(cx.theme().layout.top_bar_height)
             .h_full()
             .flex_shrink_0()
             .justify_center()

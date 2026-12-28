@@ -167,7 +167,8 @@ impl Settings {
         self
     }
 
-    /// Set the width of the sidebar, default is [`SETTINGS_SIDEBAR_WIDTH`] (272px).
+    /// Set the width of the sidebar, default is the theme's
+    /// [`LayoutTokens::settings_sidebar_width`] (272px in the default theme).
     ///
     /// The width, and the range of [`Self::sidebar_size_range`], are for the
     /// default 16 px text: with larger text in the theme both grow in step, so
@@ -177,7 +178,9 @@ impl Settings {
         self
     }
 
-    /// Set the resize range of the sidebar, default is `160px..360px`.
+    /// Set the resize range of the sidebar, default is the theme's
+    /// `settings_sidebar_min_width..settings_sidebar_max_width`
+    /// (`160px..360px` in the default theme).
     pub fn sidebar_size_range(mut self, range: impl Into<Range<Pixels>>) -> Self {
         self.sidebar_size_range = Some(range.into());
         self

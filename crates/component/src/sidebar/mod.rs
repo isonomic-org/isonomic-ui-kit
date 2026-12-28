@@ -41,20 +41,22 @@ const CONTENT_INSET: Pixels = px(6.);
 /// sits 24 px under the rows above it.
 const DEFAULT_CONTENT_GAP: Pixels = px(16.);
 
-/// The width of a sidebar folded to its icons.
+/// The width of a sidebar folded to its icons, in the default theme; a
+/// sidebar reads [`LayoutTokens::sidebar_collapsed_width`] from the theme.
+#[cfg(test)]
 const COLLAPSED_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_collapsed_width;
 
-/// Keep a dragged sidebar width within [`SIDEBAR_MIN_WIDTH`] and
-/// [`SIDEBAR_MAX_WIDTH`].
+/// Keep a dragged sidebar width within the default theme's range,
+/// [`SIDEBAR_MIN_WIDTH`] to [`SIDEBAR_MAX_WIDTH`]. Where a `cx` is at hand,
+/// use [`clamp_sidebar_width_in`], which follows the theme's range.
 pub fn clamp_sidebar_width(width: Pixels) -> Pixels {
-    width.clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+    LayoutTokens::DEFAULT.clamp_sidebar_width(width)
 }
 
 /// Keep a dragged sidebar width within the theme's
 /// [`LayoutTokens::sidebar_min_width`] and [`LayoutTokens::sidebar_max_width`].
 pub fn clamp_sidebar_width_in(width: Pixels, cx: &App) -> Pixels {
-    let layout = cx.theme().layout;
-    width.clamp(layout.sidebar_min_width, layout.sidebar_max_width)
+    cx.theme().layout.clamp_sidebar_width(width)
 }
 const SIDEBAR_TRANSITION_DURATION: Duration = Duration::from_millis(200);
 
@@ -112,6 +114,7 @@ impl SidebarLayout {
         collapsible: SidebarCollapsible,
         collapsed: bool,
         expanded_width: Option<Pixels>,
+        collapsed_width: Pixels,
         side: Side,
     ) -> Self {
         let collapsed = collapsed && collapsible != SidebarCollapsible::None;
@@ -120,7 +123,7 @@ impl SidebarLayout {
             SidebarCollapsible::Icon => match expanded_width {
                 Some(expanded_width) => SidebarWrapperLayout::Animated {
                     target_width: if collapsed {
-                        COLLAPSED_WIDTH
+                        collapsed_width
                     } else {
                         expanded_width
                     },
@@ -490,9 +493,16 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
         // Determine effective expanded width from user's custom style or default.
         // Non-pixel widths still render correctly, but cannot use pixel width transitions.
         let default_width = cx.theme().layout.sidebar_width;
+        let collapsed_width = cx.theme().layout.sidebar_collapsed_width;
         let expanded_width = sidebar_expanded_width(&self.style, default_width);
         let side = physical_side(self.side, cx);
-        let layout = SidebarLayout::new(self.collapsible, self.collapsed, expanded_width, side);
+        let layout = SidebarLayout::new(
+            self.collapsible,
+            self.collapsed,
+            expanded_width,
+            collapsed_width,
+            side,
+        );
         // Custom paddings apply to the expanded sidebar; collapsed to icons it
         // keeps its own tight spacing.
         let expanded = !layout.icon_collapsed;
@@ -522,7 +532,7 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
             })
             .refine_style(&self.style)
             .when(layout.icon_collapsed, |this| {
-                this.w(COLLAPSED_WIDTH).gap_2()
+                this.w(collapsed_width).gap_2()
             })
             .when_some(self.header.take(), |this, header| {
                 this.child(
@@ -685,7 +695,13 @@ mod tests {
         expanded_width: Option<Pixels>,
         side: Side,
     ) -> SidebarLayout {
-        SidebarLayout::new(collapsible, collapsed, expanded_width, side)
+        SidebarLayout::new(
+            collapsible,
+            collapsed,
+            expanded_width,
+            COLLAPSED_WIDTH,
+            side,
+        )
     }
 
     #[test]
