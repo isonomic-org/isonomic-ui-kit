@@ -603,7 +603,8 @@ impl Render for RunSteeringPanel {
                     .size(px(16.))
                     .rounded_full()
                     .border_1()
-                    .border_color(line),
+                    .border_dashed()
+                    .border_color(quiet.opacity(0.7)),
             };
             let time = match step.status {
                 SteerStepStatus::Active => step.started.map(|at| {
@@ -848,10 +849,11 @@ impl Render for RunSteeringPanel {
                         .gap_1()
                         .text_caption()
                         .text_color(quiet)
-                        .child(key_chip("Enter", line))
+                        .child(key_chip("\u{21b5}", line))
                         .child("next step")
                         .child(div().w_2())
-                        .child(key_chip("Ctrl+Enter", line))
+                        .child(key_chip("Ctrl", line))
+                        .child(key_chip("\u{21b5}", line))
                         .child("right away"),
                 )
         });

@@ -30,7 +30,9 @@ path is traced in the accent colour, and a person picks the way forward.
 Give the tree an id, the question and its options as `Branch` values. Add
 consequences to an option with `child`. Only the top-level options can be
 picked, by pressing the card or its number; `on_pick` receives the id of the
-option chosen.
+option chosen. `question` puts a small chip before an option's consequences
+naming what they answer, and `on_other` adds a last "Other…" way, numbered
+after the options, for an answer none of them give.
 
 ```rust
 use isonomic_ui::*;
@@ -44,6 +46,7 @@ fn duplicate_customers() -> impl IntoElement {
             "One record per customer from tonight.",
         )
         .recommended()
+        .question("What happens to their orders?")
         .child(
             Branch::new(
                 "merge-history",
@@ -73,6 +76,7 @@ fn duplicate_customers() -> impl IntoElement {
         options,
     )
     .on_pick(|option, _window, _cx| println!("go with {option}"))
+    .on_other(|_window, _cx| println!("ask for something else"))
 }
 ```
 
@@ -199,6 +203,7 @@ impl Render for Escalation {
 | `detail` | `impl Into<SharedString>` | none | More about what has to be decided, under the question. |
 | `place` | `(usize, usize)` | none | Which of several waiting decisions this is, counted from one. |
 | `on_step` | `Fn(bool, &mut Window, &mut App)` | none | Runs with `true` when the next decision is asked for, `false` for the one before. |
+| `on_other` | `Fn(&mut Window, &mut App)` | none | Adds a last "Other…" way, numbered after the options; runs when it or its number is pressed. |
 | `Styled` methods | `StyleRefinement` | none | Size and place the card like any other element. |
 
 ## More props
@@ -211,6 +216,7 @@ impl Render for Escalation {
 | `risk` | `(BranchRisk, impl Into<SharedString>)` | `None`, no note | Flags the branch, with the risk in a few words. |
 | `recommended` | `()` | `false` | Puts the branch on the agent's recommended path, with a line saying so and an accent wire. |
 | `child` | `Branch` | none | Adds what follows from it; call once per consequence. |
+| `question` | `impl Into<SharedString>` | none | The question its consequences answer, shown as a chip before them. |
 | `worst_risk` | `fn(&self) -> BranchRisk` | none | The highest risk anywhere in this branch. |
 
 `BranchRisk` is `None`, `Some` for something worth knowing, shown in the

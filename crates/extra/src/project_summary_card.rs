@@ -27,7 +27,7 @@ use isonomic_ui::{
     div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{KeyStopExt as _, Tone, paint_progress_ring, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, paint_progress_ring, resting_shadow, wire_stroke};
 
 /// How a project is going.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +107,39 @@ pub enum ProjectEdit {
     Subtask(SharedString, bool),
     /// The footer's Open button was pressed.
     Open,
+}
+
+/// The ring as one segment per subtask, with a small gap between them,
+/// clockwise from twelve o'clock; the done ones in `color`.
+fn paint_segments(
+    bounds: isonomic_ui::Bounds<isonomic_ui::Pixels>,
+    (total, done): (usize, usize),
+    width: f32,
+    track: Hsla,
+    color: Hsla,
+    window: &mut Window,
+) {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    let radius = (bounds.size.width.min(bounds.size.height).to_f64() as f32 - width) / 2.;
+    let (x, y) = (
+        bounds.center().x.to_f64() as f32,
+        bounds.center().y.to_f64() as f32,
+    );
+    // The gap is measured along the ring, so it stays the same at any size.
+    let gap = (width * 1.6 + 1.) / radius.max(1.);
+    let each = TAU / total as f32;
+    for n in 0..total {
+        let start = n as f32 * each + gap / 2. - FRAC_PI_2;
+        let sweep = (each - gap).max(0.01);
+        let steps = 12;
+        let points: Vec<(f32, f32)> = (0..=steps)
+            .map(|step| {
+                let angle = start + sweep * step as f32 / steps as f32;
+                (x + radius * angle.cos(), y + radius * angle.sin())
+            })
+            .collect();
+        wire_stroke(&points, width, if n < done { color } else { track }, window);
+    }
 }
 
 /// Initials for a name: up to two letters.
@@ -292,14 +325,25 @@ impl RenderOnce for ProjectSummaryCard {
                 canvas(
                     |_, _, _| {},
                     move |bounds, _, window, _| {
-                        paint_progress_ring(
-                            bounds,
-                            share,
-                            2.5,
-                            ink.opacity(0.1),
-                            tone_color,
-                            window,
-                        );
+                        if total > 1 {
+                            paint_segments(
+                                bounds,
+                                (total, done),
+                                2.5,
+                                ink.opacity(0.1),
+                                tone_color,
+                                window,
+                            );
+                        } else {
+                            paint_progress_ring(
+                                bounds,
+                                share,
+                                2.5,
+                                ink.opacity(0.1),
+                                tone_color,
+                                window,
+                            );
+                        }
                     },
                 )
                 .absolute()

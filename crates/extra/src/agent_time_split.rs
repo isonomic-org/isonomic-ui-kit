@@ -240,12 +240,26 @@ impl Styled for AgentTimeSplit {
     }
 }
 
+/// The parts' colours in order: blue, purple, pink and amber, as the
+/// original paints them, then the data palette's others.
 fn palette(ix: usize, cx: &App) -> Hsla {
     let theme = cx.theme();
-    isonomic_ui::component::look::data_palette(cx)
-        .get(ix)
-        .copied()
-        .unwrap_or(theme.muted_foreground)
+    let blue = theme.blue;
+    match ix {
+        0 => blue,
+        1 => purple(cx),
+        2 => isonomic_ui::component::pink_500(),
+        3 => theme.yellow,
+        _ => isonomic_ui::component::look::data_palette(cx)
+            .get(ix)
+            .copied()
+            .unwrap_or(theme.muted_foreground),
+    }
+}
+
+/// The purple of the second part, which the header's mark shares.
+fn purple(cx: &App) -> Hsla {
+    cx.theme().magenta
 }
 
 impl RenderOnce for AgentTimeSplit {
@@ -338,7 +352,10 @@ impl RenderOnce for AgentTimeSplit {
                 Animation::new(Duration::from_millis(720)).with_easing(|t| 1. - (1. - t).powi(3)),
                 move |this, wave| {
                     let reach = wave * (tick_count as f32 + 8.);
-                    this.child(h_flex().size_full().items_end().gap(px(3.)).children(
+                    // A long strip draws its ticks closer, so it never runs
+                    // past a narrow card.
+                    let gap = if tick_count > 80 { 1. } else { 3. };
+                    this.child(h_flex().size_full().items_end().gap(px(gap)).children(
                         (0..tick_count).map(|tick| {
                             let grown = ((reach - tick as f32) / 8.).clamp(0., 1.);
                             let fill = owners
@@ -351,7 +368,7 @@ impl RenderOnce for AgentTimeSplit {
                                 live && owners.get(tick) == Some(&0) && Some(tick) == last_working;
                             let bar = div()
                                 .flex_1()
-                                .min_w(px(1.))
+                                .min_w_0()
                                 .h(px(22. * grown))
                                 .rounded(px(1.))
                                 .bg(fill);
@@ -486,7 +503,7 @@ impl RenderOnce for AgentTimeSplit {
             .id(self.id.clone())
             .max_w(px(500.))
             .child(shell_header(
-                Some(Icon::new(CatalogIcon::Timer)),
+                Some(Icon::new(CatalogIcon::Timer).text_color(purple(cx))),
                 self.title.clone(),
                 None,
                 action,

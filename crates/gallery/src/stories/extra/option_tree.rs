@@ -24,6 +24,7 @@ fn options() -> Vec<Branch> {
             "201 matches post to the right month; the close finishes today.",
         )
         .recommended()
+        .question("Lock March again?")
         .child(
             Branch::new(
                 "unlock-relock",
@@ -46,6 +47,7 @@ fn options() -> Vec<Branch> {
             "March stays locked; the matches land a month late.",
         )
         .risk(BranchRisk::Some, "March cash looks $412 short")
+        .question("What else moves?")
         .child(Branch::new(
             "april-note",
             "Add a note to March",
@@ -121,6 +123,15 @@ impl Render for OptionTreeStory {
                 };
                 cx.notify();
             })
+        })
+        .on_other({
+            let other = cx.entity();
+            move |_, cx| {
+                other.update(cx, |this, cx| {
+                    this.chosen = None;
+                    cx.notify();
+                })
+            }
         })
         .on_pick(move |id, _, cx| {
             pick.update(cx, |this, cx| {

@@ -416,7 +416,7 @@ pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geome
     let mut labels: Vec<Label> = Vec::new();
     for (ix, s) in stations.iter().enumerate() {
         let (x, y) = points[ix];
-        let width = (s.label.chars().count() as f32 * 7. + 14.).min(col_gap - 10.);
+        let width = (s.label.chars().count() as f32 * 7.6 + 14.).min(col_gap - 10.);
         let rect = |(dx, dy): (f32, f32)| -> Label {
             let reach = 13.;
             let left = match dx {
@@ -1001,14 +1001,16 @@ impl RenderOnce for AgentMetroMap {
                         .px_1()
                         .rounded(px(4.))
                         .bg(card_bg)
-                        .text_caption()
+                        .text_size(px(13.))
                         .line_height(px(LABEL_H))
                         .text_center()
                         .truncate()
+                        // Names sit quietly beside the lines, as the original
+                        // has them; only a stop that needs someone is coloured.
                         .text_color(match s.status {
                             Some(StationStatus::Waiting) => amber,
                             Some(StationStatus::Failed) => red,
-                            None => ink,
+                            None => quiet,
                         })
                         .opacity(if dim { 0.35 } else { 1. })
                         .child(s.label.clone()),
@@ -1367,16 +1369,19 @@ impl RenderOnce for AgentMetroMap {
             (n, 0) => format!("{n} running"),
             (n, w) => format!("{n} running · {w} waiting"),
         };
-        let aside = div()
+        // The run's state is read out by a status with no size rather than
+        // written in the corner, which the original keeps clear.
+        let status = div()
             .id(part("summary".into()))
             .role(Role::Status)
-            .aria_label(summary.clone())
-            .text_caption()
-            .text_color(if waiting > 0 { amber } else { quiet })
-            .child(summary)
-            .into_any_element();
+            .aria_label(summary)
+            .absolute()
+            .size_0()
+            .overflow_hidden();
         panel(cx)
             .id(self.id.clone())
+            .relative()
+            .child(status)
             .w_full()
             .border_1()
             .border_color(look::ink::hairline(cx))
@@ -1384,17 +1389,14 @@ impl RenderOnce for AgentMetroMap {
             .v_flex()
             .gap_3()
             .child(
-                h_flex()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_title()
-                            .child(self.title.clone().unwrap_or("Run".into())),
-                    )
-                    .child(aside),
+                h_flex().gap_3().child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_title()
+                        .child(self.title.clone().unwrap_or("Run".into())),
+                ),
             )
             .child(legend)
             .child(map)

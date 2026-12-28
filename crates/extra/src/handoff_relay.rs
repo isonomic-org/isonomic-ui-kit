@@ -538,7 +538,7 @@ impl RenderOnce for HandoffRelay {
                     } else if done {
                         success
                     } else {
-                        quiet
+                        quiet.opacity(0.5)
                     })
                     .role(Role::ListItem)
                     .aria_label(format!(
@@ -595,15 +595,24 @@ impl RenderOnce for HandoffRelay {
                     .child(tile)
                     .child(
                         div()
-                            .text_color(if current || done { ink } else { quiet })
+                            .text_color(if current || done {
+                                ink
+                            } else {
+                                quiet.opacity(0.75)
+                            })
                             .child(worker.name.clone()),
                     )
-                    .children(
-                        worker
-                            .model
-                            .clone()
-                            .map(|m| div().text_caption().text_color(quiet).truncate().child(m)),
-                    );
+                    .children(worker.model.clone().map(|m| {
+                        div()
+                            .text_caption()
+                            .text_color(if current || done {
+                                quiet
+                            } else {
+                                quiet.opacity(0.5)
+                            })
+                            .truncate()
+                            .child(m)
+                    }));
                 (column, done)
             })
             .collect();

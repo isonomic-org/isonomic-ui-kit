@@ -78,5 +78,31 @@ impl Render for ReactionBarStory {
                     .text_color(cx.theme().muted_foreground)
                     .child(self.last.clone()),
             )
+            .child(
+                div()
+                    .pt_4()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("Under a comment: replies and reposts counted, with short counts past a thousand"),
+            )
+            .child(
+                ReactionBar::new("comment")
+                    .reaction(Reaction::like().count(128).active(true))
+                    .reaction(
+                        Reaction::new(
+                            "reply",
+                            Icon::new(isonomic_ui::assets::IconName::Chat),
+                            "Reply",
+                        )
+                            .noun("reply", "replies")
+                            .count(24),
+                    )
+                    .reaction(
+                        Reaction::new("repost", IconName::Repeat, "Repost")
+                            .noun("repost", "reposts")
+                            .count(12_400),
+                    )
+                    .reaction(Reaction::save()),
+            )
     }
 }

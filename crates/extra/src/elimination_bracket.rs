@@ -393,6 +393,7 @@ impl RenderOnce for EliminationBracket {
         let hovered = held;
         let held = held.blend(look::ink::wash_strong(cx));
         let shadow = resting_shadow(cx);
+        let edge = look::ink::hairline(cx);
         let contender_row = |slot: Option<usize>, side: Side, key: MatchKey, is_shown: bool| {
             let verdict = self.verdicts.get(&key);
             let lost = verdict.is_some_and(|verdict| verdict.winner != side);
@@ -414,7 +415,8 @@ impl RenderOnce for EliminationBracket {
                 .px_3()
                 .rounded(radius_lg)
                 .border_1()
-                .border_color(if is_shown { accent } else { line })
+                // A faint edge; the shadow does most of the lifting.
+                .border_color(if is_shown { accent } else { edge })
                 .bg(fill)
                 .when(contender.is_some(), |this| this.shadow(shadow.clone()))
                 .when(contender.is_none(), |this| {
@@ -547,7 +549,8 @@ impl RenderOnce for EliminationBracket {
                         .text_color(quiet)
                         .child(round_name(round, rounds).to_uppercase()),
                 )
-                .child(v_flex().flex_1().justify_around().gap_2().children(column))
+                // Matches sit well apart, so each pair reads as a group.
+                .child(v_flex().flex_1().justify_around().gap_4().children(column))
         });
         let has_winner = champion.is_some();
         let columns: Vec<_> = columns

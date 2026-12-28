@@ -438,8 +438,9 @@ impl AppDirectory {
             look::tracked_hover(wrap_key.clone(), app.state == ConnectState::On, window, cx);
         let armed = app.state == ConnectState::On && hover > 0.5;
         let success = cx.theme().success;
-        // Connected reads as quiet green words, not a filled pill.
+        // Connected reads as green words on a pale green pill.
         let connected = ButtonCustomVariant::new(cx)
+            .color(success.opacity(0.5))
             .foreground(success)
             .hover(success.opacity(0.1))
             .active(success.opacity(0.16));
@@ -645,6 +646,8 @@ impl AppDirectory {
                     .icon(Icon::new(icon))
                     .label(name.clone())
                     .toggled(on)
+                    // The open category sits on a grey wash.
+                    .when(on, |b| b.bg(cx.theme().muted))
                     .when(side, |b| {
                         b.w_full().justify_start().child(
                             div()

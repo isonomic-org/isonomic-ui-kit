@@ -200,7 +200,8 @@ impl Render for LoopingDemo {
 | Key | Action |
 | --- | --- |
 | `Enter` or `Space` | On the header, fold or unfold the steps; on "+N more", show the rest |
-| `Tab` | Move between the header, the source chips and the "+N more" chip |
+| `Escape` | On the header, fold open steps away |
+| `Tab` | Move between the header, the source chips that open an address and the "+N more" chip |
 
 ## Accessibility
 

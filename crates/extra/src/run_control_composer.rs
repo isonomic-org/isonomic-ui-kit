@@ -149,6 +149,7 @@ pub struct RunControlComposer {
     ask: AskLevel,
     context: Option<f32>,
     menu_open: bool,
+    controls_focus: FocusHandle,
     _field_events: Subscription,
 }
 
@@ -186,6 +187,7 @@ impl RunControlComposer {
             ask: AskLevel::AskFirst,
             context: None,
             menu_open: false,
+            controls_focus: cx.focus_handle(),
             _field_events: field_events,
         }
     }
@@ -289,7 +291,7 @@ fn context_ring(
 }
 
 impl Render for RunControlComposer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -305,6 +307,11 @@ impl Render for RunControlComposer {
         let live = phase.live();
         let has_text = !self.field.read(cx).value().trim().is_empty();
         let id = |name: &str| ElementId::Name(format!("run-composer-{name}").into());
+
+        // Pause shows whenever the keyboard is in the composer or on the
+        // controls, not only under the pointer.
+        let focus_inside = self.controls_focus.contains_focused(window, cx)
+            || self.field.focus_handle(cx).contains_focused(window, cx);
 
         // The exchange so far.
         let exchange = self.exchange.clone().map(|ex| {
@@ -349,6 +356,7 @@ impl Render for RunControlComposer {
                         .gap_1p5()
                         .child(
                             h_flex()
+                                .group("run-composer-head")
                                 .gap_2()
                                 .child(
                                     Icon::new(IconName::LayoutDashboard)
@@ -370,7 +378,21 @@ impl Render for RunControlComposer {
                                         }),
                                 )
                                 .child(div().flex_1())
-                                .children(controls),
+                                // Pause stays out of sight while the run goes,
+                                // until the header is pointed at or the
+                                // composer has focus.
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .track_focus(&self.controls_focus)
+                                        .when(phase == RunPhase::Running && !focus_inside, |this| {
+                                            this.opacity(0.)
+                                                .group_hover("run-composer-head", |this| {
+                                                    this.opacity(1.)
+                                                })
+                                        })
+                                        .children(controls),
+                                ),
                         )
                         .child(
                             h_flex()

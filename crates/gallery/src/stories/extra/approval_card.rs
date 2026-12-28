@@ -6,9 +6,10 @@
 use std::time::Duration;
 
 use crate::Story;
+use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::component::avatar::{Avatar, AvatarGroup};
 use isonomic_ui::component::{
-    ActiveTheme as _, IconName, Sizable as _, button::Button, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
@@ -59,8 +60,38 @@ impl Render for ApprovalCardStory {
         let denied = story.clone();
         let voided = story.clone();
 
+        let theme = cx.theme();
+        // The assistant's message the request answers, as it sits in a chat.
+        let asked = h_flex()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(28.))
+                    .rounded_full()
+                    .bg(theme.foreground)
+                    .child(
+                        Icon::new(AssetIcon::Sparkles)
+                            .xsmall()
+                            .text_color(theme.background),
+                    ),
+            )
+            .child(
+                div()
+                    .px_3()
+                    .py_1p5()
+                    .rounded_full()
+                    .bg(theme.muted)
+                    .text_size(px(14.))
+                    .child("I drafted the payment reminders. Ready to send?"),
+            );
+
         v_flex()
             .gap_4()
+            .child(asked)
             .child(
                 ApprovalCard::new(("reminders", self.round), "Send payment reminders")
                     .description("Overdue invoices, second reminder")

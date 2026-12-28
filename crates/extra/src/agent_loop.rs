@@ -20,7 +20,7 @@ use isonomic_ui::{
     Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{inset, panel, round_corners, shell, stretch};
+use crate::common::{inset, panel, round_corners, stretch};
 
 type TimeFormat = Rc<dyn Fn(f64) -> String>;
 type SelectHandler = Rc<dyn Fn(Option<&LoopSelection>, &mut Window, &mut App)>;
@@ -1586,21 +1586,26 @@ impl RenderOnce for AgentLoop {
                     .child(state),
             );
 
-        shell(cx)
+        // One flat white card: the header row sits on the same surface as
+        // the diagram, with no tray behind it.
+        panel(cx)
+            .w_full()
             .id(self.id.clone())
             .child(
                 h_flex()
                     .gap_3()
-                    .pl(px(18.))
-                    .pr(px(14.))
-                    .pt(px(12.))
-                    .pb_3()
+                    .pl(px(22.))
+                    .pr(px(18.))
+                    .pt(px(18.))
+                    .pb_2()
                     .child(head)
                     .child(aside),
             )
             .child(
-                panel(cx)
-                    .p_4()
+                div()
+                    .px(px(22.))
+                    .pt_2()
+                    .pb(px(22.))
                     .v_flex()
                     .gap_4()
                     .child(diagram)

@@ -472,6 +472,7 @@ impl RenderOnce for TaskCellGrid {
                         state.update(cx, |state, cx| {
                             if *hovered {
                                 state.active = Some(ix);
+                                state.auto = false;
                                 cx.notify();
                             } else if state.active == Some(ix) {
                                 state.active = None;
@@ -603,7 +604,10 @@ impl RenderOnce for TaskCellGrid {
                             }
                         }
                         key => {
-                            let Some(next) = step_cell(shown, total, columns, key) else {
+                            // The task shown on reaching the grid is not yet
+                            // a move: the first arrow lands on it.
+                            let from = if state.read(cx).auto { None } else { shown };
+                            let Some(next) = step_cell(from, total, columns, key) else {
                                 return;
                             };
                             // A kept-open task moves along with the arrows.
@@ -756,7 +760,7 @@ impl RenderOnce for TaskCellGrid {
                             .flex_none()
                             .gap_1()
                             .child(div().font_medium().child(done.to_string()))
-                            .child(div().text_color(quiet).child(format!("/ {total}"))),
+                            .child(div().text_color(quiet).child(format!("of {total}"))),
                     )
                     .child(
                         div()

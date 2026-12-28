@@ -123,6 +123,41 @@ fn full_week(sessions: Vec<ScheduledSession>) -> impl IntoElement {
 }
 ```
 
+### Five-hour sessions
+
+`session_hours` lays each day out in sessions of that many hours rather
+than single hours. A session is one slot that holds any number of tasks,
+with a bar of how much of its allowance they take: their `share`s added
+up, red past 100%. A task placed in a session sits at its first hour.
+`auto_place_sessions` fills the first sessions with room.
+
+```rust
+use isonomic_ui::*;
+use isonomic_ui_extra::run_schedule_board::{
+    RunScheduleBoard, ScheduledSession, auto_place_sessions,
+};
+
+struct Sessions {
+    tasks: Vec<ScheduledSession>,
+}
+
+impl Render for Sessions {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.entity();
+        let days = ["Tue 27", "Wed 28", "Thu 29"].map(SharedString::from).to_vec();
+        RunScheduleBoard::new("sessions", days, (7, 22), 15)
+            .session_hours(5)
+            .sessions(self.tasks.clone())
+            .on_auto(move |_window, cx| {
+                view.update(cx, |this, cx| {
+                    auto_place_sessions(&mut this.tasks, 3, &[7, 12, 17]);
+                    cx.notify();
+                })
+            })
+    }
+}
+```
+
 ### Saving the plan
 
 Each placed session knows its slot as a day index and a start hour, ready
@@ -174,6 +209,7 @@ fn fits_at_ten(sessions: &[ScheduledSession], id: &str, hours: u32) -> bool {
 | `now` | `(day: usize, hour: f32)` | none | Draws a red line with a dot across that day at the current time, such as 13.5 for half past one. |
 | `on_place` | `Fn(&SharedString, Option<(usize, u32)>, &mut Window, &mut App)` | none | A session was dropped on a slot, as day index and hour, or back in the "To schedule" column with `None`. |
 | `on_auto` | `Fn(&mut Window, &mut App)` | none | The Auto and Manual switch was pressed. |
+| `session_hours` | `u32` | single hours | Lays the days out in sessions of this many hours, each a slot for any number of tasks with a bar of their shares. |
 | `ScheduledSession::new` | `(id, label, hours: u32)` | required | A session still to place, and how many hours it takes. |
 | `ScheduledSession::at` | `(day: usize, hour: u32)` | unplaced | Places it on a day at a start hour. |
 | `ScheduledSession::icon` | `IconName` | none | An icon before its name. |
@@ -182,6 +218,8 @@ fn fits_at_ten(sessions: &[ScheduledSession], id: &str, hours: u32) -> bool {
 | `ScheduledSession::share` | `u32` | none | How much of the allowance it takes, in percent. |
 | `auto_place` | `fn(&mut [ScheduledSession], usize, (u32, u32), u32)` | | Fits every waiting session into the first free slot under the cap. |
 | `day_load` / `clashes` | `fn` | | Hours booked on a day; whether a slot would overlap another session. |
+| `auto_place_sessions` | `fn(&mut [ScheduledSession], usize, &[u32])` | | In session mode, puts every waiting task in the first session whose shares stay within 100%. |
+| `session_key_move` | `fn` | | Where a key moves a task in session mode. |
 
 The header shows a mark for each agent with work this week. The board also takes `Styled` methods for its outer box.
 

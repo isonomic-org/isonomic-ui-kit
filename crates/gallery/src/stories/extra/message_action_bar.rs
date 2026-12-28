@@ -162,7 +162,6 @@ impl Render for MessageActionBarStory {
                             .py_2()
                             .border_t_1()
                             .border_color(line)
-                            .quiet(false)
                             .text(text)
                             .hover_group("message")
                             .versions(self.versions.len())

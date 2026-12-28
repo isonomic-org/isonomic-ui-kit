@@ -23,7 +23,7 @@ use isonomic_ui::{
     Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, round_corners, shell, stretch, wire_port};
+use crate::common::{panel, round_corners, stretch, wire_port};
 
 type TimeFormat = Rc<dyn Fn(f64) -> String>;
 type StateHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -920,9 +920,10 @@ impl RenderOnce for AgentStateMachine {
                 for (n, (p, route)) in geometry.lines.iter().enumerate() {
                     let strong = lit.as_ref().is_none_or(|l| l[n]);
                     let color = match (strong, taken[n]) {
-                        (false, _) => ink.opacity(0.07),
-                        (true, true) => ink.opacity(0.42),
-                        (true, false) => ink.opacity(0.22),
+                        // Pale lines, as the original draws them.
+                        (false, _) => ink.opacity(0.06),
+                        (true, true) => ink.opacity(0.3),
+                        (true, false) => ink.opacity(0.17),
                     };
                     let path = machine_route(p, *route);
                     polyline(&path, 1.25, color, window);
@@ -942,10 +943,12 @@ impl RenderOnce for AgentStateMachine {
                     let (dx, dy) = (p[3].0 - before.0, p[3].1 - before.1);
                     let len = (dx * dx + dy * dy).sqrt().max(0.01);
                     let (ux, uy) = (dx / len, dy / len);
-                    let mut head = PathBuilder::stroke(px(1.25));
-                    head.move_to(at((p[3].0 - ux * 5. + uy * 4., p[3].1 - uy * 5. - ux * 4.)));
+                    // A small filled head rather than an open chevron.
+                    let mut head = PathBuilder::fill();
+                    head.move_to(at((p[3].0 - ux * 5. + uy * 3., p[3].1 - uy * 5. - ux * 3.)));
                     head.line_to(at(p[3]));
-                    head.line_to(at((p[3].0 - ux * 5. - uy * 4., p[3].1 - uy * 5. + ux * 4.)));
+                    head.line_to(at((p[3].0 - ux * 5. - uy * 3., p[3].1 - uy * 5. + ux * 3.)));
+                    head.close();
                     if let Ok(head) = head.build() {
                         window.paint_path(head, color);
                     }
@@ -1479,21 +1482,26 @@ impl RenderOnce for AgentStateMachine {
                     .child(where_now),
             );
 
-        shell(cx)
+        // One flat white card: the header row sits on the same surface as
+        // the diagram, with no tray behind it.
+        panel(cx)
+            .w_full()
             .id(self.id.clone())
             .child(
                 h_flex()
                     .gap_3()
-                    .pl(px(18.))
-                    .pr(px(14.))
-                    .pt(px(12.))
-                    .pb_3()
+                    .pl(px(22.))
+                    .pr(px(18.))
+                    .pt(px(18.))
+                    .pb_2()
                     .child(head)
                     .child(aside),
             )
             .child(
-                panel(cx)
-                    .p_4()
+                div()
+                    .px(px(22.))
+                    .pt_2()
+                    .pb(px(22.))
                     .v_flex()
                     .gap_3()
                     .child(diagram)

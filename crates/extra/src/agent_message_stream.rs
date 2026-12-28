@@ -641,21 +641,18 @@ impl Render for AgentMessageStream {
                 format!("to {}", named.join(", ")).into()
             }
         };
+        // Flat on the page, as the original sits: no card around the stream
+        // and no rule under the tabs. Only the composer is a raised card.
         v_flex()
             .w_full()
             .max_w(px(720.))
-            .rounded(radius_lg)
-            .bg(fill)
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
             .child(
                 h_flex()
                     .gap_2()
                     .px_2()
                     .py_2()
-                    .border_b_1()
-                    .border_color(line)
                     .child(
                         h_flex()
                             .flex_1()
@@ -701,6 +698,7 @@ impl Render for AgentMessageStream {
                     .border_1()
                     .border_color(line)
                     .bg(fill)
+                    .shadow(resting_shadow(cx))
                     .capture_key_down(cx.listener(
                         move |this, event: &isonomic_ui::KeyDownEvent, _, cx| {
                             if count == 0 {

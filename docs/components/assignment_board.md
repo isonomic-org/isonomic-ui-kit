@@ -203,6 +203,7 @@ fn waiting_items() -> Vec<WorkItem> {
 | `priority` | `WorkPriority` | `Normal` | `Low`, `Normal` or `Urgent`. |
 | `tag` | `impl Into<SharedString>` | none | A short label such as the area of work. |
 | `blocked_by` | `impl Into<SharedString>` | none | What the item is waiting on. |
+| `app` | `isonomic_ui::assets::IconName` | none | Adds the mark of an app the item touches, shown small on its card. |
 
 ### Helpers
 

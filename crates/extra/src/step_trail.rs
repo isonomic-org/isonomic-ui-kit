@@ -24,7 +24,7 @@ use std::{
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonCustomVariant, ButtonVariants as _},
     h_flex, look, v_flex,
 };
 use isonomic_ui::{
@@ -454,6 +454,14 @@ impl RenderOnce for StepTrail {
         let danger = theme.danger;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
+        // "Needs you" keeps its amber tint and darkens it under the pointer.
+        let (needs_hover, needs_held) =
+            isonomic_ui::component::press_fills(warning.opacity(0.14), cx);
+        let needs_look = ButtonCustomVariant::new(cx)
+            .color(warning.opacity(0.7))
+            .foreground(warning)
+            .hover(needs_hover)
+            .active(needs_held);
 
         let ui = window.use_keyed_state(self.id.clone(), cx, |_, _| TrailUi::default());
         let any_running = self
@@ -616,10 +624,8 @@ impl RenderOnce for StepTrail {
                     let id = step.id.clone();
                     Some(
                         Button::new(("trail-needs", ix))
-                            .ghost()
+                            .custom(needs_look)
                             .xsmall()
-                            .bg(warning.opacity(0.14))
-                            .text_color(warning)
                             .label("Needs you")
                             .on_click(move |_, _, cx| {
                                 ui.update(cx, |ui, cx| {

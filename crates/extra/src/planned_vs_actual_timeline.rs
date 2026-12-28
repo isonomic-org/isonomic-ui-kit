@@ -16,7 +16,7 @@ use isonomic_ui::component::{
     spinner::Spinner, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Toggled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
@@ -265,6 +265,33 @@ struct TimelineState {
     /// A step pressed stays lit, with its links, until pressed again or
     /// Escape.
     pinned: Option<usize>,
+}
+
+/// A finish time on its line in the legend: centred on it, or ending at it
+/// when `other` (the other finish) comes later, or starting at it when the
+/// other comes sooner.
+fn finish_tag(
+    words: String,
+    at: f32,
+    other: std::cmp::Ordering,
+    bg: Hsla,
+    ink: Hsla,
+) -> impl IntoElement {
+    let tag = div()
+        .flex_none()
+        .px_1p5()
+        .rounded(px(4.))
+        .bg(bg)
+        .text_color(ink)
+        .child(words);
+    let holder = div().absolute().top_0().h_full().flex().items_center();
+    match other {
+        std::cmp::Ordering::Greater => holder.right(relative(1. - at)).child(tag),
+        std::cmp::Ordering::Less => holder.left(relative(at)).child(tag),
+        std::cmp::Ordering::Equal => holder
+            .left(relative(at))
+            .child(div().flex().justify_center().w(px(0.)).child(tag)),
+    }
 }
 
 impl RenderOnce for PlannedVsActualTimeline {
@@ -635,6 +662,13 @@ impl RenderOnce for PlannedVsActualTimeline {
                             .bottom_0()
                             .left(px(NAME_COLUMN))
                             .right_0()
+                            .children(
+                                (0..)
+                                    .map(|n| tick * n)
+                                    .take_while(|time| *time <= end)
+                                    .skip(1)
+                                    .map(|time| marker(time, line.opacity(0.6), 1.)),
+                            )
                             .child(marker(planned_finish, quiet.opacity(0.5), 1.))
                             .when(expected_finish != planned_finish, |this| {
                                 this.child(marker(expected_finish, warning, 1.))
@@ -644,6 +678,7 @@ impl RenderOnce for PlannedVsActualTimeline {
             );
 
         let legend = h_flex()
+            .relative()
             .gap_4()
             .px_4()
             .py_2()
@@ -689,21 +724,31 @@ impl RenderOnce for PlannedVsActualTimeline {
                     )
                     .child("Past the plan"),
             )
-            .child(div().flex_1())
             .child(
+                // The finish times sit on their lines, the earlier one
+                // ending at its line and the later one starting at its own.
                 div()
-                    .px_1p5()
-                    .rounded(px(4.))
-                    .bg(chip)
-                    .child(format!("Planned finish {}", format(planned_finish))),
-            )
-            .child(
-                div()
-                    .px_1p5()
-                    .rounded(px(4.))
-                    .when(behind, |this| this.bg(warning.opacity(0.18)))
-                    .when(!behind, |this| this.bg(chip))
-                    .child(format!("Expected finish {}", format(expected_finish))),
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(16. + NAME_COLUMN))
+                    .right(px(16.))
+                    .child(finish_tag(
+                        format!("Plan {}", format(planned_finish)),
+                        at(planned_finish),
+                        expected_finish.cmp(&planned_finish),
+                        chip,
+                        ink,
+                    ))
+                    .when(expected_finish != planned_finish, |this| {
+                        this.child(finish_tag(
+                            format!("Expected {}", format(expected_finish)),
+                            at(expected_finish),
+                            planned_finish.cmp(&expected_finish),
+                            if behind { warning.opacity(0.18) } else { chip },
+                            ink,
+                        ))
+                    }),
             );
 
         v_flex()

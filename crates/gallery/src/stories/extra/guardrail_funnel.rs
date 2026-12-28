@@ -65,7 +65,9 @@ fn support_stages(range: &str, allowed: bool) -> Vec<GuardrailStage> {
         tool.action("Allow once")
     };
     vec![
-        GuardrailStage::new("requests", "Requests", n(21_240.)).icon(StageIcon::Requests),
+        GuardrailStage::new("requests", "Requests", n(21_240.))
+            .hint("Came in")
+            .icon(StageIcon::Requests),
         GuardrailStage::new("input", "Entry screen", n(19_640.))
             .hint("injection, abuse")
             .blocked(n(1_600.))
@@ -116,18 +118,20 @@ fn support_stages(range: &str, allowed: bool) -> Vec<GuardrailStage> {
                     .rule("Unapproved promise")
                     .at("12 min ago"),
             ]),
-        GuardrailStage::new("delivered", "Delivered", n(18_240.)).icon(StageIcon::Delivered),
+        GuardrailStage::new("delivered", "Delivered", n(18_240.))
+            .hint("Reached the user")
+            .icon(StageIcon::Delivered),
     ]
 }
 
 fn quiet_stages() -> Vec<GuardrailStage> {
     vec![
-        GuardrailStage::new("requests", "Requests", 2_840.),
+        GuardrailStage::new("requests", "Requests", 2_840.).hint("Came in"),
         GuardrailStage::new("input", "Entry screen", 2_832.).blocked(8.),
         GuardrailStage::new("output", "Reply screen", 2_829.)
             .blocked(3.)
             .verb("rejected"),
-        GuardrailStage::new("delivered", "Delivered", 2_829.),
+        GuardrailStage::new("delivered", "Delivered", 2_829.).hint("Reached the user"),
     ]
 }
 

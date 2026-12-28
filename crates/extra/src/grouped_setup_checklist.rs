@@ -389,7 +389,7 @@ impl RenderOnce for GroupedSetupChecklist {
                                 } else if unlocked {
                                     this.border_color(quiet)
                                 } else {
-                                    this.border_color(line).border_dashed()
+                                    this.border_color(quiet.opacity(0.7)).border_dashed()
                                 }
                             }),
                     )
@@ -495,6 +495,7 @@ impl RenderOnce for GroupedSetupChecklist {
                                 div().flex_1().child(
                                     Progress::new("progress")
                                         .value(percent)
+                                        .color(accent)
                                         .accessibility_label(self.title),
                                 ),
                             )

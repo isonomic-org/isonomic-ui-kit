@@ -385,6 +385,7 @@ pub struct BillingPhaseEditor {
     title: SharedString,
     currency: SharedString,
     shown: usize,
+    phase_controls: bool,
     menu: Option<Menu>,
     discounting: HashSet<SharedString>,
     flooring: HashSet<SharedString>,
@@ -404,6 +405,7 @@ impl BillingPhaseEditor {
             title: "Create a billing schedule".into(),
             currency: "$".into(),
             shown: 0,
+            phase_controls: true,
             menu: None,
             discounting: HashSet::new(),
             flooring: HashSet::new(),
@@ -419,6 +421,14 @@ impl BillingPhaseEditor {
     /// Set the heading. "Create a billing schedule" by default.
     pub fn set_title(&mut self, title: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.title = title.into();
+        cx.notify();
+    }
+
+    /// Show or hide the header's phase controls: the pager, remove and add
+    /// phase, and the all-phases total. On by default; off, the editor
+    /// edits the shown phase alone.
+    pub fn set_phase_controls(&mut self, show: bool, cx: &mut Context<Self>) {
+        self.phase_controls = show;
         cx.notify();
     }
 
@@ -1048,6 +1058,7 @@ impl Render for BillingPhaseEditor {
         let totals = phase.totals();
         let pid = phase.id.clone();
         let count = self.phases.len();
+        let controls = self.phase_controls;
         let shown = self.shown;
         let bad = self.invalid.len();
         let discounting = phase.discount_percent > 0 || self.discounting.contains(&pid);
@@ -1060,7 +1071,7 @@ impl Render for BillingPhaseEditor {
             .gap_0p5()
             .text_caption()
             .text_color(quiet)
-            .when(count > 1, |this| {
+            .when(controls && count > 1, |this| {
                 this.child(
                     Button::new("phase-prev")
                         .ghost()
@@ -1092,14 +1103,16 @@ impl Render for BillingPhaseEditor {
                         .on_click(cx.listener(move |this, _, _, cx| this.remove_phase(&remove, cx)))
                 })
             })
-            .child(
-                Button::new("phase-add")
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Plus)
-                    .accessibility_label("Add phase")
-                    .on_click(cx.listener(|this, _, window, cx| this.add_phase(window, cx))),
-            );
+            .when(controls, |this| {
+                this.child(
+                    Button::new("phase-add")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Plus)
+                        .accessibility_label("Add phase")
+                        .on_click(cx.listener(|this, _, window, cx| this.add_phase(window, cx))),
+                )
+            });
         let header = v_flex()
             .gap_1()
             .px_4()
@@ -1396,7 +1409,7 @@ impl Render for BillingPhaseEditor {
                             )
                         })
                         .child(div().flex_1())
-                        .when(count > 1, |this| {
+                        .when(controls && count > 1, |this| {
                             this.child(format!("All {count} phases {sign}{}", money(all)))
                         }),
                 )

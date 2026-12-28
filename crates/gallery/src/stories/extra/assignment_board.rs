@@ -4,6 +4,7 @@
 //! Gallery story for the assignment board.
 
 use crate::Story;
+use isonomic_ui::assets::IconName as AppIcon;
 use isonomic_ui::component::{ActiveTheme as _, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
@@ -48,16 +49,19 @@ fn items() -> Vec<WorkItem> {
     vec![
         WorkItem::new("w1", "Review the March accrual for rent", "open")
             .points(2)
-            .tag("Close")
+            .app(AppIcon::Document)
+            .app(AppIcon::Finance)
             .estimate("~12 min"),
         WorkItem::new("w2", "Chase the missing Harbour Supply receipt", "open")
-            .tag("Payables")
+            .app(AppIcon::Email)
             .estimate("~20 min"),
         WorkItem::new("w9", "Summarise the vendor calls", "open")
-            .tag("Payables")
+            .app(AppIcon::Chat)
+            .app(AppIcon::Document)
             .estimate("~15 min"),
         WorkItem::new("w10", "Update the price list", "open")
             .points(2)
+            .app(AppIcon::Receipt)
             .estimate("~10 min"),
         WorkItem::new("w3", "Match 214 card payouts", "recon")
             .points(5)

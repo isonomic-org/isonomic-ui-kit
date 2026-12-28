@@ -29,7 +29,7 @@ use isonomic_ui::{
     div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{lifted_shadow, panel, pending_line, shell, shell_header};
+use crate::common::{lifted_shadow, panel, pending_line, shell_header};
 
 /// The trend's height; it spans the card's width.
 const SPARK_H: f32 = 48.;
@@ -635,9 +635,11 @@ impl RenderOnce for StatGrid {
                 .into_any_element()
         });
 
-        shell(cx)
+        v_flex()
             .id(self.id.clone())
+            .w_full()
             .max_w(px(672.))
+            .gap_1()
             .when(self.title.is_some() || switch.is_some(), |this| {
                 this.child(shell_header(
                     None,
@@ -653,7 +655,7 @@ impl RenderOnce for StatGrid {
                 div()
                     .grid()
                     .grid_cols(self.columns)
-                    .gap(px(6.))
+                    .gap(px(12.))
                     .children(cards),
             )
             .refine_style(&self.style)

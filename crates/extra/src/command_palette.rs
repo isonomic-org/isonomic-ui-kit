@@ -14,11 +14,11 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, h_flex,
     input::{Input, InputEvent, InputState},
-    key_hint::KeyHint,
+    key_hint::{KeyHint, spoken_keystroke},
     look, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
+    App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _, Pixels,
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window, div, prelude::FluentBuilder as _, px,
@@ -27,6 +27,51 @@ use isonomic_ui::{
 use isonomic_ui::TestSupportExt as _;
 
 use crate::common::{KeyStopExt as _, focus_ring_shadow, lifted_shadow};
+
+/// One white cap per key, as the original draws them: "Ctrl" and "1" side by
+/// side rather than one chip. Read out as a whole, like a single key hint.
+fn key_caps(keys: &Keystroke, cx: &App) -> impl IntoElement + use<> {
+    let written = KeyHint::format(keys);
+    let parts: Vec<String> = if cfg!(target_os = "macos") {
+        written.chars().map(String::from).collect()
+    } else {
+        written.split('+').map(String::from).collect()
+    };
+    let spoken = spoken_keystroke(keys, cfg!(target_os = "macos"));
+    let line = cx.theme().border;
+    let fill = cx.theme().background;
+    let quiet = cx.theme().muted_foreground;
+    h_flex()
+        .id(ElementId::Name(format!("key_hint-{spoken}").into()))
+        .role(Role::Label)
+        .aria_value(spoken)
+        .flex_none()
+        .gap_1()
+        .children(
+            parts
+                .into_iter()
+                .map(move |part| key_cap(part, line, fill, quiet)),
+        )
+}
+
+/// A single outlined cap.
+fn key_cap(text: impl Into<SharedString>, line: Hsla, fill: Hsla, quiet: Hsla) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(px(20.))
+        .min_w(px(20.))
+        .px(px(5.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(line)
+        .bg(fill)
+        .text_caption()
+        .text_color(quiet)
+        .child(text.into())
+}
 
 /// One command.
 #[derive(Debug, Clone, PartialEq)]
@@ -553,7 +598,7 @@ impl Render for CommandPalette {
                                     .text_color(quiet)
                                     .child(meta)
                             }))
-                            .children(command.keys.clone().map(|keys| KeyHint::new(keys))),
+                            .children(command.keys.as_ref().map(|keys| key_caps(keys, cx))),
                     )
             })
             .collect();
@@ -646,6 +691,27 @@ impl Render for CommandPalette {
                                         .text_caption()
                                         .text_color(quiet)
                                         .child("Esc"),
+                                )
+                            })
+                            .when(!self.options.escape_hint, |this| {
+                                // An Enter cap at the end of the field, as the
+                                // original has: Enter runs the selected row.
+                                this.suffix(
+                                    div()
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .justify_center()
+                                        .size(px(20.))
+                                        .rounded(px(4.))
+                                        .border_1()
+                                        .border_color(line)
+                                        .bg(fill)
+                                        .child(
+                                            Icon::new(isonomic_ui::assets::IconName::Return)
+                                                .xsmall()
+                                                .text_color(quiet),
+                                        ),
                                 )
                             }),
                     ),

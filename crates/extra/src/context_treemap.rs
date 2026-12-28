@@ -275,6 +275,8 @@ impl RenderOnce for ContextTreemap {
                 } else {
                     color.blend(ink.opacity(0.35))
                 };
+                let wide = *total as f32 / scale * 660. >= 56.;
+                let roomy = |size: u32| wide && size as f32 / (*total).max(1) as f32 * 270. >= 34.;
                 let items: Vec<_> = self
                     .blocks
                     .iter()
@@ -331,24 +333,29 @@ impl RenderOnce for ContextTreemap {
                                     select(Some(&id), window, cx);
                                 }
                             })
-                            .child(
-                                div()
-                                    .text_body()
-                                    .truncate()
-                                    .text_color(text)
-                                    .child(block.label.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_caption()
-                                    .truncate()
-                                    .text_color(text.opacity(0.75))
-                                    .child(format!(
-                                        "{} \u{00b7} {}",
-                                        tokens_words(size),
-                                        block.kind
-                                    )),
-                            )
+                            // A tile too small to read stays blank rather
+                            // than showing a clipped "...": the map is about
+                            // 660 wide and 270 tall inside its frame.
+                            .when(roomy(size), |this| {
+                                this.child(
+                                    div()
+                                        .text_body()
+                                        .truncate()
+                                        .text_color(text)
+                                        .child(block.label.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_caption()
+                                        .truncate()
+                                        .text_color(text.opacity(0.75))
+                                        .child(format!(
+                                            "{} \u{00b7} {}",
+                                            tokens_words(size),
+                                            block.kind
+                                        )),
+                                )
+                            })
                     })
                     .collect();
                 v_flex()
@@ -613,24 +620,6 @@ impl RenderOnce for ContextTreemap {
                             .child(toggle("Now", false))
                             .child(toggle("After compaction", true)),
                     ),
-            )
-            .child(
-                h_flex()
-                    .flex_wrap()
-                    .gap_3()
-                    .text_caption()
-                    .text_color(quiet)
-                    .children(groups.iter().enumerate().map(|(gx, (kind, total))| {
-                        h_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .size(px(8.))
-                                    .rounded(px(2.))
-                                    .bg(palette[gx % palette.len()].opacity(0.5)),
-                            )
-                            .child(format!("{kind} {}", tokens_words(*total)))
-                    })),
             )
             .refine_style(&self.style)
     }

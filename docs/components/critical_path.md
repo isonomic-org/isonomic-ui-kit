@@ -162,6 +162,7 @@ fn tuned_run() -> impl IntoElement {
 | `on_change` | `Fn(&WhatIf, &mut Window, &mut App)` | none | Called after every edit and on reset. |
 | `format_duration` | `Fn(f64) -> String` | "3.4 s", "1m 42s" | Formats every duration shown. |
 | `CriticalLane::new` / `model` | `(id, name)` / text | none | One agent's lane, with an optional model line under its name. |
+| `CriticalLane::icon` | `isonomic_ui::assets::IconName` | none | The mark of the model or provider behind the lane, at the end of its name. |
 | `CriticalSpan::new` | `(id, name, lane, SpanKind, f64)` | none | One step and its duration in milliseconds. |
 | `SpanKind` | `Llm`, `Tool`, `Agent` | none | The bar's tint: model call, tool call or agent step. |
 | `CriticalSpan::after` | `IntoIterator<Item = impl Into<SharedString>>` | none | Ids this span depends on; it begins once every one of them is done. |

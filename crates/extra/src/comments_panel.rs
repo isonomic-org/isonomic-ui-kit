@@ -190,6 +190,9 @@ pub struct CommentsPanel {
     input: Entity<InputState>,
     focus: FocusHandle,
     feed: ScrollHandle,
+    /// The comment the keyboard was last on, so reaching a new one scrolls
+    /// it into view once.
+    keyed_row: Option<usize>,
     _ticker: Task<()>,
     _input_events: Subscription,
 }
@@ -233,6 +236,7 @@ impl CommentsPanel {
             input,
             focus: cx.focus_handle(),
             feed: ScrollHandle::new(),
+            keyed_row: None,
             _ticker: ticker,
             _input_events: input_events,
         }
@@ -418,6 +422,7 @@ impl Render for CommentsPanel {
                 })
         };
 
+        let mut keyed_row = None;
         let rows: Vec<_> = self
             .shown()
             .into_iter()
@@ -444,8 +449,16 @@ impl Render for CommentsPanel {
                         .into_any_element(),
                     None => div().child(comment.text.clone()).into_any_element(),
                 };
+                let run_focus = window
+                    .use_keyed_state(("comment-run-focus", ix), cx, |_, cx| cx.focus_handle())
+                    .read(cx)
+                    .clone();
+                if run_focus.is_focused(window) {
+                    keyed_row = Some(ix);
+                }
                 let run = edit.map(|_| match edit_state {
                     None => Button::new(("comment-run", ix))
+                        .track_focus(&run_focus)
                         .outline()
                         .icon(Icon::new(CatalogIcon::PlayFilledAlt).text_color(quiet))
                         .label("Run edit")
@@ -472,6 +485,9 @@ impl Render for CommentsPanel {
                     .use_keyed_state(("comment-resolve-focus", ix), cx, |_, cx| cx.focus_handle())
                     .read(cx)
                     .clone();
+                if resolve_focus.is_focused(window) {
+                    keyed_row = Some(ix);
+                }
                 let resolve_shown = resolve_focus.is_focused(window) || comment.resolved;
                 v_flex()
                     .id(("comment", ix))
@@ -550,6 +566,13 @@ impl Render for CommentsPanel {
                     .children(run.map(|run| h_flex().pl(px(28.)).pt_1().child(run)))
             })
             .collect();
+        // A comment the keyboard reaches below the fold scrolls into view.
+        if keyed_row != self.keyed_row {
+            self.keyed_row = keyed_row;
+            if let Some(ix) = keyed_row {
+                self.feed.scroll_to_item(ix);
+            }
+        }
         let empty = rows.is_empty();
         let typed = !self.input.read(cx).value().trim().is_empty();
         let me_tint = self.me.tint.unwrap_or(accent);

@@ -838,8 +838,9 @@ impl AgentFinder {
 
 /// A folder: a tab behind, a body and a flap, with its agent's mark on it.
 fn folder_art(size: f32, name: Option<&str>, cx: &App) -> impl IntoElement {
-    let blue = look::mix(cx.theme().info, white(), 0.42);
-    let deep = look::mix(cx.theme().info, white(), 0.18);
+    // Folders are blue, whatever the theme's info colour is.
+    let blue = look::mix(cx.theme().blue, white(), 0.42);
+    let deep = look::mix(cx.theme().blue, white(), 0.18);
     let unit = size / 64.;
     div()
         .relative()
@@ -886,7 +887,7 @@ fn folder_art(size: f32, name: Option<&str>, cx: &App) -> impl IntoElement {
                     this.child(pixel_mark(
                         ElementId::Name(format!("finder-mark-{size}-{name}").into()),
                         name,
-                        shade(cx.theme().info, 0.3),
+                        shade(cx.theme().blue, 0.3),
                         false,
                         true,
                         4. * unit,
@@ -1791,6 +1792,8 @@ impl Render for AgentFinder {
         if let Some(text) = self.refill.take() {
             search.update(cx, |field, cx| field.set_value(text, window, cx));
         }
+        let search_ring =
+            search.focus_handle(cx).is_focused(window) && window.last_input_was_keyboard();
         let theme = cx.theme().clone();
         let ink = theme.foreground;
         let text = look::ink::muted(cx);
@@ -1955,14 +1958,28 @@ impl Render for AgentFinder {
                     )),
             )
             .child(
-                div().flex_none().w(px(150.)).child(
-                    Input::new(&search)
-                        .id("finder-search")
-                        .small()
-                        .cleanable(true)
-                        .prefix(Icon::new(AssetIcon::Search).size(px(14.)).text_color(quiet))
-                        .aria_label("Search the run"),
-                ),
+                // A grey well rather than an outlined box; a ring shows only
+                // when the keyboard brought focus here.
+                div()
+                    .flex_none()
+                    .w(px(170.))
+                    .rounded(px(7.))
+                    .border_1()
+                    .border_color(if search_ring {
+                        cx.theme().ring
+                    } else {
+                        cx.theme().transparent
+                    })
+                    .bg(look::ink::wash_strong(cx))
+                    .child(
+                        Input::new(&search)
+                            .id("finder-search")
+                            .small()
+                            .appearance(false)
+                            .cleanable(true)
+                            .prefix(Icon::new(AssetIcon::Search).size(px(14.)).text_color(quiet))
+                            .aria_label("Search the run"),
+                    ),
             );
 
         // The path bar: every folder from the top to here.

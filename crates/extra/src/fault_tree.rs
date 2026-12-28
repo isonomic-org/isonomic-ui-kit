@@ -617,12 +617,8 @@ impl RenderOnce for FaultTree {
             .w_full()
             .max_w(px(720.))
             .gap_4()
-            .p_6()
-            .rounded(radius_lg)
-            .bg(paint.fill)
             .text_color(paint.ink)
             .text_body()
-            .shadow(resting_shadow(cx))
             .role(Role::Tree)
             .aria_label(self.title.clone())
             .on_key_down(move |event, _, cx| {

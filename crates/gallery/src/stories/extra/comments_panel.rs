@@ -23,6 +23,8 @@ const EDIT_FOR: Duration = Duration::from_millis(1800);
 pub struct CommentsPanelStory {
     panel: Entity<CommentsPanel>,
     last: SharedString,
+    /// How many times Close was asked for, so each press reads anew.
+    closes: usize,
     _edit: Option<Task<()>>,
     _events: Subscription,
 }
@@ -79,7 +81,13 @@ impl CommentsPanelStory {
                     CommentsPanelEvent::Added(comment) => format!("Posted: {}", comment.text()),
                     CommentsPanelEvent::Resolved(id, true) => format!("Resolved {id}"),
                     CommentsPanelEvent::Resolved(id, false) => format!("Opened {id} again"),
-                    CommentsPanelEvent::Close => "Close pressed".to_string(),
+                    CommentsPanelEvent::Close => {
+                        this.closes += 1;
+                        match this.closes {
+                            1 => "Close pressed".to_string(),
+                            n => format!("Close pressed {n} times"),
+                        }
+                    }
                     CommentsPanelEvent::RunEdit(comment) => {
                         let id = comment.id().clone();
                         this._edit = Some(cx.spawn(async move |_, cx| {
@@ -95,6 +103,7 @@ impl CommentsPanelStory {
             Self {
                 panel,
                 last: "Nothing yet".into(),
+                closes: 0,
                 _edit: None,
                 _events: events,
             }

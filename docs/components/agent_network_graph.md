@@ -1,8 +1,9 @@
 # Agent network graph
 
 A live map of a multi-agent system. Assistants, people and tools are the
-nodes, and each line between them carries the number of messages that
-passed along it. Lines carrying traffic right now are drawn in the accent
+nodes around the first one, the hub, which is drawn larger; each line
+between them grows thicker with the number of messages that passed along
+it. Lines carrying traffic right now are drawn in the accent
 colour, and nodes in trouble or waiting on someone take a warning or danger
 tone.
 
@@ -237,13 +238,15 @@ fn pinned_layout() -> impl IntoElement {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `AgentNetworkGraph::new` | `(impl Into<ElementId>, Vec<NetworkNode>, Vec<NetworkLink>)` | none | Creates the graph from its id, its nodes and its links. Pass the full lists on every render. |
-| `selected` | `Option<SharedString>` | `None` | The id of the picked node. Its lines come forward, the rest fade, and the footer lists who it talks to. |
+| `selected` | `Option<SharedString>` | `None` | The id of the picked node. Its lines come forward, the rest fade, and the drawing's description lists who it talks to. |
+| `title` | `impl Into<SharedString>` | `"Agent graph"` | The name in the header, beside the counts of agents and tools. |
 | `height` | `f32` | `340.` | Height of the drawing in pixels, never less than 160. |
 | `on_select` | `Fn(Option<&SharedString>, &mut Window, &mut App)` | none | Runs with the node that was clicked or stepped to, or `None` when the selection is cleared. |
 | `NetworkNode::new` | `(id, label, NetworkNodeKind)` | none | One node: `Agent`, `Person` or `Tool`. Each kind has its own icon, and tools get square corners. |
-| `NetworkNode::tone` | `Tone` | `Tone::Neutral` | The node's state, shown as a dot at its corner. |
+| `NetworkNode::tone` | `Tone` | `Tone::Neutral` | The node's state. Waiting and failed nodes get a dot at the corner; working shows in the lit lines. |
+| `NetworkNode::detail` | `impl Into<SharedString>` | none | A quiet line under the name, such as the model the node runs on. |
 | `NetworkNode::at` | `(f32, f32)` | ring layout | Pins the node at a spot from 0 to 1 across and down. |
-| `NetworkLink::new` | `(from, to, u32)` | none | A line between two node ids with its message count, drawn on the line. |
+| `NetworkLink::new` | `(from, to, u32)` | none | A line between two node ids with its message count, which sets the line's width. |
 | `NetworkLink::live` | none | not live | Marks the line as in use now, drawn in the accent colour. |
 
 The graph implements `Styled`, so width, margins and other layout styles
@@ -268,13 +271,13 @@ and describe their links.
 - The picked node is announced as selected.
 - The drawing is a labelled group, and clicking empty space clears the
   selection without being announced as a control.
-- State is not colour alone: the header counts nodes, links and messages,
-  and says how many lines are in use; the footer spells out the picked
-  node's neighbours.
+- State is not colour alone: the header is a status that counts nodes,
+  links and messages and says how many lines are in use; the drawing's
+  description spells out the picked node's neighbours.
 
 ## Motion
 
-- Picking a node fades the unrelated nodes, lines and message counts so
+- Picking a node fades the unrelated nodes and lines so
   its neighbourhood stands out.
 - Nodes darken briefly while pressed.
 - A light moves along the lines in use, in the direction of the messages.

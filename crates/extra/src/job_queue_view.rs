@@ -20,10 +20,10 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    PathBuilder, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder as _, px,
-    relative, size,
+    App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathBuilder, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, fill, point,
+    prelude::FluentBuilder as _, px, relative, size,
 };
 
 use crate::common::{Tone, resting_shadow};
@@ -325,6 +325,9 @@ impl RenderOnce for JobQueueView {
         let success = Tone::Success.color(cx);
         let danger = Tone::Danger.color(cx);
         let warning = theme.warning;
+        let theme_yellow = theme.yellow;
+        let violet = theme.magenta;
+        let info = theme.info;
         let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
 
         let paused = self.paused.unwrap_or(state.read(cx).paused);
@@ -472,6 +475,23 @@ impl RenderOnce for JobQueueView {
                 false,
             ));
 
+        // Each chip's actions hold a focus handle, so they show while the
+        // keyboard is on them as well as under the pointer.
+        let actions_focus: Vec<FocusHandle> = self
+            .jobs
+            .iter()
+            .map(|job| {
+                window
+                    .use_keyed_state(
+                        child_id(format!("actions-focus-{}", job.id)),
+                        cx,
+                        |_, cx| cx.focus_handle(),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+
         // The waiting jobs, as chips in the order they will be taken.
         let queue = v_flex()
             .w(px(236.))
@@ -525,7 +545,7 @@ impl RenderOnce for JobQueueView {
                 };
                 h_flex()
                     .id(child_id(format!("job-{}", job.id)))
-                    .group(group)
+                    .group(group.clone())
                     .gap_1p5()
                     .pl_2()
                     .pr_0p5()
@@ -558,8 +578,18 @@ impl RenderOnce for JobQueueView {
                             .text_color(quiet)
                             .child(waited_words(job.waited_secs)),
                     )
-                    .child(front)
-                    .child(cancel)
+                    // The actions stay out of sight until the chip is hovered
+                    // or the keyboard is on one of them.
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .track_focus(&actions_focus[ix])
+                            .when(!actions_focus[ix].contains_focused(window, cx), |this| {
+                                this.opacity(0.).group_hover(group, |this| this.opacity(1.))
+                            })
+                            .child(front)
+                            .child(cancel),
+                    )
             }));
 
         // The worker lanes, each with the job it is on.
@@ -629,7 +659,7 @@ impl RenderOnce for JobQueueView {
                                     .top_0()
                                     .bottom_0()
                                     .w(relative(progress))
-                                    .bg(ink.opacity(0.08)),
+                                    .bg(info.opacity(0.14)),
                             )
                             .child(
                                 Icon::new(IconName::Asterisk)
@@ -746,7 +776,7 @@ impl RenderOnce for JobQueueView {
                                 let x1 = x(i.min(n - 1));
                                 window.paint_quad(fill(
                                     Bounds::new(at(x0, 0.), size(px((x1 - x0).max(2.)), px(h))),
-                                    warning.opacity(0.08),
+                                    theme_yellow.opacity(0.1),
                                 ));
                             } else {
                                 i += 1;
@@ -779,7 +809,7 @@ impl RenderOnce for JobQueueView {
                         area.line_to(at(w, h));
                         area.close();
                         if let Ok(path) = area.build() {
-                            window.paint_path(path, ink.opacity(0.07));
+                            window.paint_path(path, violet.opacity(0.1));
                         }
                         let mut edge = PathBuilder::stroke(px(1.5));
                         edge.move_to(at(0., y(samples[0])));
@@ -787,13 +817,13 @@ impl RenderOnce for JobQueueView {
                             edge.line_to(at(x(i), y(*v)));
                         }
                         if let Ok(path) = edge.build() {
-                            window.paint_path(path, ink.opacity(0.7));
+                            window.paint_path(path, violet);
                         }
                         let end = at(w, y(samples[n - 1]));
                         window.paint_quad(
                             fill(
                                 Bounds::new(end - point(px(3.), px(3.)), size(px(6.), px(6.))),
-                                ink,
+                                violet,
                             )
                             .corner_radii(px(3.)),
                         );
