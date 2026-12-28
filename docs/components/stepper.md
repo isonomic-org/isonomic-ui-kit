@@ -280,7 +280,9 @@ fn partly_locked() -> impl IntoElement {
 `bars()` draws one thin bar to a step, filled up to and including the
 selected one, as a setup flow's sidebar shows how far along it is. The
 items' labels are not drawn; screen readers hear one progress indicator,
-"Step 2 of 5". The onboarding frame's step block uses it.
+"Step 2 of 5". With no items it draws nothing. Bars only show progress:
+`disabled` and `on_click` are ignored. The onboarding frame's step block
+uses it.
 
 ```rust
 use isonomic_ui::component::stepper::{Stepper, StepperItem};

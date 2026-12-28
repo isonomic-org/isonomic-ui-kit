@@ -13,13 +13,18 @@
 //! The parts:
 //! - [`window_options`]: the window, fixed at [`size::WINDOW`], centred,
 //!   with no title bar and a clear background behind the rounded corners.
+//!   A press on the sidebar or on a page's header strip drags the window,
+//!   as the kit's title bar does. There is no close button: the app closes
+//!   the window itself (`window.remove_window()`) when the person finishes
+//!   or declines, and binds its own quit key if it wants one.
 //! - [`OnboardingFrame`]: the window's surface, sidebar then page.
 //! - [`OnboardingSidebar`]: the sidebar, its art and, at its foot,
 //!   [`OnboardingSteps`]: a step label, the step's name, a line about it and
 //!   the kit [`Stepper`] drawn as bars.
 //! - [`OnboardingPage`]: a heading and its lead, the body, and the footer
-//!   with Back, a status line and Next, made by [`back_button`] and
-//!   [`next_button`].
+//!   with Back, a status line (muted, or in the danger colour with
+//!   [`OnboardingPage::status_error`]) and Next, made by [`back_button`]
+//!   and [`next_button`].
 //!
 //! What goes in a page's body is the kit's own: `Alert` for a note (info,
 //! warning or success, with a title), `Input` for a field, `GroupBox` or
@@ -33,10 +38,10 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, Bounds, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
+    prelude::FluentBuilder as _,
 };
 
 /// The frame's layout sizes, in the window's own points. Colours, text and
@@ -65,6 +70,10 @@ pub mod size {
     /// The room above and below a page's heading and lead.
     pub const HEADER_TOP: Pixels = px(40.);
     pub const HEADER_BOTTOM: Pixels = px(24.);
+    /// The room between a page's heading and its lead: less when the header
+    /// carries a list's tabs and search under them.
+    pub const TITLE_GAP: Pixels = px(10.);
+    pub const TITLE_GAP_LISTED: Pixels = px(6.);
     /// How wide a lead runs when there is no rule under the header.
     pub const LEAD_WIDTH: Pixels = px(568.);
     /// The room between the header and the body.
@@ -84,6 +93,10 @@ pub mod size {
 /// How the onboarding window opens: centred, fixed at [`size::WINDOW`],
 /// with no title bar. The background is clear, so the frame's rounded
 /// corners (the theme's window corner) show the desktop behind them.
+///
+/// The window is movable: a press on the sidebar or on a page's header
+/// strip drags it. Nothing draws a close button; the app closes the window
+/// with `window.remove_window()` when the flow ends or the person declines.
 pub fn window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -98,6 +111,40 @@ pub fn window_options(cx: &App) -> WindowOptions {
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     }
+}
+
+/// Lets a press on `this` itself drag the window once the pointer moves, as
+/// the kit's title bar does: the onboarding window has no title bar of its
+/// own. A control inside that took the press (a button, a field) prevents
+/// the default, and keeps its click.
+fn drags_window<E: InteractiveElement>(
+    this: E,
+    key: ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> E {
+    let should_move = window.use_keyed_state(key, cx, |_, _| false);
+    this.on_mouse_down_out(window.listener_for(&should_move, |state, _, _, _| {
+        *state = false;
+    }))
+    .on_mouse_down(
+        MouseButton::Left,
+        window.listener_for(&should_move, |state, _, window, _| {
+            *state = !window.default_prevented();
+        }),
+    )
+    .on_mouse_up(
+        MouseButton::Left,
+        window.listener_for(&should_move, |state, _, _, _| {
+            *state = false;
+        }),
+    )
+    .on_mouse_move(window.listener_for(&should_move, |state, _, window, _| {
+        if *state {
+            *state = false;
+            window.start_window_move();
+        }
+    }))
 }
 
 /// The window's surface: the sidebar, then the page, at the window's size,
@@ -155,6 +202,7 @@ impl RenderOnce for OnboardingFrame {
 /// The sidebar: [`size::SIDEBAR_WIDTH`] wide, the window's height, on the
 /// theme's sidebar colour with a hairline on its inner edge. Its children
 /// are the step's art, placed by the app; the step block sits at its foot.
+/// A press on it drags the window.
 #[derive(IntoElement)]
 pub struct OnboardingSidebar {
     style: StyleRefinement,
@@ -198,12 +246,13 @@ impl Styled for OnboardingSidebar {
 }
 
 impl RenderOnce for OnboardingSidebar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let surface = drags_window(div(), "onboarding-sidebar-drag".into(), window, cx);
         let theme = cx.theme();
         // GPUI clips to a rectangle, so the corners at the window's edge are
         // rounded here as well as on the frame.
         let corner = theme.window_radius;
-        div()
+        surface
             .relative()
             .flex_none()
             .w(size::SIDEBAR_WIDTH)
@@ -330,6 +379,7 @@ pub struct OnboardingPage {
     ruled: bool,
     back: Option<AnyElement>,
     status: Option<AnyElement>,
+    status_error: bool,
     next: Option<AnyElement>,
     children: Vec<AnyElement>,
 }
@@ -346,6 +396,7 @@ impl OnboardingPage {
             ruled: true,
             back: None,
             status: None,
+            status_error: false,
             next: None,
             children: Vec::new(),
         }
@@ -376,9 +427,20 @@ impl OnboardingPage {
         self
     }
 
-    /// A line between the footer's buttons, such as what went wrong.
+    /// A line between the footer's buttons, such as "Downloading 2 of 3",
+    /// in the muted text colour. For what went wrong, use
+    /// [`status_error`](Self::status_error).
     pub fn status(mut self, status: impl IntoElement) -> Self {
         self.status = Some(status.into_any_element());
+        self.status_error = false;
+        self
+    }
+
+    /// A line between the footer's buttons saying what went wrong, in the
+    /// theme's danger colour.
+    pub fn status_error(mut self, status: impl IntoElement) -> Self {
+        self.status = Some(status.into_any_element());
+        self.status_error = true;
         self
     }
 
@@ -402,13 +464,19 @@ impl Styled for OnboardingPage {
 }
 
 impl RenderOnce for OnboardingPage {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let header_drag = ElementId::NamedChild(self.id.clone().into(), "header-drag".into());
+        let header = drags_window(v_flex(), header_drag, window, cx);
         let theme = cx.theme();
         let corner = theme.window_radius;
         let listed = self.header_extra.is_some();
         let heading_id = ElementId::NamedChild(self.id.clone().into(), "heading".into());
         let titles = v_flex()
-            .gap(if listed { px(6.) } else { px(10.) })
+            .gap(if listed {
+                size::TITLE_GAP_LISTED
+            } else {
+                size::TITLE_GAP
+            })
             .child(
                 div()
                     .id(heading_id)
@@ -427,7 +495,8 @@ impl RenderOnce for OnboardingPage {
                         .child(lead),
                 )
             });
-        let header = v_flex()
+        // A press on the header strip, off its controls, drags the window.
+        let header = header
             .flex_none()
             .w_full()
             .px(size::PAGE_PAD)
@@ -470,7 +539,11 @@ impl RenderOnce for OnboardingPage {
                     .min_w_0()
                     .text_center()
                     .text_caption()
-                    .text_color(theme.danger)
+                    .text_color(if self.status_error {
+                        theme.danger
+                    } else {
+                        theme.muted_foreground
+                    })
                     .children(self.status),
             )
             .child(div().flex_none().children(self.next));

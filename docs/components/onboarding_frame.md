@@ -14,7 +14,11 @@ and the line under it `text_caption`. The window's corner is the theme's
 ## Parts
 
 - `window_options(cx)`: the window, 1280 by 800, centred, not resizable,
-  with no title bar and a clear background behind the rounded corners.
+  with no title bar and a clear background behind the rounded corners. It
+  is movable: a press on the sidebar or on a page's header strip (off its
+  controls) drags it, as the kit's title bar does. There is no close
+  button; the app closes the window with `window.remove_window()` when the
+  person finishes or declines, and binds its own quit key if it wants one.
 - `OnboardingFrame`: the window's surface. Put the sidebar and the page in
   it, or layers of your own over them.
 - `OnboardingSidebar`: 400 wide, on the theme's `sidebar` colour with a
@@ -25,7 +29,9 @@ and the line under it `text_caption`. The window's corner is the theme's
 - `OnboardingPage`: the heading and lead, what sits under them (a list's
   tabs and search, with `header_extra`), the body, which scrolls, and the
   footer. `ruled(false)` drops the rule under the header and keeps the lead
-  to a narrower column.
+  to a narrower column. The footer's `status` line is muted, for progress
+  such as "Downloading 2 of 3"; `status_error` draws it in the danger
+  colour, for what went wrong.
 - `back_button` and `next_button`: the footer's two buttons, kit buttons at
   the footer's height with their arrows.
 
@@ -100,7 +106,7 @@ fn options(cx: &App) -> WindowOptions {
 }
 ```
 
-### A page with no rule and a status line
+### A page with no rule and an error line
 
 ```rust
 use isonomic_ui::*;
@@ -113,7 +119,7 @@ fn finish(trouble: Option<SharedString>) -> impl IntoElement {
         .back(back_button("onboarding-back", "Previous step"))
         .next(next_button("onboarding-open", "Open the app"));
     match trouble {
-        Some(said) => page.status(said),
+        Some(said) => page.status_error(said),
         None => page,
     }
 }

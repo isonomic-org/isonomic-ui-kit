@@ -210,7 +210,7 @@ impl Render for OnboardingFrameStory {
         let picked = self.picked.iter().filter(|on| **on).count();
         let status: SharedString = format!("{picked} chosen").into();
         if self.step == 1 && picked == 0 {
-            page = page.status("Choose at least one model, or skip this step.");
+            page = page.status_error("Choose at least one model, or skip this step.");
         }
         let body = self.body(cx);
         v_flex()

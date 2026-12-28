@@ -25,8 +25,12 @@ fn bar_height(size: Size) -> Pixels {
 }
 
 /// What a screen reader hears for a [`Stepper::bars`] stepper: `Step 2 of 5`.
+/// With no steps there is nothing to say, and the stepper draws nothing.
 pub fn spoken_step(step: usize, total: usize) -> String {
-    format!("Step {} of {}", (step + 1).min(total.max(1)), total.max(1))
+    if total == 0 {
+        return String::new();
+    }
+    format!("Step {} of {}", (step + 1).min(total), total)
 }
 
 /// A step-by-step progress for users to navigate through a series of steps or stages.
@@ -104,7 +108,10 @@ impl Stepper {
     /// selected step is filled in the text colour, the rest are faint marks.
     /// The items' own labels are not drawn; screen readers hear the stepper
     /// as one progress indicator, "Step 2 of 5". Bars are 6px high, 4px when
-    /// small and 8px when large.
+    /// small and 8px when large. With no items nothing is drawn.
+    ///
+    /// Bars only show progress: [`disabled`](Self::disabled) and
+    /// [`on_click`](Self::on_click) are ignored, and a bar cannot be pressed.
     pub fn bars(mut self) -> Self {
         self.bars = true;
         self
@@ -144,6 +151,9 @@ impl Styled for Stepper {
 impl Stepper {
     fn render_bars(self, cx: &App) -> AnyElement {
         let total = self.items.len();
+        if total == 0 {
+            return gpui::Empty.into_any_element();
+        }
         let height = bar_height(self.size);
         let filled = cx.theme().foreground;
         let empty = look::ink::faint_mark(cx);
