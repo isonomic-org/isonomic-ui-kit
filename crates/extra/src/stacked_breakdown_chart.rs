@@ -786,7 +786,7 @@ impl RenderOnce for StackedBreakdownChart {
                             .mx(px(-4.))
                             .px_1()
                             .rounded(px(4.))
-                            .when(pointed == Some(column), |this| this.bg(chip).font_medium())
+                            .when(pointed == Some(column), |this| this.bg(chip))
                             .child(swatch(colors[column]))
                             .child(
                                 div()

@@ -1426,11 +1426,30 @@ impl DeepResearchProgress {
                                                         };
                                                         let (lit, held) =
                                                             (ring(blue.opacity(0.55)), ring(blue));
+                                                        // A Tab stop of its own, so Enter and
+                                                        // Space open the source too.
+                                                        let cite_focus = window
+                                                            .use_keyed_state(
+                                                                self.key(format!(
+                                                                    "cite-focus-{}-{}",
+                                                                    section.id, source.id
+                                                                )),
+                                                                cx,
+                                                                |_, cx| {
+                                                                    cx.focus_handle().tab_stop(true)
+                                                                },
+                                                            )
+                                                            .read(cx)
+                                                            .clone();
+                                                        let cite_ring = cite_focus
+                                                            .is_focused(window)
+                                                            && window.last_input_was_keyboard();
                                                         div()
                                                             .id(self.key(format!(
                                                                 "cite-tile-{}-{}",
                                                                 section.id, source.id
                                                             )))
+                                                            .track_focus(&cite_focus)
                                                             .role(Role::Link)
                                                             .aria_label(format!(
                                                                 "Show {}",
@@ -1467,6 +1486,9 @@ impl DeepResearchProgress {
                                                                 spread_radius: px(1.5),
                                                                 inset: false,
                                                             }])
+                                                            .when(cite_ring, |this| {
+                                                                this.focus_ring_style(window, cx)
+                                                            })
                                                             .child(tile(source, 18., cx))
                                                     },
                                                 ))

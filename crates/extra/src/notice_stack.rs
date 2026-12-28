@@ -16,10 +16,10 @@ use isonomic_ui::component::{
     h_flex, press_fills, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Div, ElementId, Hsla,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Div, ElementId, FocusHandle,
+    Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -243,6 +243,7 @@ fn notice_card(
     notice: Notice,
     with_art: bool,
     look: Look,
+    dismiss_focus: &FocusHandle,
     on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Div {
@@ -291,6 +292,7 @@ fn notice_card(
                         .xsmall()
                         .icon(IconName::Close)
                         .accessibility_label(format!("Dismiss {}", notice.title))
+                        .track_focus(dismiss_focus)
                         .on_click(on_dismiss),
                 ),
         )
@@ -359,15 +361,49 @@ impl RenderOnce for NoticeStack {
         let behind = visible.len() - 1;
         let expanded = expanded && behind > 0;
 
+        // Each card's close button, so focus can move on to the next card's
+        // when one is dismissed from the keyboard.
+        let dismiss_focus: Rc<Vec<FocusHandle>> = Rc::new(
+            visible
+                .iter()
+                .map(|notice| {
+                    window
+                        .use_keyed_state(
+                            ElementId::NamedChild(
+                                Arc::new(self.id.clone()),
+                                format!("dismiss-focus-{}", notice.id).into(),
+                            ),
+                            cx,
+                            |_, cx| cx.focus_handle(),
+                        )
+                        .read(cx)
+                        .clone()
+                })
+                .collect(),
+        );
         let on_dismiss = self.on_dismiss;
-        let dismiss = |id: SharedString| {
+        let dismiss = |ix: usize, id: SharedString| {
             let state = state.clone();
             let on_dismiss = on_dismiss.clone();
+            let handles = dismiss_focus.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                let had_focus = handles[ix].is_focused(window);
                 state.update(cx, |state, cx| {
                     state.dismissed.push(id.clone());
+                    // With one notice left there is nothing to lay out.
+                    if handles.len() <= 2 {
+                        state.expanded = false;
+                    }
                     cx.notify();
                 });
+                // The card after it, or else the one before, takes focus.
+                if had_focus
+                    && let Some(next) = handles
+                        .get(ix + 1)
+                        .or_else(|| ix.checked_sub(1).and_then(|ix| handles.get(ix)))
+                {
+                    window.focus(next, cx);
+                }
                 if let Some(on_dismiss) = &on_dismiss {
                     on_dismiss(&id, window, cx);
                 }
@@ -391,13 +427,16 @@ impl RenderOnce for NoticeStack {
                 if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
                     return;
                 }
+                // Only a stack with notices behind its front one is laid out;
+                // the control that lays it out again then takes focus.
                 let changed = state.update(cx, |state, cx| {
                     let was = state.expanded;
                     state.expanded = false;
-                    if was {
+                    let changed = was && behind > 0;
+                    if changed {
                         cx.notify();
                     }
-                    was
+                    changed
                 });
                 if changed {
                     window.focus(&toggle_focus, cx);
@@ -415,8 +454,16 @@ impl RenderOnce for NoticeStack {
             // Every notice in full, each with its own controls, and a way
             // to stack them again.
             let cards = visible.into_iter().enumerate().map(|(ix, notice)| {
-                let on_dismiss = dismiss(notice.id.clone());
-                notice_card(&self.id, notice, ix == 0, look, on_dismiss, cx)
+                let on_dismiss = dismiss(ix, notice.id.clone());
+                notice_card(
+                    &self.id,
+                    notice,
+                    ix == 0,
+                    look,
+                    &dismiss_focus[ix],
+                    on_dismiss,
+                    cx,
+                )
             });
             return root
                 .child(
@@ -495,9 +542,18 @@ impl RenderOnce for NoticeStack {
         });
 
         let front_id = front.id.clone();
-        let on_front_dismiss = dismiss(front.id.clone());
+        let on_front_dismiss = dismiss(0, front.id.clone());
         // The front card takes the pointer where it covers the edges.
-        let card = notice_card(&self.id, front, true, look, on_front_dismiss, cx).occlude();
+        let card = notice_card(
+            &self.id,
+            front,
+            true,
+            look,
+            &dismiss_focus[0],
+            on_front_dismiss,
+            cx,
+        )
+        .occlude();
         // A notice that has just come to the front rises into place.
         let card = if animate {
             card.with_animation(
