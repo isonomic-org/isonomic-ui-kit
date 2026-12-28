@@ -183,7 +183,7 @@ pub fn key_move(
 fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isonomic_ui::Div {
     let strong = look::ink::strong(cx);
     let subtle = cx.theme().foreground.opacity(0.5);
-    let small = |this: isonomic_ui::Div| this.text_size(px(11.)).line_height(px(14.));
+    let small = |this: isonomic_ui::Div| this.text_badge().font_normal();
     let hours = format!("{}h", s.hours);
     let last = s.share.map(|n| format!("{n}%"));
     v_flex()
@@ -192,8 +192,7 @@ fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isono
         .child(
             h_flex()
                 .gap_1p5()
-                .text_size(px(12.))
-                .line_height(px(15.))
+                .text_caption()
                 .children(
                     s.icon
                         .map(|icon| Icon::new(icon).xsmall().text_color(subtle)),
@@ -543,9 +542,7 @@ impl RenderOnce for RunScheduleBoard {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(11.5))
-                                .line_height(px(14.))
-                                .font_medium()
+                                .text_badge()
                                 .text_color(subtle)
                                 .child("To schedule"),
                         )
@@ -554,9 +551,7 @@ impl RenderOnce for RunScheduleBoard {
                                 .px_1p5()
                                 .rounded(radius)
                                 .bg(info.opacity(0.06))
-                                .text_size(px(11.))
-                                .line_height(px(16.))
-                                .font_medium()
+                                .text_badge()
                                 .text_color(info)
                                 .child(waiting_count.to_string()),
                         ),
@@ -566,8 +561,7 @@ impl RenderOnce for RunScheduleBoard {
                         div()
                             .px_2()
                             .py_1()
-                            .text_size(px(12.))
-                            .line_height(px(15.))
+                            .text_caption()
                             .text_color(faint)
                             .child("Everything's scheduled"),
                     )
@@ -687,20 +681,11 @@ impl RenderOnce for RunScheduleBoard {
                             .child(
                                 h_flex()
                                     .gap_1p5()
-                                    .child(
-                                        div()
-                                            .text_size(px(10.))
-                                            .line_height(px(12.))
-                                            .font_medium()
-                                            .text_color(subtle)
-                                            .child(short),
-                                    )
+                                    .child(div().text_eyebrow().text_color(subtle).child(short))
                                     .child(div().flex_1())
                                     .child(
                                         div()
-                                            .text_size(px(12.))
-                                            .line_height(px(15.))
-                                            .font_medium()
+                                            .text_label_small()
                                             .text_color(if over { danger } else { body })
                                             .child(format!("{load} of {}h", self.cap)),
                                     ),
@@ -740,8 +725,8 @@ impl RenderOnce for RunScheduleBoard {
                 div()
                     .h(px(ROW))
                     .pr_2()
-                    .text_size(px(11.))
-                    .line_height(px(14.))
+                    .text_badge()
+                    .font_normal()
                     .text_right()
                     .text_color(faint)
                     .child(hour_words(hour))
@@ -769,22 +754,10 @@ impl RenderOnce for RunScheduleBoard {
                         .bg(tray)
                         .border(px(0.5))
                         .border_color(hairline)
-                        .child(
-                            div()
-                                .text_size(px(10.))
-                                .line_height(px(12.))
-                                .font_medium()
-                                .text_color(subtle)
-                                .child(short),
+                        .child(div().text_eyebrow().text_color(subtle).child(short))
+                        .children(
+                            rest.map(|rest| div().text_label().text_color(strong).child(rest)),
                         )
-                        .children(rest.map(|rest| {
-                            div()
-                                .text_size(px(13.))
-                                .line_height(px(16.))
-                                .font_medium()
-                                .text_color(strong)
-                                .child(rest)
-                        }))
                 }));
             let mut rows = Vec::new();
             for &start in starts.iter() {
@@ -793,8 +766,8 @@ impl RenderOnce for RunScheduleBoard {
                     .flex_none()
                     .pt_1()
                     .pr_1()
-                    .text_size(px(11.))
-                    .line_height(px(14.))
+                    .text_badge()
+                    .font_normal()
                     .text_right()
                     .text_color(faint)
                     .child(format!("{start:02}:00"));
@@ -913,9 +886,7 @@ impl RenderOnce for RunScheduleBoard {
                 .h(px(24.))
                 .px_2()
                 .rounded(radius)
-                .text_size(px(12.))
-                .line_height(px(15.))
-                .font_medium()
+                .text_label_small()
                 .when(selected, |this| {
                     this.bg(card).text_color(strong).shadow(resting.clone())
                 })
@@ -995,26 +966,19 @@ impl RenderOnce for RunScheduleBoard {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(15.))
-                            .line_height(px(19.))
-                            .font_medium()
+                            .text_title()
                             .text_color(strong)
                             .child(self.title.clone()),
                     )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(12.))
-                            .line_height(px(15.))
-                            .text_color(subtle)
-                            .child(match self.session_hours {
-                                Some(length) => format!("{length}-hour sessions"),
-                                None => format!(
-                                    "{placed} of {total} hours placed, at most {}h a day",
-                                    self.cap
-                                ),
-                            }),
-                    ),
+                    .child(div().truncate().text_caption().text_color(subtle).child(
+                        match self.session_hours {
+                            Some(length) => format!("{length}-hour sessions"),
+                            None => format!(
+                                "{placed} of {total} hours placed, at most {}h a day",
+                                self.cap
+                            ),
+                        },
+                    )),
             )
             .when(!agents.is_empty(), |this| {
                 this.child(
@@ -1028,17 +992,12 @@ impl RenderOnce for RunScheduleBoard {
                         .children(agents),
                 )
             })
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(12.))
-                    .line_height(px(15.))
-                    .text_color(subtle)
-                    .child(match self.sessions.len() {
-                        1 => "1 task".to_string(),
-                        n => format!("{n} tasks"),
-                    }),
-            )
+            .child(div().flex_none().text_caption().text_color(subtle).child(
+                match self.sessions.len() {
+                    1 => "1 task".to_string(),
+                    n => format!("{n} tasks"),
+                },
+            ))
             .child(switch);
 
         v_flex()

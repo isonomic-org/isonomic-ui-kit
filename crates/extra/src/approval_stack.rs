@@ -1064,7 +1064,6 @@ impl RenderOnce for ApprovalStack {
                                 .overflow_hidden()
                                 .font_family(theme_mono(cx))
                                 .text_body()
-                                .line_height(px(18.))
                                 .child(
                                     div()
                                         .px_2p5()

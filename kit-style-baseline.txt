@@ -107,7 +107,6 @@ pointer-cursor 3 crates/extra/src/agent_issue_stack.rs
 raw-text-size 2 crates/extra/src/agent_loop.rs
 pointer-cursor 3 crates/extra/src/agent_loop.rs
 pointer-cursor 2 crates/extra/src/agent_message_stream.rs
-raw-text-size 2 crates/extra/src/agent_metro_map.rs
 pointer-cursor 2 crates/extra/src/agent_metro_map.rs
 fixed-corner 1 crates/extra/src/agent_network_graph.rs
 pointer-cursor 1 crates/extra/src/agent_network_graph.rs
@@ -133,7 +132,6 @@ raw-text-size 5 crates/extra/src/app_directory.rs
 raw-font-weight 5 crates/extra/src/app_directory.rs
 pointer-cursor 1 crates/extra/src/app_directory.rs
 raw-text-size 3 crates/extra/src/approval_card.rs
-raw-text-size 1 crates/extra/src/approval_stack.rs
 pointer-cursor 1 crates/extra/src/approval_stack.rs
 raw-text-size 5 crates/extra/src/artifact_panel.rs
 pointer-cursor 1 crates/extra/src/assignment_board.rs
@@ -149,7 +147,7 @@ raw-font-weight 1 crates/extra/src/chat_thread.rs
 fixed-corner 1 crates/extra/src/chat_thread.rs
 fixed-corner 1 crates/extra/src/checkpoint_timeline.rs
 pointer-cursor 1 crates/extra/src/checkpoint_timeline.rs
-fixed-colour 3 crates/extra/src/client_context.rs
+fixed-colour 1 crates/extra/src/client_context.rs
 raw-text-size 9 crates/extra/src/client_context.rs
 raw-font-weight 11 crates/extra/src/client_context.rs
 pointer-cursor 5 crates/extra/src/client_context.rs
@@ -276,8 +274,6 @@ fixed-corner 2 crates/extra/src/notice_stack.rs
 pointer-cursor 2 crates/extra/src/notice_stack.rs
 raw-text-size 4 crates/extra/src/onboarding_checklist.rs
 pointer-cursor 1 crates/extra/src/onboarding_checklist.rs
-raw-text-size 7 crates/extra/src/option_tree.rs
-pointer-cursor 3 crates/extra/src/option_tree.rs
 pointer-cursor 1 crates/extra/src/path_breadcrumb.rs
 pointer-cursor 1 crates/extra/src/period_picker.rs
 raw-text-size 2 crates/extra/src/permission_prompt.rs
@@ -329,7 +325,6 @@ raw-text-size 4 crates/extra/src/review_queue_workspace.rs
 pointer-cursor 2 crates/extra/src/review_queue_workspace.rs
 pointer-cursor 4 crates/extra/src/run_control_composer.rs
 pointer-cursor 3 crates/extra/src/run_monitor_card.rs
-raw-text-size 29 crates/extra/src/run_schedule_board.rs
 pointer-cursor 1 crates/extra/src/run_schedule_board.rs
 raw-text-size 8 crates/extra/src/run_status_bar.rs
 fixed-corner 1 crates/extra/src/run_steering_panel.rs

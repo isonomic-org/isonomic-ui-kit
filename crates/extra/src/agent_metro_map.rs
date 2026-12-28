@@ -1003,8 +1003,7 @@ impl RenderOnce for AgentMetroMap {
                         .px_1()
                         .rounded(corner::sm(cx))
                         .bg(card_bg)
-                        .text_size(px(13.))
-                        .line_height(px(LABEL_H))
+                        .text_body()
                         .text_center()
                         .truncate()
                         // Names sit quietly beside the lines, as the original

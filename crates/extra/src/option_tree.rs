@@ -12,6 +12,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
@@ -329,12 +330,7 @@ fn node(
         .flex_1()
         .min_w_0()
         .gap_0p5()
-        .child(
-            div()
-                .text_label()
-                .line_height(px(20.))
-                .child(branch.label.clone()),
-        )
+        .child(div().text_label().child(branch.label.clone()))
         .when(top && branch.recommended, |this| {
             this.child(
                 div()
@@ -347,7 +343,6 @@ fn node(
             div()
                 .text_caption()
                 .text_color(paint.quiet)
-                .line_height(px(17.))
                 .child(branch.detail.clone()),
         )
         .children(branch.risk_note.clone().zip(flag).map(|(note, color)| {
@@ -358,7 +353,6 @@ fn node(
                     .rounded(corner::sm(cx))
                     .bg(color.opacity(0.13))
                     .text_caption()
-                    .line_height(px(18.))
                     .text_color(color)
                     .child(note),
             )
@@ -408,7 +402,7 @@ fn node(
                     .role(Role::Button)
                     .aria_selected(root_chosen)
                     .bg(wash)
-                    .cursor_pointer()
+                    .pressable(true)
                     .press_tint_on(wash, cx)
                     .key_stop(cx)
                     .on_click(move |_, window, cx| {
@@ -428,7 +422,7 @@ fn node(
                         .px(px(11.))
                         .py(px(9.))
                 })
-                .cursor_pointer()
+                .pressable(true)
                 .press_tint_on(paint.fill, cx)
                 .key_stop(cx)
                 .on_click(move |_, window, cx| {
@@ -551,7 +545,7 @@ impl RenderOnce for OptionTree {
                 .bg(paint.fill)
                 .role(Role::Button)
                 .aria_label("Other, none of these")
-                .cursor_pointer()
+                .pressable(true)
                 .press_tint_on(paint.fill, cx)
                 .key_stop(cx)
                 .on_click(move |_, window, cx| other(window, cx))
@@ -571,7 +565,6 @@ impl RenderOnce for OptionTree {
                 .child(
                     div()
                         .text_label()
-                        .line_height(px(20.))
                         .text_color(paint.quiet)
                         .child("Other\u{2026}"),
                 );
@@ -611,19 +604,12 @@ impl RenderOnce for OptionTree {
                             })),
                     )
             }))
-            .child(
-                div()
-                    .text_title()
-                    .line_height(px(21.))
-                    .child(self.question.clone()),
+            .child(div().text_title().child(self.question.clone()))
+            .children(
+                self.detail
+                    .clone()
+                    .map(|detail| div().text_caption().text_color(paint.quiet).child(detail)),
             )
-            .children(self.detail.clone().map(|detail| {
-                div()
-                    .text_caption()
-                    .line_height(px(17.))
-                    .text_color(paint.quiet)
-                    .child(detail)
-            }))
             .when(flagged > 0, |this| {
                 this.child(
                     div().flex().child(
@@ -632,7 +618,6 @@ impl RenderOnce for OptionTree {
                             .rounded(corner::sm(cx))
                             .bg(paint.danger.opacity(0.12))
                             .text_caption()
-                            .line_height(px(18.))
                             .text_color(paint.danger)
                             .child(match flagged {
                                 1 => "High risk on 1 way".to_string(),
