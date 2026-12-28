@@ -274,3 +274,22 @@ fn partly_locked() -> impl IntoElement {
     ])
 }
 ```
+
+### Bars
+
+`bars()` draws one thin bar to a step, filled up to and including the
+selected one, as a setup flow's sidebar shows how far along it is. The
+items' labels are not drawn; screen readers hear one progress indicator,
+"Step 2 of 5". The onboarding frame's step block uses it.
+
+```rust
+use isonomic_ui::component::stepper::{Stepper, StepperItem};
+use isonomic_ui::*;
+
+fn setup_progress(step: usize) -> impl IntoElement {
+    Stepper::new("setup-bars")
+        .bars()
+        .selected_index(step)
+        .items((0..5).map(|_| StepperItem::new()))
+}
+```
