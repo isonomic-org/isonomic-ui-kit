@@ -107,6 +107,19 @@ impl Render for StepperStory {
                 ),
             )
             .child(
+                section("Bars").w(px(320.)).v_flex().child(
+                    Stepper::new("stepper-bars")
+                        .bars()
+                        .with_size(self.size)
+                        .selected_index(self.stepper0_step)
+                        .items([
+                            StepperItem::new().child("Step 1"),
+                            StepperItem::new().child("Step 2"),
+                            StepperItem::new().child("Step 3"),
+                        ]),
+                ),
+            )
+            .child(
                 section("Icon Stepper").w(px(480.)).v_flex().child(
                     Stepper::new("stepper1")
                         .w_full()
