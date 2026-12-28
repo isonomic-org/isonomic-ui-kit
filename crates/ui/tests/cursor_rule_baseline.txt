@@ -35,9 +35,11 @@ cursor 1 extra/src/agent_fleet.rs::render  # a press on the background closes th
 cursor 1 extra/src/agent_fleet.rs::render_window  # the press only stops propagation, so the background does not close the window
 cursor 1 extra/src/card.rs::render  # a Pressable inside the surface helper, which sets the hand
 cursor 1 extra/src/comments_panel.rs::render  # the run control is a Button, built in a match the scan cannot follow
+cursor 1 extra/src/onboarding_frame.rs::drags_window  # the press only starts a window move from the sidebar or header strip; a drag area shows the arrow
 cursor 1 extra/src/toast_queue.rs::render  # open: a press starts a swipe; the toast could show the open hand
 cursor 1 fps/src/monitor.rs::render  # the developer HUD; a click toggles compact mode
 cursor 1 gallery/src/stories/data_table_story.rs::render_tr  # the story's row; the table adds the cursor and states to the row it returns
+cursor 2 gallery/src/stories/extra/onboarding_frame.rs::render  # the presses are on kit Buttons (back, next), which set the hand
 cursor 1 gallery/src/title_bar.rs::render  # the press only stops propagation, so the bar is not dragged
 hover 1 base/src/tree.rs::render  # headless: the row content from render_item (a ListItem) draws hover and press
 hover 1 component/src/list/list.rs::render_list_item  # the row is a ListItem, which draws hover and press
