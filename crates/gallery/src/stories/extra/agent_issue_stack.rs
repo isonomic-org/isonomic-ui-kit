@@ -6,10 +6,10 @@
 use crate::Story;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::component::tab::{Tab, TabBar};
-use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, press_fills, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Subscription, Window, div, px,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px, transparent_black,
 };
 use isonomic_ui_extra::agent_issue_stack::{
     AgentIssueStack, IssueOwner, IssuePriority, IssueStackEvent, IssueStackVariant, StackIssue,
@@ -122,6 +122,8 @@ impl Story for AgentIssueStackStory {
 
 impl Render for AgentIssueStackStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Each look darkens a little while held, the picked one too.
+        let (_, held) = press_fills(transparent_black(), cx);
         v_flex()
             .gap_3()
             .items_center()
@@ -140,8 +142,8 @@ impl Render for AgentIssueStackStory {
                             .update(cx, |stack, cx| stack.set_variant(variant, cx));
                         cx.notify();
                     }))
-                    .child(Tab::new().label("Stack"))
-                    .child(Tab::new().label("Cycle")),
+                    .child(Tab::new().label("Stack").active(move |s| s.bg(held)))
+                    .child(Tab::new().label("Cycle").active(move |s| s.bg(held))),
             )
             .child(div().w(px(360.)).child(self.stack.clone()))
             .child(
