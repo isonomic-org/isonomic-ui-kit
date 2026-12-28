@@ -31,8 +31,6 @@ fixed-colour 1 crates/base/src/text/style.rs
 raw-text-size 2 crates/component/src/accordion.rs
 fixed-colour 8 crates/component/src/alert.rs
 raw-text-size 2 crates/component/src/app_bar.rs
-fixed-colour 3 crates/component/src/app_rail.rs
-raw-text-size 2 crates/component/src/app_rail.rs
 fixed-colour 3 crates/component/src/attachment.rs
 raw-text-size 3 crates/component/src/attachment.rs
 pointer-cursor 1 crates/component/src/audio_player/view.rs
