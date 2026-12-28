@@ -688,7 +688,7 @@ impl PricingPlans {
                         .child(
                             h_flex()
                                 .gap_1()
-                                .text_size(px(9.5))
+                                .text_eyebrow()
                                 .text_color(look::ink::muted(cx))
                                 .child(if open { "Hide details" } else { "Show details" })
                                 .child(

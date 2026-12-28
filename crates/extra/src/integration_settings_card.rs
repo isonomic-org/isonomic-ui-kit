@@ -16,7 +16,7 @@ use std::{
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{self, corner};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -301,7 +301,8 @@ impl Render for IntegrationSettingsCard {
         // that puts the caret in it.
         let site_focused = self.site.read(cx).focus_handle(cx).is_focused(window);
         let ring = theme.ring;
-        let (_, site_held_fill) = press_fills(isonomic_ui::transparent_black(), cx);
+        // Held over a clear fill: the press wash, washed once more.
+        let (site_held_fill, _) = press_fills(look::ink::wash_strong(cx), cx);
         let site_empty = self.values.site.trim().is_empty();
         let dirty = self.dirty();
         let this = cx.entity();

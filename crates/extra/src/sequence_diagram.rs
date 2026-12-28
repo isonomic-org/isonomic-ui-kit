@@ -16,6 +16,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
@@ -376,7 +377,7 @@ impl RenderOnce for SequenceDiagram {
                             .rounded(radius)
                             .shadow(look::surface::resting(cx))
                             .bg(head_fill)
-                            .cursor_pointer()
+                            .pressable(true)
                             .press_tint_on(head_fill, cx)
                             .key_stop(cx)
                             .on_click(move |_, _, cx| {
@@ -428,7 +429,7 @@ impl RenderOnce for SequenceDiagram {
                     .w(px(180.))
                     .flex()
                     .justify_center()
-                    .cursor_pointer()
+                    .pressable(true)
                     .group("message")
                     .press_tint(cx)
                     .rounded(corner::md(cx))

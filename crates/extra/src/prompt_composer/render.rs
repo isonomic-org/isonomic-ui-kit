@@ -195,7 +195,7 @@ impl Render for PromptComposer {
                                 .gap_2()
                                 .child(
                                     div()
-                                        .when(comfortable, |d| d.text_size(px(COMFORTABLE_TEXT)))
+                                        .when(comfortable, |d| d.text_body_large())
                                         .child("Connect apps"),
                                 )
                                 .child(h_flex().gap_1().children(marks.into_iter().map(|mark| {
@@ -478,7 +478,7 @@ impl Render for PromptComposer {
                             // 20 px line so the empty composer stays 96 high.
                             .map(|t| {
                                 if comfortable {
-                                    t.text_size(px(COMFORTABLE_TEXT)).line_height(px(20.))
+                                    t.text_body_large()
                                 } else {
                                     t.small()
                                 }
