@@ -317,6 +317,8 @@ pub struct MemoryManagerPanel {
     bare: bool,
     /// Whether the search field and scope tabs show.
     show_toolbar: bool,
+    /// Whether the search has opened from its icon into a field.
+    search_open: bool,
     /// Whether the footer line under the list shows.
     show_footer: bool,
     /// The field a new memory is typed into, while it is open.
@@ -349,9 +351,15 @@ impl MemoryManagerPanel {
     /// Create a panel for these items.
     pub fn new(items: Vec<MemoryItem>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
-        let search_events = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
+        let search_events = cx.subscribe(&search, |this, state, event: &InputEvent, cx| {
+            match event {
+                InputEvent::Change => cx.notify(),
+                // An empty search folds back into its icon when left.
+                InputEvent::Blur if state.read(cx).value().is_empty() => {
+                    this.search_open = false;
+                    cx.notify();
+                }
+                _ => {}
             }
         });
         Self {
@@ -367,6 +375,7 @@ impl MemoryManagerPanel {
             show_add: true,
             bare: false,
             show_toolbar: true,
+            search_open: false,
             show_footer: true,
             adding: None,
             add_focus: cx.focus_handle().tab_stop(true),
@@ -1276,6 +1285,7 @@ impl Render for MemoryManagerPanel {
                 .child(
                     Switch::new("memory-in-use")
                         .small()
+                        .color(cx.theme().info)
                         .checked(in_use)
                         .accessibility_label("Use memory")
                         .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -1299,13 +1309,38 @@ impl Render for MemoryManagerPanel {
                 .children(switch);
             (Some(head), None)
         };
+        let search_open = self.search_open || !self.search.read(cx).value().is_empty();
         let search = self.show_toolbar.then(|| {
-            div().flex_1().min_w(px(140.)).child(
-                Input::new(&self.search)
-                    .small()
-                    .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
-                    .cleanable(true),
-            )
+            if search_open {
+                div()
+                    .flex_1()
+                    .min_w(px(140.))
+                    .child(
+                        Input::new(&self.search)
+                            .small()
+                            .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
+                            .cleanable(true),
+                    )
+                    .into_any_element()
+            } else {
+                h_flex()
+                    .flex_1()
+                    .justify_end()
+                    .child(
+                        Button::new("memory-search-open")
+                            .ghost()
+                            .small()
+                            .icon(IconName::Search)
+                            .accessibility_label("Search")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.search_open = true;
+                                this.search
+                                    .update(cx, |search, cx| search.focus(window, cx));
+                                cx.notify();
+                            })),
+                    )
+                    .into_any_element()
+            }
         });
         let scope_tabs = scope_tabs.filter(|_| self.show_toolbar);
         let toolbar =

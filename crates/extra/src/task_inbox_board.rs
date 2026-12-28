@@ -8,6 +8,7 @@
 //! last steps and the one thing that can be done now: approve or reject,
 //! retry, or open. The same tasks can be read as a list instead.
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::spinner::Spinner;
 use std::{
     collections::HashMap,
@@ -166,6 +167,7 @@ pub struct TaskInboxBoard {
     id: ElementId,
     style: StyleRefinement,
     title: SharedString,
+    parent: Option<SharedString>,
     tasks: Vec<InboxTask>,
     layout: Option<InboxLayout>,
     on_layout_change: Option<LayoutHandler>,
@@ -182,6 +184,7 @@ impl TaskInboxBoard {
             id: id.into(),
             style: StyleRefinement::default(),
             title: "Tasks".into(),
+            parent: None,
             tasks: Vec::new(),
             layout: None,
             on_layout_change: None,
@@ -195,6 +198,13 @@ impl TaskInboxBoard {
     /// Set the heading.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = title.into();
+        self
+    }
+
+    /// Name the page the board sits under, shown before the heading as a
+    /// breadcrumb: "Agents / Inbox".
+    pub fn parent(mut self, parent: impl Into<SharedString>) -> Self {
+        self.parent = Some(parent.into());
         self
     }
 
@@ -677,8 +687,15 @@ impl RenderOnce for TaskInboxBoard {
                 .pt_0p5()
                 .text_color(quiet)
                 .child(
+                    Icon::new(CatalogIcon::Sparkles)
+                        .xsmall()
+                        .flex_none()
+                        .text_color(cx.theme().info),
+                )
+                .child(
                     div()
                         .flex_1()
+                        .text_center()
                         .text_eyebrow()
                         .child(section.heading().to_uppercase()),
                 )
@@ -773,7 +790,17 @@ impl RenderOnce for TaskInboxBoard {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().flex_1().font_medium().child(self.title))
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_2()
+                            .text_body_large()
+                            .children(self.parent.clone().map(|parent| {
+                                h_flex().gap_2().text_color(quiet).child(parent).child("/")
+                            }))
+                            .child(div().truncate().font_medium().child(self.title)),
+                    )
                     .child(
                         h_flex()
                             .gap_0p5()

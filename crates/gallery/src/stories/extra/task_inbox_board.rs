@@ -54,6 +54,7 @@ impl Render for TaskInboxBoardStory {
         };
 
         let board = TaskInboxBoard::new("books-inbox")
+            .parent("Bookkeeping")
             .title("Background work")
             .task(
                 InboxTask::new("bank", "Import the bank feed", InboxStatus::Failed)

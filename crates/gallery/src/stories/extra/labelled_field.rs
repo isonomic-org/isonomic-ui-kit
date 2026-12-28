@@ -5,6 +5,7 @@
 
 use crate::Story;
 use isonomic_ui::component::{
+    ActiveTheme as _,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     v_flex,
 };
@@ -96,6 +97,11 @@ impl Render for LabelledFieldStory {
         v_flex()
             .w(px(380.))
             .gap_5()
+            .p_5()
+            .rounded(cx.theme().radius_lg)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().background)
             .child(
                 LabelledField::new("email", "Billing email")
                     .required(true)

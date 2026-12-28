@@ -3,8 +3,9 @@
 Where the tokens and the money of an agent run went, drawn as a flow
 diagram of cards. What filled the prompt sits on the left, the models in
 the middle and what came of each call on the right: delivered, retried or
-wasted. The bands between them are as thick as the tokens, or the dollars,
-they carry.
+wasted. The cards are all the same size, each with its share of the whole
+as a bar, and thin lines in the colour of where they start join each card
+to the next.
 
 ## When to use
 
@@ -66,8 +67,8 @@ fn research_run() -> impl IntoElement {
 ### While the run is still going
 
 Rebuild the diagram as numbers arrive and set `streaming(true)`. The wave
-across the bands runs faster, the bands grow towards their new sizes, and
-the comparison with the last run waits until the run is done.
+across the lines runs faster, the numbers on the cards roll towards their
+new values, and the comparison with the last run waits until the run is done.
 
 ```rust
 use isonomic_ui::*;
@@ -148,7 +149,7 @@ fn billed(sources: Vec<TokenSource>, models: Vec<TokenModel>) -> impl IntoElemen
 | `on_unit_change` | `Fn(FlowUnit, &mut Window, &mut App)` | none | The switch moved. |
 | `streaming` | `bool` | `false` | The run is still going. |
 | `title` | `impl Into<SharedString>` | `"Token flow"` | The name in the head. |
-| `height` | `f32` | `400.0` | The diagram's height in px, at least 120; it grows when a column holds more cards than fit. |
+| `height` | `f32` | as tall as the cards | The least height of the diagram in px, at least 120; the columns sit centred in it, and it grows when a column holds more cards than fit. |
 
 The diagram also takes `Styled` methods for its outer box. `format_tokens`
 and `format_cost` write numbers the way the cards do.
@@ -178,8 +179,8 @@ and `format_cost` write numbers the way the cards do.
 
 - A soft wave of fill sweeps across the bands from left to right; it runs
   twice as fast while the run streams.
-- Bands ease to their new thickness when the numbers change, and when the
-  switch moves between tokens and dollars.
+- The numbers on the cards roll to their new values when they change, and
+  when the switch moves between tokens and dollars.
 - Pointing at a card or focusing it brings its path forward and fades the
   other cards; the focused card gains a two-pixel ring in the accent
   colour.

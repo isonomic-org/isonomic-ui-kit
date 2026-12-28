@@ -320,6 +320,8 @@ impl RenderOnce for ToolReachMap {
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
         let wire_color = ink.opacity(0.28);
+        // Wires to tools it may use are drawn in blue, the rest stay grey.
+        let used_wire = theme.info.opacity(0.55);
         let danger = Tone::Danger.color(cx);
         let info = Tone::Info.color(cx);
         let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
@@ -413,7 +415,7 @@ impl RenderOnce for ToolReachMap {
                             &[(SIDE_W, y), (bend_l, y), (bend_l, mid_y), (center_x, mid_y)],
                             8.,
                         );
-                        wire_stroke(&shift(pts), 1.25, wire_color, window);
+                        wire_stroke(&shift(pts), 1.25, used_wire, window);
                     }
                     let bend_r = center_x + CENTER_W + WIRE / 2.;
                     for (top, blocked) in right_tops.iter().zip(&right_kinds) {
@@ -429,7 +431,7 @@ impl RenderOnce for ToolReachMap {
                                 dashed_line(o, pair[0], pair[1], wire_color.opacity(0.6), window);
                             }
                         } else {
-                            wire_stroke(&shift(round_corners(&pts, 8.)), 1.25, wire_color, window);
+                            wire_stroke(&shift(round_corners(&pts, 8.)), 1.25, used_wire, window);
                         }
                     }
                 },
@@ -702,14 +704,8 @@ impl RenderOnce for ToolReachMap {
             .w_full()
             .max_w(px(760.))
             .gap_4()
-            .p_5()
-            .rounded(radius_lg)
-            .border_1()
-            .border_color(line)
-            .bg(fill)
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
             .on_key_down(move |event, window, cx| {
                 if event.keystroke.key != "escape" {
                     return;

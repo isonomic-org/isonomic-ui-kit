@@ -16,7 +16,7 @@
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex,
+    ActiveTheme as _, StyledExt as _, h_flex,
     input::{Input, Textarea},
     look, v_flex,
 };
@@ -30,7 +30,7 @@ use crate::common::Tone;
 
 /// How a count reads against a limit: the words and whether it's over.
 pub fn count_words(used: usize, limit: usize) -> (String, bool) {
-    (format!("{used} / {limit}"), used > limit)
+    (format!("{used}/{limit}"), used > limit)
 }
 
 /// The name a screen reader hears.
@@ -260,14 +260,12 @@ impl RenderOnce for LabelledField {
                             .gap_2()
                             .text_caption()
                             .child(match &self.error {
-                                Some(error) => h_flex()
+                                Some(error) => div()
                                     .debug_selector(|| "labelled-field-note".into())
                                     .flex_1()
                                     .min_w_0()
-                                    .gap_1()
                                     .text_color(danger)
-                                    .child(Icon::new(IconName::CircleAlert).xsmall().flex_none())
-                                    .child(div().min_w_0().child(error.clone()))
+                                    .child(error.clone())
                                     .into_any_element(),
                                 None => div()
                                     .debug_selector(|| "labelled-field-note".into())
@@ -309,7 +307,7 @@ mod tests {
             ),
             "Email, required. Error: Not an address"
         );
-        assert_eq!(count_words(141, 140), ("141 / 140".to_string(), true));
+        assert_eq!(count_words(141, 140), ("141/140".to_string(), true));
     }
 
     #[test]

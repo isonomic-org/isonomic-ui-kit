@@ -289,7 +289,7 @@ fn context_ring(
 }
 
 impl Render for RunControlComposer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -349,6 +349,7 @@ impl Render for RunControlComposer {
                         .gap_1p5()
                         .child(
                             h_flex()
+                                .group("run-composer-head")
                                 .gap_2()
                                 .child(
                                     Icon::new(IconName::LayoutDashboard)
@@ -370,7 +371,23 @@ impl Render for RunControlComposer {
                                         }),
                                 )
                                 .child(div().flex_1())
-                                .children(controls),
+                                // Pause stays out of sight while the run goes,
+                                // until the header is pointed at or keys are in use.
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .when(
+                                            phase == RunPhase::Running
+                                                && !window.last_input_was_keyboard(),
+                                            |this| {
+                                                this.opacity(0.)
+                                                    .group_hover("run-composer-head", |this| {
+                                                        this.opacity(1.)
+                                                    })
+                                            },
+                                        )
+                                        .children(controls),
+                                ),
                         )
                         .child(
                             h_flex()

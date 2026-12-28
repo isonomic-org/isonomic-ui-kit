@@ -932,7 +932,7 @@ impl ModelRouter {
             let other_id = self.models[other].id.clone();
             let entity = entity.clone();
             Button::new(self.key(format!("fallback-{side}")))
-                .ghost()
+                .outline()
                 .xsmall()
                 .label(label)
                 .dropdown_caret(true)
@@ -992,6 +992,7 @@ impl ModelRouter {
                 .bg(look::ink::wash(cx))
                 .child(
                     Switch::new(self.key("fallback-switch"))
+                        .color(cx.theme().info)
                         .checked(enabled)
                         .disabled(self.deploying)
                         .accessibility_label("Fallback")
@@ -1112,6 +1113,11 @@ impl ModelRouter {
                             })
                             .loading(self.deploying)
                             .disabled(standing != Standing::Unsaved)
+                            // Unavailable, it still reads as a filled button.
+                            .when(standing != Standing::Unsaved && !self.deploying, |this| {
+                                this.bg(cx.theme().primary)
+                                    .text_color(cx.theme().primary_foreground)
+                            })
                             .on_click(cx.listener(|this, _, _, cx| this.deploy(cx))),
                     ),
             )

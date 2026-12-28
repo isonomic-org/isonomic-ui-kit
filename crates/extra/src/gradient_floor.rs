@@ -187,7 +187,7 @@ impl Floor {
     ) {
         let (w, h, r) = (self.w, self.h, self.r);
         let at = |x: f32, y: f32| bounds.origin + point(px(x), px(y));
-        let rings = 18;
+        let rings = 48;
         for ring in 0..rings {
             let k = 1. - ring as f32 / rings as f32;
             let mut path = PathBuilder::fill();
@@ -218,8 +218,8 @@ impl RenderOnce for GradientFloor {
         let custom = self.colors.is_some();
         let colors = self.colors.unwrap_or([
             theme.magenta.mix_oklab(theme.red, 0.5),
-            theme.magenta.mix_oklab(theme.blue, 0.4),
-            theme.blue.mix_oklab(theme.cyan, 0.6),
+            theme.magenta.mix_oklab(theme.blue, 0.62),
+            theme.blue.mix_oklab(theme.magenta, 0.35),
         ]);
         let warm = theme.red.mix_oklab(theme.yellow, 0.55);
         let rose = theme.magenta.mix_oklab(theme.red, 0.45);
@@ -281,24 +281,32 @@ impl RenderOnce for GradientFloor {
                     let sway = 0.04 * w * (TAU * t).sin();
                     floor.glow(
                         bounds,
-                        (sway, h * 0.72),
-                        (w * 0.2, h * 0.42),
+                        (sway, h * 0.62),
+                        (w * 0.17, h * 0.4),
                         warm,
+                        0.8,
+                        window,
+                    );
+                    floor.glow(
+                        bounds,
+                        (w - sway, h * 0.66),
+                        (w * 0.15, h * 0.38),
+                        rose,
                         0.75,
                         window,
                     );
                     floor.glow(
                         bounds,
-                        (w - sway, h * 0.74),
-                        (w * 0.17, h * 0.4),
-                        rose,
-                        0.7,
+                        (w * 0.1 + sway, h * 1.02),
+                        (w * 0.14, h * 0.24),
+                        light,
+                        1.,
                         window,
                     );
                     floor.glow(
                         bounds,
-                        (w * 0.1 + sway, h * 1.02),
-                        (w * 0.1, h * 0.14),
+                        (w * 0.94 - sway, h * 1.02),
+                        (w * 0.12, h * 0.2),
                         light,
                         0.9,
                         window,

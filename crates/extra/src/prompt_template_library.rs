@@ -742,7 +742,7 @@ impl Render for PromptTemplateLibrary {
                                 .shape_line(shown, text_size, &[run], None)
                                 .width
                                 .max(px(24.))
-                                + px(36.);
+                                + px(22.);
                             let lit = focused_blank.as_deref() == Some(name.as_str());
                             let empty = typed.trim().is_empty();
                             let fill = if lit {
@@ -758,7 +758,9 @@ impl Render for PromptTemplateLibrary {
                                         .id(("prompt-blank", ix))
                                         .w(width)
                                         .max_w_full()
-                                        .h(px(24.))
+                                        .h(px(26.))
+                                        .flex()
+                                        .items_center()
                                         .rounded(px(5.))
                                         .bg(fill)
                                         .cursor_text()

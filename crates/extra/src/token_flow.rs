@@ -3,8 +3,9 @@
 
 //! Token flow: where an agent run's tokens and money went, as a flow diagram
 //! of cards. What filled the prompt sits on the left, the models in the
-//! middle and what came of each call on the right; bands between them are
-//! as thick as the tokens (or dollars) they carry.
+//! middle and what came of each call on the right. The cards are all the
+//! same size, each with its share of the whole as a bar, and thin lines in
+//! the colour of where they start join each card to the next.
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
@@ -27,12 +28,12 @@ use crate::common::{KeyStopExt as _, resting_shadow};
 
 type UnitHandler = Rc<dyn Fn(FlowUnit, &mut Window, &mut App)>;
 
-/// Default height of the diagram.
-const HEIGHT: f32 = 400.;
 /// Height of a card with a name over its number.
 const CARD: f32 = 46.;
 /// Height of a card on one line, once a column holds more than seven.
 const CARD_DENSE: f32 = 28.;
+/// Height of every card when the cards are laid out evenly.
+const EVEN_CARD: f32 = 64.;
 /// Room between cards in a column.
 const GAP: f32 = 10.;
 /// Below this width the cards shrink to their icon and number.
@@ -455,6 +456,52 @@ pub fn place(
     }
 }
 
+/// Lays the cards out all the same height, each column centred on the
+/// fullest one, with every link a thin line from the middle of one card to
+/// the middle of the next. A link that carries nothing gets no line.
+pub fn place_even(
+    edges: &[Edge],
+    values: &[f64],
+    lens: [usize; 3],
+    height: f32,
+    card: f32,
+) -> Placement {
+    let natural = (0..3)
+        .map(|col| lens[col] as f32 * card + GAP * lens[col].saturating_sub(1) as f32)
+        .fold(0., f32::max);
+    let height = natural.max(height);
+    let cards = std::array::from_fn(|col| {
+        let count = lens[col];
+        let total = count as f32 * card + GAP * count.saturating_sub(1) as f32;
+        let top = ((height - total) / 2.).max(0.);
+        (0..count)
+            .map(|n| (top + n as f32 * (card + GAP), card))
+            .collect::<Vec<_>>()
+    });
+    let bands = edges
+        .iter()
+        .zip(values)
+        .map(|(edge, value)| {
+            let (from, to) = edge.ends();
+            let (a, ah) = cards_at(&cards, from.0, from.1);
+            let (b, bh) = cards_at(&cards, to.0, to.1);
+            (
+                a + ah / 2.,
+                b + bh / 2.,
+                if *value > 0. { THIN } else { 0. },
+            )
+        })
+        .collect();
+    Placement {
+        cards,
+        bands,
+        height,
+    }
+}
+
+/// How wide a link is drawn when cards are laid out evenly.
+const THIN: f32 = 1.5;
+
 fn cards_at(cards: &[Vec<(f32, f32)>; 3], col: usize, ix: usize) -> (f32, f32) {
     cards[col].get(ix).copied().unwrap_or((0., 0.))
 }
@@ -622,7 +669,7 @@ impl TokenFlow {
             default_unit: FlowUnit::Tokens,
             on_unit_change: None,
             streaming: false,
-            height: HEIGHT,
+            height: 0.,
         }
     }
 
@@ -663,7 +710,8 @@ impl TokenFlow {
         self
     }
 
-    /// The diagram's height; it grows when a column needs more.
+    /// The diagram's least height; the columns sit centred in it, and it
+    /// grows when a column needs more.
     pub fn height(mut self, height: f32) -> Self {
         self.height = height.max(120.);
         self
@@ -768,7 +816,12 @@ impl RenderOnce for TokenFlow {
                 transition(part(key), (value / peak) as f32, ease.clone(), window, cx) as f64 * peak
             })
             .collect();
-        let placement = place(&edges, &values, lens, self.height, min_card);
+        let card_h = if lens.iter().any(|len| *len > 7) {
+            CARD_DENSE
+        } else {
+            EVEN_CARD
+        };
+        let placement = place_even(&edges, &values, lens, self.height, card_h);
         let sizes = node_values(&edges, &values, lens);
         let exact = node_values(&edges, &raw, lens);
         let exact_tokens = node_values(
@@ -922,14 +975,18 @@ impl RenderOnce for TokenFlow {
                                     if thick < 0.3 {
                                         continue;
                                     }
+                                    let thin = thick <= THIN;
                                     let thick = thick.max(1.);
                                     let (from, to) = edge.ends();
                                     let a = nodes[from.0][from.1].color;
-                                    let b = nodes[to.0][to.1].color;
-                                    let strength = match &lit {
-                                        Some(lit) if lit[ix] => 0.5,
-                                        Some(_) => 0.08,
-                                        None => 0.28,
+                                    let b = if thin { a } else { nodes[to.0][to.1].color };
+                                    let strength = match (&lit, thin) {
+                                        (Some(lit), true) if lit[ix] => 1.,
+                                        (Some(_), true) => 0.15,
+                                        (None, true) => 0.7,
+                                        (Some(lit), false) if lit[ix] => 0.5,
+                                        (Some(_), false) => 0.08,
+                                        (None, false) => 0.28,
                                     };
                                     let x0 = x[edge.stage];
                                     let x1 = to_x[edge.stage];

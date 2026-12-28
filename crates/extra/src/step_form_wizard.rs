@@ -889,7 +889,7 @@ impl Render for StepFormWizard {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.45))
             .shadow(resting_shadow(cx));
 
@@ -1272,7 +1272,7 @@ impl Render for StepFormWizard {
                     v_flex()
                         .child(
                             div()
-                                .text_base()
+                                .text_lg()
                                 .font_medium()
                                 .child(step.heading.clone().unwrap_or(step.title.clone())),
                         )
@@ -1303,7 +1303,6 @@ impl Render for StepFormWizard {
                 this.child(
                     Button::new("wizard-back")
                         .ghost()
-                        .small()
                         .icon(IconName::ChevronLeft)
                         .label("Back")
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -1324,7 +1323,6 @@ impl Render for StepFormWizard {
             .child(
                 Button::new("wizard-next")
                     .primary()
-                    .small()
                     .loading(submitting)
                     .label(if on_review {
                         if submitting {

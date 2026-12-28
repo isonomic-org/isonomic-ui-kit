@@ -260,7 +260,8 @@ impl RenderOnce for LatencyRange {
             .collect();
 
         let theme = cx.theme();
-        let (cyan, blue, pink) = (theme.cyan, theme.blue, theme.magenta);
+        let (cyan, blue) = (theme.cyan, theme.blue);
+        let pink = theme.magenta.mix_oklab(theme.red, 0.45);
         // Time over the target runs coral, warming to orange at the tip.
         let coral = theme.red.mix_oklab(theme.magenta, 0.7);
         let coral_top = theme.red.mix_oklab(theme.yellow, 0.7);
@@ -485,7 +486,7 @@ impl RenderOnce for LatencyRange {
             .id(self.id.clone())
             .max_w(px(520.))
             .child(shell_header(
-                Some(Icon::new(CatalogIcon::Activity)),
+                Some(Icon::new(CatalogIcon::Activity).text_color(pink)),
                 self.title.clone(),
                 None,
                 action,
