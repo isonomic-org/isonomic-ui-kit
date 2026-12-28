@@ -573,7 +573,7 @@ impl Render for IntegrationPicker {
                 .items_center()
                 .justify_center()
                 .size(px(20.))
-                .rounded_full_style(cx)
+                .rounded(corner::md(cx))
                 .border_1()
                 .border_color(line)
                 .child(Icon::new(icon).size(px(12.)))

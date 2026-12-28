@@ -301,7 +301,7 @@ fn key_cap(icon: AssetIcon, cx: &App) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(px(20.))
-        .rounded_full_style(cx)
+        .rounded(corner::md(cx))
         .bg(cx.theme().background)
         .shadow(resting_shadow(cx))
         .text_color(look::ink::icon(cx))

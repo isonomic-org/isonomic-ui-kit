@@ -254,7 +254,7 @@ impl RenderOnce for RelayRun {
         let corner_hair = corner::hair(cx);
         let corner_lg = corner::lg(cx);
         let corner_xl = corner::xl(cx);
-        let corner_full = corner::full(cx);
+        let corner_md = corner::md(cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let card = theme.background;
@@ -422,7 +422,7 @@ impl RenderOnce for RelayRun {
                             .items_center()
                             .justify_center()
                             .size(px(20.))
-                            .rounded(corner_full)
+                            .rounded(corner_md)
                             .bg(well)
                             .text_color(look::ink::icon(cx))
                             .child(Icon::new(event.icon.clone()).size(px(12.))),

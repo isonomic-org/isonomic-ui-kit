@@ -765,7 +765,7 @@ impl DeepResearchProgress {
                                 .pl(px(6.))
                                 .pr(px(7.))
                                 .gap(px(5.))
-                                .rounded_full_style(cx)
+                                .rounded(corner::md(cx))
                                 .bg(look::ink::wash_strong(cx))
                                 .text_size(px(12.))
                                 .text_color(look::ink::muted(cx))

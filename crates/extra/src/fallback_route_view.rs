@@ -408,7 +408,7 @@ impl RenderOnce for FallbackRouteView {
                         .items_center()
                         .justify_center()
                         .size(px(24.))
-                        .rounded(corner_full)
+                        .rounded(corner_md)
                         .bg(wash)
                         .text_color(subtle)
                         .child(Icon::new(icon).size(px(14.))),

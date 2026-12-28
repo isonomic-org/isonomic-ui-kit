@@ -23,6 +23,7 @@ use std::{
 
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -734,7 +735,7 @@ fn file_fan(badges: [SharedString; 2], cx: &App) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_full_style(cx)
+                .rounded(corner::lg(cx))
                 .bg(fill)
                 .shadow(resting_shadow(cx))
                 .text_color(quiet)
