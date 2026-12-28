@@ -1369,11 +1369,19 @@ impl RenderOnce for AgentMetroMap {
             (n, 0) => format!("{n} running"),
             (n, w) => format!("{n} running · {w} waiting"),
         };
-        // The run's state is read out with the map rather than written in the
-        // corner, which the original keeps clear.
+        // The run's state is read out by a status with no size rather than
+        // written in the corner, which the original keeps clear.
+        let status = div()
+            .id(part("summary".into()))
+            .role(Role::Status)
+            .aria_label(summary)
+            .absolute()
+            .size_0()
+            .overflow_hidden();
         panel(cx)
             .id(self.id.clone())
-            .aria_description(summary)
+            .relative()
+            .child(status)
             .w_full()
             .border_1()
             .border_color(look::ink::hairline(cx))

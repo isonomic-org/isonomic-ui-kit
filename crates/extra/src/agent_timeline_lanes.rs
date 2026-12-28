@@ -705,6 +705,8 @@ impl RenderOnce for AgentTimelineLanes {
             .id(self.id.clone())
             // What is picked, or the counts, is read out rather than written
             // in a footer, which the original has none of.
+            .role(Role::Group)
+            .aria_label(self.title.clone())
             .aria_description(detail)
             .w_full()
             .max_w(px(900.))

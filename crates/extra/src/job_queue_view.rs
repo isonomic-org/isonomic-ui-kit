@@ -20,10 +20,10 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    PathBuilder, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder as _, px,
-    relative, size,
+    App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathBuilder, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, fill, point,
+    prelude::FluentBuilder as _, px, relative, size,
 };
 
 use crate::common::{Tone, resting_shadow};
@@ -475,6 +475,23 @@ impl RenderOnce for JobQueueView {
                 false,
             ));
 
+        // Each chip's actions hold a focus handle, so they show while the
+        // keyboard is on them as well as under the pointer.
+        let actions_focus: Vec<FocusHandle> = self
+            .jobs
+            .iter()
+            .map(|job| {
+                window
+                    .use_keyed_state(
+                        child_id(format!("actions-focus-{}", job.id)),
+                        cx,
+                        |_, cx| cx.focus_handle(),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+
         // The waiting jobs, as chips in the order they will be taken.
         let queue = v_flex()
             .w(px(236.))
@@ -561,12 +578,15 @@ impl RenderOnce for JobQueueView {
                             .text_color(quiet)
                             .child(waited_words(job.waited_secs)),
                     )
-                    // The actions stay out of sight until the chip is hovered.
+                    // The actions stay out of sight until the chip is hovered
+                    // or the keyboard is on one of them.
                     .child(
                         h_flex()
                             .flex_none()
-                            .opacity(0.)
-                            .group_hover(group, |this| this.opacity(1.))
+                            .track_focus(&actions_focus[ix])
+                            .when(!actions_focus[ix].contains_focused(window, cx), |this| {
+                                this.opacity(0.).group_hover(group, |this| this.opacity(1.))
+                            })
                             .child(front)
                             .child(cancel),
                     )

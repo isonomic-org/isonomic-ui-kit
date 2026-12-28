@@ -160,6 +160,32 @@ pub fn word_marks(
     marks
 }
 
+/// Which suggestions the text view draws in place, by index, walking each
+/// paragraph's words as the view does.
+fn inline_suggestions(
+    paragraphs: &[SharedString],
+    people: &[Collaborator],
+    presence: &[Presence],
+    suggestions: &[WordSuggestion],
+) -> Vec<bool> {
+    let mut shown = vec![false; suggestions.len()];
+    for (paragraph, text) in paragraphs.iter().enumerate() {
+        let words = text.split_whitespace().count();
+        let marks = word_marks(words, paragraph, people, presence, suggestions);
+        let mut ix = 0;
+        while ix < words {
+            match marks[ix].suggested {
+                Some(s) => {
+                    shown[s] = true;
+                    ix = suggestions[s].words.1.min(words - 1).max(ix) + 1;
+                }
+                None => ix += 1,
+            }
+        }
+    }
+    shown
+}
+
 type SuggestionHandler = Rc<dyn Fn(&SharedString, bool, &mut Window, &mut App)>;
 
 /// A shared document with everyone's cursors, selections and suggestions.
@@ -451,6 +477,32 @@ impl RenderOnce for LiveCursorsOverlay {
                     }
                 })
         };
+        // Suggestions the table view or an out-of-range mark can't show one
+        // by one can still all be turned down at once; the button only shows
+        // while some are out of sight.
+        let any_hidden = on_table && !self.suggestions.is_empty()
+            || inline_suggestions(
+                &self.paragraphs,
+                &self.people,
+                &self.presence,
+                &self.suggestions,
+            )
+            .contains(&false);
+        let reject_all = any_hidden.then(|| {
+            let handler = self.on_resolve.clone();
+            let ids: Vec<SharedString> = self.suggestions.iter().map(|s| s.id.clone()).collect();
+            Button::new((self.id.clone(), "reject-all"))
+                .ghost()
+                .small()
+                .label("Reject all")
+                .on_click(move |_, window, cx| {
+                    if let Some(handler) = &handler {
+                        for id in &ids {
+                            handler(id, false, window, cx);
+                        }
+                    }
+                })
+        });
         let bar = h_flex()
             .gap_2()
             .pl_4()
@@ -480,6 +532,7 @@ impl RenderOnce for LiveCursorsOverlay {
                     .clone()
                     .map(|cost| div().flex_none().text_label_small().child(cost)),
             )
+            .children(reject_all)
             .child(accept_all);
         let tabs = (!self.table.is_empty()).then(|| {
             h_flex()

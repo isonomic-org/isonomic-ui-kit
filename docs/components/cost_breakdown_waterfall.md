@@ -210,7 +210,8 @@ as cents or dollars and tokens in short form, such as "12.4k".
 - Steps with children report whether they are open.
 - The measure switch is a pair of radio buttons named "Measure in cost"
   and "Measure in tokens".
-- The footer states the selected step's share in words.
+- The card is a group named by its title; its description states the
+  selected step's share in words, as there is no footer to show it.
 
 ## Motion
 

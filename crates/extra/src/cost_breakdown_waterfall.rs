@@ -698,6 +698,8 @@ impl RenderOnce for CostBreakdownWaterfall {
             .id(self.id.clone())
             // The selected row's share is read out rather than written in a
             // footer, which the original has none of.
+            .role(Role::Group)
+            .aria_label(self.title.clone())
             .aria_description(detail)
             .w_full()
             .max_w(px(820.))

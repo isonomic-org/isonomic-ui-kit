@@ -797,8 +797,18 @@ impl RenderOnce for GuardrailFunnel {
                 .track_focus(&focus)
                 .role(Role::ListBox)
                 .aria_label(format!("{} stages", self.title))
-                .when_some(focused.map(describe), |this, words| {
-                    this.aria_description(words)
+                // The run's totals, which the header no longer writes, are
+                // read out with the list, then the focused stage.
+                .aria_description({
+                    let totals = format!(
+                        "{} in \u{b7} {} out",
+                        format_count(stages.first().map_or(0., |s| s.passed + s.blocked)),
+                        format_count(stages.last().map_or(0., |s| s.passed))
+                    );
+                    match focused.map(describe) {
+                        Some(words) => format!("{totals}. {words}"),
+                        None => totals,
+                    }
                 })
                 .relative()
                 .rounded(px(10.))

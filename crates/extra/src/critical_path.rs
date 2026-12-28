@@ -514,10 +514,13 @@ impl RenderOnce for CriticalPath {
             } else {
                 match span.kind {
                     // Model calls in indigo, tool calls in a paler cyan.
-                    SpanKind::Llm => Hsla {
-                        h: 0.67,
-                        ..theme.blue
-                    },
+                    SpanKind::Llm => {
+                        if theme.mode.is_dark() {
+                            isonomic_ui::component::indigo_500()
+                        } else {
+                            isonomic_ui::component::indigo_600()
+                        }
+                    }
                     SpanKind::Tool => theme.cyan,
                     SpanKind::Agent => theme.muted_foreground,
                 }

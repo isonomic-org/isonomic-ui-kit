@@ -1017,6 +1017,7 @@ impl RenderOnce for AgentTiming {
             .child(
                 h_flex()
                     .id(part("title".into()))
+                    .role(Role::Group)
                     .aria_label(self.title.clone())
                     .aria_description(counts)
                     .gap_3()

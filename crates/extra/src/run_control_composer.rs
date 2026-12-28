@@ -149,6 +149,7 @@ pub struct RunControlComposer {
     ask: AskLevel,
     context: Option<f32>,
     menu_open: bool,
+    controls_focus: FocusHandle,
     _field_events: Subscription,
 }
 
@@ -186,6 +187,7 @@ impl RunControlComposer {
             ask: AskLevel::AskFirst,
             context: None,
             menu_open: false,
+            controls_focus: cx.focus_handle(),
             _field_events: field_events,
         }
     }
@@ -306,6 +308,11 @@ impl Render for RunControlComposer {
         let has_text = !self.field.read(cx).value().trim().is_empty();
         let id = |name: &str| ElementId::Name(format!("run-composer-{name}").into());
 
+        // Pause shows whenever the keyboard is in the composer or on the
+        // controls, not only under the pointer.
+        let focus_inside = self.controls_focus.contains_focused(window, cx)
+            || self.field.focus_handle(cx).contains_focused(window, cx);
+
         // The exchange so far.
         let exchange = self.exchange.clone().map(|ex| {
             let controls: Vec<_> = controls_for(phase)
@@ -372,20 +379,18 @@ impl Render for RunControlComposer {
                                 )
                                 .child(div().flex_1())
                                 // Pause stays out of sight while the run goes,
-                                // until the header is pointed at or keys are in use.
+                                // until the header is pointed at or the
+                                // composer has focus.
                                 .child(
                                     h_flex()
                                         .gap_1()
-                                        .when(
-                                            phase == RunPhase::Running
-                                                && !window.last_input_was_keyboard(),
-                                            |this| {
-                                                this.opacity(0.)
-                                                    .group_hover("run-composer-head", |this| {
-                                                        this.opacity(1.)
-                                                    })
-                                            },
-                                        )
+                                        .track_focus(&self.controls_focus)
+                                        .when(phase == RunPhase::Running && !focus_inside, |this| {
+                                            this.opacity(0.)
+                                                .group_hover("run-composer-head", |this| {
+                                                    this.opacity(1.)
+                                                })
+                                        })
                                         .children(controls),
                                 ),
                         )
