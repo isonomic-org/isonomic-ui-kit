@@ -7,7 +7,8 @@
 //! removed so far and across how many files. The chart draws the running
 //! totals of added and removed lines against time up to the playhead,
 //! which a dotted line marks; clicking the chart or Left and Right while it
-//! has focus move the playhead, and Replay plays it from the start. Under
+//! has focus move the playhead, and Replay, when `on_play` is set, plays
+//! it from the start. Under
 //! the chart, one row per file with a bar of its added and removed lines;
 //! pressing a row picks out that file's edits. A legend closes it with
 //! the net change.
@@ -218,7 +219,8 @@ impl EditTimeline {
         self
     }
 
-    /// Run when Replay or Pause is clicked, with whether to play.
+    /// Run when Replay or Pause is clicked, with whether to play. Without
+    /// it the legend has no Replay button.
     pub fn on_play(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_play = Some(Rc::new(handler));
         self
@@ -614,8 +616,8 @@ impl RenderOnce for EditTimeline {
                     )
             }));
 
-        let play = {
-            let on_play = self.on_play.clone();
+        // Replay shows only when the caller can play the timeline back.
+        let play = self.on_play.clone().map(|on_play| {
             let playing = self.playing;
             Button::new(child_id("play".into()))
                 .ghost()
@@ -631,12 +633,8 @@ impl RenderOnce for EditTimeline {
                 } else {
                     "Replay the edits"
                 })
-                .on_click(move |_, window, cx| {
-                    if let Some(handler) = &on_play {
-                        handler(!playing, window, cx);
-                    }
-                })
-        };
+                .on_click(move |_, window, cx| on_play(!playing, window, cx))
+        });
         let key = |color: Hsla, word: &'static str| {
             h_flex()
                 .gap_1p5()
@@ -657,7 +655,7 @@ impl RenderOnce for EditTimeline {
                 }),
             ))
             .child(div().flex_1())
-            .child(play);
+            .children(play);
 
         v_flex()
             .id(self.id.clone())

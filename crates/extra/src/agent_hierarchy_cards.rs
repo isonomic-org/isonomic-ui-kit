@@ -25,7 +25,7 @@ use isonomic_ui::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{KeyStopExt as _, Tone, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, focus_ring_shadow, resting_shadow};
 
 /// What an assistant is doing.
 #[derive(Debug, Clone, PartialEq)]
@@ -381,6 +381,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
             )
     });
     let fold = (helpers > 0).then(|| {
+        let ring = focus_ring_shadow(false, cx);
         h_flex()
             .id(ElementId::NamedChild(
                 tree.id.clone().into(),
@@ -392,9 +393,16 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
             .rounded(px(4.))
             .text_caption()
             .text_color(paint.quiet)
+            // Out of sight until the card is pointed at, picked or folded,
+            // or the keyboard lands on it.
+            .when(!(is_folded || is_selected), |this| {
+                this.opacity(0.)
+                    .group_hover("hierarchy-card", |style| style.opacity(1.))
+            })
             .cursor_pointer()
             .press_tint(cx)
-            .key_stop(cx)
+            .tab_index(0)
+            .focus_visible(move |style| style.opacity(1.).shadow(vec![ring]))
             .role(Role::Button)
             .aria_label(format!(
                 "{} {helpers} helpers of {}",
@@ -431,6 +439,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
             tree.id.clone().into(),
             format!("card-{}", node.id).into(),
         ))
+        .group("hierarchy-card")
         .w(px(208.))
         .flex_none()
         .gap_2()
@@ -439,8 +448,9 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
         .pb_2()
         .rounded(paint.radius)
         .border_1()
+        // Picked out by a slightly firmer edge, not a dark frame.
         .border_color(if is_selected {
-            paint.accent
+            paint.accent.opacity(0.3)
         } else {
             paint.line
         })

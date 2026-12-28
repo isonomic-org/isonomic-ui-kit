@@ -30,12 +30,13 @@ impl BillingPhaseEditorStory {
                 BillingPhase::new("build", "Build-out phase", "2026-01-01", 3)
                     .milestone()
                     .item(LineItem::new("setup", "Set-up fee", 1, 499_900).repeats(Repeats::Once)),
-                BillingPhase::new("run", "Running phase", "2026-04-01", 12)
-                    .item(LineItem::new("books", "Monthly bookkeeping", 1, 90_000))
-                    .item(LineItem::new("seats", "Client portal seats", 8, 2_500).in_arrears())
-                    .discount(10),
             ];
-            let editor = cx.new(|cx| BillingPhaseEditor::new(phases, window, cx));
+            // One phase, edited on its own, as the original shows it.
+            let editor = cx.new(|cx| {
+                let mut editor = BillingPhaseEditor::new(phases, window, cx);
+                editor.set_phase_controls(false, cx);
+                editor
+            });
             let events = cx.subscribe(&editor, |this: &mut Self, _, event, cx| {
                 let BillingPhaseEvent::Changed(phases) = event;
                 let total: i64 = phases.iter().map(|phase| phase.totals().total).sum();

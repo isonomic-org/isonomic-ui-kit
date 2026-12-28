@@ -27,9 +27,7 @@ use isonomic_ui::{
     point, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{
-    KeyStopExt as _, Tone, pixel_mark, resting_shadow, round_corners, wire_light, wire_stroke,
-};
+use crate::common::{KeyStopExt as _, Tone, pixel_mark, round_corners, wire_light, wire_stroke};
 
 /// What a node stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +63,8 @@ pub struct NetworkNode {
     pub tone: Tone,
     /// Where it sits, from 0 to 1 across and down, if placed.
     pub at: Option<(f32, f32)>,
+    /// A quiet line under its name, such as the model it runs on.
+    pub detail: Option<SharedString>,
 }
 
 impl NetworkNode {
@@ -80,7 +80,14 @@ impl NetworkNode {
             kind,
             tone: Tone::Neutral,
             at: None,
+            detail: None,
         }
+    }
+
+    /// Write a quiet line under its name, such as the model it runs on.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
     }
 
     /// Set its state.
@@ -203,6 +210,7 @@ pub struct AgentNetworkGraph {
     nodes: Vec<NetworkNode>,
     links: Vec<NetworkLink>,
     selected: Option<SharedString>,
+    title: Option<SharedString>,
     height: f32,
     on_select: Option<NodeHandler>,
 }
@@ -216,6 +224,7 @@ impl AgentNetworkGraph {
             nodes,
             links,
             selected: None,
+            title: None,
             height: 340.,
             on_select: None,
         }
@@ -224,6 +233,12 @@ impl AgentNetworkGraph {
     /// The selected node.
     pub fn selected(mut self, id: Option<SharedString>) -> Self {
         self.selected = id;
+        self
+    }
+
+    /// Name the graph in its header, beside its counts.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
         self
     }
 
@@ -250,6 +265,8 @@ impl Styled for AgentNetworkGraph {
 }
 
 const NODE: f32 = 40.;
+/// The first node, the hub the others work for, is drawn larger.
+const HUB: f32 = 56.;
 /// How close to a node's middle a passing line may not come, in shares.
 const CLEAR: (f32, f32) = (0.05, 0.09);
 
@@ -317,17 +334,6 @@ fn route_links(spots: &[Spot], ends: &[(usize, usize)]) -> Vec<Vec<Spot>> {
             way
         })
         .collect()
-}
-
-/// The middle of a route's longest leg, where its count sits.
-fn longest_middle(way: &[Spot]) -> Spot {
-    way.windows(2)
-        .max_by(|a, b| {
-            let far = |p: &[Spot]| (p[0].0 - p[1].0).abs() * 2. + (p[0].1 - p[1].1).abs();
-            far(a).total_cmp(&far(b))
-        })
-        .map(|p| ((p[0].0 + p[1].0) / 2., (p[0].1 + p[1].1) / 2.))
-        .unwrap_or((0.5, 0.5))
 }
 
 impl RenderOnce for AgentNetworkGraph {
@@ -419,37 +425,6 @@ impl RenderOnce for AgentNetworkGraph {
             })
             .collect();
 
-        let labels: Vec<_> = ends
-            .iter()
-            .zip(&routes)
-            .map(|((a, b, link), route)| {
-                let color = link_color(*a, *b);
-                let touches = selected
-                    .as_ref()
-                    .is_none_or(|id| &link.from == id || &link.to == id);
-                let mid = longest_middle(route);
-                div()
-                    .absolute()
-                    .left(relative(mid.0))
-                    .top(relative(mid.1))
-                    .ml(px(-14.))
-                    .mt(px(-8.))
-                    .w(px(28.))
-                    .h(px(16.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(fill)
-                    .border_1()
-                    .border_color(if link.live { color.opacity(0.5) } else { line })
-                    .text_caption()
-                    .text_color(if link.live { color } else { quiet })
-                    .when(!touches, |this| this.opacity(0.25))
-                    .child(link.messages.to_string())
-            })
-            .collect();
-
         let node_views: Vec<_> = self
             .nodes
             .iter()
@@ -465,6 +440,7 @@ impl RenderOnce for AgentNetworkGraph {
                 });
                 let select = self.on_select.clone();
                 let id = node.id.clone();
+                let side = if ix == 0 { HUB } else { NODE };
                 v_flex()
                     .id(ElementId::NamedChild(
                         self.id.clone().into(),
@@ -474,9 +450,9 @@ impl RenderOnce for AgentNetworkGraph {
                     .absolute()
                     .left(relative(spot.0))
                     .top(relative(spot.1))
-                    .ml(px(-48.))
-                    .mt(px(-NODE / 2.))
-                    .w(px(96.))
+                    .ml(px(-55.))
+                    .mt(px(-side / 2.))
+                    .w(px(110.))
                     .items_center()
                     .gap_1()
                     .cursor_pointer()
@@ -503,15 +479,15 @@ impl RenderOnce for AgentNetworkGraph {
                                 self.id.clone().into(),
                                 format!("tile-{}", node.id).into(),
                             ))
-                            .size(px(NODE))
+                            .size(px(side))
                             .flex()
                             .items_center()
                             .justify_center()
                             .relative()
                             .rounded(if node.kind == NetworkNodeKind::Person {
-                                px(NODE / 2.)
+                                px(side / 2.)
                             } else {
-                                px(11.)
+                                px(side * 0.275)
                             })
                             .bg(fill)
                             .shadow(look::surface::resting(cx))
@@ -528,13 +504,15 @@ impl RenderOnce for AgentNetworkGraph {
                                     palette[ix % palette.len()],
                                     node.tone == Tone::Info,
                                     still,
-                                    4.,
+                                    if ix == 0 { 5. } else { 4. },
                                 )),
                                 kind => this.child(
                                     Icon::new(kind.icon()).small().text_color(ink.opacity(0.8)),
                                 ),
                             })
-                            .when(node.tone != Tone::Neutral, |this| {
+                            // Working shows in the lit lines; a dot marks only
+                            // a node that needs someone or failed.
+                            .when(matches!(node.tone, Tone::Warning | Tone::Danger), |this| {
                                 this.child(
                                     div()
                                         .absolute()
@@ -562,6 +540,17 @@ impl RenderOnce for AgentNetworkGraph {
                             })
                             .child(node.label.clone()),
                     )
+                    .children(node.detail.clone().map(|detail| {
+                        div()
+                            .mt(px(-4.))
+                            .max_w_full()
+                            .px_1()
+                            .truncate()
+                            .text_caption()
+                            .text_center()
+                            .text_color(quiet)
+                            .child(detail)
+                    }))
             })
             .collect();
 
@@ -629,148 +618,188 @@ impl RenderOnce for AgentNetworkGraph {
         });
         let total: u32 = self.links.iter().map(|l| l.messages).sum();
         let live = self.links.iter().filter(|l| l.live).count();
+        let count = |kinds: &[NetworkNodeKind]| {
+            self.nodes
+                .iter()
+                .filter(|n| kinds.contains(&n.kind))
+                .count()
+        };
+        let agents = count(&[NetworkNodeKind::Agent]);
+        let tools = count(&[NetworkNodeKind::Tool]);
+        let stat = |n: usize, words: &'static str| {
+            h_flex()
+                .flex_none()
+                .gap_1()
+                .child(div().text_color(ink).font_medium().child(n.to_string()))
+                .child(words)
+        };
+        let summary = format!(
+            "{} nodes, {} links, {total} messages{}",
+            self.nodes.len(),
+            self.links.len(),
+            if live > 0 {
+                format!(", {live} in use now")
+            } else {
+                String::new()
+            }
+        );
 
+        // Flat on the page: a title row with the counts, then the drawing
+        // in a light frame with its key along the foot.
         v_flex()
             .id(self.id.clone())
             .w_full()
             .max_w(px(760.))
-            .rounded(radius_lg)
-            .bg(fill)
+            .gap_3()
             .text_color(ink)
             .text_body()
-            .shadow(resting_shadow(cx))
             .child(
                 h_flex()
-                    .gap_2()
-                    .px_4()
-                    .py_2p5()
-                    .border_b_1()
-                    .border_color(line)
-                    .text_caption()
-                    .text_color(quiet)
-                    .child(Icon::new(IconName::Network).small())
-                    .child(div().flex_1().child(format!(
-                        "{} nodes, {} links, {total} messages",
-                        self.nodes.len(),
-                        self.links.len()
-                    )))
-                    .when(live > 0, |this| {
-                        this.child(
-                            h_flex()
-                                .gap_1()
-                                .text_color(Tone::Info.color(cx))
-                                .child(div().size(px(6.)).rounded_full().bg(Tone::Info.color(cx)))
-                                .child(format!("{live} in use now")),
-                        )
-                    }),
-            )
-            .child(
-                div()
                     .id(ElementId::NamedChild(
                         self.id.clone().into(),
-                        "canvas".into(),
+                        "summary".into(),
                     ))
-                    .track_focus(&focus)
-                    .on_key_down(key_down)
-                    .role(Role::Group)
-                    .aria_label("Network")
-                    .relative()
-                    .m_1()
-                    .h(px(self.height))
+                    .role(Role::Status)
+                    .aria_label(summary)
+                    .gap_2()
+                    .px_1()
+                    .child(
+                        Icon::new(IconName::Network)
+                            .small()
+                            .text_color(Tone::Info.color(cx)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_label()
+                            .child(self.title.clone().unwrap_or_else(|| "Agent graph".into())),
+                    )
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .gap_3()
+                            .text_color(quiet)
+                            .child(stat(agents, if agents == 1 { "agent" } else { "agents" }))
+                            .child(stat(tools, if tools == 1 { "tool" } else { "tools" }))
+                            .when(live > 0, |this| this.child(stat(live, "in use"))),
+                    ),
+            )
+            .child(
+                v_flex()
                     .rounded(radius_lg)
-                    .when(is_focused && window.last_input_was_keyboard(), |this| {
-                        this.focus_ring_style(window, cx)
-                    })
-                    // A click on empty space clears the selection. It sits on
-                    // its own layer, which has no role, so the group is not
-                    // announced as something to press.
+                    .border_1()
+                    .border_color(line)
+                    .bg(fill)
                     .child(
                         div()
                             .id(ElementId::NamedChild(
                                 self.id.clone().into(),
-                                "backdrop".into(),
+                                "canvas".into(),
                             ))
-                            .absolute()
-                            .inset_0()
-                            .size_full()
-                            .on_click({
-                                let select = self.on_select.clone();
-                                move |_, window, cx| {
-                                    if let Some(select) = &select {
-                                        select(None, window, cx);
-                                    }
-                                }
-                            }),
-                    )
-                    .when(live > 0 && !spots.is_empty(), |this| {
-                        // A soft light behind whoever leads, while work runs.
-                        let (x, y) = spots[0];
-                        this.child(
-                            div()
-                                .absolute()
-                                .left(relative(x))
-                                .top(relative(y))
-                                .size(px(8.))
-                                .m(px(-4.))
-                                .rounded_full()
-                                .shadow(vec![BoxShadow {
-                                    color: Tone::Info.color(cx).opacity(0.22),
-                                    offset: point(px(0.), px(0.)),
-                                    blur_radius: px(70.),
-                                    spread_radius: px(52.),
-                                    inset: false,
-                                }]),
-                        )
-                    })
-                    .child(if still || live == 0 {
-                        wires(strokes, None).into_any_element()
-                    } else {
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .with_animation(
-                                ElementId::NamedChild(self.id.clone().into(), "light".into()),
-                                Animation::new(Duration::from_millis(2400)).repeat(),
-                                move |this, t| this.child(wires(strokes.clone(), Some(t))),
+                            .track_focus(&focus)
+                            .on_key_down(key_down)
+                            .role(Role::Group)
+                            .aria_label("Network")
+                            .aria_description(
+                                detail.unwrap_or_else(|| {
+                                    "Select a node to see who it talks to.".into()
+                                }),
                             )
-                            .into_any_element()
-                    })
-                    .children(labels)
-                    .children(node_views),
-            )
-            .child(
-                div()
-                    .px_4()
-                    .py_2()
-                    .border_t_1()
-                    .border_color(line)
-                    .text_caption()
-                    .text_color(quiet)
-                    .flex()
-                    .items_center()
-                    .gap_4()
-                    .child(div().flex_1().min_w_0().truncate().child(
-                        detail.unwrap_or_else(|| "Select a node to see who it talks to.".into()),
-                    ))
-                    .children(
-                        [
-                            ("In use", Tone::Info),
-                            ("Needs you", Tone::Warning),
-                            ("Failed", Tone::Danger),
-                        ]
-                        .map(|(words, tone)| {
-                            h_flex()
-                                .flex_none()
-                                .gap_1p5()
-                                .child(
+                            .relative()
+                            .m_1()
+                            .h(px(self.height))
+                            .rounded(radius_lg)
+                            .when(is_focused && window.last_input_was_keyboard(), |this| {
+                                this.focus_ring_style(window, cx)
+                            })
+                            // A click on empty space clears the selection. It sits on
+                            // its own layer, which has no role, so the group is not
+                            // announced as something to press.
+                            .child(
+                                div()
+                                    .id(ElementId::NamedChild(
+                                        self.id.clone().into(),
+                                        "backdrop".into(),
+                                    ))
+                                    .absolute()
+                                    .inset_0()
+                                    .size_full()
+                                    .on_click({
+                                        let select = self.on_select.clone();
+                                        move |_, window, cx| {
+                                            if let Some(select) = &select {
+                                                select(None, window, cx);
+                                            }
+                                        }
+                                    }),
+                            )
+                            .when(live > 0 && !spots.is_empty(), |this| {
+                                // A soft light behind whoever leads, while work runs.
+                                let (x, y) = spots[0];
+                                this.child(
                                     div()
-                                        .w(px(12.))
-                                        .h(px(2.))
-                                        .rounded(px(1.))
-                                        .bg(tone.color(cx)),
+                                        .absolute()
+                                        .left(relative(x))
+                                        .top(relative(y))
+                                        .size(px(8.))
+                                        .m(px(-4.))
+                                        .rounded_full()
+                                        .shadow(vec![BoxShadow {
+                                            color: Tone::Info.color(cx).opacity(0.22),
+                                            offset: point(px(0.), px(0.)),
+                                            blur_radius: px(70.),
+                                            spread_radius: px(52.),
+                                            inset: false,
+                                        }]),
                                 )
-                                .child(words)
-                        }),
+                            })
+                            .child(if still || live == 0 {
+                                wires(strokes, None).into_any_element()
+                            } else {
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .with_animation(
+                                        ElementId::NamedChild(
+                                            self.id.clone().into(),
+                                            "light".into(),
+                                        ),
+                                        Animation::new(Duration::from_millis(2400)).repeat(),
+                                        move |this, t| this.child(wires(strokes.clone(), Some(t))),
+                                    )
+                                    .into_any_element()
+                            })
+                            .children(node_views),
+                    )
+                    .child(
+                        h_flex()
+                            .justify_center()
+                            .gap_4()
+                            .pb_3()
+                            .text_caption()
+                            .text_color(quiet)
+                            .children(
+                                [
+                                    ("In use", Tone::Info),
+                                    ("Needs you", Tone::Warning),
+                                    ("Failed", Tone::Danger),
+                                ]
+                                .map(|(words, tone)| {
+                                    h_flex()
+                                        .flex_none()
+                                        .gap_1p5()
+                                        .child(
+                                            div()
+                                                .w(px(12.))
+                                                .h(px(2.))
+                                                .rounded(px(1.))
+                                                .bg(tone.color(cx)),
+                                        )
+                                        .child(words)
+                                }),
+                            ),
                     ),
             )
             .refine_style(&self.style)

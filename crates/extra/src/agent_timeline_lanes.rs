@@ -9,7 +9,7 @@
 //! "Needs you" chip. A handoff is a dashed line from one lane down or up to
 //! another at the moment work changed hands, and a decision is a small
 //! diamond just under the bar of the lane that took it. A line marks now. Selecting a block or a
-//! decision names it underneath.
+//! decision names it in the timeline's description.
 
 use std::rc::Rc;
 
@@ -703,6 +703,9 @@ impl RenderOnce for AgentTimelineLanes {
         let lanes_count = self.lanes.len();
         v_flex()
             .id(self.id.clone())
+            // What is picked, or the counts, is read out rather than written
+            // in a footer, which the original has none of.
+            .aria_description(detail)
             .w_full()
             .max_w(px(900.))
             .rounded(radius_lg)
@@ -871,18 +874,6 @@ impl RenderOnce for AgentTimelineLanes {
                                     .bg(live.opacity(0.6)),
                             ),
                     ),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .px_4()
-                    .py_2()
-                    .text_caption()
-                    .text_color(quiet)
-                    .border_t_1()
-                    .border_color(line)
-                    .child(div().flex_1().min_w_0().truncate().child(detail))
-                    .child(format!("now {}", clock(self.now))),
             )
             .refine_style(&self.style)
     }

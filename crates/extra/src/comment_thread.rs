@@ -20,7 +20,7 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
     avatar::Avatar,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonCustomVariant, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
     shimmer::ShimmerText,
@@ -492,8 +492,8 @@ impl Render for CommentThread {
                     .id("messages")
                     .gap_3()
                     .p_4()
-                    .min_h(px(180.))
-                    .max_h(px(320.))
+                    .min_h(px(280.))
+                    .max_h(px(360.))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .children(messages)
@@ -519,6 +519,15 @@ impl Render for CommentThread {
                     .child(
                         Button::new("send")
                             .small()
+                            // A grey square, no outline, as in the original.
+                            .custom(
+                                ButtonCustomVariant::new(cx)
+                                    .color(chip)
+                                    .solid(true)
+                                    .foreground(quiet)
+                                    .hover(line)
+                                    .active(line),
+                            )
                             .icon(IconName::ArrowUp)
                             .accessibility_label("Send reply")
                             .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),

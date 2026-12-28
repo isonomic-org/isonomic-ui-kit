@@ -40,6 +40,9 @@ pub struct CriticalLane {
     pub id: SharedString,
     pub name: SharedString,
     pub model: Option<SharedString>,
+    /// The mark of the model or provider behind the lane, shown at the end
+    /// of its name.
+    pub icon: Option<isonomic_ui::assets::IconName>,
 }
 
 impl CriticalLane {
@@ -48,7 +51,15 @@ impl CriticalLane {
             id: id.into(),
             name: name.into(),
             model: None,
+            icon: None,
         }
+    }
+
+    /// Show the mark of the model or provider behind the lane at the end of
+    /// its name.
+    pub fn icon(mut self, icon: isonomic_ui::assets::IconName) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn model(mut self, model: impl Into<SharedString>) -> Self {
@@ -497,14 +508,17 @@ impl RenderOnce for CriticalPath {
         let background = theme.background;
         let theme_radius_lg = theme.radius_lg;
         let ring_color = theme.ring;
-        let data = isonomic_ui::component::look::data_palette(cx);
         let tint = |span: &CriticalSpan| -> Hsla {
             if span.failed {
                 theme.red
             } else {
                 match span.kind {
-                    SpanKind::Llm => data[0],
-                    SpanKind::Tool => data[1],
+                    // Model calls in indigo, tool calls in a paler cyan.
+                    SpanKind::Llm => Hsla {
+                        h: 0.67,
+                        ..theme.blue
+                    },
+                    SpanKind::Tool => theme.cyan,
                     SpanKind::Agent => theme.muted_foreground,
                 }
             }
@@ -829,11 +843,11 @@ impl RenderOnce for CriticalPath {
             .w(px(NAMES))
             .flex_none()
             .children((0..lane_count).map(|row| {
-                let (name, model) = self
+                let (name, model, icon) = self
                     .lanes
                     .get(row)
-                    .map(|lane| (lane.name.clone(), lane.model.clone()))
-                    .unwrap_or_else(|| ("Other".into(), None));
+                    .map(|lane| (lane.name.clone(), lane.model.clone(), lane.icon))
+                    .unwrap_or_else(|| ("Other".into(), None, None));
                 let mark = lane_marks.get(row).copied().unwrap_or(quiet);
                 h_flex()
                     .h(px(LANE))
@@ -870,6 +884,10 @@ impl RenderOnce for CriticalPath {
                                 )
                             }),
                     )
+                    .when_some(icon, |this, icon| {
+                        this.child(div().flex_1())
+                            .child(Icon::new(icon).xsmall().flex_none().text_color(ink))
+                    })
             }));
 
         let card = focused.filter(|_| open).map(|ix| {

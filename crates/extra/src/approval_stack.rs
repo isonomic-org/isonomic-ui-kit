@@ -1061,8 +1061,16 @@ impl RenderOnce for ApprovalStack {
                                 .bg(chip.opacity(0.5))
                                 .overflow_hidden()
                                 .font_family(theme_mono(cx))
-                                .text_caption()
-                                .child(div().px_2p5().py_1p5().text_color(quiet).child(file))
+                                .text_body()
+                                .line_height(px(18.))
+                                .child(
+                                    div()
+                                        .px_2p5()
+                                        .py_1p5()
+                                        .text_caption()
+                                        .text_color(quiet)
+                                        .child(file),
+                                )
                                 .children(lines.into_iter().map(|line_| {
                                     let (sign, text, tint) = match line_ {
                                         DiffLine::Same(t) => (" ", t, None),
@@ -1491,7 +1499,7 @@ impl RenderOnce for ApprovalStack {
             .gap_4()
             .p_1()
             .rounded(radius_lg)
-            .text_body()
+            .text_body_large()
             .text_color(ink)
             .when(ring, |this| this.focus_ring_style(window, cx))
             .child(header)

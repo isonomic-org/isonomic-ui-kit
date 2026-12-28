@@ -135,6 +135,8 @@ pub struct WorkItem {
     pub blocked_by: Option<SharedString>,
     /// A rough time it takes, as written, such as "~12 min".
     pub estimate: Option<SharedString>,
+    /// The marks of the apps it touches, shown small on its card.
+    pub apps: Vec<isonomic_ui::assets::IconName>,
 }
 
 impl WorkItem {
@@ -153,7 +155,14 @@ impl WorkItem {
             tag: None,
             blocked_by: None,
             estimate: None,
+            apps: Vec::new(),
         }
+    }
+
+    /// Add the mark of an app it touches, shown small on its card.
+    pub fn app(mut self, icon: isonomic_ui::assets::IconName) -> Self {
+        self.apps.push(icon);
+        self
     }
 
     /// Say roughly how long it takes, such as "~12 min".
@@ -523,6 +532,7 @@ impl RenderOnce for AssignmentBoard {
                                 div()
                                     .flex_1()
                                     .min_w_0()
+                                    .text_body_large()
                                     .line_height(relative(1.35))
                                     .when(item.blocked_by.is_some(), |this| this.text_color(quiet))
                                     .child(item.title.clone()),
@@ -541,6 +551,11 @@ impl RenderOnce for AssignmentBoard {
                                 item.tag
                                     .clone()
                                     .map(|tag| div().px_1().rounded(px(4.)).bg(chip).child(tag)),
+                            )
+                            .children(
+                                item.apps.iter().map(|icon| {
+                                    Icon::new(*icon).xsmall().flex_none().text_color(ink)
+                                }),
                             )
                             .children(item.estimate.clone())
                             .child(div().flex_1())

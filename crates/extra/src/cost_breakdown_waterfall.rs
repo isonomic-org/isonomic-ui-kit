@@ -4,10 +4,10 @@
 //! Cost breakdown waterfall: what each step of a run cost, stacked up to the total.
 //!
 //! Each row is a step, and its bar starts where the step before it ended,
-//! so the bars walk down and across to the run's total at the foot. Steps
+//! so the bars walk down and across to the run's total. Steps
 //! that ran helpers fold open into their own steps, which split the
-//! parent's bar. A switch shows cost or tokens. Selecting a row names its
-//! share of the whole.
+//! parent's bar. A switch shows cost or tokens. Selecting a row picks it
+//! out, and a screen reader hears its share of the whole.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -45,6 +45,9 @@ pub struct CostStep {
     pub model: Option<SharedString>,
     /// Whether it is still running.
     pub running: bool,
+    /// The mark of the agent or tool that ran it, shown in a small tile
+    /// before its name.
+    pub icon: Option<CatalogIcon>,
     /// Steps inside it.
     pub children: Vec<CostStep>,
 }
@@ -66,6 +69,7 @@ impl CostStep {
             time: None,
             model: None,
             running: false,
+            icon: None,
             children: Vec::new(),
         }
     }
@@ -85,6 +89,12 @@ impl CostStep {
     /// Name the model it ran on.
     pub fn model(mut self, model: impl Into<SharedString>) -> Self {
         self.model = Some(model.into());
+        self
+    }
+
+    /// Show the mark of the agent or tool that ran it before its name.
+    pub fn icon(mut self, icon: CatalogIcon) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -535,6 +545,20 @@ impl RenderOnce for CostBreakdownWaterfall {
                                             )
                                     }),
                             )
+                            .children(step.icon.map(|icon| {
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(20.))
+                                    .mr_1()
+                                    .rounded(px(5.))
+                                    .border_1()
+                                    .border_color(line)
+                                    .bg(fill)
+                                    .child(Icon::new(icon).xsmall().text_color(ink))
+                            }))
                             .child(
                                 div()
                                     .min_w_0()
@@ -672,6 +696,9 @@ impl RenderOnce for CostBreakdownWaterfall {
 
         panel(cx)
             .id(self.id.clone())
+            // The selected row's share is read out rather than written in a
+            // footer, which the original has none of.
+            .aria_description(detail)
             .w_full()
             .max_w(px(820.))
             .border_1()
@@ -795,44 +822,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                                     .when(with_time, |this| this.child(head(48., "TIME"))),
                             ),
                     )
-                    .child(v_flex().p_1p5().children(row_views))
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .px(px(14.))
-                            .h(px(36.))
-                            .border_t_1()
-                            .border_color(line)
-                            .child(
-                                div()
-                                    .w(px(NAMES))
-                                    .flex_none()
-                                    .pl(px(20.))
-                                    .font_medium()
-                                    .child("Total"),
-                            )
-                            .child(
-                                div().relative().flex_1().h(px(14.)).child(
-                                    div()
-                                        .size_full()
-                                        .rounded(px(4.))
-                                        .border_1()
-                                        .border_color(line)
-                                        .bg(chip),
-                                ),
-                            )
-                            .child(figures(&sum, true)),
-                    )
-                    .child(
-                        div()
-                            .px(px(14.))
-                            .py_2()
-                            .border_t_1()
-                            .border_color(line)
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(detail),
-                    ),
+                    .child(v_flex().p_1p5().children(row_views)),
             )
             .refine_style(&self.style)
     }

@@ -4,6 +4,7 @@
 //! Gallery story for the critical path.
 
 use crate::Story;
+use isonomic_ui::assets::IconName as AppIcon;
 use isonomic_ui::component::v_flex;
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
@@ -39,10 +40,10 @@ impl Story for CriticalPathStory {
 impl Render for CriticalPathStory {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let lanes = [
-            CriticalLane::new("planner", "Planner").model("Large"),
-            CriticalLane::new("search", "Searcher").model("Small"),
-            CriticalLane::new("writer", "Writer").model("Medium"),
-            CriticalLane::new("editor", "Editor").model("Large"),
+            CriticalLane::new("planner", "Planner").icon(AppIcon::Sparkles),
+            CriticalLane::new("search", "Searcher").icon(AppIcon::Bot),
+            CriticalLane::new("writer", "Writer").icon(AppIcon::Sparkles),
+            CriticalLane::new("editor", "Editor").icon(AppIcon::Bot),
         ];
         let spans = [
             CriticalSpan::new("plan", "Plan the brief", "planner", SpanKind::Llm, 2_400.)

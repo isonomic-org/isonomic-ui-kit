@@ -2,7 +2,7 @@
 
 A run's spend, in money or in tokens, broken down step by step. Every step is a row whose
 bar starts where the previous step's bar ended, so the bars walk across to
-the run's total at the foot. Steps that ran helpers fold open into their
+the run's total. Steps that ran helpers fold open into their
 own steps, and a switch flips the whole chart between cost and tokens.
 
 ## When to use
@@ -139,7 +139,7 @@ impl Render for Folding {
 
 ### Picking a step
 
-`selected` marks one row and the footer names its share of the total.
+`selected` marks one row, and a screen reader hears its share of the total.
 `on_select` runs with the id of the clicked row.
 
 ```rust
@@ -178,7 +178,7 @@ impl Render for Picked {
 | `CostBreakdownWaterfall::new` | `(impl Into<ElementId>, Vec<CostStep>)` | none | Creates the waterfall from the run's top-level steps, in order. |
 | `tokens` | `bool` | `false` | Measures the bars in tokens instead of cost. |
 | `open` | `Vec<SharedString>` | empty | The ids of the steps that are unfolded. |
-| `selected` | `Option<SharedString>` | `None` | The step whose share is named in the footer. |
+| `selected` | `Option<SharedString>` | `None` | The step that is picked out; its share is read out. |
 | `title` / `subtitle` | `impl Into<SharedString>` | none | A heading, and a line under it such as when the run began. |
 | `on_select` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the id of a clicked row. |
 | `on_toggle` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the id of a step folded or unfolded. |
@@ -188,6 +188,7 @@ impl Render for Picked {
 | `CostStep::split` | `(u32, u32)` | none | The tokens read and the tokens written, each in a column. |
 | `CostStep::time` | `Duration` | none | How long it took. |
 | `CostStep::model` | `impl Into<SharedString>` | none | The model it ran on. |
+| `CostStep::icon` | `isonomic_ui::assets::IconName` | none | The mark of the agent or tool that ran it, in a tile before its name. |
 | `CostStep::running` | `bool` | `false` | Marks the step, and the run, as still going. |
 | `CostStep::total` | `fn(&self, bool) -> u64` | none | The step's total with everything inside it, in cost or tokens. |
 
