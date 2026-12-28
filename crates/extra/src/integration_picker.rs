@@ -544,7 +544,11 @@ impl Render for IntegrationPicker {
                         Button::new("integration-explore")
                             .outline()
                             .small()
-                            .label("Learn more")
+                            .accessibility_label("Learn more")
+                            // The label leads on to the page with a chevron.
+                            .child(h_flex().gap_1().child("Learn more").child(
+                                Icon::new(IconName::ChevronRight).xsmall().text_color(quiet),
+                            ))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(IntegrationPickerEvent::Explore(explore_id.clone()))
                             })),

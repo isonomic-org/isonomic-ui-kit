@@ -6,7 +6,7 @@
 use crate::Story;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, TextRole as _, button::Button, h_flex, v_flex,
+    ActiveTheme as _, Icon, TextRole as _, button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
@@ -77,8 +77,8 @@ impl Render for ToastQueueStory {
             Button::new(id)
                 .outline()
                 .w_full()
-                .with_size(px(32.))
-                .icon(Icon::new(icon))
+                .h(px(32.))
+                .icon(Icon::new(icon).size(px(14.)))
                 .label(label)
                 // Keeps the icon and label at the start, as a list of actions.
                 .child(div().flex_1())

@@ -172,6 +172,8 @@ impl PromptComposerStory {
                 composer.set_apps(apps.clone(), cx);
                 composer.set_max_chars(Some(400), cx);
                 composer.set_comfortable(true, cx);
+                // Room for a few lines before the tools, as a chat box has.
+                composer.set_min_height(Some(px(128.)), cx);
                 composer.set_apps_below(true, cx);
                 let chip = cx.new(|_| ApprovalChip { on: false });
                 composer.set_leading_slot(Some(chip.into()), cx);
@@ -518,7 +520,7 @@ impl Render for PromptComposerStory {
         let quiet = cx.theme().muted_foreground;
         v_flex()
             .w_full()
-            .max_w(px(640.))
+            .max_w(px(680.))
             .gap_3()
             .children(self.sent.iter().map(|message| {
                 div()

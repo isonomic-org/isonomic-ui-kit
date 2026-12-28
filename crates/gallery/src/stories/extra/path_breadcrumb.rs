@@ -78,7 +78,6 @@ impl Render for PathBreadcrumbStory {
                             .child(
                                 PathBreadcrumb::new("receipts-path", self.path.clone())
                                     .icon(IconName::LayoutDashboard)
-                                    .copyable(true)
                                     .on_go(move |ix, _, cx| {
                                         go.update(cx, |this, cx| {
                                             this.path.truncate(ix + 1);

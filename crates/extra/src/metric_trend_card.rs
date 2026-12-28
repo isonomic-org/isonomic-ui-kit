@@ -554,7 +554,7 @@ impl RenderOnce for MetricTrendCard {
                             .gap_1()
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(px(16.))
                                     .line_height(px(22.))
                                     .font_medium()
                                     .child(self.title),

@@ -29,28 +29,26 @@ pub struct FlowBuilderStory {
 
 fn starting_flow() -> Vec<FlowStep> {
     vec![
-        FlowStep::new(
-            "overdue",
-            FlowStepKind::Trigger,
-            "An invoice is 7 days overdue",
-        )
-        .detail("Checked every morning at 8:00"),
-        FlowStep::new("big", FlowStepKind::Branch, "Is it over 1,000?").lanes(
-            vec![
-                FlowStep::new(
-                    "call",
-                    FlowStepKind::Action,
-                    "Ask the account owner to call",
-                )
-                .detail("Creates a task for the owner"),
-            ],
-            vec![
-                FlowStep::new("remind", FlowStepKind::Action, "Send the friendly reminder")
-                    .detail("Uses the reminder template"),
-                FlowStep::new("wait", FlowStepKind::Delay, "Wait 5 days"),
-            ],
-        ),
-        FlowStep::new("note", FlowStepKind::Action, "Add a note to the ledger")
+        FlowStep::new("overdue", FlowStepKind::Trigger, "Invoice overdue")
+            .source("Ledger · 7 days late")
+            .detail("Checked every morning at 8:00"),
+        FlowStep::new("big", FlowStepKind::Branch, "Over 1,000?")
+            .source("amount > 1,000")
+            .lanes(
+                vec![
+                    FlowStep::new("call", FlowStepKind::Action, "Ask for a call")
+                        .source("Tasks · account owner")
+                        .detail("Creates a task for the owner"),
+                ],
+                vec![
+                    FlowStep::new("remind", FlowStepKind::Action, "Send a reminder")
+                        .source("Mail · friendly template")
+                        .detail("Uses the reminder template"),
+                    FlowStep::new("wait", FlowStepKind::Delay, "Wait 5 days"),
+                ],
+            ),
+        FlowStep::new("note", FlowStepKind::Action, "Note it in the ledger")
+            .source("Ledger")
             .detail("Writes what was sent and when"),
     ]
 }

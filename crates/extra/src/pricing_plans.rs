@@ -682,12 +682,20 @@ impl PricingPlans {
                     Button::new(self.key(format!("{}-toggle", plan.id)))
                         .ghost()
                         .xsmall()
-                        .label(if open { "Hide details" } else { "Show details" })
-                        .icon(Icon::new(if open {
-                            AssetIcon::ChevronUp
-                        } else {
-                            AssetIcon::ChevronDown
-                        }))
+                        // The chevron trails the words.
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .child(if open { "Hide details" } else { "Show details" })
+                                .child(
+                                    Icon::new(if open {
+                                        AssetIcon::ChevronUp
+                                    } else {
+                                        AssetIcon::ChevronDown
+                                    })
+                                    .xsmall(),
+                                ),
+                        )
                         .accessibility_label(format!(
                             "{} details, {}",
                             plan.name,

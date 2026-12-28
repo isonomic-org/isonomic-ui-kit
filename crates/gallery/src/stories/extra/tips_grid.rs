@@ -53,7 +53,7 @@ impl Render for TipsGridStory {
 
         div().w_full().max_w(px(720.)).child(
             TipsGrid::new("tips")
-                .max_height(px(278.))
+                .max_height(px(332.))
                 .tip(Tip::new("find", "Find in ledger").description(sentence))
                 .tip(
                     Tip::new("rules", "Matching rules")
@@ -63,7 +63,7 @@ impl Render for TipsGridStory {
                 )
                 .tip(
                     Tip::new("digest", "Friday digest")
-                        .description("A short mail every Friday with what is still unmatched.")
+                        .description("A short mail every Friday morning with what is still unmatched and what changed.")
                         .action("Turn on")
                         .done_label("Turned on"),
                 )
@@ -75,7 +75,7 @@ impl Render for TipsGridStory {
                 )
                 .tip(
                     Tip::new("phone", "Receipts from your phone")
-                        .description("Photograph a receipt and it lands on the right entry.")
+                        .description("Photograph a receipt and it lands on the right entry, matched and filed for you.")
                         .action("Get the app"),
                 )
                 .tip(

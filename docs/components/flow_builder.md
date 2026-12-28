@@ -118,8 +118,10 @@ fn routing() -> impl IntoElement {
         FlowStep::new("later", FlowStepKind::Delay, "Wait a week"),
     ];
     let steps = vec![
-        FlowStep::new("form", FlowStepKind::Trigger, "Contact form sent"),
+        FlowStep::new("form", FlowStepKind::Trigger, "Contact form sent")
+            .source("Website form"),
         FlowStep::new("size", FlowStepKind::Branch, "Team of 50 or more?")
+            .source("team size >= 50")
             .detail("Reads the team size field")
             .lanes(large, small),
     ];
@@ -179,6 +181,7 @@ The builder also takes `Styled` methods for its outer box.
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `FlowStep::new` | `(id, FlowStepKind, title)` | required | `Trigger`, `Action`, `Branch` or `Delay`; each kind has its own icon and leading word. |
+| `source` | `impl Into<SharedString>` | none | A short quiet line under the name, such as the form a trigger watches. |
 | `detail` | `impl Into<SharedString>` | none | A line about the step, such as a branch's condition. |
 | `lanes` | `(yes: Vec<FlowStep>, no: Vec<FlowStep>)` | empty | A branch's two lanes. |
 | `run` | `StepRun` | `Idle` | `Waiting`, `Running`, `Passed(output)`, `Failed(error)` or `Skipped` in a test run. |

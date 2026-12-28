@@ -233,7 +233,7 @@ impl Render for TaskBoardStory {
         v_flex()
             .gap(px(40.))
             .pb(px(160.))
-            .child(div().max_w(px(1180.)).child(self.wide.clone()))
+            .child(div().max_w(px(840.)).child(self.wide.clone()))
             .child(
                 div()
                     .text_xs()

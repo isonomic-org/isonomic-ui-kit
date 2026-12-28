@@ -151,7 +151,7 @@ impl Render for PricingPlansStory {
         v_flex()
             .gap(px(48.))
             .pb(px(160.))
-            .child(div().max_w(px(1080.)).child(self.wide.clone()))
+            .child(div().max_w(px(720.)).child(self.wide.clone()))
             .child(div().w(px(360.)).child(self.narrow.clone()))
             .child(
                 div()

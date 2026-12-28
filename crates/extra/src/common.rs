@@ -599,6 +599,30 @@ pub fn wire_stroke(points: &[(f32, f32)], width: f32, color: Hsla, window: &mut 
     }
 }
 
+/// Paint a dashed line through these points: `dash` drawn, then `gap`
+/// left out, all the way along, carrying the pattern round the corners.
+pub fn dashed_wire(
+    points: &[(f32, f32)],
+    width: f32,
+    (dash, gap): (f32, f32),
+    color: Hsla,
+    window: &mut Window,
+) {
+    let total: f32 = points
+        .windows(2)
+        .map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())
+        .sum();
+    if points.len() < 2 || total <= 0. || dash <= 0. {
+        return;
+    }
+    let mut walked = 0.;
+    while walked < total {
+        let piece = stretch(points, walked / total, (walked + dash).min(total) / total);
+        wire_stroke(&piece, width, color, window);
+        walked += dash + gap.max(0.);
+    }
+}
+
 /// Smooth a run of chart points into `path` with cubic curves that pass
 /// through every point. Each control point keeps its y between its two
 /// neighbours, so the curve never overshoots a peak or dips below a floor.
