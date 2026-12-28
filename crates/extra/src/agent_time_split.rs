@@ -248,7 +248,12 @@ fn palette(ix: usize, cx: &App) -> Hsla {
     match ix {
         0 => blue,
         1 => purple(cx),
-        2 => Hsla { h: 0.92, ..blue },
+        2 => Hsla {
+            h: 0.92,
+            s: 0.8,
+            l: 0.6,
+            ..blue
+        },
         3 => theme.yellow,
         _ => isonomic_ui::component::look::data_palette(cx)
             .get(ix)
@@ -260,7 +265,9 @@ fn palette(ix: usize, cx: &App) -> Hsla {
 /// The purple of the second part, which the header's mark shares.
 fn purple(cx: &App) -> Hsla {
     Hsla {
-        h: 0.77,
+        h: 0.76,
+        s: 0.85,
+        l: 0.66,
         ..cx.theme().blue
     }
 }

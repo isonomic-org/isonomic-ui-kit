@@ -23,6 +23,7 @@ use isonomic_ui::component::{
     button::{Button, ButtonCustomVariant, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
+    look,
     shimmer::ShimmerText,
     v_flex,
 };
@@ -294,6 +295,7 @@ impl Render for CommentThread {
         let fill = theme.background;
         let line = theme.border;
         let chip = theme.muted;
+        let well = fill.blend(look::ink::wash_strong(cx));
         let success = theme.success;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
@@ -522,11 +524,11 @@ impl Render for CommentThread {
                             // A grey square, no outline, as in the original.
                             .custom(
                                 ButtonCustomVariant::new(cx)
-                                    .color(chip)
+                                    .color(well)
                                     .solid(true)
                                     .foreground(quiet)
-                                    .hover(line)
-                                    .active(line),
+                                    .hover(well.blend(look::ink::wash_strong(cx)))
+                                    .active(well.blend(look::ink::wash_strong(cx))),
                             )
                             .icon(IconName::ArrowUp)
                             .accessibility_label("Send reply")
