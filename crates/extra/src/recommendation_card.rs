@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::Button as Pressable;
+use isonomic_ui::base;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -19,9 +19,9 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
-    accesskit::Toggled, div, prelude::FluentBuilder as _, px, relative,
+    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, accesskit::Toggled, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{pending_line, resting_shadow};
@@ -267,7 +267,7 @@ impl RenderOnce for RecommendationCard {
         } else {
             format!("{}, Alternative", self.title)
         };
-        let head = Pressable::new(head_id)
+        let head = base::Button::new(head_id)
             .accessibility_label(head_name)
             .aria_expanded(open)
             .track_focus(&head_focus)
@@ -417,7 +417,26 @@ impl RenderOnce for RecommendationCard {
         // with a Tab stop; picking one shows its reason and what Accept takes.
         // While writing the rows are drawn at their final size but take no
         // input.
-        let choices = (self.options.len() > 1 && !done).then(|| {
+        let shows_choices = self.options.len() > 1 && !done;
+        let option_focus: Vec<FocusHandle> = if shows_choices {
+            (0..self.options.len())
+                .map(|ix| {
+                    let option_id = ElementId::NamedChild(
+                        self.id.clone().into(),
+                        format!("option-{ix}").into(),
+                    );
+                    window
+                        .use_keyed_state((option_id, "focus"), cx, |_, cx| {
+                            cx.focus_handle().tab_stop(true)
+                        })
+                        .read(cx)
+                        .clone()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let choices = shows_choices.then(|| {
             let picked_fill = isonomic_ui::component::look::ink::wash_strong(cx);
             let row_radius = cx.theme().radius;
             v_flex()
@@ -432,12 +451,7 @@ impl RenderOnce for RecommendationCard {
                         self.id.clone().into(),
                         format!("option-{ix}").into(),
                     );
-                    let focus = window
-                        .use_keyed_state((option_id.clone(), "focus"), cx, |_, cx| {
-                            cx.focus_handle().tab_stop(true)
-                        })
-                        .read(cx)
-                        .clone();
+                    let focus = option_focus[ix].clone();
                     let focused = focus.is_focused(window);
                     let picked = ix == at;
                     let state = state.clone();
@@ -449,7 +463,7 @@ impl RenderOnce for RecommendationCard {
                         ),
                         _ => format!("{}, {}", option.label, option.confidence.label()),
                     };
-                    Pressable::new(option_id)
+                    base::Button::new(option_id)
                         .role(Role::RadioButton)
                         .accessibility_label(words)
                         .track_focus(&focus)
@@ -526,7 +540,7 @@ impl RenderOnce for RecommendationCard {
         let has_reason = writing || !current.reason.is_empty();
         let escape = {
             let state = state.clone();
-            move |event: &isonomic_ui::KeyDownEvent, _: &mut Window, cx: &mut App| {
+            move |event: &isonomic_ui::KeyDownEvent, window: &mut Window, cx: &mut App| {
                 if event.keystroke.key != "escape" || !has_reason || !state.read(cx).open {
                     return;
                 }
@@ -534,6 +548,11 @@ impl RenderOnce for RecommendationCard {
                     state.open = false;
                     cx.notify();
                 });
+                // The options fold away with the reason; focus on one of them
+                // goes to the heading that opens them again.
+                if option_focus.iter().any(|focus| focus.is_focused(window)) {
+                    window.focus(&head_focus, cx);
+                }
                 cx.stop_propagation();
             }
         };

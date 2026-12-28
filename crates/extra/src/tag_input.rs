@@ -428,6 +428,7 @@ impl Render for TagInput {
         let disabled = self.disabled;
 
         let chips = self.tags.iter().enumerate().map(|(ix, tag)| {
+            let marked = self.marked == Some(ix);
             h_flex()
                 .id(("chip", ix))
                 .role(Role::ListItem)
@@ -440,8 +441,12 @@ impl Render for TagInput {
                 .pl_1p5()
                 .pr_0p5()
                 .rounded(px(6.))
+                // A marked chip shows as held, so a pointer user sees the mark
+                // as well as the keyboard user who gets its focus ring.
                 .bg(if self.flashing == Some(ix) {
                     accent.opacity(0.25)
+                } else if marked {
+                    chip_held
                 } else {
                     chip
                 })
@@ -449,7 +454,7 @@ impl Render for TagInput {
                 // Backspace or Delete then removes it.
                 .when(!disabled, |this| {
                     this.cursor_pointer()
-                        .hover(move |style| style.bg(chip_hover))
+                        .hover(move |style| style.bg(if marked { chip_held } else { chip_hover }))
                         .active(move |style| style.bg(chip_held))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if ix < this.tags.len() {

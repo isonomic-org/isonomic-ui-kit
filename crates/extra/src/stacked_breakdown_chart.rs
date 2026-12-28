@@ -12,7 +12,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::{Button as Pressable, Toggle};
+use isonomic_ui::base::{self, Toggle};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -503,8 +503,12 @@ impl RenderOnce for StackedBreakdownChart {
                     return;
                 }
                 let changed = state.update(cx, |state, cx| {
-                    // A pinned readout is put away first.
-                    if state.pinned.take().is_some() {
+                    // A pinned readout is put away first. The focused bar
+                    // would show the same readout again, so it is hushed too.
+                    if let Some((bar, _)) = state.pinned.take() {
+                        if focused == Some(bar) {
+                            state.hushed = Some(bar);
+                        }
                         state.hovered = None;
                         state.hovered_segment = None;
                         cx.notify();
@@ -798,13 +802,16 @@ impl RenderOnce for StackedBreakdownChart {
                                     let held = look::mix(color, ink, 0.4);
                                     let on_pin = pin(ix, Some(column));
                                     Some(
-                                        Pressable::new(("segment", ix * SEGMENT_IDS + column))
+                                        base::Button::new(("segment", ix * SEGMENT_IDS + column))
                                             .role(Role::Button)
                                             .accessibility_label(name)
                                             .selected(pinned == Some((ix, Some(column))))
                                             // The bar is the Tab stop; its
-                                            // segments answer the pointer.
+                                            // segments answer the pointer and
+                                            // leave the bar holding focus, so
+                                            // its keys keep working.
                                             .tab_stop(false)
+                                            .focusable(false)
                                             .w_full()
                                             .h(px(height))
                                             .bg(color.opacity(if faded { 0.35 } else { 1. }))
@@ -973,6 +980,7 @@ impl RenderOnce for StackedBreakdownChart {
         let (_, row_held) = press_fills(chip, cx);
         let rows = table.iter().enumerate().map(|(ix, row)| {
             let on_pin = pin(ix, None);
+            let bar = bar_focus[ix].clone();
             Toggle::new(ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
                 format!("row-{ix}").into(),
@@ -984,9 +992,14 @@ impl RenderOnce for StackedBreakdownChart {
                 amount_words(totals[ix]),
                 measure.unit
             ))
-            // The bars above are the Tab stops for the same values.
+            // The bars above are the Tab stops for the same values; a click
+            // on a row hands focus to its bar, whose keys go on from there.
             .tab_stop(false)
-            .on_change(move |_, _, _, cx| on_pin(cx))
+            .focusable(false)
+            .on_change(move |_, _, window, cx| {
+                on_pin(cx);
+                window.focus(&bar, cx);
+            })
             .h_flex()
             .gap_2()
             .h(px(34.))
