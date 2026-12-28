@@ -166,7 +166,7 @@ impl Render for CatchUpSummaryStory {
                             .accessibility_label("Send")
                             .disabled(!typed)
                             .when(!typed, |this| {
-                                this.bg(theme.muted_foreground.opacity(0.55))
+                                this.bg(theme.muted_foreground)
                                     .text_color(theme.background)
                             }),
                     ),
