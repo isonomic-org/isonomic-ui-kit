@@ -520,3 +520,54 @@ fn tab_into_a_scrolled_page_starts_at_its_top(cx: &mut TestAppContext) {
     }
     assert_eq!(reached.as_deref(), Some("row-0"));
 }
+
+#[gpui::test]
+fn a_row_focused_past_the_stop_before_the_list_keeps_focus(cx: &mut TestAppContext) {
+    let handles: Handles = Default::default();
+    let groups = (0..3)
+        .map(|ix| SettingGroup::new().item(focusable(format!("row-{ix}"), &handles, cx)))
+        .collect::<Vec<_>>();
+    let pages = vec![SettingPage::new("General").groups(groups)];
+    let (host, cx) = setup(pages, cx);
+    let search = cx.update(|_, cx| {
+        let state = host.read(cx).state.clone().unwrap();
+        let input = state.read(cx).search_input.clone();
+        gpui::Focusable::focus_handle(input.read(cx), cx)
+    });
+    cx.update(|window, cx| window.focus(&search, cx));
+    draw(cx);
+
+    // Walk the Tab order to the third row within one update, drawing a
+    // frame at each stop, as the automation port's `focus` does. The walk
+    // passes the stop before the list on the way.
+    let target = handles.borrow()[2].1.clone();
+    cx.update(|window, cx| {
+        for _ in 0..20 {
+            if target.is_focused(window) {
+                break;
+            }
+            window.focus_next(cx);
+            window.draw(cx).clear(cx);
+        }
+        assert!(target.is_focused(window), "the walk reaches row-2");
+    });
+    for _ in 0..4 {
+        draw(cx);
+    }
+    assert_eq!(focused_row(&handles, cx).as_deref(), Some("row-2"));
+
+    // A row focused straight from the stop before the list, as a click
+    // does, keeps focus too.
+    let second = handles.borrow()[1].1.clone();
+    cx.update(|window, cx| {
+        window.focus(&search, cx);
+        window.focus_next(cx);
+        window.draw(cx).clear(cx);
+        window.focus(&second, cx);
+        window.draw(cx).clear(cx);
+    });
+    for _ in 0..4 {
+        draw(cx);
+    }
+    assert_eq!(focused_row(&handles, cx).as_deref(), Some("row-1"));
+}
