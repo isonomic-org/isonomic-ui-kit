@@ -27,8 +27,8 @@ fn script() -> Vec<SequenceMessage> {
     ]
 }
 
-/// A close run's messages arriving one every second and a half, then
-/// starting over. The story keeps the selection.
+/// A close run's messages arriving one every second and a half; the last
+/// one stays. The story keeps the selection.
 pub struct SequenceDiagramStory {
     shown: usize,
     selected: Option<usize>,
@@ -45,15 +45,12 @@ impl SequenceDiagramStory {
                         cx.background_executor()
                             .timer(Duration::from_millis(1500))
                             .await;
-                        let alive = this.update(cx, |this, cx| {
-                            this.shown = if this.shown >= script().len() + 2 {
-                                1
-                            } else {
-                                this.shown + 1
-                            };
+                        let more = this.update(cx, |this, cx| {
+                            this.shown += 1;
                             cx.notify();
+                            this.shown < script().len()
                         });
-                        if alive.is_err() {
+                        if !matches!(more, Ok(true)) {
                             break;
                         }
                     }

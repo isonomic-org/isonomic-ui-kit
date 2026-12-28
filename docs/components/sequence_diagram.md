@@ -188,8 +188,11 @@ impl Render for RunInspector {
 
 | Key | What it does |
 | --- | --- |
-| `Tab` | Moves through the messages |
-| `Enter` / `Space` | Selects the focused message |
+| `Tab` | Moves through the participants, then the messages |
+| `Enter` / `Space` | Selects the focused message, or picks out the focused participant's messages |
+| `Down` / `Up` | Moves to the next or the previous message; from a participant, to the first message |
+| `Left` / `Right` | Moves between the participants |
+| `Escape` | Lets go of the picked participant; with none picked, leaves the diagram |
 
 ## Accessibility
 
