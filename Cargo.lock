@@ -4336,6 +4336,7 @@ dependencies = [
  "isonomic-ui-automation-guard",
  "isonomic-ui-base",
  "isonomic-ui-component",
+ "isonomic-ui-style-check",
  "lsp-types",
  "raw-window-handle",
  "serde_json",
@@ -4614,6 +4615,10 @@ dependencies = [
  "sha2 0.10.9",
  "toml 0.8.23",
 ]
+
+[[package]]
+name = "isonomic-ui-style-check"
+version = "0.1.0"
 
 [[package]]
 name = "itertools"
