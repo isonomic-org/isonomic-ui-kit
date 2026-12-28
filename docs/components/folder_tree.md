@@ -158,6 +158,7 @@ closes it.
 | Key | Action |
 | --- | --- |
 | `Down` or `Up` | Picks the next or the previous row that is showing. |
+| `Home` or `End` | Picks the first or the last row that is showing. |
 | `Right` | Opens a closed folder; on an open one, steps to its first child. |
 | `Left` | Closes an open folder; otherwise steps to the parent. |
 | `Enter` | Opens a file, or opens and closes a folder. |
