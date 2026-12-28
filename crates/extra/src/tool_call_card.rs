@@ -30,7 +30,7 @@ use isonomic_ui::component::{
     copy_button::CopyButton,
     h_flex,
     highlighter::SyntaxHighlighter,
-    look,
+    look, press_fills,
     shimmer::ShimmerText,
     spinner::Spinner,
     v_flex,
@@ -39,7 +39,7 @@ use isonomic_ui::{
     AnyElement, App, ClickEvent, Context, ElementId, HighlightStyle, InteractiveElement as _,
     IntoElement, ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, StyledText, Task, Window, canvas, div, percentage,
-    prelude::FluentBuilder as _, px, relative,
+    prelude::FluentBuilder as _, px, relative, transparent_black,
 };
 
 use crate::common::{ease, ease_out, hover_state, over, paint_tick, resting_shadow, track_hover};
@@ -839,8 +839,9 @@ impl RenderOnce for ToolCallCard {
             window,
             cx,
         );
-        let wash = look::ink::wash(cx);
-        let held = look::ink::wash_strong(cx);
+        // The same hover and press fills as every other pressable surface, so
+        // the line visibly answers the pointer.
+        let (wash, held) = press_fills(transparent_black(), cx);
         let ok = theme_success;
         let brand = theme_info;
         let glyph: AnyElement = match status {
@@ -916,7 +917,7 @@ impl RenderOnce for ToolCallCard {
             .pr(px(10.))
             .line_height(px(20.))
             .rounded(cx.theme().radius)
-            .bg(look::mix(wash.opacity(0.), wash.opacity(0.6), lit))
+            .bg(look::mix(wash.opacity(0.), wash, lit))
             // The eased hover wash above, and a firmer one while held.
             .active(move |style| style.bg(held))
             .when(is_focused, |this| this.focus_ring_style(window, cx))
