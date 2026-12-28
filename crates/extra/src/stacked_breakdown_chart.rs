@@ -447,6 +447,53 @@ impl RenderOnce for StackedBreakdownChart {
         let hovered = hovered
             .or(keyed_bar)
             .filter(|ix| *ix < table.len() && hushed != Some(*ix));
+        // The card takes focus from a click that lands on no bar, so Escape
+        // reaches it after the pointer has been on a bar or a row.
+        let card_focus = window
+            .use_keyed_state(
+                ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "card-focus".into()),
+                cx,
+                |_, cx| cx.focus_handle(),
+            )
+            .read(cx)
+            .clone();
+        // Escape puts the readout away, drops the hover and takes focus off a
+        // bar; it passes on when there was nothing to clear.
+        let escape = {
+            let state = state.clone();
+            let bar_focus = bar_focus.clone();
+            let card_focus = card_focus.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let focused = bar_focus
+                    .iter()
+                    .position(|handle| handle.is_focused(window));
+                if focused.is_none() && !card_focus.is_focused(window) {
+                    return;
+                }
+                let changed = state.update(cx, |state, cx| {
+                    let shown = state
+                        .hovered
+                        .or(focused.filter(|_| window.last_input_was_keyboard()))
+                        .filter(|ix| state.hushed != Some(*ix));
+                    if shown.is_none() && state.hovered.is_none() && focused.is_none() {
+                        return false;
+                    }
+                    state.hushed = shown.or(state.hovered).or(focused);
+                    state.hovered = None;
+                    cx.notify();
+                    true
+                });
+                if changed {
+                    if focused.is_some() {
+                        window.focus(&card_focus, cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }
+        };
         let colors: Vec<Hsla> = match segment {
             Some(segment) => segment
                 .values
@@ -599,26 +646,7 @@ impl RenderOnce for StackedBreakdownChart {
                                 "right" => (ix + 1).min(last),
                                 "home" => 0,
                                 "end" => last,
-                                "escape" => {
-                                    // Only a readout on show is put away;
-                                    // otherwise Escape passes on.
-                                    let shown = {
-                                        let state = state.read(cx);
-                                        state.hushed != Some(ix)
-                                            && (state.hovered == Some(ix)
-                                                || window.last_input_was_keyboard())
-                                    };
-                                    if !shown {
-                                        return;
-                                    }
-                                    state.update(cx, |state, cx| {
-                                        state.hushed = Some(ix);
-                                        state.hovered = None;
-                                        cx.notify();
-                                    });
-                                    cx.stop_propagation();
-                                    return;
-                                }
+                                // Escape bubbles to the card, which clears the chart.
                                 _ => return,
                             };
                             state.update(cx, |state, cx| {
@@ -904,37 +932,39 @@ impl RenderOnce for StackedBreakdownChart {
                 )
         });
 
-        card.child(
-            v_flex()
-                .gap_3()
-                .p_4()
-                .child(
-                    h_flex()
-                        .gap_3()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_title()
-                                .child(self.title),
-                        )
-                        .child(
-                            h_flex()
-                                .flex_none()
-                                .gap_1()
-                                .items_baseline()
-                                .child(div().text_title().child(amount_words(grand)))
-                                .child(div().text_color(quiet).child(measure.unit.clone())),
-                        ),
-                )
-                .child(pickers)
-                .child(v_flex().gap_1p5().child(plot).child(names)),
-        )
-        .child(heading)
-        .children(rows)
-        .children(legend)
-        .refine_style(&self.style)
+        card.track_focus(&card_focus)
+            .on_key_down(escape)
+            .child(
+                v_flex()
+                    .gap_3()
+                    .p_4()
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_title()
+                                    .child(self.title),
+                            )
+                            .child(
+                                h_flex()
+                                    .flex_none()
+                                    .gap_1()
+                                    .items_baseline()
+                                    .child(div().text_title().child(amount_words(grand)))
+                                    .child(div().text_color(quiet).child(measure.unit.clone())),
+                            ),
+                    )
+                    .child(pickers)
+                    .child(v_flex().gap_1p5().child(plot).child(names)),
+            )
+            .child(heading)
+            .children(rows)
+            .children(legend)
+            .refine_style(&self.style)
     }
 }
 
