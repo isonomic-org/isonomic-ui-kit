@@ -424,9 +424,18 @@ impl RenderOnce for BackgroundTasksPill {
                                 )
                             })
                             .children(task.progress.map(|share| {
-                                div().ml(px(15.)).h(px(3.)).rounded_full_style(cx).bg(chip).child(
-                                    div().h_full().rounded_full_style(cx).bg(color).w(relative(share)),
-                                )
+                                div()
+                                    .ml(px(15.))
+                                    .h(px(3.))
+                                    .rounded_full_style(cx)
+                                    .bg(chip)
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full_style(cx)
+                                            .bg(color)
+                                            .w(relative(share)),
+                                    )
                             }))
                     })
                     .collect();

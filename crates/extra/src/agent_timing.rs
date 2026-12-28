@@ -813,11 +813,11 @@ impl RenderOnce for AgentTiming {
                                 .justify_center()
                                 .gap(px(1.))
                                 .children(row.iter().map(|on| {
-                                    div().flex_none().size(px(3.)).rounded(corner::hair(cx)).bg(if *on {
-                                        color
-                                    } else {
-                                        color.opacity(0.18)
-                                    })
+                                    div()
+                                        .flex_none()
+                                        .size(px(3.))
+                                        .rounded(corner::hair(cx))
+                                        .bg(if *on { color } else { color.opacity(0.18) })
                                 }))
                         }));
                     v_flex()
@@ -977,7 +977,13 @@ impl RenderOnce for AgentTiming {
                 .py_2()
                 .rounded(corner::container(cx))
                 .bg(ink.opacity(0.04))
-                .child(div().flex_none().size(px(8.)).rounded_full_style(cx).bg(tint))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(8.))
+                        .rounded_full_style(cx)
+                        .bg(tint),
+                )
                 .child(div().text_caption().text_color(ink).child(describe(ix)))
         });
 

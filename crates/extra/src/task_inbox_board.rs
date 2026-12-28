@@ -9,9 +9,9 @@
 //! retry, or open. The same tasks can be read as a list instead.
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::spinner::Spinner;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::spinner::Spinner;
 use std::{
     collections::HashMap,
     rc::Rc,

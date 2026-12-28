@@ -548,11 +548,9 @@ impl RenderOnce for AssignmentBoard {
                             .children(flag.map(|(flag, color)| {
                                 div().text_color(color).font_medium().child(flag)
                             }))
-                            .children(
-                                item.tag
-                                    .clone()
-                                    .map(|tag| div().px_1().rounded(corner::sm(cx)).bg(chip).child(tag)),
-                            )
+                            .children(item.tag.clone().map(|tag| {
+                                div().px_1().rounded(corner::sm(cx)).bg(chip).child(tag)
+                            }))
                             .children(
                                 item.apps.iter().map(|icon| {
                                     Icon::new(*icon).xsmall().flex_none().text_color(ink)

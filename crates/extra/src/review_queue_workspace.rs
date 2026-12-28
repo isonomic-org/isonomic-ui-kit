@@ -15,8 +15,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -1122,13 +1122,18 @@ impl RenderOnce for ReviewQueueWorkspace {
                             .child(div().text_label().child(self.title)),
                     )
                     .child(
-                        div().w(px(72.)).h(px(5.)).rounded_full_style(cx).bg(chip).child(
-                            div()
-                                .h_full()
-                                .rounded_full_style(cx)
-                                .bg(accent)
-                                .w(relative(progress)),
-                        ),
+                        div()
+                            .w(px(72.))
+                            .h(px(5.))
+                            .rounded_full_style(cx)
+                            .bg(chip)
+                            .child(
+                                div()
+                                    .h_full()
+                                    .rounded_full_style(cx)
+                                    .bg(accent)
+                                    .w(relative(progress)),
+                            ),
                     )
                     .child(
                         h_flex()
