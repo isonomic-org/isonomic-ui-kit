@@ -271,6 +271,7 @@ impl RenderOnce for FindingsFeed {
         let chip = theme.muted;
         // A tint in the ring colour marks the part the keyboard is on.
         let focus_tint = theme.ring.opacity(0.25);
+        let (_, held) = isonomic_ui::component::press_fills(chip, cx);
         let accent = theme.blue;
         let success = theme.success;
         let radius_lg = theme.radius_lg;
@@ -398,6 +399,7 @@ impl RenderOnce for FindingsFeed {
                 .bg(crate::common::faded(chip, hover_fade))
                 .on_hover(hover_on_hover)
                 .when(picked, |this| this.bg(chip))
+                .active(move |s| s.bg(held))
                 .when(dimmed, |this| this.opacity(0.5))
                 .on_click(move |_, _, cx| {
                     ui.update(cx, |ui, cx| {
@@ -538,6 +540,7 @@ impl RenderOnce for FindingsFeed {
                     this.cursor_pointer()
                         .bg(crate::common::faded(chip, hover_fade))
                         .on_hover(hover_on_hover)
+                        .active(move |s| s.bg(held))
                         .on_click(move |_, window, cx| {
                             if let Some(open) = &open {
                                 open(&finding_for_click, window, cx);
