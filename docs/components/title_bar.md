@@ -235,7 +235,7 @@ such as a button, stays with that control.
 
 | Constant | Value | Description |
 | --- | --- | --- |
-| `TITLE_BAR_HEIGHT` | 34 px | The bar's height |
+| `TITLE_BAR_HEIGHT` | 40 px | The default theme's bar height. The bar reads `cx.theme().layout.top_bar_height`; change it with `Theme::set_top_bar_height` |
 | start padding | 80 px on macOS, 12 px elsewhere | Room before the content |
 
 [`TitleBar`]: https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/component/src/title_bar.rs

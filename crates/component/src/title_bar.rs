@@ -17,7 +17,9 @@ use gpui::{
 use isonomic_ui_base::TestSupportExt as _;
 use smallvec::SmallVec;
 
-pub const TITLE_BAR_HEIGHT: Pixels = px(40.);
+/// The title bar's height in the default theme; a title bar reads
+/// [`crate::LayoutTokens::top_bar_height`] from the theme.
+pub const TITLE_BAR_HEIGHT: Pixels = crate::LayoutTokens::DEFAULT.top_bar_height;
 #[cfg(target_os = "macos")]
 const TITLE_BAR_LEFT_PADDING: Pixels = px(80.);
 #[cfg(not(target_os = "macos"))]
@@ -198,7 +200,7 @@ impl RenderOnce for ControlIcon {
             .id(self.id())
             .test_support()
             .flex()
-            .w(TITLE_BAR_HEIGHT)
+            .w(cx.theme().layout.top_bar_height)
             .h_full()
             .flex_shrink_0()
             .justify_center()
@@ -325,7 +327,7 @@ impl RenderOnce for TitleBar {
                 .flex_row_dir(cx)
                 .items_center()
                 .justify_between()
-                .h(TITLE_BAR_HEIGHT)
+                .h(cx.theme().layout.top_bar_height)
                 // macOS draws its traffic lights on the left whatever the
                 // direction; elsewhere the padding is on the start edge.
                 .map(|this| {

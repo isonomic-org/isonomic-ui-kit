@@ -9,6 +9,7 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::TestSupportExt as _;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -16,7 +17,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, BoxShadow, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
 };
 
@@ -36,6 +37,7 @@ pub struct Card {
     disabled: bool,
     on_click: Option<ClickHandler>,
     accessibility_label: Option<SharedString>,
+    role: Option<Role>,
 }
 
 impl Card {
@@ -51,6 +53,7 @@ impl Card {
             disabled: false,
             on_click: None,
             accessibility_label: None,
+            role: None,
         }
     }
 
@@ -75,6 +78,15 @@ impl Card {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// What a screen reader calls a card that is not clickable, such as
+    /// `Role::ListItem` for a row of a list; it is announced by its
+    /// [`accessibility_label`](Self::accessibility_label) or its title. A
+    /// clickable card is a button, whatever this says.
+    pub fn role(mut self, role: Role) -> Self {
+        self.role = Some(role);
         self
     }
 
@@ -172,11 +184,18 @@ impl RenderOnce for Card {
         // Tests find a card by `card-` and its id.
         let selector = format!("card-{}", self.id);
         let Some(on_click) = self.on_click else {
-            return surface(div().id(self.id), fill, ink, radius, resting)
+            let plain = surface(div().id(self.id), fill, ink, radius, resting)
                 .debug_selector(move || selector)
                 .children(parts)
-                .refine_style(&self.style)
-                .into_any_element();
+                .refine_style(&self.style);
+            return match self.role {
+                Some(role) => plain
+                    .test_support()
+                    .role(role)
+                    .when_some(name, |this, label| this.aria_label(label))
+                    .into_any_element(),
+                None => plain.into_any_element(),
+            };
         };
 
         let focus_handle = window

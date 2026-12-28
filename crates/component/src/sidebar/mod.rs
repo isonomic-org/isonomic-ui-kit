@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::{
-    ActiveTheme, Collapsible, Icon, IconName, Side, Sizable, StyledExt,
+    ActiveTheme, Collapsible, Icon, IconName, LayoutTokens, Side, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     h_flex,
     scroll::ScrollableElement,
@@ -28,25 +28,36 @@ pub use group::*;
 pub use header::*;
 pub use menu::*;
 
-/// The width of an expanded sidebar unless it is given one.
-pub const SIDEBAR_DEFAULT_WIDTH: Pixels = px(272.);
+/// The width of an expanded sidebar unless it is given one, in the default
+/// theme. A sidebar reads [`LayoutTokens::sidebar_width`] from the theme.
+pub const SIDEBAR_DEFAULT_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_width;
 /// The narrowest a person may drag an expanded sidebar.
-pub const SIDEBAR_MIN_WIDTH: Pixels = px(220.);
+pub const SIDEBAR_MIN_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_min_width;
 /// The widest a person may drag an expanded sidebar.
-pub const SIDEBAR_MAX_WIDTH: Pixels = px(380.);
-const DEFAULT_WIDTH: Pixels = SIDEBAR_DEFAULT_WIDTH;
+pub const SIDEBAR_MAX_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_max_width;
 /// The space between the rows' edge and the sidebar's, each side.
 const CONTENT_INSET: Pixels = px(6.);
 /// The space between one child (a group) and the next, so a group's label
 /// sits 24 px under the rows above it.
 const DEFAULT_CONTENT_GAP: Pixels = px(16.);
 
-/// Keep a dragged sidebar width within [`SIDEBAR_MIN_WIDTH`] and
-/// [`SIDEBAR_MAX_WIDTH`].
+/// The width of a sidebar folded to its icons, in the default theme; a
+/// sidebar reads [`LayoutTokens::sidebar_collapsed_width`] from the theme.
+#[cfg(test)]
+const COLLAPSED_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_collapsed_width;
+
+/// Keep a dragged sidebar width within the default theme's range,
+/// [`SIDEBAR_MIN_WIDTH`] to [`SIDEBAR_MAX_WIDTH`]. Where a `cx` is at hand,
+/// use [`clamp_sidebar_width_in`], which follows the theme's range.
 pub fn clamp_sidebar_width(width: Pixels) -> Pixels {
-    width.clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+    LayoutTokens::DEFAULT.clamp_sidebar_width(width)
 }
-const COLLAPSED_WIDTH: Pixels = px(48.);
+
+/// Keep a dragged sidebar width within the theme's
+/// [`LayoutTokens::sidebar_min_width`] and [`LayoutTokens::sidebar_max_width`].
+pub fn clamp_sidebar_width_in(width: Pixels, cx: &App) -> Pixels {
+    cx.theme().layout.clamp_sidebar_width(width)
+}
 const SIDEBAR_TRANSITION_DURATION: Duration = Duration::from_millis(200);
 
 /// The way a [`Sidebar`] behaves when it is collapsed.
@@ -103,6 +114,7 @@ impl SidebarLayout {
         collapsible: SidebarCollapsible,
         collapsed: bool,
         expanded_width: Option<Pixels>,
+        collapsed_width: Pixels,
         side: Side,
     ) -> Self {
         let collapsed = collapsed && collapsible != SidebarCollapsible::None;
@@ -111,7 +123,7 @@ impl SidebarLayout {
             SidebarCollapsible::Icon => match expanded_width {
                 Some(expanded_width) => SidebarWrapperLayout::Animated {
                     target_width: if collapsed {
-                        COLLAPSED_WIDTH
+                        collapsed_width
                     } else {
                         expanded_width
                     },
@@ -225,11 +237,11 @@ fn sidebar_wrapper(
         .when(align_child_to_end, |this| this.justify_end())
 }
 
-fn sidebar_expanded_width(style: &StyleRefinement) -> Option<Pixels> {
+fn sidebar_expanded_width(style: &StyleRefinement, default: Pixels) -> Option<Pixels> {
     match style.size.width {
         Some(Length::Definite(DefiniteLength::Absolute(AbsoluteLength::Pixels(px)))) => Some(px),
         Some(_) => None,
-        None => Some(DEFAULT_WIDTH),
+        None => Some(default),
     }
 }
 
@@ -480,9 +492,17 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
 
         // Determine effective expanded width from user's custom style or default.
         // Non-pixel widths still render correctly, but cannot use pixel width transitions.
-        let expanded_width = sidebar_expanded_width(&self.style);
+        let default_width = cx.theme().layout.sidebar_width;
+        let collapsed_width = cx.theme().layout.sidebar_collapsed_width;
+        let expanded_width = sidebar_expanded_width(&self.style, default_width);
         let side = physical_side(self.side, cx);
-        let layout = SidebarLayout::new(self.collapsible, self.collapsed, expanded_width, side);
+        let layout = SidebarLayout::new(
+            self.collapsible,
+            self.collapsed,
+            expanded_width,
+            collapsed_width,
+            side,
+        );
         // Custom paddings apply to the expanded sidebar; collapsed to icons it
         // keeps its own tight spacing.
         let expanded = !layout.icon_collapsed;
@@ -508,11 +528,11 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                 Side::Right => this.border_l_1(),
             })
             .when(self.style.size.width.is_none(), |this| {
-                this.w(DEFAULT_WIDTH)
+                this.w(default_width)
             })
             .refine_style(&self.style)
             .when(layout.icon_collapsed, |this| {
-                this.w(COLLAPSED_WIDTH).gap_2()
+                this.w(collapsed_width).gap_2()
             })
             .when_some(self.header.take(), |this, header| {
                 this.child(
@@ -675,7 +695,13 @@ mod tests {
         expanded_width: Option<Pixels>,
         side: Side,
     ) -> SidebarLayout {
-        SidebarLayout::new(collapsible, collapsed, expanded_width, side)
+        SidebarLayout::new(
+            collapsible,
+            collapsed,
+            expanded_width,
+            COLLAPSED_WIDTH,
+            side,
+        )
     }
 
     #[test]
@@ -685,7 +711,7 @@ mod tests {
         assert_eq!(clamp_sidebar_width(px(300.)), px(300.));
         assert_eq!(clamp_sidebar_width(px(500.)), px(380.));
         assert_eq!(
-            sidebar_expanded_width(&StyleRefinement::default()),
+            sidebar_expanded_width(&StyleRefinement::default(), SIDEBAR_DEFAULT_WIDTH),
             Some(px(272.))
         );
         // Rows 6 from the edge; a group label 16 + 8 under the rows above.

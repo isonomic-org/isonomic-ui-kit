@@ -589,7 +589,9 @@ impl Default for NotificationSettings {
         Self {
             placement: Anchor::TopRight,
             margins: Edges {
-                top: TITLE_BAR_HEIGHT + offset, // avoid overlap with title bar
+                // Under the default theme's title bar;
+                // `Theme::set_top_bar_height` moves it with the bar.
+                top: TITLE_BAR_HEIGHT + offset,
                 right: offset,
                 bottom: offset,
                 left: offset,

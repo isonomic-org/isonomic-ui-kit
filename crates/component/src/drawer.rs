@@ -68,7 +68,9 @@ pub(crate) fn physical_placement(placement: Placement, direction: LayoutDirectio
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct DrawerSettings {
-    /// The margin top for the drawer, default is [`TITLE_BAR_HEIGHT`].
+    /// The margin top for the drawer, default is [`TITLE_BAR_HEIGHT`], the
+    /// default theme's top bar. [`crate::Theme::set_top_bar_height`] moves it
+    /// with the bar.
     pub margin_top: Pixels,
 }
 

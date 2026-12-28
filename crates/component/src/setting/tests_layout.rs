@@ -132,7 +132,12 @@ fn a_breadcrumb_leads_back_to_any_page_on_the_way(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_sidebar_is_272_wide_with_a_30_px_search(cx: &mut TestAppContext) {
-    assert_eq!(Settings::new("s").sidebar_width, SETTINGS_SIDEBAR_WIDTH);
+    // The width is the theme's unless one is given.
+    assert_eq!(Settings::new("s").sidebar_width, None);
+    assert_eq!(
+        crate::LayoutTokens::DEFAULT.settings_sidebar_width,
+        SETTINGS_SIDEBAR_WIDTH
+    );
     let (_, cx) = setup(cx);
     let search = cx.debug_bounds("settings-search").expect("the search");
     assert_eq!(search.size.height, px(30.));

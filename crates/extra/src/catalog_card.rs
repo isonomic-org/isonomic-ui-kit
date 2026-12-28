@@ -14,6 +14,19 @@
 //! buttons for its links. A fact or link that is not given is left out and
 //! its place closes up. [`CatalogLayout::Row`] is the same entry as one
 //! compact row for lists.
+//!
+//! An entry can also carry its state: pills at its end ([`CatalogCard::status`],
+//! such as "Ready" or "Recommended"), actions ([`CatalogCard::action`], such
+//! as Download), a download under way ([`CatalogCard::download`]: the kit's
+//! bar, how much has come and Cancel, in the actions' place) and what went
+//! wrong ([`CatalogCard::failure`], in the danger colour in place of the line
+//! about it). A list of installed or installable models uses
+//! [`ModelRow`](crate::model_row::ModelRow), which is this entry's row with
+//! the model's fit and state pills; there is one row look.
+
+mod download;
+
+pub use download::{CatalogDownload, download_percent, download_words, size_words};
 
 use std::rc::Rc;
 
@@ -26,8 +39,8 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, ClickEvent, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, ClickEvent, ElementId, IntoElement, ParentElement as _, RenderOnce, Role,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::card::{Card, CardFooter, CardHeader};
@@ -191,6 +204,13 @@ pub struct CatalogCard {
     selected: bool,
     on_click: Option<ClickHandler>,
     on_link: Option<LinkHandler>,
+    statuses: Vec<AnyElement>,
+    actions: Vec<AnyElement>,
+    download: Option<CatalogDownload>,
+    cancelling: bool,
+    on_cancel: Option<download::CancelHandler>,
+    failure: Option<SharedString>,
+    role: Option<Role>,
     style: StyleRefinement,
 }
 
@@ -213,6 +233,13 @@ impl CatalogCard {
             selected: false,
             on_click: None,
             on_link: None,
+            statuses: Vec::new(),
+            actions: Vec::new(),
+            download: None,
+            cancelling: false,
+            on_cancel: None,
+            failure: None,
+            role: None,
             style: StyleRefinement::default(),
         }
     }
@@ -314,6 +341,59 @@ impl CatalogCard {
         self
     }
 
+    /// A pill at the entry's end, such as a `StatusBadge` saying "Ready" or
+    /// "Recommended". Pills stay while the entry downloads.
+    pub fn status(mut self, status: impl IntoElement) -> Self {
+        self.statuses.push(status.into_any_element());
+        self
+    }
+
+    /// An action at the entry's end: Download, a switch, a "…" menu. While
+    /// the entry downloads, its download takes the actions' place.
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.actions.push(action.into_any_element());
+        self
+    }
+
+    /// A download under way: `received` of `total` bytes. The kit's bar (at
+    /// least the theme's `progress_min_width` wide), how much has come and,
+    /// with [`on_cancel`](Self::on_cancel), Cancel take the actions' place.
+    /// Tests find the bar and Cancel by the entry's id with `progress` and
+    /// `cancel`.
+    pub fn download(mut self, received: u64, total: Option<u64>) -> Self {
+        self.download = Some(CatalogDownload { received, total });
+        self
+    }
+
+    /// Whether Cancel was pressed and the download has not stopped yet.
+    pub fn cancelling(mut self, cancelling: bool) -> Self {
+        self.cancelling = cancelling;
+        self
+    }
+
+    /// What Cancel does. Without it no Cancel is drawn.
+    pub fn on_cancel(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_cancel = Some(Rc::new(handler));
+        self
+    }
+
+    /// What went wrong, in the danger colour in place of the line about it.
+    pub fn failure(mut self, failure: impl Into<SharedString>) -> Self {
+        self.failure = Some(failure.into());
+        self
+    }
+
+    /// What a screen reader calls an entry that is not clickable, such as
+    /// [`Role::ListItem`] in a list; it is announced by its name and maker.
+    /// A clickable entry is a button.
+    pub fn role(mut self, role: Role) -> Self {
+        self.role = Some(role);
+        self
+    }
+
     /// The quiet line under the name: the maker, and the kind on a card.
     fn byline(&self) -> Option<SharedString> {
         let kind = match self.layout {
@@ -396,22 +476,70 @@ impl RenderOnce for CatalogCard {
                 .gap_1()
                 .children(self.chips.into_iter().map(chip))
         });
-        let about = self.about.map(|about| {
-            div()
-                .text_body()
-                .text_color(theme.foreground)
-                .when(is_row, |this| this.text_color(quiet).truncate())
-                .child(about)
+        let about = match self.failure {
+            Some(failure) => Some(
+                div()
+                    .text_body()
+                    .text_color(theme.danger)
+                    .when(is_row, |this| this.truncate())
+                    .child(failure),
+            ),
+            None => self.about.map(|about| {
+                div()
+                    .text_body()
+                    .text_color(theme.foreground)
+                    .when(is_row, |this| this.text_color(quiet).truncate())
+                    .child(about)
+            }),
+        };
+        let downloading = self.download.is_some();
+        let end_items = match self.download {
+            Some(download) => download::download_parts(
+                &self.id,
+                &self.name,
+                download,
+                self.cancelling,
+                self.on_cancel,
+                cx,
+            ),
+            None => self.actions,
+        };
+        let end = (!self.statuses.is_empty() || !end_items.is_empty()).then(|| {
+            h_flex()
+                .flex_none()
+                .when(downloading, |this| this.flex_1().flex_wrap())
+                .justify_end()
+                .gap_2()
+                .items_center()
+                .children(self.statuses)
+                .children(end_items)
         });
 
         let mut card = Card::new(self.id.clone())
             .selected(self.selected)
             .accessibility_label(spoken);
+        if let Some(role) = self.role {
+            card = card.role(role);
+        }
 
         if is_row {
-            // A row keeps everything in the header, beside its mark.
+            // A row keeps everything in the header, beside its mark, and its
+            // state and actions at its end.
             header = header.children(about).children(chips);
-            card = card.header(header).p_3().gap_2();
+            card = match end {
+                Some(end) => card.child(
+                    h_flex()
+                        .w_full()
+                        .min_w_0()
+                        .gap_3()
+                        .items_center()
+                        .child(div().flex_1().min_w_0().child(header))
+                        .child(end),
+                ),
+                None => card.header(header),
+            }
+            .p_3()
+            .gap_2();
         } else {
             let body = v_flex()
                 .gap_2()
@@ -430,7 +558,8 @@ impl RenderOnce for CatalogCard {
                             .child(Icon::new(AssetIcon::License).with_size(Size::Size(px(14.))))
                             .child(licence),
                     )
-                });
+                })
+                .children(end.map(|end| end.justify_start()));
             card = card.header(header).child(body);
             if !self.links.is_empty() {
                 let on_link = self.on_link.clone();

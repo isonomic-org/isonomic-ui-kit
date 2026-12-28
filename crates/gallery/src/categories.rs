@@ -226,6 +226,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "segmented_switcher",
             "filter_menu",
             "model_picker",
+            "model_row",
             "autonomy_level_control",
         ],
     ),
