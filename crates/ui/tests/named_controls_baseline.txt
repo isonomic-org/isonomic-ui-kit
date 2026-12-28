@@ -80,7 +80,7 @@ id 1 extra/src/search_picker.rs::render
 id 2 extra/src/segmented_switcher.rs::render
 id 2 extra/src/sortable_table.rs::render
 id 3 extra/src/sourced_answer.rs::render
-id 1 extra/src/stacked_breakdown_chart.rs::render
+id 2 extra/src/stacked_breakdown_chart.rs::render
 id 2 extra/src/stat_grid.rs::render
 id 2 extra/src/step_form_wizard.rs::render
 id 1 extra/src/tag_input.rs::render

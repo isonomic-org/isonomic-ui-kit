@@ -12,16 +12,16 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::Toggle;
+use isonomic_ui::base::{Button as Pressable, Toggle};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::Button,
-    h_flex,
+    h_flex, look,
     menu::{DropdownMenu as _, PopupMenuItem},
     v_flex,
 };
-use isonomic_ui::component::{PressTintExt as _, ThemeStyled as _};
+use isonomic_ui::component::{PressTintExt as _, ThemeStyled as _, press_fills};
 use isonomic_ui::{
     App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
@@ -332,6 +332,21 @@ struct ChartState {
     hovered_segment: Option<usize>,
     /// The bar whose readout Escape put away while it kept focus.
     hushed: Option<usize>,
+    /// The bar a click pinned, and the segment of it by its column, whose
+    /// readout stays up once the pointer leaves.
+    pinned: Option<(usize, Option<usize>)>,
+}
+
+impl ChartState {
+    /// Pin `bar` (and one of its segments), or unpin it when it already is.
+    fn toggle_pin(&mut self, bar: usize, column: Option<usize>) {
+        self.pinned = if self.pinned == Some((bar, column)) {
+            None
+        } else {
+            Some((bar, column))
+        };
+        self.hushed = None;
+    }
 }
 
 type Pick = Rc<dyn Fn(usize, &mut App)>;
@@ -364,8 +379,9 @@ impl RenderOnce for StackedBreakdownChart {
             hovered: None,
             hovered_segment: None,
             hushed: None,
+            pinned: None,
         });
-        let (measure_ix, slice_ix, segment_ix, hidden, hovered, hovered_segment, hushed) = {
+        let (measure_ix, slice_ix, segment_ix, hidden, hovered, hovered_segment, hushed, pinned) = {
             let state = state.read(cx);
             (
                 state.measure,
@@ -375,6 +391,7 @@ impl RenderOnce for StackedBreakdownChart {
                 state.hovered,
                 state.hovered_segment,
                 state.hushed,
+                state.pinned,
             )
         };
 
@@ -451,9 +468,14 @@ impl RenderOnce for StackedBreakdownChart {
             .iter()
             .position(|handle| handle.is_focused(window));
         let keyed_bar = focused_bar.filter(|_| window.last_input_was_keyboard());
+        let pinned = pinned.filter(|(bar, _)| *bar < table.len());
+        // The pointer and the keyboard win over a pinned bar; with neither,
+        // the pinned bar keeps its readout up.
+        let pointing = hovered.is_some();
         let hovered = hovered
             .or(keyed_bar)
-            .filter(|ix| *ix < table.len() && hushed != Some(*ix));
+            .filter(|ix| *ix < table.len() && hushed != Some(*ix))
+            .or(pinned.map(|(bar, _)| bar));
         // The card takes focus from a click that lands on no bar, so Escape
         // reaches it after the pointer has been on a bar or a row.
         let card_focus = window
@@ -477,10 +499,17 @@ impl RenderOnce for StackedBreakdownChart {
                 let focused = bar_focus
                     .iter()
                     .position(|handle| handle.is_focused(window));
-                if focused.is_none() && !card_focus.is_focused(window) {
+                if focused.is_none() && !card_focus.contains_focused(window, cx) {
                     return;
                 }
                 let changed = state.update(cx, |state, cx| {
+                    // A pinned readout is put away first.
+                    if state.pinned.take().is_some() {
+                        state.hovered = None;
+                        state.hovered_segment = None;
+                        cx.notify();
+                        return true;
+                    }
                     let shown = state
                         .hovered
                         .or(focused.filter(|_| window.last_input_was_keyboard()))
@@ -516,6 +545,7 @@ impl RenderOnce for StackedBreakdownChart {
                     change(state, ix);
                     state.hovered = None;
                     state.hovered_segment = None;
+                    state.pinned = None;
                     cx.notify();
                 })
             })
@@ -603,6 +633,7 @@ impl RenderOnce for StackedBreakdownChart {
                                 state.hidden.clear();
                                 state.hovered = None;
                                 state.hovered_segment = None;
+                                state.pinned = None;
                                 cx.notify();
                             }
                         })
@@ -644,7 +675,24 @@ impl RenderOnce for StackedBreakdownChart {
                 })
             }
         };
-        let segment_of = |ix: usize| hovered_segment.filter(|_| hovered == Some(ix));
+        let segment_of = |ix: usize| {
+            if pointing {
+                hovered_segment.filter(|_| hovered == Some(ix))
+            } else {
+                pinned.and_then(|(bar, column)| column.filter(|_| bar == ix))
+            }
+        };
+        // A click on a segment or a table row pins its readout; another
+        // click on it lets it go.
+        let pin = |ix: usize, column: Option<usize>| {
+            let state = state.clone();
+            move |cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    state.toggle_pin(ix, column);
+                    cx.notify();
+                })
+            }
+        };
         let swatch = |color: Hsla| div().flex_none().size_2().rounded(px(2.)).bg(color);
 
         let bars =
@@ -664,7 +712,18 @@ impl RenderOnce for StackedBreakdownChart {
                         let state = state.clone();
                         let bar_focus = bar_focus.clone();
                         move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
-                            if event.keystroke.modifiers.modified() {
+                            if event.keystroke.modifiers.modified()
+                                || !bar_focus[ix].is_focused(window)
+                            {
+                                return;
+                            }
+                            // Enter and Space pin the bar's readout, as a click does.
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                state.update(cx, |state, cx| {
+                                    state.toggle_pin(ix, None);
+                                    cx.notify();
+                                });
+                                cx.stop_propagation();
                                 return;
                             }
                             let last = bar_focus.len().saturating_sub(1);
@@ -732,19 +791,28 @@ impl RenderOnce for StackedBreakdownChart {
                                             measure.unit
                                         ),
                                     };
+                                    let color = colors[column];
+                                    // Under the pointer the segment deepens
+                                    // towards the ink, and more while held.
+                                    let lit = look::mix(color, ink, 0.2);
+                                    let held = look::mix(color, ink, 0.4);
+                                    let on_pin = pin(ix, Some(column));
                                     Some(
-                                        div()
-                                            .id(("segment", ix * SEGMENT_IDS + column))
-                                            .role(Role::ListItem)
-                                            .aria_label(name)
+                                        Pressable::new(("segment", ix * SEGMENT_IDS + column))
+                                            .role(Role::Button)
+                                            .accessibility_label(name)
+                                            .selected(pinned == Some((ix, Some(column))))
+                                            // The bar is the Tab stop; its
+                                            // segments answer the pointer.
+                                            .tab_stop(false)
                                             .w_full()
                                             .h(px(height))
-                                            .bg(colors[column].opacity(if faded {
-                                                0.35
-                                            } else {
-                                                1.
-                                            }))
-                                            .on_hover(hover_segment(ix, column)),
+                                            .bg(color.opacity(if faded { 0.35 } else { 1. }))
+                                            .cursor_pointer()
+                                            .hover(move |style| style.bg(lit))
+                                            .active(move |style| style.bg(held))
+                                            .on_hover(hover_segment(ix, column))
+                                            .on_click(move |_, _, cx| on_pin(cx)),
                                     )
                                 })),
                         )
@@ -902,34 +970,52 @@ impl RenderOnce for StackedBreakdownChart {
                         }),
                 )
             });
+        let (_, row_held) = press_fills(chip, cx);
         let rows = table.iter().enumerate().map(|(ix, row)| {
-            h_flex()
-                .id(("row", ix))
-                .gap_2()
-                .h(px(34.))
-                .px_4()
-                .border_t_1()
-                .border_color(line)
-                .when(hovered == Some(ix), |this| this.bg(chip))
-                .on_hover(hover(ix))
-                .child(
-                    h_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_2()
-                        .when_some(slice.icon_of(ix), |this, icon| {
-                            this.child(Icon::new(icon).size(px(14.)).text_color(quiet))
-                        })
-                        .child(div().min_w_0().truncate().child(slice.values[ix].0.clone())),
-                )
-                .child(number(amount_words(totals[ix])).font_medium())
-                .when(segment.is_some(), |this| {
-                    this.children(row.iter().enumerate().map(|(column, value)| {
-                        number(amount_words(*value))
-                            .text_color(quiet)
-                            .when(hidden.contains(&column), |this| this.opacity(0.4))
-                    }))
-                })
+            let on_pin = pin(ix, None);
+            Toggle::new(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                format!("row-{ix}").into(),
+            ))
+            .pressed(pinned == Some((ix, None)))
+            .accessibility_label(format!(
+                "Pin {}, {} {}",
+                slice.values[ix].0,
+                amount_words(totals[ix]),
+                measure.unit
+            ))
+            // The bars above are the Tab stops for the same values.
+            .tab_stop(false)
+            .on_change(move |_, _, _, cx| on_pin(cx))
+            .h_flex()
+            .gap_2()
+            .h(px(34.))
+            .px_4()
+            .border_t_1()
+            .border_color(line)
+            .cursor_pointer()
+            .when(hovered == Some(ix), |this| this.bg(chip))
+            .hover(move |style| style.bg(chip))
+            .active(move |style| style.bg(row_held))
+            .on_hover(hover(ix))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .when_some(slice.icon_of(ix), |this, icon| {
+                        this.child(Icon::new(icon).size(px(14.)).text_color(quiet))
+                    })
+                    .child(div().min_w_0().truncate().child(slice.values[ix].0.clone())),
+            )
+            .child(number(amount_words(totals[ix])).font_medium())
+            .when(segment.is_some(), |this| {
+                this.children(row.iter().enumerate().map(|(column, value)| {
+                    number(amount_words(*value))
+                        .text_color(quiet)
+                        .when(hidden.contains(&column), |this| this.opacity(0.4))
+                }))
+            })
         });
         let rows: Vec<_> = rows.collect();
 
@@ -981,7 +1067,13 @@ impl RenderOnce for StackedBreakdownChart {
                                             Some(at) => {
                                                 state.hidden.remove(at);
                                             }
-                                            None => state.hidden.push(column),
+                                            None => {
+                                                state.hidden.push(column);
+                                                // A hidden segment cannot stay pinned.
+                                                if matches!(state.pinned, Some((_, Some(pinned))) if pinned == column) {
+                                                    state.pinned = None;
+                                                }
+                                            }
                                         }
                                         cx.notify();
                                     })
