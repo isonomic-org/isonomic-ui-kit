@@ -28,7 +28,9 @@ type ChangeHandler = Rc<dyn Fn(u32, u32, &mut Window, &mut App)>;
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// Height of the ruler's track.
-const TRACK: f32 = 44.;
+const TRACK: f32 = 38.;
+/// How far the track's grey fades in from each end.
+const TRACK_FADE: f32 = 48.;
 /// Width of a grip's hit area.
 const GRIP: f32 = 12.;
 
@@ -548,59 +550,82 @@ impl RenderOnce for RunWindow {
                 }),
             );
 
-        let ruler = {
-            let drag = drag.clone();
-            let drag_up = drag.clone();
-            let apply = apply.clone();
-            div()
-                .id(part("ruler"))
-                .relative()
-                .h(px(TRACK))
-                .rounded(corner::container(cx))
-                .bg(track)
-                .child(measure)
-                .children(ticks.iter().map(|at| {
-                    div()
-                        .absolute()
-                        .bottom(px(4.))
-                        .h(px(6.))
-                        .w(px(1.))
-                        .left(isonomic_ui::relative(*at))
-                        .bg(tick_ink)
-                }))
-                .child(block)
-                .when_some(now_at, |this, now| {
-                    this.child(
+        let ruler =
+            {
+                let drag = drag.clone();
+                let drag_up = drag.clone();
+                let apply = apply.clone();
+                div()
+                    .id(part("ruler"))
+                    .relative()
+                    .h(px(TRACK))
+                    .rounded(corner::container(cx))
+                    // The grey fades in from both ends rather than stopping at a
+                    // hard edge.
+                    .child(
                         div()
                             .absolute()
-                            .top(px(-4.))
-                            .bottom(px(-4.))
-                            .left(isonomic_ui::relative(now))
-                            .w(px(1.5))
-                            .bg(ink),
+                            .inset_0()
+                            .flex()
+                            .child(div().h_full().w(px(TRACK_FADE)).flex_none().bg(
+                                linear_gradient(
+                                    90.,
+                                    linear_color_stop(track.opacity(0.), 0.),
+                                    linear_color_stop(track, 1.),
+                                ),
+                            ))
+                            .child(div().h_full().flex_1().bg(track))
+                            .child(div().h_full().w(px(TRACK_FADE)).flex_none().bg(
+                                linear_gradient(
+                                    90.,
+                                    linear_color_stop(track, 0.),
+                                    linear_color_stop(track.opacity(0.), 1.),
+                                ),
+                            )),
                     )
-                })
-                .child(grips)
-                .on_mouse_move(move |event, window, cx| {
-                    let Some(at) = *drag.read(cx) else {
-                        return;
-                    };
-                    if !event.dragging() {
-                        return;
-                    }
-                    let width = bounds.get().size.width.to_f64().max(1.) as f32;
-                    let delta_px = (event.position.x - at.from_x).to_f64() as f32;
-                    let delta = (delta_px / width * width_min).round() as i64;
-                    apply(
-                        nudge(at.handle, (at.start, at.end), delta, range, step),
-                        window,
-                        cx,
-                    );
-                })
-                .on_mouse_up(MouseButton::Left, move |_, _, cx| {
-                    drag_up.update(cx, |drag, _| *drag = None)
-                })
-        };
+                    .child(measure)
+                    .children(ticks.iter().map(|at| {
+                        div()
+                            .absolute()
+                            .bottom(px(4.))
+                            .h(px(6.))
+                            .w(px(1.))
+                            .left(isonomic_ui::relative(*at))
+                            .bg(tick_ink)
+                    }))
+                    .child(block)
+                    .when_some(now_at, |this, now| {
+                        this.child(
+                            div()
+                                .absolute()
+                                .top(px(-4.))
+                                .bottom(px(-4.))
+                                .left(isonomic_ui::relative(now))
+                                .w(px(1.5))
+                                .bg(ink),
+                        )
+                    })
+                    .child(grips)
+                    .on_mouse_move(move |event, window, cx| {
+                        let Some(at) = *drag.read(cx) else {
+                            return;
+                        };
+                        if !event.dragging() {
+                            return;
+                        }
+                        let width = bounds.get().size.width.to_f64().max(1.) as f32;
+                        let delta_px = (event.position.x - at.from_x).to_f64() as f32;
+                        let delta = (delta_px / width * width_min).round() as i64;
+                        apply(
+                            nudge(at.handle, (at.start, at.end), delta, range, step),
+                            window,
+                            cx,
+                        );
+                    })
+                    .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                        drag_up.update(cx, |drag, _| *drag = None)
+                    })
+            };
 
         // Times over the ruler: the window's own, and the ruler's ends when
         // they are not too close to the window's.

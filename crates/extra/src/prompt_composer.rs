@@ -251,6 +251,19 @@ fn chars_left(text: &str, max: Option<usize>) -> Option<i64> {
 /// The side of a compact composer's tool and send buttons.
 const TOOL_BUTTON: f32 = 28.;
 
+/// The size of the comfortable composer's text and toolbar labels.
+const COMFORTABLE_TEXT: f32 = 15.;
+
+/// Put `text` on a toolbar button: at the comfortable size it is set a size
+/// up from a button's own label, to sit with the field's larger text.
+fn comfortable_label(button: Button, text: SharedString, comfortable: bool) -> Button {
+    if comfortable {
+        button.child(div().text_size(px(COMFORTABLE_TEXT)).child(text))
+    } else {
+        button.label(text)
+    }
+}
+
 /// The composer's corner radius: 6px rounder than a card's.
 fn composer_radius(card: Pixels) -> Pixels {
     card + px(6.)

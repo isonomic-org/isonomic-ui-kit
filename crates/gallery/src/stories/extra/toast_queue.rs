@@ -79,7 +79,10 @@ impl Render for ToastQueueStory {
                 .w_full()
                 .h(px(32.))
                 .icon(Icon::new(icon).size(px(14.)))
-                .label(label)
+                .accessibility_label(label)
+                // A size up from the button's own label, as in a menu of
+                // actions.
+                .child(div().text_size(px(14.)).child(label))
                 // Keeps the icon and label at the start, as a list of actions.
                 .child(div().flex_1())
         };

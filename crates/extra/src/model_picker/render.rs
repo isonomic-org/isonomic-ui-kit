@@ -162,6 +162,12 @@ impl RenderOnce for ModelPicker {
             })
         };
 
+        // The caret points the way the menu lies: up while it is open.
+        let caret = if state.read(cx).open {
+            IconName::ChevronUp
+        } else {
+            IconName::ChevronDown
+        };
         let trigger = Button::new((self.id.clone(), "trigger"))
             .ghost()
             .small()
@@ -187,9 +193,7 @@ impl RenderOnce for ModelPicker {
                                 },
                             ))
                             .when(self.look.caret, |this| {
-                                this.child(
-                                    Icon::new(IconName::ChevronDown).xsmall().text_color(quiet),
-                                )
+                                this.child(Icon::new(caret).xsmall().text_color(quiet))
                             }),
                     ),
                 None => this.label("Choose a model"),

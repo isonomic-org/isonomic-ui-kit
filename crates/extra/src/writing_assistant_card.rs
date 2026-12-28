@@ -22,7 +22,8 @@ use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Colorize as _, Disableable as _, Icon, IconName, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{InputEvent, Textarea, TextareaState},
@@ -709,10 +710,13 @@ impl Render for WritingAssistantCard {
                     inset: false,
                 }])
         };
+        // The pink is the theme's magenta warmed toward its red.
+        let rose = accent.mix_oklab(theme.red, 0.45);
         let glow = div()
             .absolute()
             .inset_0()
-            .child(blob(0.12, 120., 70., accent, 0.07))
+            .child(blob(0.12, 120., 70., rose, 0.12))
+            .child(blob(0.42, 140., 60., rose, 0.08))
             .child(blob(
                 0.5,
                 90.,

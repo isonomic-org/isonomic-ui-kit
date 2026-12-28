@@ -527,10 +527,12 @@ impl Ctx<'_> {
             .p_2p5()
             .rounded(corner::container(cx))
             .border_1()
+            // At rest the edge is the resting shadow's hairline ring alone;
+            // the border keeps its width so selecting never shifts the card.
             .border_color(if is_selected {
                 paint.accent
             } else {
-                paint.line
+                paint.line.opacity(0.)
             })
             .bg(paint.fill)
             .shadow(resting_shadow(cx))

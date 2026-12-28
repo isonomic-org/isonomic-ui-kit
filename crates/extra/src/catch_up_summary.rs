@@ -21,7 +21,7 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Window, div, prelude::FluentBuilder as _, px, relative,
 };
@@ -48,6 +48,17 @@ impl CatchUpKind {
             Self::NeedsYou => Tone::Warning,
             Self::Failed => Tone::Danger,
             Self::Note => Tone::Neutral,
+        }
+    }
+
+    /// Color of the kind's mark, its dot and icon: the bright signal hues,
+    /// since a mark carries no text that needs the darker readable tones.
+    fn mark(self, cx: &App) -> Hsla {
+        let theme = cx.theme();
+        match self {
+            Self::NeedsYou => theme.yellow,
+            Self::Failed => theme.red,
+            _ => self.tone().color(cx),
         }
     }
 
@@ -280,18 +291,18 @@ impl RenderOnce for CatchUpSummary {
         }
 
         // The counts sit at the end of the header, each behind a dot of its tone.
-        let count = |count: usize, label: &'static str, tone: Tone| {
+        let count = |count: usize, label: &'static str, kind: CatchUpKind| {
             h_flex()
                 .gap_1p5()
-                .child(div().size(px(6.)).rounded_full_style(cx).bg(tone.color(cx)))
+                .child(div().size(px(6.)).rounded_full_style(cx).bg(kind.mark(cx)))
                 .child(format!("{count} {label}"))
         };
         let dot = || div().text_color(quiet.opacity(0.6)).child("\u{b7}");
         let mut counts = Vec::new();
-        for (n, label, tone) in [
-            (needs, "need you", Tone::Warning),
-            (failed, "failed", Tone::Danger),
-            (done, "done", Tone::Info),
+        for (n, label, kind) in [
+            (needs, "need you", CatchUpKind::NeedsYou),
+            (failed, "failed", CatchUpKind::Failed),
+            (done, "done", CatchUpKind::Done),
         ] {
             if n == 0 {
                 continue;
@@ -299,7 +310,7 @@ impl RenderOnce for CatchUpSummary {
             if !counts.is_empty() {
                 counts.push(dot().into_any_element());
             }
-            counts.push(count(n, label, tone).into_any_element());
+            counts.push(count(n, label, kind).into_any_element());
         }
 
         let more = window.use_keyed_state(
@@ -320,7 +331,6 @@ impl RenderOnce for CatchUpSummary {
             .into_iter()
             .take(shown)
             .map(|item| {
-                let tone = item.kind.tone();
                 let open = self.on_open.clone();
                 let id = item.id.clone();
                 let note = self
@@ -343,7 +353,7 @@ impl RenderOnce for CatchUpSummary {
                         div().h_5().flex().items_center().flex_none().child(
                             Icon::new(item.kind.icon())
                                 .size(px(16.))
-                                .text_color(tone.color(cx)),
+                                .text_color(item.kind.mark(cx)),
                         ),
                     )
                     .child(

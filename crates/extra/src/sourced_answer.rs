@@ -1046,7 +1046,10 @@ impl RenderOnce for SourcedAnswer {
             .children(preview)
             .children(peek)
             .child(
+                // The footer's rule runs edge to edge across the card.
                 h_flex()
+                    .mx(px(-16.))
+                    .px_4()
                     .gap_2()
                     .pt_3()
                     .border_t_1()

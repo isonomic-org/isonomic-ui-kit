@@ -544,6 +544,7 @@ impl PricingPlans {
         let action = Button::new(self.key(format!("{}-start", plan.id)))
             .w_full()
             .xsmall()
+            .h(px(24.))
             .label(plan.action.clone())
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(PricingEvent::Select(plan_id.clone(), billing))
@@ -687,6 +688,8 @@ impl PricingPlans {
                         .child(
                             h_flex()
                                 .gap_1()
+                                .text_size(px(9.5))
+                                .text_color(look::ink::muted(cx))
                                 .child(if open { "Hide details" } else { "Show details" })
                                 .child(
                                     Icon::new(if open {
@@ -694,7 +697,7 @@ impl PricingPlans {
                                     } else {
                                         AssetIcon::ChevronDown
                                     })
-                                    .xsmall(),
+                                    .size(px(10.)),
                                 ),
                         )
                         .accessibility_label(format!(

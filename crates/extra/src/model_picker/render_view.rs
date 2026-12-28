@@ -384,18 +384,26 @@ impl Menu {
                                 h_flex()
                                     .h(px(24.))
                                     .px_2()
-                                    .text_caption()
+                                    // Small capitals over the list, as a
+                                    // table's headings.
+                                    .text_eyebrow()
                                     .text_color(quiet)
-                                    .child(div().flex_1().child(
-                                        self.look.header.clone().unwrap_or_else(|| "Model".into()),
-                                    ))
+                                    .child(
+                                        div().flex_1().child(
+                                            self.look
+                                                .header
+                                                .as_deref()
+                                                .unwrap_or("Model")
+                                                .to_uppercase(),
+                                        ),
+                                    )
                                     .children(self.columns.iter().map(|column| {
                                         div()
                                             .flex_none()
                                             .w(px(COLUMN))
                                             .truncate()
                                             .text_center()
-                                            .child(column.clone())
+                                            .child(column.to_uppercase())
                                     }))
                                     .children(context_heading.clone().map(|heading| {
                                         div()
@@ -403,7 +411,7 @@ impl Menu {
                                             .w(px(CONTEXT_COLUMN))
                                             .truncate()
                                             .text_right()
-                                            .child(heading)
+                                            .child(heading.to_uppercase())
                                     })),
                             )
                         },

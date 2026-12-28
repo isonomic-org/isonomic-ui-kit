@@ -20,8 +20,8 @@ use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _,
-    px,
+    Window, canvas, div, fill, linear_color_stop, linear_gradient, point,
+    prelude::FluentBuilder as _, px, size,
 };
 
 use crate::common::{dashed_wire, panel, pixel_mark, round_corners, wire_light, wire_stroke};
