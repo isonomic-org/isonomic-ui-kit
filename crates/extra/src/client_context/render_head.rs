@@ -64,6 +64,8 @@ impl ClientContext {
                     .gap(px(8.))
                     // The two buttons read as a small toolbar: the arrows,
                     // Home and End move between them, and Escape steps out.
+                    // Home on the first button goes on to the first figure,
+                    // and End on the last button to the last figure.
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                         if event.keystroke.modifiers.modified() {
                             return;
@@ -80,6 +82,14 @@ impl ClientContext {
                             }
                             "end" if two && on_sync => window.focus_next(cx),
                             "home" if two && !on_sync => this.sync_focus.focus(window, cx),
+                            "home" | "end" if !this.figures.is_empty() => {
+                                this.fig_cursor = if event.keystroke.key == "home" {
+                                    0
+                                } else {
+                                    this.figures.len() - 1
+                                };
+                                this.fig_focus.focus(window, cx);
+                            }
                             "escape"
                                 if this.picked.is_none()
                                     && this.search.read(cx).value().is_empty() =>
