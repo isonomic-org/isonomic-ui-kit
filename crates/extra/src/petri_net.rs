@@ -967,7 +967,7 @@ impl Render for PetriNet {
                                 .truncate()
                                 .text_caption()
                                 .text_color(quiet)
-                                .child(who.clone().unwrap_or_default()),
+                                .child(who.unwrap_or_default()),
                         ),
                     )
                     .child(
