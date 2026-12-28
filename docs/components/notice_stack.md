@@ -1,8 +1,9 @@
 # Notice stack
 
-Announcements stacked one behind another and read one at a time. Only the
-front card can be read and used; the next ones peek out below it, and
-dismissing the front card brings the next one forward.
+Announcements stacked one behind another and read one at a time. The front
+card can be read and used; the next ones peek out below it, and dismissing
+the front card brings the next one forward. Pressing the edges that peek out
+lays every notice out in full, each with its own buttons.
 
 ## When to use
 
@@ -85,14 +86,18 @@ even when you pass it in again; notices with new ids join at their place.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the front card's close and action buttons |
-| `Enter` or `Space` | Runs the action, or dismisses the notice |
+| `Tab` | Moves through the front card's close and action buttons, then the edges behind it; laid out, through every card's buttons and Show less |
+| `Enter` or `Space` | Runs the action, dismisses the notice, or lays the notices out or stacks them again |
+| `Escape` | Stacks laid-out notices again and puts focus on the control that lays them out |
 
 ## Accessibility
 
 - The stack is a region named "Notifications"
-- Only the front card has content and buttons; the cards behind are drawn
-  as bare edges, so nothing hidden is read or focused
+- While stacked, only the front card has content and buttons; the cards
+  behind are drawn as bare edges, so nothing hidden is read or focused
+- The edges behind are one button, named after how many notices wait, such
+  as "Show 2 more notices", and marked as collapsed; once the notices are
+  laid out, "Show fewer notices" stacks them again
 - The close button is named after the notice, such as "Dismiss Planned
   downtime on Saturday"
 - An external action adds ", opens outside the app" to its spoken name
@@ -106,7 +111,8 @@ even when you pass it in again; notices with new ids join at their place.
 
 - Fills its container up to 420 px wide
 - Up to two cards behind the front one peek out below it, each a little
-  narrower
+  narrower; the edges lighten under the pointer and darken while held
+- Laid out, the notices stand in a column, the first one in front
 - Light and dark follow the active theme
 
 ## Related

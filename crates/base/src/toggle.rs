@@ -35,6 +35,7 @@ pub struct Toggle {
     accessibility_label: Option<SharedString>,
     tab_index: isize,
     tab_stop: bool,
+    focusable: bool,
     tracked_focus: Option<FocusHandle>,
 }
 
@@ -74,6 +75,7 @@ impl Toggle {
             accessibility_label: None,
             tab_index: 0,
             tab_stop: true,
+            focusable: true,
             tracked_focus: None,
         }
     }
@@ -127,6 +129,17 @@ impl Toggle {
 
     pub fn tab_stop(mut self, tab_stop: bool) -> Self {
         self.tab_stop = tab_stop;
+        self
+    }
+
+    /// Sets whether pressing the toggle moves focus onto it. The default is `true`.
+    ///
+    /// A non-focusable toggle leaves focus wherever it already is, so a press
+    /// does not take focus from a sibling that owns the keyboard for the same
+    /// values. It also gives up Enter and Space activation, so only use it for
+    /// a toggle whose action a focused sibling already exposes to the keyboard.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
         self
     }
 
@@ -194,13 +207,16 @@ impl RenderOnce for Toggle {
             })
             // Keep the current focus in the dispatch tree when activation
             // disables this control, so Tab can still leave in either direction.
-            .when(!disabled || focus_handle.is_focused(window), |this| {
-                this.track_focus(
-                    &focus_handle
-                        .tab_index(self.tab_index)
-                        .tab_stop(self.tab_stop && !disabled),
-                )
-            })
+            .when(
+                self.focusable && (!disabled || focus_handle.is_focused(window)),
+                |this| {
+                    this.track_focus(
+                        &focus_handle
+                            .tab_index(self.tab_index)
+                            .tab_stop(self.tab_stop && !disabled),
+                    )
+                },
+            )
             .when(disabled, |this| {
                 this.on_mouse_down(MouseButton::Left, |_, _, cx| {
                     cx.stop_propagation();

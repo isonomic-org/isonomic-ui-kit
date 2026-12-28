@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::Button as Pressable;
+use isonomic_ui::base;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -19,9 +19,9 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, accesskit::Toggled, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{pending_line, resting_shadow};
@@ -267,7 +267,7 @@ impl RenderOnce for RecommendationCard {
         } else {
             format!("{}, Alternative", self.title)
         };
-        let head = Pressable::new(head_id)
+        let head = base::Button::new(head_id)
             .accessibility_label(head_name)
             .aria_expanded(open)
             .track_focus(&head_focus)
@@ -413,13 +413,134 @@ impl RenderOnce for RecommendationCard {
             )
         };
 
+        // Every option, the recommended one first, each a choice of its own
+        // with a Tab stop; picking one shows its reason and what Accept takes.
+        // While writing the rows are drawn at their final size but take no
+        // input.
+        let shows_choices = self.options.len() > 1 && !done;
+        let option_focus: Vec<FocusHandle> = if shows_choices {
+            (0..self.options.len())
+                .map(|ix| {
+                    let option_id = ElementId::NamedChild(
+                        self.id.clone().into(),
+                        format!("option-{ix}").into(),
+                    );
+                    window
+                        .use_keyed_state((option_id, "focus"), cx, |_, cx| {
+                            cx.focus_handle().tab_stop(true)
+                        })
+                        .read(cx)
+                        .clone()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let choices = shows_choices.then(|| {
+            let picked_fill = isonomic_ui::component::look::ink::wash_strong(cx);
+            let row_radius = cx.theme().radius;
+            v_flex()
+                .id((self.id.clone(), "options"))
+                .role(Role::RadioGroup)
+                .aria_label("Options")
+                .gap_0p5()
+                .px_2()
+                .pb_2()
+                .children(self.options.iter().enumerate().map(|(ix, option)| {
+                    let option_id = ElementId::NamedChild(
+                        self.id.clone().into(),
+                        format!("option-{ix}").into(),
+                    );
+                    let focus = option_focus[ix].clone();
+                    let focused = focus.is_focused(window);
+                    let picked = ix == at;
+                    let state = state.clone();
+                    let words = match ix {
+                        0 => format!(
+                            "{} (recommended), {}",
+                            option.label,
+                            option.confidence.label()
+                        ),
+                        _ => format!("{}, {}", option.label, option.confidence.label()),
+                    };
+                    base::Button::new(option_id)
+                        .role(Role::RadioButton)
+                        .accessibility_label(words)
+                        .track_focus(&focus)
+                        .disabled(writing)
+                        .on_click(move |_, _, cx| {
+                            state.update(cx, |state, cx| {
+                                state.chosen = ix;
+                                cx.notify();
+                            })
+                        })
+                        .aria_toggled(if picked {
+                            Toggled::True
+                        } else {
+                            Toggled::False
+                        })
+                        .justify_start()
+                        .gap_2()
+                        .w_full()
+                        .h(px(32.))
+                        .px_2()
+                        .rounded(row_radius)
+                        .when(!writing, |this| this.cursor_pointer())
+                        .map(|this| {
+                            if writing {
+                                this.when(picked, |this| this.bg(picked_fill))
+                            } else if picked {
+                                this.bg(picked_fill).press_tint_on(picked_fill, cx)
+                            } else {
+                                this.press_tint(cx)
+                            }
+                        })
+                        .when(focused, |this| this.focus_ring_style(window, cx))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .size(px(14.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(if picked { accent } else { line })
+                                .when(picked, |this| {
+                                    this.child(div().size(px(6.)).rounded_full().bg(accent))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(ink)
+                                .child(pending_line(option.label.clone(), writing, 0.5)),
+                        )
+                        .when(ix == 0, |this| {
+                            this.child(
+                                div()
+                                    .flex_none()
+                                    .px_1p5()
+                                    .rounded(px(5.))
+                                    .bg(pill)
+                                    .text_color(quiet)
+                                    .text_caption()
+                                    .child("Recommended"),
+                            )
+                        })
+                        .child(bars(option.confidence.level(), quiet, line))
+                }))
+        });
+
         let level = current.confidence.level();
         // Escape folds an open reason away, the way the heading does; with
         // the reason already folded it passes on to whatever holds the card.
         let has_reason = writing || !current.reason.is_empty();
         let escape = {
             let state = state.clone();
-            move |event: &isonomic_ui::KeyDownEvent, _: &mut Window, cx: &mut App| {
+            move |event: &isonomic_ui::KeyDownEvent, window: &mut Window, cx: &mut App| {
                 if event.keystroke.key != "escape" || !has_reason || !state.read(cx).open {
                     return;
                 }
@@ -427,6 +548,11 @@ impl RenderOnce for RecommendationCard {
                     state.open = false;
                     cx.notify();
                 });
+                // The options fold away with the reason; focus on one of them
+                // goes to the heading that opens them again.
+                if option_focus.iter().any(|focus| focus.is_focused(window)) {
+                    window.focus(&head_focus, cx);
+                }
                 cx.stop_propagation();
             }
         };
@@ -446,6 +572,7 @@ impl RenderOnce for RecommendationCard {
                     0.8,
                 )))
             })
+            .when(open, |this| this.children(choices))
             .child(
                 h_flex()
                     .justify_between()

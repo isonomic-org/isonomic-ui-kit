@@ -104,10 +104,11 @@ fn support_load() -> impl IntoElement {
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the three pickers |
-| `Enter` or `Space` | Opens a picker, or picks the highlighted choice |
+| `Tab` | Moves through the three pickers, the bars and the legend entries |
+| `Enter` or `Space` | Opens a picker, or picks the highlighted choice; on a bar, pins its breakdown or lets it go |
 | `Up` or `Down` | Moves through an open picker |
-| `Escape` | Closes a picker |
+| `Left`, `Right`, `Home` or `End` | Moves between the bars |
+| `Escape` | Closes a picker; otherwise puts the breakdown away, and with nothing shown lets go of focus |
 
 ## Accessibility
 
@@ -116,12 +117,16 @@ fn support_load() -> impl IntoElement {
 - Each legend entry switches its value off and on when pressed, and a
   switched-off entry is struck through as well as faded
 - Every picker marks its current choice with a check
+- Each bar segment is a button named with its bar, its segment value and
+  its figure with the unit
 
 ## Motion
 
 - Pointing at a bar or at its table row dims the other bars, lights the
   matching row and opens the breakdown beside the bar, on the side with
   more room
+- Pointing at one segment of a bar also fades the bar's other segments and
+  marks that segment's line in the breakdown, so its value reads at a glance
 
 ## Notes
 

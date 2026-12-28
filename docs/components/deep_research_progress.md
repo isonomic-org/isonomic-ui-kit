@@ -211,11 +211,12 @@ The source is in [`deep_research_progress.rs`].
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves to Stop, then to the source list as one stop, then to each Dig deeper |
+| `Tab` | Moves to Stop, then to the source list as one stop, then to each section and its Dig deeper |
 | `Up` / `Down` | Moves to the source before or after and shows its card |
 | `Home` / `End` | Goes to the first source, or to the last |
 | `Enter` / `Space` | Pins the current source's card open |
-| `Escape` | Closes the card |
+| `Escape` | Closes the card; on a section, lets go of the sources it lit |
+| `Enter` / `Space` on a section | Lights the sources that section draws on, or lets them go |
 
 ## Accessibility
 
@@ -227,6 +228,12 @@ The source is in [`deep_research_progress.rs`].
   citations read as a count
 - The keyboard's place in the list is marked on its row, and each Dig
   deeper button shows a focus ring while it holds focus
+- Each section is a toggle button read with its number, title and summary;
+  pressed, it lights the sources it draws on and fades the rest
+- Each cited source's tile is a link named "Show" and the source's title,
+  that opens the source's card in the list
+- Source rows, sections, cited tiles and Dig deeper take a tint under the
+  pointer and a firmer one while pressed
 
 ## Motion
 

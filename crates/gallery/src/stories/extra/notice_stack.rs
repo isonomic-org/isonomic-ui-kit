@@ -11,7 +11,7 @@ use isonomic_ui::{
 };
 use isonomic_ui_extra::notice_stack::{Notice, NoticeStack};
 
-/// Shows three notices and reports what was dismissed or opened.
+/// Shows three notices laid out in full and reports what was dismissed or opened.
 pub struct NoticeStackStory {
     last: SharedString,
 }
@@ -48,6 +48,7 @@ impl Render for NoticeStackStory {
             .gap_4()
             .child(
                 NoticeStack::new("notices")
+                    .expanded(true)
                     .notice(
                         Notice::new("export", "Exports now include attachments")
                             .badge("New")

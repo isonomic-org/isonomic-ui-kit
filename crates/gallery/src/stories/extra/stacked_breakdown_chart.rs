@@ -24,10 +24,12 @@ impl StackedBreakdownChartStory {
 }
 
 /// How many invoices each state has per customer group, and their usual amount.
-const INVOICES: [(&str, [usize; 3], f64); 4] = [
+const INVOICES: [(&str, [usize; 3], f64); 6] = [
     ("Draft", [6, 2, 1], 180.),
+    ("Scheduled", [4, 3, 6], 200.),
     ("Sent", [14, 9, 4], 240.),
-    ("Overdue", [5, 7, 0], 410.),
+    ("Overdue", [5, 7, 2], 410.),
+    ("Disputed", [2, 3, 1], 520.),
     ("Paid", [31, 18, 12], 220.),
 ];
 const GROUPS: [&str; 3] = ["Retail", "Wholesale", "Subscription"];
@@ -66,10 +68,14 @@ impl Render for StackedBreakdownChartStory {
                     BreakdownDimension::new("state", "State")
                         .value("Draft")
                         .icon(CatalogIcon::DocumentBlank)
+                        .value("Scheduled")
+                        .icon(CatalogIcon::Calendar)
                         .value("Sent")
                         .icon(CatalogIcon::Send)
                         .value("Overdue")
                         .icon(CatalogIcon::Time)
+                        .value("Disputed")
+                        .icon(CatalogIcon::Flag)
                         .value("Paid")
                         .icon(CatalogIcon::CheckboxCheckedFilled),
                 )

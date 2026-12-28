@@ -160,7 +160,11 @@ fn revenue_by_channel(cx: &App) -> impl IntoElement {
 
 | Key | What it does |
 | --- | --- |
-| `Tab` | Moves through the period options; the one in focus is tinted. |
+| `Tab` | Moves through the period options and the parts' rows |
+| Arrow keys | On the period switch, move to the next or previous period and pick it |
+| `Up` / `Down` | On the rows, move between the parts, which show in the headline |
+| `Home` / `End` | Go to the first or last period or row |
+| `Enter` or `Space` | On a row, keep that part in the headline, or let it go |
 
 ## Accessibility
 
@@ -173,7 +177,7 @@ fn revenue_by_channel(cx: &App) -> impl IntoElement {
 
 ## Motion
 
-- Pointing at a part tints its row and puts its figure and name in place of
+- Pointing at a part, in its row or in the bar, tints its row and puts its figure and name in place of
   the total; moving away brings the total back
 - Changes of period, figures and ranking happen at once, without animation
 

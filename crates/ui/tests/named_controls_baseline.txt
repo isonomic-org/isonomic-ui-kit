@@ -72,7 +72,7 @@ id 1 extra/src/question_card.rs::render
 id 1 extra/src/quick_decision_list.rs::render
 id 1 extra/src/quick_edit_popover.rs::render
 id 2 extra/src/reasoning_steps_panel.rs::render
-id 2 extra/src/recommendation_card.rs::render
+id 1 extra/src/recommendation_card.rs::render
 id 1 extra/src/row_actions_menu.rs::build_menu
 id 2 extra/src/run_status_bar.rs::render
 id 1 extra/src/run_steering_panel.rs::render
@@ -163,7 +163,7 @@ role 5 extra/src/prompt_composer.rs::render
 role 1 extra/src/prompt_composer/tray.rs::render_modes
 role 1 extra/src/quick_decision_list.rs::render
 role 3 extra/src/reasoning_steps_panel.rs::render
-role 2 extra/src/recommendation_card.rs::render
+role 1 extra/src/recommendation_card.rs::render
 role 1 extra/src/repo_map.rs::render
 role 1 extra/src/result_carousel.rs::render
 role 1 extra/src/row_actions_menu.rs::build_menu

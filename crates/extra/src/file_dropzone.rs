@@ -24,15 +24,16 @@ use std::{
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
 use isonomic_ui::{
     App, Bounds, Context, EventEmitter, ExternalPaths, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, PathPromptOptions, Pixels, Point,
-    Render, SharedString, Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, px,
-    relative,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -986,6 +987,8 @@ impl Render for FileDropzone {
                                 .py_8()
                                 .rounded(radius)
                                 .cursor_pointer()
+                                .group("browse")
+                                .press_tint(cx)
                                 .when(is_focused, |this| this.focus_ring_style(window, cx))
                                 .child(file_fan(badges, cx))
                                 .child(
@@ -998,7 +1001,18 @@ impl Render for FileDropzone {
                                                 .line_height(px(20.))
                                                 .font_medium()
                                                 .child("Drop files here or")
-                                                .child(div().text_color(accent).child("browse")),
+                                                .child(
+                                                    div()
+                                                        .id("browse-link")
+                                                        .text_color(accent)
+                                                        .group_hover("browse", |this| {
+                                                            this.underline()
+                                                        })
+                                                        .group_active("browse", |this| {
+                                                            this.underline().opacity(0.7)
+                                                        })
+                                                        .child("browse"),
+                                                ),
                                         )
                                         .child(div().mt_0p5().text_color(quiet).child(hint)),
                                 ),
