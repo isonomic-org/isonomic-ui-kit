@@ -1,0 +1,104 @@
+use super::*;
+
+fn run() -> Vec<FinderAgent> {
+    vec![
+        FinderAgent::new("planner", "Planner")
+            .status(FinderStatus::Running)
+            .child(FinderAgent::new("research", "Researcher").status(FinderStatus::Done))
+            .child(FinderAgent::new("spec", "Spec Writer").status(FinderStatus::Done))
+            .file(FinderFile::new("plan", "Release plan.pdf"))
+            .file(FinderFile::new("issue", "BIL-482.json")),
+        FinderAgent::new("writer", "Writer")
+            .status(FinderStatus::Waiting)
+            .child(FinderAgent::new("a", "A"))
+            .child(FinderAgent::new("b", "B"))
+            .file(FinderFile::new("log", "staging-login.log").failed(true)),
+        FinderAgent::new("release", "Release"),
+    ]
+}
+
+#[test]
+fn folders_say_what_they_hold() {
+    let agents = run();
+    assert_eq!(holds(&agents[0]), "2 subagents, 2 documents");
+    assert_eq!(holds(&agents[1]), "2 subagents, 1 document");
+    assert_eq!(holds(&agents[2]), "Empty");
+}
+
+#[test]
+fn items_are_read_with_their_state() {
+    let agents = run();
+    assert_eq!(
+        agent_name(&agents[1]),
+        "Writer, Waiting, 2 subagents, 1 document"
+    );
+    assert_eq!(agent_name(&agents[2]), "Release");
+    assert_eq!(
+        file_name(&agents[1].files[0]),
+        "staging-login.log, Log file, failed"
+    );
+}
+
+#[test]
+fn the_count_names_what_runs() {
+    let agents = run();
+    assert_eq!(count_line(&agents, 0), "3 items, 1 running");
+    assert_eq!(count_line(&agents[0].children, 2), "4 items");
+    assert_eq!(count_line(&[], 1), "1 item");
+}
+
+#[test]
+fn kinds_come_from_the_extension() {
+    assert_eq!(kind_for("Release plan.pdf").as_ref(), "PDF document");
+    assert_eq!(kind_for("BIL-482.JSON").as_ref(), "JSON file");
+    assert_eq!(kind_for("notes").as_ref(), "Document");
+    assert_eq!(kind_for("dump.bin").as_ref(), "BIN file");
+}
+
+#[test]
+fn tokens_read_with_separators_and_shorten_when_huge() {
+    assert_eq!(format_tokens(912), "912");
+    assert_eq!(format_tokens(18_240), "18,240");
+    assert_eq!(format_tokens(1_204_311), "1,204,311");
+    assert_eq!(format_tokens(48_000_000), "48.0M");
+    assert_eq!(format_tokens(2_400_000_000), "2.4B");
+}
+
+#[test]
+fn arrows_move_through_the_grid() {
+    assert_eq!(grid_step(None, 6, 5, "down"), Some(0));
+    assert_eq!(grid_step(Some(0), 6, 5, "right"), Some(1));
+    assert_eq!(grid_step(Some(0), 6, 5, "left"), None);
+    assert_eq!(grid_step(Some(1), 6, 5, "down"), None);
+    assert_eq!(grid_step(Some(0), 6, 5, "down"), Some(5));
+    assert_eq!(grid_step(Some(5), 6, 5, "up"), Some(0));
+    assert_eq!(grid_step(Some(2), 6, 5, "end"), Some(5));
+    assert_eq!(grid_step(Some(2), 0, 5, "end"), None);
+}
+
+#[test]
+fn the_list_opens_folders_in_place() {
+    let agents = run();
+    let mut open = HashSet::new();
+    let mut rows = Vec::new();
+    list_rows(&agents, &[], &open, 0, None, &mut rows);
+    assert_eq!(rows.len(), 3);
+    open.insert(SharedString::from("planner"));
+    rows.clear();
+    list_rows(&agents, &[], &open, 0, None, &mut rows);
+    assert_eq!(rows.len(), 7);
+    assert_eq!(rows[1].depth, 1);
+    assert_eq!(rows[1].parent.as_deref(), Some("planner"));
+    assert_eq!(rows[3].item, FinderItem::File("plan".into()));
+}
+
+#[test]
+fn search_looks_through_the_whole_run() {
+    let run = run();
+    let name = run[0].name.to_lowercase();
+    let (agents, _) = search_run(&run, &name);
+    assert_eq!(agents[0].id, run[0].id);
+    let (agents, files) = search_run(&run, "no such name");
+    assert!(agents.is_empty() && files.is_empty());
+    assert!(run_totals(&run).0 >= run.len());
+}
