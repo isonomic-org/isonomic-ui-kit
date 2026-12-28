@@ -51,6 +51,7 @@ impl Render for ModelPickerStory {
         let quiet = theme.muted_foreground;
         let line = theme.border;
         let radius = theme.radius_lg;
+        let page = theme.background;
         let models = cx.entity();
         let settings = models.clone();
         let sent = models.clone();
@@ -66,6 +67,7 @@ impl Render for ModelPickerStory {
                     .rounded(radius)
                     .border_1()
                     .border_color(line)
+                    .bg(page)
                     .shadow_sm()
                     .child(
                         div()

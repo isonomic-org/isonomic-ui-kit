@@ -147,9 +147,10 @@ impl RenderOnce for Card {
         let ink = theme.foreground;
         let radius = theme.radius_lg;
         // A chosen card sinks into a quiet gray fill, keeping its hairline
-        // edge, so the choice reads without a ring or a mark.
+        // edge, so the choice reads without a ring or a mark. The gray is
+        // laid on the page colour so the card's shadow cannot show through.
         let fill = if self.selected {
-            theme.secondary
+            theme.background.blend(theme.secondary)
         } else {
             theme.background
         };
