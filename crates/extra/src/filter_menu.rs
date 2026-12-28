@@ -655,10 +655,12 @@ impl RenderOnce for FilterMenu {
 
         // One flat card: the header and its chips, a rule, the groups, and
         // the key hints under another rule.
+        // Nothing here needs clipping, and a clip would cut off a focus ring
+        // drawn outside a control near the edge.
         panel(cx)
             .id(self.id.clone())
             .v_flex()
-            .overflow_hidden()
+            .w_full()
             .max_w(px(432.))
             .text_color(ink)
             .text_body()

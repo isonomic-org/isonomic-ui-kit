@@ -53,6 +53,7 @@ impl Render for ModelPickerStory {
         let radius = theme.radius_lg;
         let models = cx.entity();
         let settings = models.clone();
+        let sent = models.clone();
 
         v_flex()
             .gap_3()
@@ -140,7 +141,13 @@ impl Render for ModelPickerStory {
                                 Button::new("composer-send")
                                     .primary()
                                     .icon(IconName::ArrowUp)
-                                    .accessibility_label("Send"),
+                                    .accessibility_label("Send")
+                                    .on_click(move |_, _, cx| {
+                                        sent.update(cx, |this, cx| {
+                                            this.last = "Sent".into();
+                                            cx.notify();
+                                        })
+                                    }),
                             ),
                     ),
             )

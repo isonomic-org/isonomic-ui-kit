@@ -11,8 +11,8 @@ use isonomic_ui::{
 };
 use isonomic_ui_extra::path_breadcrumb::PathBreadcrumb;
 
-/// A deep folder path that folds, and a short one that doesn't. Clicking a
-/// place moves there.
+/// A deep folder path that folds, with a button that copies it, and a short
+/// one that doesn't fold. Clicking a place moves there.
 pub struct PathBreadcrumbStory {
     path: Vec<SharedString>,
 }
@@ -78,6 +78,7 @@ impl Render for PathBreadcrumbStory {
                             .child(
                                 PathBreadcrumb::new("receipts-path", self.path.clone())
                                     .icon(IconName::LayoutDashboard)
+                                    .copyable(true)
                                     .on_go(move |ix, _, cx| {
                                         go.update(cx, |this, cx| {
                                             this.path.truncate(ix + 1);

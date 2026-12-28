@@ -168,8 +168,11 @@ impl RenderOnce for Card {
             .chain(content)
             .chain(self.footer.map(IntoElement::into_any_element));
 
+        // Tests find a card by `card-` and its id.
+        let selector = format!("card-{}", self.id);
         let Some(on_click) = self.on_click else {
             return surface(div().id(self.id), fill, ink, radius, resting)
+                .debug_selector(move || selector)
                 .children(parts)
                 .refine_style(&self.style)
                 .into_any_element();
@@ -196,6 +199,7 @@ impl RenderOnce for Card {
             radius,
             resting,
         )
+        .debug_selector(move || selector)
         .disabled(self.disabled)
         .selected(self.selected)
         .aria_selected(self.selected)

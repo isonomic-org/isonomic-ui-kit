@@ -457,8 +457,8 @@ impl RenderOnce for StackedBreakdownChart {
             )
             .read(cx)
             .clone();
-        // Escape puts the readout away, drops the hover and takes focus off a
-        // bar; it passes on when there was nothing to clear.
+        // Escape puts the readout away and drops the hover, leaving focus where
+        // it is; it passes on when there was nothing to clear.
         let escape = {
             let state = state.clone();
             let bar_focus = bar_focus.clone();
@@ -478,18 +478,15 @@ impl RenderOnce for StackedBreakdownChart {
                         .hovered
                         .or(focused.filter(|_| window.last_input_was_keyboard()))
                         .filter(|ix| state.hushed != Some(*ix));
-                    if shown.is_none() && state.hovered.is_none() && focused.is_none() {
+                    if shown.is_none() && state.hovered.is_none() {
                         return false;
                     }
-                    state.hushed = shown.or(state.hovered).or(focused);
+                    state.hushed = shown.or(state.hovered);
                     state.hovered = None;
                     cx.notify();
                     true
                 });
                 if changed {
-                    if focused.is_some() {
-                        window.focus(&card_focus, cx);
-                    }
                     cx.stop_propagation();
                 }
             }

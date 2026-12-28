@@ -7,8 +7,8 @@
 //! a "…" button whose menu lists them. Every place but the current one is a
 //! link, a Tab stop with its own hover and pressed look; the current place
 //! answers the same way and moves to itself. Places are split by the
-//! separator, a slash by default, and the first can lead with an icon. An optional copy
-//! button puts the whole path on the clipboard as text.
+//! separator, a slash by default, and the first can lead with an icon. A copy button,
+//! off by default, puts the whole path on the clipboard as text.
 
 use std::rc::Rc;
 

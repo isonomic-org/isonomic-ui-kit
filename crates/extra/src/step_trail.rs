@@ -1011,7 +1011,6 @@ impl RenderOnce for StepTrail {
     }
 }
 
-/// A small tinted label.
 /// How far the sub-steps' line sits right of the main thread: half the
 /// marker column, the gap to the content, and half the dot column.
 const BRANCH_SHIFT: f32 = 8. + 10. + 7.5;
@@ -1052,6 +1051,7 @@ fn branch_curve(out: bool, color: Hsla) -> impl IntoElement {
     .h(px(10.))
 }
 
+/// A small tinted label.
 fn tag(label: &'static str, color: Hsla) -> impl IntoElement {
     div()
         .px_1p5()

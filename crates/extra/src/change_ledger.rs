@@ -15,9 +15,9 @@ use std::{
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, press_fills, v_flex,
 };
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
@@ -547,7 +547,12 @@ impl RenderOnce for ChangeLedger {
                 .border_color(line)
                 .on_hover(hover_row)
                 .bg(row_fill)
-                .press_tint_on(row_fill, cx)
+                // A row is not a click target, so it only lights under the
+                // pointer, and not while an undo already tints it.
+                .when(!(stays || is_pointed || goes_too), |this| {
+                    let (hover, _) = press_fills(row_fill, cx);
+                    this.hover(move |style| style.bg(hover))
+                })
                 .when(keyed, |this| this.shadow(vec![focus_ring_shadow(true, cx)]))
                 .when(is_undone, |this| this.opacity(0.55))
                 .child(

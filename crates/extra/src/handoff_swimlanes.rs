@@ -1450,6 +1450,7 @@ impl RenderOnce for HandoffSwimlanes {
         // rule, then the lanes.
         panel(cx)
             .id(self.id.clone())
+            .w_full()
             .v_flex()
             .child(
                 h_flex()

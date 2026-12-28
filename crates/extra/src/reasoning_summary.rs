@@ -1140,6 +1140,7 @@ impl RenderOnce for ReasoningSummary {
         let escape = set.clone();
         panel(cx)
             .id(self.id.clone())
+            .w_full()
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
                     escape(

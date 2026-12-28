@@ -22,15 +22,19 @@ use isonomic_ui::{
 
 use crate::common::{paint_share_ring, panel, pixel_mark, wire_light, wire_stroke};
 
-/// Grid spacing, and the size of places and step cards.
-const COL_W: f32 = 113.;
+/// Grid spacing, and the size of places and step cards. A column is wider
+/// than half a card and half a place's label, so a label never runs under
+/// the card beside it.
+const COL_W: f32 = 124.;
 const ROW_H: f32 = 102.;
 const PLACE_R: f32 = 11.;
 const CARD_W: f32 = 148.;
 const CARD_H: f32 = 80.;
 const PAD: f32 = 8.;
+/// How wide a place's label may be.
+const LABEL_W: f32 = 97.;
 /// Half the width a place takes with its label under it.
-const PLACE_HALF: f32 = COL_W / 2. - 8.;
+const PLACE_HALF: f32 = LABEL_W / 2.;
 const LABEL_H: f32 = 16.;
 
 /// What a place is.
@@ -811,8 +815,8 @@ impl Render for PetriNet {
                     .child(
                         div()
                             .absolute()
-                            .left(px(x - COL_W / 2. + 8.))
-                            .w(px(COL_W - 16.))
+                            .left(px(x - PLACE_HALF))
+                            .w(px(LABEL_W))
                             .top(px(y + PLACE_R + 4.))
                             .text_center()
                             .truncate()
@@ -1140,6 +1144,7 @@ impl Render for PetriNet {
         // One flat card: the name with its totals and controls, then the net.
         panel(cx)
             .id(self.id.clone())
+            .w_full()
             .v_flex()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" && this.open.is_some() {

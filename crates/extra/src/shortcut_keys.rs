@@ -46,9 +46,10 @@ impl KeyPlatform {
     }
 
     /// What joins the keys of one step in a joined hint: nothing on a Mac,
-    /// "+" elsewhere.
+    /// where the symbols sit together, and a space elsewhere, as a key sheet
+    /// writes them.
     pub fn joiner(self) -> &'static str {
-        if self == Self::Mac { "" } else { "+" }
+        if self == Self::Mac { "" } else { " " }
     }
 }
 
@@ -118,7 +119,7 @@ pub fn parse_shortcut(shortcut: &str) -> Vec<Vec<String>> {
 }
 
 /// One step's keys as a single joined label, such as "⌘⇧P" or
-/// "Ctrl+Shift+P".
+/// "Ctrl Shift P".
 pub fn joined_step(step: &[String], platform: KeyPlatform) -> String {
     step.iter()
         .map(|k| key_cap(k, platform).0)
@@ -232,17 +233,7 @@ impl RenderOnce for ShortcutKeys {
                 let cap =
                     |hint: KeyHint| hint.h(px(22.)).min_w(px(22.)).px(px(6.)).text_size(px(13.));
                 let caps: Vec<KeyHint> = if joined {
-                    // In one cap the keys are spaced apart, as a key sheet
-                    // writes them; a Mac's symbols sit together.
-                    let text = if platform == KeyPlatform::Mac {
-                        joined_step(step, platform)
-                    } else {
-                        step.iter()
-                            .map(|k| key_cap(k, platform).0)
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    };
-                    vec![cap(KeyHint::text(text, spoken_step))]
+                    vec![cap(KeyHint::text(joined_step(step, platform), spoken_step))]
                 } else {
                     step.iter()
                         .map(|k| {
@@ -284,8 +275,8 @@ mod tests {
     fn joined_steps_follow_the_platform() {
         let step = parse_shortcut("mod-shift-p").remove(0);
         assert_eq!(joined_step(&step, KeyPlatform::Mac), "\u{2318}\u{21e7}P");
-        assert_eq!(joined_step(&step, KeyPlatform::Windows), "Ctrl+Shift+P");
-        assert_eq!(joined_step(&step, KeyPlatform::Other), "Ctrl+Shift+P");
+        assert_eq!(joined_step(&step, KeyPlatform::Windows), "Ctrl Shift P");
+        assert_eq!(joined_step(&step, KeyPlatform::Other), "Ctrl Shift P");
     }
 
     #[test]
