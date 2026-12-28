@@ -279,6 +279,10 @@ impl RenderOnce for SegmentedSwitcher {
                         // dims more while held, so a press reads apart from a
                         // hover.
                         .when(live, |this| this.hover(|style| style.opacity(0.8)))
+                        // The others keep the tab's own hover fill. An empty
+                        // hover still gives the label a hit area, without
+                        // which the press look below never shows.
+                        .when(!on && !disabled, |this| this.hover(|style| style))
                         .when(!disabled, |this| this.active(|style| style.opacity(0.6))),
                 )
         });
