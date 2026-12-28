@@ -190,7 +190,9 @@ fn merged(window: &mut Window, cx: &mut App) -> Entity<CommitTrail> {
 | `CommitTrail::new` | `(id, branch, &mut Window, &mut Context<Self>)` | none | A trail for one branch. |
 | `branches` | `&[&str]` | none | Branches the title can switch to; two or more turn it into a menu. |
 | `commits` | `Vec<TrailCommit>` | empty | The commits, newest first. |
-| `has_more` | `bool` | `false` | Older commits exist: the trail runs past the last row and fades. |
+| `has_more` | `bool` | `false` | Older commits exist: the trail runs past the last row and fades, and "Show older commits" asks for them. |
+| `set_has_more` | `(bool, &mut Context<Self>)` | `false` | The same, once the trail is shown. |
+| `append_commits` | `(Vec<TrailCommit>, bool, &mut Context<Self>)` | none | Add older commits after the last one, and say whether still older ones exist. |
 | `set_branch` | `(branch, Vec<TrailCommit>, &mut Context<Self>)` | none | Show another branch; closes and folds everything. |
 | `set_commits` | `(Vec<TrailCommit>, &mut Context<Self>)` | none | Replace the commits, keeping what is open. |
 | `open_commit` | `(Option<SharedString>, &mut Context<Self>)` | `None` | Open one commit, or close the open one. Only one is open at a time. |
@@ -215,6 +217,7 @@ fn merged(window: &mut Window, cx: &mut App) -> Entity<CommitTrail> {
 | `CommitTrailEvent::Open` | `Option<SharedString>` | A commit was opened, or the open one closed. |
 | `CommitTrailEvent::Fold` | `(SharedString, bool)` | A merge was unfolded (`true`) or folded. |
 | `CommitTrailEvent::Branch` | `SharedString` | A branch was picked from the title menu. |
+| `CommitTrailEvent::More` | none | "Show older commits" was pressed; pass them to `append_commits`. |
 
 Source: [`commit_trail.rs`](https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/extra/src/commit_trail.rs)
 
@@ -222,8 +225,8 @@ Source: [`commit_trail.rs`](https://github.com/isonomic-org/isonomic-ui-kit/blob
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Reaches the branch menu, then the trail, which is a single stop |
-| `Up` / `Down` | Moves between commits, including those of an unfolded merge |
+| `Tab` | Reaches the branch menu, then the trail, which is a single stop on the row at the cursor |
+| `Up` / `Down` | Moves focus between commits, including those of an unfolded merge |
 | `Home` / `End` | Jumps to the newest or the oldest row |
 | `Enter` / `Space` | Opens the commit under the cursor, or toggles a merge's commits |
 | `Escape` | Closes an open commit, or folds the current merge |
@@ -236,6 +239,8 @@ Source: [`commit_trail.rs`](https://github.com/isonomic-org/isonomic-ui-kit/blob
   merges also say whether they are expanded
 - A status line tells how many commits are listed
 - The copy button is labelled with the hash it copies
+- A merge's chevron says how many commits it shows or folds; it folds the
+  merge as the row does and leaves focus on the row
 - The branch switch is a regular menu, driven by the keyboard like any other
 
 ## Motion
