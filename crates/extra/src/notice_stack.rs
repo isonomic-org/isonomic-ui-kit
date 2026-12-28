@@ -158,6 +158,7 @@ pub struct NoticeStack {
     style: StyleRefinement,
     notices: Vec<Notice>,
     on_dismiss: Option<DismissHandler>,
+    expanded: bool,
 }
 
 impl NoticeStack {
@@ -168,6 +169,7 @@ impl NoticeStack {
             style: StyleRefinement::default(),
             notices: Vec::new(),
             on_dismiss: None,
+            expanded: false,
         }
     }
 
@@ -180,6 +182,14 @@ impl NoticeStack {
     /// Add several notices, first in front.
     pub fn notices(mut self, notices: impl IntoIterator<Item = Notice>) -> Self {
         self.notices.extend(notices);
+        self
+    }
+
+    /// Start with every notice laid out in full, each with its own controls,
+    /// rather than stacked behind the front one. The reader can still stack
+    /// them with "Show less" or Escape.
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
         self
     }
 
@@ -339,7 +349,11 @@ impl RenderOnce for NoticeStack {
         let shadow = resting_shadow(cx);
         let animate = !cx.reduce_motion();
 
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| StackState::default());
+        let start_expanded = self.expanded;
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| StackState {
+            expanded: start_expanded,
+            ..StackState::default()
+        });
         // One focus handle for the control that lays the notices out and the
         // one that stacks them again, so focus stays put across the switch.
         let toggle_focus = window
@@ -533,7 +547,9 @@ impl RenderOnce for NoticeStack {
                 .left_0()
                 .right_0()
                 .bottom_0()
-                .h(px(40.) + PEEK * (behind - 1) as f32)
+                // Only the strip the edges show below the front card, so the
+                // middle of the control is where the pointer can reach it.
+                .h(PEEK * behind as f32)
                 .rounded(look.radius)
                 .cursor_pointer()
                 .when(toggle_ring, |this| this.focus_ring_style(window, cx))
