@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use isonomic_ui::component::{
-    ActiveTheme, IconName, Root, Sizable as _, Size as ComponentSize, StyledExt as _,
-    TITLE_BAR_HEIGHT, TitleBar, WindowExt,
+    ActiveTheme, IconName, Root, Sizable as _, Size as ComponentSize, StyledExt as _, TitleBar,
+    WindowExt,
     button::Button,
     command::{Command, CommandEntry, CommandState},
     dock::{
@@ -1391,7 +1391,7 @@ impl Render for StoryRoot {
                 this.child(
                     div()
                         .absolute()
-                        .top(TITLE_BAR_HEIGHT)
+                        .top(cx.theme().layout.top_bar_height)
                         .left_0()
                         .right_0()
                         .child(fps_monitor(window, cx)),

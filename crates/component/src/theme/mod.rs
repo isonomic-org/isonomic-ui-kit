@@ -23,6 +23,7 @@ use std::{
 };
 
 mod color;
+mod layout;
 mod mono_font;
 mod motion;
 mod registry;
@@ -31,6 +32,7 @@ mod system_font;
 mod theme_color;
 
 pub use color::*;
+pub use layout::*;
 pub use motion::*;
 pub use registry::*;
 pub use schema::*;
@@ -245,6 +247,10 @@ pub struct Theme {
     /// Semantic motion policy for styled components.
     #[serde(skip)]
     pub motion: MotionTokens,
+    /// Layout sizes shared by apps: sidebars, columns, panes, overlays and
+    /// rows. The kit's parts read them here, so an app overrides a size once.
+    #[serde(skip)]
+    pub layout: LayoutTokens,
     /// Application-wide caret blink behavior.
     #[serde(skip)]
     pub cursor_blink: isonomic_ui_base::input::CursorBlink,
@@ -834,6 +840,7 @@ impl From<&ThemeColor> for Theme {
             highlight_theme: HighlightTheme::default_light(),
             drawer: DrawerSettings::default(),
             motion: MotionTokens::default(),
+            layout: LayoutTokens::DEFAULT,
             cursor_blink: isonomic_ui_base::input::CursorBlink::default(),
         }
     }
