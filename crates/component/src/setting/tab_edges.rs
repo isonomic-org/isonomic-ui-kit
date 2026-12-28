@@ -106,16 +106,19 @@ pub(super) fn track<S: 'static>(
             list: &list,
         };
         let on_a_stop = before.is_focused(window) || after.is_focused(window);
-        let next = match step {
-            // Focus moved on meanwhile, by a click or a page switch: the
-            // walk is over.
-            Some(_) if !on_a_stop => None,
-            Some(step) => walk.run(step, window, cx),
-            None => match on_edge {
-                Some(edge) if edge == after => walk.arrive_after(last_focus, window, cx),
-                Some(edge) if edge == before => walk.arrive_before(last_focus, window, cx),
-                _ => None,
-            },
+        let next = match (step, on_edge) {
+            // Focus moved on meanwhile, by a click, a page switch or a walk
+            // along the Tab order that passed a stop within one update: the
+            // control that has focus now keeps it.
+            _ if !on_a_stop => None,
+            (Some(step), _) => walk.run(step, window, cx),
+            (None, Some(edge)) if edge == after && after.is_focused(window) => {
+                walk.arrive_after(last_focus, window, cx)
+            }
+            (None, Some(edge)) if edge == before && before.is_focused(window) => {
+                walk.arrive_before(last_focus, window, cx)
+            }
+            _ => None,
         };
         let scrolling = next.is_some();
         owner.update(cx, |state, _| edges(state).pending = next);
