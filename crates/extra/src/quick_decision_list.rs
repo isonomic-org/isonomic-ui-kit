@@ -19,14 +19,18 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Task, Window, div, prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Task, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{Unanswered, ease, ease_out, over, pending_line, unanswered_note};
 
 /// How long the confirmation stays before the row leaves.
 const CONFIRM: Duration = Duration::from_millis(1100);
+/// How quickly the confirmation shows, in milliseconds: almost at once, so
+/// it reads as the answer to the press and is on screen for nearly all of
+/// [`CONFIRM`].
+const CONFIRM_IN: u64 = 120;
 
 /// Which of the two answers was picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -441,7 +445,7 @@ impl RenderOnce for QuickDecisionList {
                 let actions = match row.answered.clone() {
                     Some(_) if row.skipped => {
                         let entered = Presence::new(part(format!("{id}-answered")), true)
-                            .transition(over(360, Easing::Linear))
+                            .transition(over(CONFIRM_IN, Easing::Linear))
                             .sample(window, cx)
                             .progress;
                         unanswered_note(Unanswered::Skipped, cx)
@@ -459,11 +463,15 @@ impl RenderOnce for QuickDecisionList {
                             1.
                         } else {
                             Presence::new(part(format!("{id}-answered")), true)
-                                .transition(over(360, Easing::Linear))
+                                .transition(over(CONFIRM_IN, Easing::Linear))
                                 .sample(window, cx)
                                 .progress
                         };
+                        // The confirmation is announced as well as shown.
                         h_flex()
+                            .id(part(format!("{id}-confirmation")))
+                            .role(Role::Status)
+                            .aria_label(format!("Answered: {answer}"))
                             .h(px(32.))
                             .gap_1p5()
                             .opacity(entered)

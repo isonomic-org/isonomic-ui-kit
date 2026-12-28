@@ -5,7 +5,7 @@ steps:
     # Each answer is named with its question, so one row's "Yes" is not
     # taken for another's.
     click: "Refund: Refund order 4417 in full?"
-    expect: [{text: "2 need your input"}]
+    expect: [{present: {name: "Answered: Refund"}}, {text: "2 need your input"}]
     shot: answered
   - name: the row leaves and the folded decision opens
     check: C4
@@ -15,6 +15,7 @@ steps:
   - name: answer the rest
     check: C5
     click: {name: "Yes: Let Dana invite outside reviewers?"}
+    expect: [{present: {name: "Answered: Yes"}}]
   - name: all answered
     check: C5
     wait: 1.6
