@@ -22,9 +22,9 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, px, relative,
+    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{Tone, resting_shadow};
@@ -557,6 +557,27 @@ impl RenderOnce for VariantComparisonCard {
             .text_body_large()
             .line_height(relative(1.45))
             .shadow(resting_shadow(cx))
+            // Escape from anywhere inside folds an open card, with focus on
+            // its head; a closed card passes it on.
+            .on_key_down({
+                let state = state.clone();
+                move |event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
+                        return;
+                    }
+                    let folded = state.update(cx, |state, cx| {
+                        let was_open = std::mem::replace(&mut state.open, false);
+                        if was_open {
+                            cx.notify();
+                        }
+                        was_open
+                    });
+                    if folded {
+                        window.focus(&focus, cx);
+                        cx.stop_propagation();
+                    }
+                }
+            })
             .child(head);
         if !open {
             return card.refine_style(&self.style);
