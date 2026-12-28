@@ -938,4 +938,35 @@ mod tests {
             assert_eq!(ink::tray(cx), gpui::hsla(0., 0., 1., 0.03));
         });
     }
+
+    #[gpui::test]
+    fn corners_follow_the_theme_radius(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            let steps = |cx: &App| {
+                [
+                    corner::hair(cx),
+                    corner::xs(cx),
+                    corner::sm(cx),
+                    corner::md(cx),
+                    corner::lg(cx),
+                    corner::xl(cx),
+                    corner::xxl(cx),
+                ]
+            };
+            assert_eq!(cx.theme().radius, px(6.));
+            assert_eq!(
+                steps(cx),
+                [1., 2., 4., 6., 8., 12., 16.].map(px),
+                "the default theme keeps the common corners exact"
+            );
+
+            crate::Theme::global_mut(cx).radius = px(9.);
+            assert_eq!(steps(cx), [1.5, 3., 6., 9., 12., 18., 24.].map(px));
+
+            crate::Theme::global_mut(cx).radius = px(0.);
+            assert!(steps(cx).iter().all(|r| *r == px(0.)));
+            assert_eq!(corner::full(cx), px(0.), "a square theme squares pills too");
+        });
+    }
 }

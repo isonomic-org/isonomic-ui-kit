@@ -132,6 +132,12 @@ Fixed colours stay only where the colour itself carries meaning:
 | Radius | 6px | Controls: buttons, inputs, tags, menu items |
 | Radius, large | 10px | Containers: cards, popovers, dialogs |
 
+Drawn parts take their corners from one scale, `look::corner`, derived from
+the radius so a theme that changes or squares it changes every part:
+`hair` 1px, `xs` 2px, `sm` 4px, `md` 6px, `lg` 8px, `xl` 12px, `xxl` 16px
+and `full` for circles and pills. Containers take the large radius. A corner
+that must match a size, such as half a bar's height, is computed from it.
+
 ## Typography
 
 - The typefaces are IBM Plex Sans, IBM Plex Mono and IBM Plex Serif, and the icons are IBM Carbon; Isonomic uses no others. See [brand.md](brand.md) for what each is for and for the wordmark.
