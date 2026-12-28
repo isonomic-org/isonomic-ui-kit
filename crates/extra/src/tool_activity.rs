@@ -143,7 +143,7 @@ pub fn step(
         "down" => ((row + 1).min(rows - 1), day),
         "home" => (row, 0),
         "end" => (row, days - 1),
-        "escape" => return Some(None),
+        "escape" => return at.map(|_| None),
         _ => return None,
     };
     match key {
@@ -440,7 +440,7 @@ impl RenderOnce for ToolActivity {
                 .gap_4()
                 .rounded(corner_lg)
                 .focus_visible(|this| this.bg(off))
-                .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
                     let at = *picked_state.read(cx);
                     if let Some(next) = step(at, key, rows, days) {
@@ -449,6 +449,10 @@ impl RenderOnce for ToolActivity {
                             cx.notify();
                         });
                         cx.stop_propagation();
+                    } else if key == "escape" && !event.keystroke.modifiers.modified() {
+                        // With no dot picked, Escape leaves the field and
+                        // passes on.
+                        window.blur(cx);
                     }
                 })
                 .when(self.names, |this| this.child(names.w(px(132.)).flex_none()))
@@ -527,6 +531,7 @@ mod tests {
         assert_eq!(step(Some((2, 4)), "down", 3, 14), Some(Some((2, 4))));
         assert_eq!(step(Some((1, 4)), "home", 3, 14), Some(Some((1, 0))));
         assert_eq!(step(Some((1, 4)), "escape", 3, 14), Some(None));
+        assert_eq!(step(None, "escape", 3, 14), None);
         assert_eq!(step(Some((1, 4)), "a", 3, 14), None);
     }
 
