@@ -312,6 +312,7 @@ impl RenderOnce for FilterMenu {
         let ink = look::ink::strong(cx);
         let quiet = cx.theme().muted_foreground;
         let wash = look::ink::wash(cx);
+        let (_, held) = isonomic_ui::component::press_fills(wash, cx);
         let hairline = look::ink::hairline(cx);
         let box_rest = cx.theme().input;
         let on_ink = cx.theme().background;
@@ -470,6 +471,7 @@ impl RenderOnce for FilterMenu {
                     .rounded(radius)
                     .bg(look::mix(wash.opacity(0.), wash, fade))
                     .pressable(true)
+                    .active(move |s| s.bg(held))
                     .on_hover(track_hover(hovered))
                     .when(ix.is_some() && ix == Some(cursor) && is_focused, |this| {
                         this.focus_ring_style(window, cx)
