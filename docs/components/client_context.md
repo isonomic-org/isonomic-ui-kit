@@ -187,9 +187,11 @@ sign, and `keeps`, the search and kind filter the timeline uses.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the sync line, the switch, the figure cards, the tabs, search, filter, composer and reports. |
-| `Enter` or `Space` | Presses the focused card, tab, report or button. |
-| `Escape` | Closes an open menu. |
+| `Tab` | Moves through the sync line, the switch, the figure strip (one stop), the tabs, search, filter, composer and reports. |
+| `Left`, `Right`, `Up`, `Down` | On the sync line or the switch, move to the other; on the figure strip, move to the previous or next figure. |
+| `Home` or `End` | Go to the first or last header button, or the first or last figure. |
+| `Enter` or `Space` | Presses the focused tab, report or button; on the figure strip, picks the figure. |
+| `Escape` | Closes an open menu, lets go of a picked figure, clears the search, then steps out of the header or the figure strip. |
 
 ## Accessibility
 
