@@ -148,10 +148,10 @@ raw-text-size 21 crates/extra/src/agent_workbench.rs
 raw-font-weight 4 crates/extra/src/agent_workbench.rs
 fixed-corner 10 crates/extra/src/agent_workbench.rs
 pointer-cursor 1 crates/extra/src/agent_workbench.rs
-fixed-colour 2 crates/extra/src/app_directory.rs
-raw-text-size 6 crates/extra/src/app_directory.rs
-raw-font-weight 6 crates/extra/src/app_directory.rs
-fixed-corner 6 crates/extra/src/app_directory.rs
+fixed-colour 1 crates/extra/src/app_directory.rs
+raw-text-size 5 crates/extra/src/app_directory.rs
+raw-font-weight 5 crates/extra/src/app_directory.rs
+fixed-corner 5 crates/extra/src/app_directory.rs
 pointer-cursor 1 crates/extra/src/app_directory.rs
 raw-text-size 3 crates/extra/src/approval_card.rs
 raw-text-size 1 crates/extra/src/approval_stack.rs
@@ -334,7 +334,7 @@ fixed-corner 2 crates/extra/src/metric_trend_card.rs
 raw-text-size 6 crates/extra/src/mirrored_dot_strips.rs
 fixed-corner 4 crates/extra/src/mirrored_dot_strips.rs
 raw-text-size 2 crates/extra/src/model_picker.rs
-fixed-corner 2 crates/extra/src/model_picker.rs
+fixed-corner 1 crates/extra/src/model_picker.rs
 pointer-cursor 3 crates/extra/src/model_picker.rs
 fixed-colour 1 crates/extra/src/model_router.rs
 raw-text-size 13 crates/extra/src/model_router.rs
