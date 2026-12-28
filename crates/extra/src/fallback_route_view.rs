@@ -494,7 +494,7 @@ impl RenderOnce for FallbackRouteView {
                         div()
                             .debug_selector(move || format!("fallback-badge-{ix}"))
                             .absolute()
-                            .top(px(-4.))
+                            .bottom(px(-4.))
                             .right(px(-4.))
                             .flex()
                             .items_center()
@@ -618,18 +618,17 @@ impl RenderOnce for FallbackRouteView {
                             .gap(px(3.))
                             .text_size(px(11.5))
                             .line_height(px(14.))
+                            // The time sits over the cost, each on its own line.
                             .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .child(div().text_color(strong).child(
-                                        attempt.elapsed.map_or("\u{2013}".into(), elapsed_words),
-                                    ))
-                                    .children(
-                                        attempt
-                                            .cost
-                                            .clone()
-                                            .map(|cost| div().text_color(faint).child(cost)),
-                                    ),
+                                div().text_color(strong).child(
+                                    attempt.elapsed.map_or("\u{2013}".into(), elapsed_words),
+                                ),
+                            )
+                            .children(
+                                attempt
+                                    .cost
+                                    .clone()
+                                    .map(|cost| div().text_color(faint).child(cost)),
                             ),
                     )
                     .into_any_element()

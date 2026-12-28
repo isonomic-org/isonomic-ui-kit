@@ -909,15 +909,15 @@ impl TaskBoard {
             )
             .child(
                 div()
-                    .w(px(if narrow { 120. } else { 180. }))
+                    .w(px(if narrow { 110. } else { 128. }))
                     .flex_shrink_1()
                     .min_w(px(96.))
                     .child(
                         Input::new(&self.search)
-                            .small()
+                            .xsmall()
                             .prefix(
                                 Icon::new(AssetIcon::Search)
-                                    .size(px(14.))
+                                    .size(px(12.))
                                     .text_color(look::ink::icon(cx)),
                             )
                             .cleanable(true),
@@ -1113,8 +1113,8 @@ impl TaskBoard {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(11.))
-                    .line_height(px(15.))
+                    .text_size(px(10.5))
+                    .line_height(px(14.))
                     .line_clamp(2)
                     .map(|d| {
                         if task.title.is_empty() {
@@ -1129,8 +1129,8 @@ impl TaskBoard {
         let text = (!self.compact).then(|| {
             v_flex()
                 .pl(px(17.))
-                .text_size(px(9.5))
-                .line_height(px(14.))
+                .text_size(px(9.))
+                .line_height(px(13.))
                 .text_color(muted)
                 .child(div().truncate().child(meta_line(task)))
                 .child(if tags.is_empty() {
@@ -1723,7 +1723,7 @@ impl Render for TaskBoard {
             .aria_label(format!("{name} board"))
             .relative()
             .w_full()
-            .h(px(583.))
+            .h(px(400.))
             .rounded(px(16.))
             .bg(cx.theme().background)
             .shadow(look::surface::resting(cx))

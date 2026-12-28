@@ -42,7 +42,7 @@ pub enum CatchUpKind {
 impl CatchUpKind {
     fn tone(self) -> Tone {
         match self {
-            Self::Done => Tone::Success,
+            Self::Done => Tone::Info,
             Self::NeedsYou => Tone::Warning,
             Self::Failed => Tone::Danger,
             Self::Note => Tone::Neutral,
@@ -289,7 +289,7 @@ impl RenderOnce for CatchUpSummary {
         for (n, label, tone) in [
             (needs, "need you", Tone::Warning),
             (failed, "failed", Tone::Danger),
-            (done, "done", Tone::Success),
+            (done, "done", Tone::Info),
         ] {
             if n == 0 {
                 continue;

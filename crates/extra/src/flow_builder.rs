@@ -110,6 +110,9 @@ pub struct FlowStep {
     pub kind: FlowStepKind,
     /// Its name.
     pub title: SharedString,
+    /// A short line under the name: where the step reads from or what it
+    /// tests, such as the form a trigger watches.
+    pub source: Option<SharedString>,
     /// A line about it, such as the condition of a branch.
     pub detail: Option<SharedString>,
     /// The Yes lane of a branch.
@@ -131,11 +134,19 @@ impl FlowStep {
             id: id.into(),
             kind,
             title: title.into(),
+            source: None,
             detail: None,
             yes: Vec::new(),
             no: Vec::new(),
             run: StepRun::Idle,
         }
+    }
+
+    /// Add a short quiet line under the name, such as the form a trigger
+    /// watches or the field a branch tests.
+    pub fn source(mut self, source: impl Into<SharedString>) -> Self {
+        self.source = Some(source.into());
+        self
     }
 
     /// Add a line about the step.
@@ -560,15 +571,27 @@ impl Ctx<'_> {
                             .child(Icon::new(step.kind.icon()).small()),
                     )
                     .child(
-                        div()
+                        v_flex()
                             .flex_1()
                             .min_w_0()
-                            .pt(px(2.))
-                            .truncate()
-                            .text_size(px(15.))
-                            .line_height(px(20.))
-                            .font_medium()
-                            .child(step.title.clone()),
+                            // A lone name centres on the mark.
+                            .when(step.source.is_none(), |this| this.pt(px(4.)))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .line_height(px(18.))
+                                    .font_medium()
+                                    .child(step.title.clone()),
+                            )
+                            .children(step.source.clone().map(|source| {
+                                div()
+                                    .truncate()
+                                    .text_caption()
+                                    .line_height(px(14.))
+                                    .text_color(paint.quiet)
+                                    .child(source)
+                            })),
                     )
                     .children(self.badge(&step.run))
                     .child(
@@ -907,33 +930,22 @@ impl RenderOnce for FlowBuilder {
             .id(self.id.clone())
             .w_full()
             .max_w(px(640.))
-            .rounded(radius_lg)
-            .border_1()
-            .border_color(paint.line)
-            .bg(paint.chip.opacity(0.35))
             .text_color(paint.ink)
             .text_body()
             .line_height(relative(1.4))
+            // The title and its count sit straight on the page, with the
+            // test button at the far end; the canvas below has no frame.
             .child(
                 h_flex()
                     .gap_2()
                     .px_4()
                     .py_2p5()
-                    .border_b_1()
-                    .border_color(paint.line)
-                    .bg(paint.fill)
-                    .rounded_t(radius_lg)
+                    .child(div().min_w_0().truncate().font_medium().child(self.title))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .font_medium()
-                            .child(self.title),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
                             .text_caption()
                             .text_color(if failed > 0 {
                                 paint.danger
@@ -956,15 +968,7 @@ impl RenderOnce for FlowBuilder {
                             }),
                     ),
             )
-            .children(tools.map(|tools| {
-                div()
-                    .px_4()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(paint.line)
-                    .bg(paint.fill)
-                    .child(tools)
-            }))
+            .children(tools.map(|tools| div().px_4().py_1().child(tools)))
             .child(
                 div()
                     .id(ctx.child_id("canvas".into()))

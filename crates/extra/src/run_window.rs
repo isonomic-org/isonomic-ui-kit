@@ -14,9 +14,9 @@ use isonomic_ui::component::{
     button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, Bounds, ElementId, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
+    Animation, AnimationExt as _, App, Bounds, ElementId, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
     linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
 
@@ -291,8 +291,13 @@ impl RenderOnce for RunWindow {
             .is_some_and(|now| now >= self.start && now < self.end);
 
         let theme = cx.theme();
-        // Pink into red, as the window's colours.
-        let (from, to) = (theme.red.blend(theme.magenta.opacity(0.7)), theme.red);
+        // Pink into red, as the window's colours: the pink is the theme's
+        // red turned round to a rose hue, so it is not purple.
+        let pink = Hsla {
+            h: 0.915,
+            ..theme.red
+        };
+        let (from, to) = (pink, theme.red);
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let track = theme.foreground.opacity(0.05);
@@ -678,7 +683,7 @@ impl RenderOnce for RunWindow {
             .id(self.id.clone())
             .max_w(px(500.))
             .child(shell_header(
-                Some(Icon::new(CatalogIcon::Calendar).text_color(from)),
+                Some(Icon::new(CatalogIcon::Calendar).text_color(to)),
                 self.title.clone(),
                 None,
                 action,

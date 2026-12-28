@@ -1124,7 +1124,8 @@ impl Render for PetriNet {
                         } else {
                             CatalogIcon::Pause
                         }))
-                        .label(if self.paused { "Play" } else { "Pause" })
+                        .accessibility_label(if self.paused { "Play" } else { "Pause" })
+                        .tooltip(if self.paused { "Play" } else { "Pause" })
                         .on_click(cx.listener(|this, _, _, cx| {
                             let paused = !this.paused;
                             this.set_paused(paused, cx)
@@ -1135,12 +1136,14 @@ impl Render for PetriNet {
                         .ghost()
                         .xsmall()
                         .icon(Icon::new(CatalogIcon::Reset))
-                        .label("Reset")
+                        .accessibility_label("Reset")
+                        .tooltip("Reset")
                         .on_click(cx.listener(|this, _, _, cx| this.reset(cx))),
                 )
                 .into_any_element()
         });
 
+        let head_mark = cx.theme().blue.opacity(0.6);
         // One flat card: the name with its totals and controls, then the net.
         panel(cx)
             .id(self.id.clone())
@@ -1159,6 +1162,15 @@ impl Render for PetriNet {
                     .px_4()
                     .pt_3()
                     .pb_1()
+                    // The net's own mark leads its name.
+                    .child(pixel_mark(
+                        part("head-mark".into()),
+                        &self.name,
+                        head_mark,
+                        false,
+                        true,
+                        3.,
+                    ))
                     .child(
                         div()
                             .flex_1()

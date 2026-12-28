@@ -976,7 +976,17 @@ impl RenderOnce for RepoMap {
             .gap_3()
             .child(head)
             .when(!self.agents.is_empty(), |this| this.child(chips))
-            .child(map)
+            // The map sits in a white frame with a hairline edge.
+            .child(
+                div()
+                    .w_full()
+                    .p(px(5.))
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.background)
+                    .child(map),
+            )
             .children(card)
             .child(
                 div()

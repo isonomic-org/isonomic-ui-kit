@@ -210,12 +210,12 @@ pub struct ReasonKind {
 /// The built-in kinds: name, icon and which palette slot colours them.
 fn built_in(kind: &str) -> Option<(&'static str, CatalogIcon, usize)> {
     Some(match kind {
-        "search" => ("Searching", CatalogIcon::Search, 0),
+        "search" => ("Searching", CatalogIcon::Search, 5),
         "analyze" => ("Analyzing", CatalogIcon::Analytics, 1),
         "code" => ("Coding", CatalogIcon::Code, 2),
         "test" => ("Testing", CatalogIcon::TestTool, 3),
         "write" => ("Writing", CatalogIcon::Edit, 4),
-        "plan" => ("Planning", CatalogIcon::Idea, 5),
+        "plan" => ("Planning", CatalogIcon::Idea, 0),
         _ => return None,
     })
 }
@@ -1106,10 +1106,11 @@ impl RenderOnce for ReasoningSummary {
                 .into_any_element(),
         });
 
+        // The word leads; the running time sits at the far end of the row.
         let headline = if self.running {
-            format!("Reasoning · {}", format_ms(total))
+            "Reasoning"
         } else {
-            format!("Reasoned for {}", format_ms(total))
+            "Reasoned"
         };
         let done_words = format!(
             "Reasoned for {}, {} {}",
@@ -1179,17 +1180,10 @@ impl RenderOnce for ReasoningSummary {
                                     } else {
                                         done_words.into()
                                     })
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child(format!(
-                                        "{} {}",
-                                        self.models.len(),
-                                        if self.models.len() == 1 {
-                                            "model"
-                                        } else {
-                                            "models"
-                                        }
-                                    )),
+                                    .text_label()
+                                    .font_medium()
+                                    .text_color(ink)
+                                    .child(format_ms(total)),
                             ),
                     )
                     .child(bar)

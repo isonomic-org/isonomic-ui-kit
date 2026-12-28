@@ -19,7 +19,7 @@ use isonomic_ui::component::look;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -1063,7 +1063,11 @@ impl RenderOnce for SourcedAnswer {
                             Button::new(child_id("action".into()))
                                 .outline()
                                 .small()
-                                .label(label)
+                                .accessibility_label(label.clone())
+                                // An arrow after the words: it leads on.
+                                .child(h_flex().gap_1().child(label).child(
+                                    Icon::new(IconName::ArrowRight).xsmall().text_color(quiet),
+                                ))
                                 .on_click(move |_, window, cx| handler(window, cx)),
                         )
                     }),

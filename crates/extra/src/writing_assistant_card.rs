@@ -690,15 +690,16 @@ impl Render for WritingAssistantCard {
         // A soft cloud low in the card: pink to the left, lavender in the
         // middle and a little blue under the field, each a blurred blob.
         let strength = if chatting { 0.4 } else { 1. };
+        // Only the blurred shadow paints: a filled disc under it would show
+        // as a hard-edged circle in the middle of the cloud.
         let blob = |left: f32, bottom: f32, size: f32, color: Hsla, alpha: f32| {
-            let color = color.opacity(alpha * strength);
+            let color = color.opacity(alpha * strength * 2.2);
             div()
                 .absolute()
                 .left(relative(left))
                 .bottom(px(bottom))
                 .size(px(size))
                 .rounded_full()
-                .bg(color)
                 .shadow(vec![BoxShadow {
                     color,
                     offset: point(px(0.), px(0.)),

@@ -871,7 +871,13 @@ impl RenderOnce for UsageMeter {
                         h_flex()
                             .text_caption()
                             .text_color(quiet)
-                            .child(div().flex_1().child(self.daily_label.clone()))
+                            // A small capitals heading, as the section's name.
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_eyebrow()
+                                    .child(self.daily_label.to_uppercase()),
+                            )
                             .children(daily_average(&self.daily).map(|average| {
                                 format!("{} a day on average", amount_words(average.round()))
                             })),

@@ -1232,8 +1232,8 @@ impl Render for PromptComposer {
                 .map(|this| {
                     // With nothing to send it is a quiet grey square, not a
                     // faded black one. It skips the 40% disabled fade: a
-                    // faded arrow falls below 3:1.
-                    if sendable || comfortable {
+                    // faded arrow falls below 3:1. Both sizes wait this way.
+                    if sendable {
                         this.primary()
                     } else {
                         this.ghost().bg(idle_fill).text_color(idle_ink).opacity(1.)

@@ -60,7 +60,6 @@ fn table(
     let warn = OutputTone::Warn;
     DecisionTable::new(id.to_string(), "Warranty claim", window, cx)
         .version("v5")
-        .agent("Claims helper")
         .policy(HitPolicy::First)
         .pace(Duration::from_millis(pace))
         .inputs(vec![

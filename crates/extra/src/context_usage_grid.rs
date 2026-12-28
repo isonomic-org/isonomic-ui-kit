@@ -483,8 +483,10 @@ fn part_palette(cx: &App) -> [Hsla; 6] {
     let theme = cx.theme();
     [
         theme.blue,
-        look::mix(theme.blue, theme.background, 0.4),
-        look::mix(theme.blue, theme.background, 0.68),
+        // Paler blues mixed in RGB: an HSL mix toward the white page would
+        // turn the hue through green on the way.
+        mix_rgb(theme.blue, theme.background, 0.4),
+        mix_rgb(theme.blue, theme.background, 0.68),
         theme.magenta,
         theme.green,
         theme.muted_foreground,

@@ -708,7 +708,11 @@ impl VoiceCallMonitor {
         let track_w = (self.width.get() - 40. - name_w).max(0.);
         let person_ink = look::ink::muted(cx);
         let agent_ink = self.agent_color(cx);
-        let dot = look::ink::faint(cx).opacity(0.55);
+        // The idle line: small light squares, two pixels across.
+        let dot = {
+            let mark = look::ink::faint_mark(cx);
+            mark.alpha(mark.a * 0.4)
+        };
         let bars: Vec<(f32, f32)> = self.bars.iter().copied().collect();
         let moving = !self.paused && self.status != VoiceStatus::Ended && !still;
         let last_tick = self.last_tick;
@@ -746,10 +750,10 @@ impl VoiceCallMonitor {
                         let mut p = PathBuilder::fill();
                         p.add_polygon(
                             &[
-                                point(px(x0 + x), px(y0 + lane_y - 0.5)),
-                                point(px(x0 + x + 1.), px(y0 + lane_y - 0.5)),
-                                point(px(x0 + x + 1.), px(y0 + lane_y + 0.5)),
-                                point(px(x0 + x), px(y0 + lane_y + 0.5)),
+                                point(px(x0 + x), px(y0 + lane_y - 1.)),
+                                point(px(x0 + x + 2.), px(y0 + lane_y - 1.)),
+                                point(px(x0 + x + 2.), px(y0 + lane_y + 1.)),
+                                point(px(x0 + x), px(y0 + lane_y + 1.)),
                             ],
                             true,
                         );

@@ -22,7 +22,7 @@ use isonomic_ui::{
     px,
 };
 
-use crate::common::{panel, pixel_mark, round_corners, wire_light, wire_stroke};
+use crate::common::{dashed_wire, panel, pixel_mark, round_corners, wire_light, wire_stroke};
 
 type TaskHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type SelectHandler = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
@@ -660,15 +660,15 @@ impl RenderOnce for HandoffSwimlanes {
         let lines_layer = {
             let edges = edges.clone();
             let dims: Vec<bool> = edges.iter().map(|(f, t, _)| !lit(*f, *t)).collect();
-            let shades: Vec<Hsla> = edges
+            // A handoff that has happened is a firm line; one still to come
+            // is a fainter dashed one.
+            let settled: Vec<bool> = edges
                 .iter()
-                .map(|(f, _, _)| {
-                    if matches!(status(*f), TaskStatus::Done | TaskStatus::Failed) {
-                        ink.opacity(0.4)
-                    } else {
-                        ink.opacity(0.2)
-                    }
-                })
+                .map(|(f, _, _)| matches!(status(*f), TaskStatus::Done | TaskStatus::Failed))
+                .collect();
+            let shades: Vec<Hsla> = settled
+                .iter()
+                .map(|settled| ink.opacity(if *settled { 0.4 } else { 0.2 }))
                 .collect();
             canvas(
                 |_, _, _| {},
@@ -682,7 +682,11 @@ impl RenderOnce for HandoffSwimlanes {
                         };
                         let moved: Vec<(f32, f32)> =
                             points.iter().map(|(x, y)| (x + ox, y + oy)).collect();
-                        wire_stroke(&moved, 1.25, color, window);
+                        if settled[n] {
+                            wire_stroke(&moved, 1.25, color, window);
+                        } else {
+                            dashed_wire(&moved, 1.25, (4., 3.), color, window);
+                        }
                         if let Some(end) = moved.last() {
                             let mut head = PathBuilder::fill();
                             head.move_to(point(px(end.0 + 2.), px(end.1)));
