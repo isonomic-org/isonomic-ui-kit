@@ -17,8 +17,9 @@ on:
     inputs:
       kit-ref:
         description: >-
-          The kit commit whose check runs. Empty: the commit in the app's
-          UI_REF, so the rules move with the kit the app builds with.
+          The kit commit (full 40-character SHA) whose check runs. Empty: the
+          commit in the app's UI_REF, so the rules move with the kit the app
+          builds with.
         type: string
         default: ""
       path:
@@ -61,6 +62,10 @@ jobs:
             ref="$(tr -d '[:space:]' < UI_REF)"
           fi
           [ -n "$ref" ] || { echo "::error::The kit commit is empty."; exit 1; }
+          if ! [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The kit commit must be a full 40-character SHA: $ref"
+            exit 1
+          fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -91,6 +96,10 @@ jobs:
         working-directory: app/${{ inputs.path }}
         env:
           ARGS: ${{ inputs.args }}
+          APP_PATH: ${{ inputs.path }}
         run: |
+          # Annotations name files from the repository's root, so the check
+          # is told where the app's root sits inside it.
           # shellcheck disable=SC2086
-          "$GITHUB_WORKSPACE/kit/target/release/isonomic-style-check" . --format github $ARGS
+          "$GITHUB_WORKSPACE/kit/target/release/isonomic-style-check" . --format github \
+            --path-prefix "$APP_PATH" $ARGS

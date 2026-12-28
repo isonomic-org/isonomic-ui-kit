@@ -149,6 +149,101 @@ fn a_trailing_test_module_is_left_out() {
 }
 
 #[test]
+fn a_test_module_declaration_does_not_end_the_file() {
+    let text = "\
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+#[path = \"x_tests.rs\"]
+mod more_tests;
+fn a() -> Hsla { rgb(0x111827).into() }
+#[cfg(test)]
+mod inline {
+    fn b() -> Hsla { rgb(0x111827).into() }
+    fn c() { let s = \"}\"; let c = '}'; }
+}
+fn d() -> Hsla { rgb(0x111827).into() }
+";
+    assert_eq!(found(text), [6, 12].map(|line| (Rule::FixedColour, line)));
+}
+
+#[test]
+fn colour_literals_over_several_lines_and_named_colours_are_found() {
+    let text = "\
+fn a() -> Hsla {
+    Hsla {
+        h: 0.,
+        s: 0.,
+        l: 0.,
+        a: 1.,
+    }
+}
+fn b() -> gpui::Rgba { Style { fill: gpui::Rgba { r: 1., g: 1., b: 1., a: 1. } } }
+impl From<Rgba> for Hsla {
+    fn from(c: Rgba) -> Hsla { c.into() }
+}
+impl Hsla {
+}
+fn c() -> Hsla { red() }
+fn d() -> Hsla { transparent_black() }
+fn e(c: Hsla) -> Hsla { c.red() }
+fn f() -> Rgba { Rgba::try_from(\"#ff0000\").unwrap() }
+fn g() -> Rgba { \"#00ff00\".parse::<Rgba>().unwrap() }
+fn h(s: &str) -> Rgba { Rgba::try_from(s).unwrap() }
+fn i() -> &'static str { \"Rgba { r: 1. }\" }
+";
+    assert_eq!(
+        found(text),
+        [2, 9, 15, 16, 18, 19].map(|line| (Rule::FixedColour, line))
+    );
+}
+
+#[test]
+fn strings_and_characters_keep_their_state_over_lines() {
+    let text = "\
+fn a() -> u8 { b'\"' }
+fn b() -> char { '\"' }
+fn c() -> Hsla { rgb(0x111827).into() }
+fn d() -> &'static str { r#\"a \"quoted\" rgb(0x111827) \"# }
+fn e() -> Hsla { rgb(0x111827).into() }
+fn f() -> &'static str {
+    \"a long message
+     with rgb(0x111827) in it\"
+}
+fn g() -> Hsla { rgb(0x111827).into() }
+fn h<'a>(s: &'a str) -> &'a str { s }
+/* rgb(0x111827) in a block
+   comment */ fn i() -> Hsla { rgb(0x111827).into() }
+fn j() -> char { '\\'' }
+fn k() -> Hsla { rgb(0x111827).into() }
+";
+    assert_eq!(
+        found(text),
+        [3, 5, 10, 13, 15].map(|line| (Rule::FixedColour, line))
+    );
+}
+
+#[test]
+fn arguments_on_the_next_line_are_read() {
+    let text = "\
+div().rounded(
+    px(4.),
+)
+div().text_size(
+    cx.theme().font_size,
+)
+div()
+    .text_size(
+        px(13.),
+    )
+";
+    assert_eq!(
+        found(text),
+        [(Rule::FixedCorner, 1), (Rule::RawTextSize, 8)]
+    );
+}
+
+#[test]
 fn the_allow_file_needs_a_reason_and_a_known_rule() {
     assert!(Config::parse("allow fixed-colour crates/ui/src/logo.rs").is_err());
     assert!(Config::parse("allow no-such-rule x.rs # why").is_err());
@@ -286,7 +381,7 @@ fn the_command_reads_the_files_at_the_root_and_fails_on_new_findings() {
     assert_eq!(out.status.code(), Some(1));
     assert!(
         stdout.contains(
-            "::error file=crates/shell/src/new.rs,line=1,title=kit style: raw-text-size::"
+            "::error file=crates/shell/src/new.rs,line=1,title=kit style%3A raw-text-size::"
         ),
         "{stdout}"
     );
@@ -302,5 +397,76 @@ fn the_command_reads_the_files_at_the_root_and_fails_on_new_findings() {
         Some(2),
         "an allow line with no reason is an error"
     );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn annotations_name_files_from_the_repository_root() {
+    let root = app("prefix");
+    let bin = env!("CARGO_BIN_EXE_isonomic-style-check");
+    let out = Command::new(bin)
+        .arg(&root)
+        .args(["--format", "github", "--path-prefix", "./apps/desk/"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(
+            "::error file=apps/desk/crates/shell/src/lib.rs,line=1,title=kit style%3A fixed-corner::"
+        ),
+        "{stdout}"
+    );
+    // A comma or a colon in a value would end it early.
+    assert!(!stdout.contains("title=kit style:"), "{stdout}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_unreadable_allow_file_or_baseline_is_an_error() {
+    let root = app("unreadable");
+    let bin = env!("CARGO_BIN_EXE_isonomic-style-check");
+    let run = || Command::new(bin).arg(&root).output().unwrap();
+    fs::create_dir_all(root.join("kit-style.txt")).unwrap();
+    assert_eq!(run().status.code(), Some(2));
+    fs::remove_dir_all(root.join("kit-style.txt")).unwrap();
+    fs::create_dir_all(root.join("kit-style-baseline.txt")).unwrap();
+    assert_eq!(run().status.code(), Some(2));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn writing_the_baseline_for_some_rules_keeps_the_others() {
+    let root = app("only");
+    let bin = env!("CARGO_BIN_EXE_isonomic-style-check");
+    let run = |args: &[&str]| Command::new(bin).arg(&root).args(args).output().unwrap();
+    assert_eq!(run(&["--write-baseline"]).status.code(), Some(0));
+    let full = fs::read_to_string(root.join("kit-style-baseline.txt")).unwrap();
+    assert!(full.contains("fixed-corner 1 crates/shell/src/lib.rs"), "{full}");
+    assert!(full.contains("fixed-colour 2 crates/ui/src/onboarding.rs"), "{full}");
+
+    assert_eq!(
+        run(&["--only", "fixed-colour", "--write-baseline"]).status.code(),
+        Some(0)
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("kit-style-baseline.txt")).unwrap(),
+        full
+    );
+
+    // A rule the allow file turns off keeps its counts too, and `--only`
+    // turns it back on.
+    fs::write(
+        root.join("kit-style.txt"),
+        "disable fixed-corner # checked elsewhere\n",
+    )
+    .unwrap();
+    assert_eq!(run(&["--write-baseline"]).status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(root.join("kit-style-baseline.txt")).unwrap(),
+        full
+    );
+    fs::write(root.join("crates/shell/src/lib.rs"), "fn a() {}\n").unwrap();
+    let out = run(&["--only", "fixed-corner", "--strict"]);
+    assert_eq!(out.status.code(), Some(1), "the fixed corner is now stale");
     let _ = fs::remove_dir_all(&root);
 }

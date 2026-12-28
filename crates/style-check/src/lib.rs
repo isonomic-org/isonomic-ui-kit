@@ -143,18 +143,16 @@ pub fn scan_source(path: &str, text: &str, runs: &dyn Fn(Rule) -> bool) -> Vec<F
     let raw: Vec<&str> = text.lines().collect();
     let code_at = |line: usize| raw.get(line - 1).map_or("", |l| l.trim()).to_string();
     let mut out = Vec::new();
-    for (i, line) in source::clean(text).iter().enumerate() {
-        let line = source::blank_strings(line);
-        for hit in rules::scan_line(&line, runs) {
-            out.push(Finding {
-                rule: hit.rule,
-                path: path.to_string(),
-                line: i + 1,
-                key: path.to_string(),
-                code: code_at(i + 1),
-                hint: hit.hint,
-            });
-        }
+    let code = source::read(text);
+    for hit in rules::scan(&rules::Text::new(&code), runs) {
+        out.push(Finding {
+            rule: hit.rule,
+            path: path.to_string(),
+            line: hit.line + 1,
+            key: path.to_string(),
+            code: code_at(hit.line + 1),
+            hint: hit.hint,
+        });
     }
     if runs(Rule::PressCursor) || runs(Rule::PressHover) {
         for gap in press::scan(text) {
@@ -360,6 +358,9 @@ pub fn check(root: &Path, config: &Config, baseline: &Baseline) -> io::Result<Re
         }
     }
     for ((rule, key), was) in baseline {
+        if !config.runs(*rule) {
+            continue;
+        }
         let now = counts.get(&(*rule, key.clone())).copied().unwrap_or(0);
         if now < *was {
             report.stale.push((*rule, key.clone(), now, *was));

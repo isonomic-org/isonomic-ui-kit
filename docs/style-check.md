@@ -69,7 +69,9 @@ Write it once when the app adopts the check, then only lower it.
 
 The check is the `isonomic-ui-style-check` crate. It has no dependencies, so
 it builds in seconds without GPUI. Take it at the kit commit the app builds
-with (its `UI_REF`), so the rules move with the kit.
+with (its `UI_REF`), so the rules move with the kit. `UI_REF` holds the
+kit commit's full 40-character SHA, alone on its line; a short SHA, a branch
+or a tag is refused.
 
 ### In a pull request
 
@@ -82,10 +84,14 @@ jobs:
     secrets: inherit
 ```
 
-It checks the kit out at the app's `UI_REF` (or the `kit-ref` input), reads
+`<kit commit>` is the full 40-character SHA too. It checks the kit out at the
+app's `UI_REF` (or the `kit-ref` input), reads
 it with the `UI_DEPLOY_KEY` secret when the caller has one, builds the check
 and runs it over the whole app. New findings show on their lines in the pull
-request. The `args` input passes more options, such as `--strict`.
+request. An app whose root is not its repository's root sets the `path`
+input (`with: { path: app }`); the check runs there and names files from the
+repository's root (`--path-prefix`), so each finding lands on its line. The
+`args` input passes more options, such as `--strict`.
 
 ### In `cargo test`
 
@@ -121,7 +127,12 @@ isonomic-style-check . --no-baseline       # every finding, with its fix
 ```
 
 It exits 0 when nothing new is found, 1 when something is, and 2 when the
-allow file or the baseline cannot be read.
+allow file or the baseline cannot be read (one that is not there reads as
+empty).
+
+`--write-baseline` with `--only`, or with a rule turned off, rewrites the
+counts of the rules that ran and keeps the others as they were. `--only`
+runs the rules it names even when the allow file turns one off.
 
 ## The kit runs it too
 

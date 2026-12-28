@@ -5,7 +5,7 @@
 
 use std::{
     collections::BTreeMap,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -30,6 +30,8 @@ allow file does not cover and the baseline does not hold.
   --enable RULE,..   turn on rules that are off by default (fixed-size)
   --only RULE,..     run only these rules
   --format FORMAT    text (default) or github (annotations for a workflow)
+  --path-prefix DIR  ROOT's path inside its repository, put before each file
+                     in annotations (a workflow's `path` input)
   --counts           print findings by crate and rule, and pass
   --rules            list the rules
 ";
@@ -44,6 +46,7 @@ struct Args {
     enable: Vec<Rule>,
     only: Vec<Rule>,
     github: bool,
+    path_prefix: String,
     counts: bool,
 }
 
@@ -65,6 +68,7 @@ fn parse_args() -> Result<Option<Args>, String> {
         enable: Vec::new(),
         only: Vec::new(),
         github: false,
+        path_prefix: String::new(),
         counts: false,
     };
     let mut iter = std::env::args().skip(1);
@@ -93,6 +97,7 @@ fn parse_args() -> Result<Option<Args>, String> {
                 "github" => args.github = true,
                 other => return Err(format!("unknown format: {other}")),
             },
+            "--path-prefix" => args.path_prefix = value("--path-prefix")?,
             "--counts" => args.counts = true,
             other if other.starts_with('-') => return Err(format!("unknown option: {other}")),
             other => args.root = other.into(),
@@ -101,17 +106,43 @@ fn parse_args() -> Result<Option<Args>, String> {
     Ok(Some(args))
 }
 
-/// The file at `given`, or `default` under the root when it exists.
+/// The file at `given`, or `default` under the root. Only a default that
+/// is not there reads as empty; any other error is an error.
 fn read(given: Option<&Path>, default: PathBuf) -> Result<(PathBuf, String), String> {
-    match given {
-        Some(path) => fs::read_to_string(path)
-            .map(|text| (path.to_path_buf(), text))
-            .map_err(|e| format!("{}: {e}", path.display())),
-        None => Ok((
-            default.clone(),
-            fs::read_to_string(&default).unwrap_or_default(),
-        )),
+    let path = given.map_or(default, Path::to_path_buf);
+    match fs::read_to_string(&path) {
+        Ok(text) => Ok((path, text)),
+        Err(e) if given.is_none() && e.kind() == io::ErrorKind::NotFound => {
+            Ok((path, String::new()))
+        }
+        Err(e) => Err(format!("{}: {e}", path.display())),
     }
+}
+
+/// `path` under `prefix`, the root's path inside its repository.
+fn prefixed(prefix: &str, path: &str) -> String {
+    let prefix = prefix.replace('\\', "/");
+    let mut prefix = prefix.trim_matches('/');
+    while let Some(rest) = prefix.strip_prefix("./") {
+        prefix = rest.trim_start_matches('/');
+    }
+    if prefix.is_empty() || prefix == "." {
+        path.to_string()
+    } else {
+        format!("{prefix}/{path}")
+    }
+}
+
+/// A workflow command's message, escaped.
+fn escape_data(text: &str) -> String {
+    text.replace('%', "%25")
+        .replace('\r', "%0D")
+        .replace('\n', "%0A")
+}
+
+/// A workflow command's property value, escaped.
+fn escape_property(text: &str) -> String {
+    escape_data(text).replace(':', "%3A").replace(',', "%2C")
 }
 
 /// Findings by crate (`crates/<name>`, or the first directory) and rule.
@@ -148,6 +179,8 @@ fn run(args: Args) -> Result<bool, String> {
     let mut config = Config::parse(&text)?;
     config.enable.extend(args.enable.iter().copied());
     if !args.only.is_empty() {
+        // `--only` runs what it names, even a rule the allow file turns off.
+        config.disable.retain(|(rule, _)| !args.only.contains(rule));
         for rule in Rule::ALL {
             if !args.only.contains(&rule) {
                 config.disable.push((rule, "--only".into()));
@@ -169,7 +202,11 @@ fn run(args: Args) -> Result<bool, String> {
         return Ok(true);
     }
     if args.write_baseline {
-        fs::write(&baseline_path, render_baseline(&report.counts()))
+        // Rules that did not run keep what the baseline holds for them.
+        let mut counts = parse_baseline(&text)?;
+        counts.retain(|(rule, _), _| !config.runs(*rule));
+        counts.extend(report.counts());
+        fs::write(&baseline_path, render_baseline(&counts))
             .map_err(|e| format!("{}: {e}", baseline_path.display()))?;
         println!(
             "wrote {} ({} finding(s))",
@@ -182,11 +219,11 @@ fn run(args: Args) -> Result<bool, String> {
         for excess in &report.excess {
             for f in &excess.findings {
                 println!(
-                    "::error file={},line={},title=kit style: {}::{}",
-                    f.path,
+                    "::error file={},line={},title={}::{}",
+                    escape_property(&prefixed(&args.path_prefix, &f.path)),
                     f.line,
-                    f.rule.name(),
-                    f.hint.replace('\n', " ")
+                    escape_property(&format!("kit style: {}", f.rule.name())),
+                    escape_data(&f.hint)
                 );
             }
         }
