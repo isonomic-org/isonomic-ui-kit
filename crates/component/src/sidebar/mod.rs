@@ -695,7 +695,7 @@ mod tests {
         assert_eq!(clamp_sidebar_width(px(300.)), px(300.));
         assert_eq!(clamp_sidebar_width(px(500.)), px(380.));
         assert_eq!(
-            sidebar_expanded_width(&StyleRefinement::default()),
+            sidebar_expanded_width(&StyleRefinement::default(), SIDEBAR_DEFAULT_WIDTH),
             Some(px(272.))
         );
         // Rows 6 from the edge; a group label 16 + 8 under the rows above.
