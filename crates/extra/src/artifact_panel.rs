@@ -17,6 +17,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
@@ -737,7 +739,7 @@ impl RenderOnce for ArtifactPanel {
                     .h_auto()
                     .px_3()
                     .py_2()
-                    .rounded(px(16.))
+                    .rounded(corner::xxl(cx))
                     .accessibility_label(format!(
                         "{}{}",
                         version_line(version),
@@ -755,7 +757,7 @@ impl RenderOnce for ArtifactPanel {
                                     .child(version.label.clone())
                                     .when(ix == last, |this| {
                                         this.child(
-                                            Tag::success().small().rounded_full().child("Current"),
+                                            Tag::success().small().rounded_full_style(cx).child("Current"),
                                         )
                                     }),
                             )

@@ -14,6 +14,8 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
@@ -367,7 +369,7 @@ impl Render for CommentsPanel {
                             div()
                                 .ml_1()
                                 .px_1()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(chip)
                                 .text_caption()
                                 .text_color(quiet)
@@ -508,7 +510,7 @@ impl Render for CommentsPanel {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(tint.opacity(0.18))
                                     .text_color(tint)
                                     .text_label_small()
@@ -689,7 +691,7 @@ impl Render for CommentsPanel {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(me_tint.opacity(0.18))
                             .text_color(me_tint)
                             .text_label_small()

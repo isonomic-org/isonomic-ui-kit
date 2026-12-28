@@ -13,6 +13,7 @@ use std::{
 };
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
@@ -342,7 +343,7 @@ impl RenderOnce for FindingsFeed {
                             .gap_1()
                             .text_caption()
                             .text_color(tone(severity))
-                            .child(div().size(px(6.)).rounded_full().bg(tone(severity)))
+                            .child(div().size(px(6.)).rounded_full_style(cx).bg(tone(severity)))
                             .child(count_words(count, severity))
                     })
                 })
@@ -418,7 +419,7 @@ impl RenderOnce for FindingsFeed {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .border_1()
                         .border_color(line)
                         .child(
@@ -447,9 +448,9 @@ impl RenderOnce for FindingsFeed {
                         .flex_none()
                         .w(px(128.))
                         .h(px(6.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .bg(chip)
-                        .child(div().h_full().w(relative(share)).rounded_full().bg(
+                        .child(div().h_full().w(relative(share)).rounded_full_style(cx).bg(
                             if worker.finished() {
                                 success
                             } else {

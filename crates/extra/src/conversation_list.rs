@@ -14,6 +14,8 @@
 use std::{collections::HashMap, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -525,7 +527,7 @@ impl ConversationList {
         let content = if self.renaming.as_ref() == Some(&chat.id) {
             div()
                 .h(px(36.))
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(wash_strong)
                 .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                     if event.keystroke.key == "escape" {
@@ -562,7 +564,7 @@ impl ConversationList {
                         .gap_2()
                         .pl(px(10.))
                         .pr(px(36.))
-                        .rounded(px(16.))
+                        .rounded(corner::xxl(cx))
                         .text_body()
                         .cursor_pointer()
                         .map(|this| {
@@ -743,7 +745,7 @@ impl Render for ConversationList {
                         .label("Undo")
                         .h(px(28.))
                         .px(px(10.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .on_click(cx.listener(|this, _, _, cx| this.undo(cx))),
                 );
             if still {
@@ -797,7 +799,7 @@ impl Render for ConversationList {
                     div().px(px(6.)).pb(px(10.)).child(
                         Input::new(&self.search)
                             .h(px(36.))
-                            .rounded(px(18.))
+                            .rounded(cx.theme().radius_3xl())
                             .prefix(
                                 Icon::new(CatalogIcon::Search)
                                     .size(px(14.))

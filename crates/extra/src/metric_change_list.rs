@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, Icon, IconName, StyledExt as _, h_flex, v_flex};
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
@@ -231,7 +232,7 @@ impl RenderOnce for MetricChangeList {
                                 .items_center()
                                 .justify_center()
                                 .size_5()
-                                .rounded(px(5.))
+                                .rounded(corner::sm(cx))
                                 .bg(change.tone.tint(cx))
                                 .text_color(change.tone.color(cx))
                                 .child(Icon::new(mark).size_3()),

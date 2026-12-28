@@ -31,6 +31,7 @@ mod tray;
 pub use tray::{ComposerMode, ContextItem, QueuedMessage, token_words};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::spinner::Spinner;
 use std::path::PathBuf;
@@ -893,6 +894,9 @@ fn idle_send_colors(cx: &App) -> (Hsla, Hsla) {
 
 impl Render for PromptComposer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let corner_lg = corner::lg(cx);
+        let corner_sm = corner::sm(cx);
+        let corner_full = corner::full(cx);
         let theme = cx.theme();
         let fill = theme.background;
         let line = theme.border;
@@ -970,7 +974,7 @@ impl Render for PromptComposer {
             } else {
                 button
                     .size(px(TOOL_BUTTON))
-                    .rounded(px(8.))
+                    .rounded(corner_lg)
                     .icon_size(isonomic_ui::component::Size::Medium)
             }
         };
@@ -1083,7 +1087,7 @@ impl Render for PromptComposer {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(4.))
+                                    .rounded(corner_sm)
                                     .bg(chip)
                                     .text_size(px(10.))
                                     .font_weight(isonomic_ui::FontWeight::SEMIBOLD)
@@ -1204,11 +1208,11 @@ impl Render for PromptComposer {
         // squares with 8px corners and a 16px glyph.
         let round = move |button: Button| {
             if comfortable {
-                button.size(px(32.)).rounded_full()
+                button.size(px(32.)).rounded(corner_full)
             } else {
                 button
                     .size(px(TOOL_BUTTON))
-                    .rounded(px(8.))
+                    .rounded(corner_lg)
                     .icon_size(isonomic_ui::component::Size::Medium)
             }
         };
@@ -1225,7 +1229,7 @@ impl Render for PromptComposer {
                 .accessibility_label("Stop the answer")
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PromptComposerEvent::Stop)))
                 .size(px(size))
-                .rounded_full()
+                .rounded(corner_full)
         } else {
             Button::new("send")
                 .small()

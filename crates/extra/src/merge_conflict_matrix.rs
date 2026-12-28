@@ -12,6 +12,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -163,7 +165,7 @@ impl RenderOnce for MergeConflictMatrix {
                     div()
                         .w(px(12.))
                         .h(px(6.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .border_1()
                         .border_color(color.opacity(0.45))
                         .bg(color.opacity(0.16)),
@@ -202,7 +204,7 @@ impl RenderOnce for MergeConflictMatrix {
                             .items_center()
                             .justify_center()
                             .size(px(18.))
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .border_1()
                             .border_color(line)
                             .child(pixel_mark(
@@ -258,14 +260,14 @@ impl RenderOnce for MergeConflictMatrix {
                                 Some(_) => div()
                                     .w(px(34.))
                                     .h(px(8.))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .border_1()
                                     .border_color(tone.opacity(0.4))
                                     .bg(tone.opacity(0.16))
                                     .into_any_element(),
                                 None => div()
                                     .size(px(3.))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(line)
                                     .into_any_element(),
                             })
@@ -382,7 +384,7 @@ impl RenderOnce for MergeConflictMatrix {
                                     .flex_none()
                                     .mx(px(4.5))
                                     .size(px(3.))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(quiet.opacity(0.5))
                                     .into_any_element()
                             })
@@ -444,7 +446,7 @@ impl RenderOnce for MergeConflictMatrix {
                     .child(
                         div()
                             .px_1p5()
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .bg(if resolved == conflicts {
                                 success.opacity(0.14)
                             } else {

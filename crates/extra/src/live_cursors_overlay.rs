@@ -13,6 +13,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -325,7 +327,7 @@ impl RenderOnce for LiveCursorsOverlay {
                             h_flex()
                                 .gap_1()
                                 .px_0p5()
-                                .rounded(px(3.))
+                                .rounded(corner::xs(cx))
                                 .bg(color(who).opacity(0.08))
                                 .border_b_1()
                                 .border_color(color(who))
@@ -382,7 +384,7 @@ impl RenderOnce for LiveCursorsOverlay {
                         div()
                             .mx(px(-1.5))
                             .px(px(1.5))
-                            .rounded(px(2.))
+                            .rounded(corner::xs(cx))
                             .when_some(mark.selected_by, |this, who| {
                                 this.bg(color(who).opacity(0.22))
                             })
@@ -433,7 +435,7 @@ impl RenderOnce for LiveCursorsOverlay {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .border_2()
                     .border_color(fill)
                     .bg(fill.blend(color(ix).opacity(0.18)))
@@ -551,7 +553,7 @@ impl RenderOnce for LiveCursorsOverlay {
                         .aria_selected(on)
                         .px_2p5()
                         .py_1()
-                        .rounded(px(7.))
+                        .rounded(corner::md(cx))
                         .text_label_small()
                         .cursor_pointer()
                         .when(on, |this| this.bg(fill).shadow(look::surface::resting(cx)))
@@ -646,7 +648,7 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
                     .bottom(px(18.))
                     .left_0()
                     .px_1()
-                    .rounded(px(3.))
+                    .rounded(corner::xs(cx))
                     .bg(color)
                     .text_color(light)
                     .text_label_small()
@@ -692,7 +694,7 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
                         .left(px(10.))
                         .px_2()
                         .py_1()
-                        .rounded(px(7.))
+                        .rounded(corner::md(cx))
                         .bg(dark)
                         .text_color(light)
                         .shadow(vec![BoxShadow {
@@ -713,7 +715,7 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
                                 .children(person.cost.clone().map(|cost| {
                                     div()
                                         .px_1()
-                                        .rounded(px(3.))
+                                        .rounded(corner::xs(cx))
                                         .bg(light.opacity(0.18))
                                         .text_caption()
                                         .line_height(px(14.))

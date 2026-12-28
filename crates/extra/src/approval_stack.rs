@@ -21,6 +21,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -721,11 +722,11 @@ impl ApprovalStack {
                             .flex_none()
                             .gap_1()
                             .px_1p5()
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .bg(tone.tint(cx))
                             .text_caption()
                             .text_color(tone_color)
-                            .child(div().size(px(6.)).rounded_full().bg(tone_color))
+                            .child(div().size(px(6.)).rounded_full_style(cx).bg(tone_color))
                             .child(risk_word),
                     )
                     .into_any_element(),
@@ -971,7 +972,7 @@ impl RenderOnce for ApprovalStack {
                             .flex_none()
                             .gap_1()
                             .px_1p5()
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .bg(if waiting > 0 {
                                 warning.opacity(0.14)
                             } else {
@@ -979,7 +980,7 @@ impl RenderOnce for ApprovalStack {
                             })
                             .text_caption()
                             .text_color(if waiting > 0 { warning } else { success })
-                            .child(div().size(px(6.)).rounded_full().bg(if waiting > 0 {
+                            .child(div().size(px(6.)).rounded_full_style(cx).bg(if waiting > 0 {
                                 warning
                             } else {
                                 success
@@ -1108,7 +1109,7 @@ impl RenderOnce for ApprovalStack {
                         .self_start()
                         .px_1()
                         .ml(px(-4.))
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .cursor_pointer()
                         .press_tint(cx)
                         .key_stop(cx)
@@ -1240,7 +1241,7 @@ impl RenderOnce for ApprovalStack {
                                             .flex_none()
                                             .gap_1()
                                             .px_1p5()
-                                            .rounded(px(4.))
+                                            .rounded(corner::sm(cx))
                                             .bg(warning.opacity(0.14))
                                             .text_caption()
                                             .text_color(warning)
@@ -1254,11 +1255,11 @@ impl RenderOnce for ApprovalStack {
                                             .flex_none()
                                             .gap_1()
                                             .px_1p5()
-                                            .rounded(px(4.))
+                                            .rounded(corner::sm(cx))
                                             .bg(tone.tint(cx))
                                             .text_caption()
                                             .text_color(tone_color)
-                                            .child(div().size(px(6.)).rounded_full().bg(tone_color))
+                                            .child(div().size(px(6.)).rounded_full_style(cx).bg(tone_color))
                                             .child(risk_word)
                                     }),
                             )

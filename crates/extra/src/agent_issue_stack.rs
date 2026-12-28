@@ -23,6 +23,7 @@
 use std::time::{Duration, Instant};
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Easing, Presence, transition};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
@@ -493,7 +494,7 @@ fn tile(issue: &StackIssue, size: f32, cx: &App) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(px(size))
-        .rounded(px(7.))
+        .rounded(corner::md(cx))
         .bg(tint.opacity(wash))
         .when_some(issue.icon, |this, icon| {
             this.child(
@@ -545,7 +546,7 @@ fn priority_bars(priority: IssuePriority, cx: &App) -> impl IntoElement {
             div()
                 .w(px(2.5))
                 .h(px(4. + 3. * bar as f32))
-                .rounded(px(0.75))
+                .rounded(corner::hair(cx))
                 .bg(if bar < priority.bars() { lit } else { dim })
         }))
 }
@@ -729,7 +730,7 @@ impl AgentIssueStack {
                 .right(relative(shrink / 2.))
                 .h(px(CARD_H * (1. - shrink)))
                 .overflow_hidden()
-                .rounded(px(14.))
+                .rounded(cx.theme().radius_2xl())
                 .bg(card)
                 .shadow(if rel == 0 {
                     look::surface::raised(cx)
@@ -776,7 +777,7 @@ impl AgentIssueStack {
                     .right(relative(0.02 * (1. - p)))
                     .h(px(CARD_H * (0.96 + 0.04 * p)))
                     .overflow_hidden()
-                    .rounded(px(14.))
+                    .rounded(cx.theme().radius_2xl())
                     .bg(card)
                     .shadow(look::surface::raised(cx))
                     .opacity(p)
@@ -939,7 +940,7 @@ impl AgentIssueStack {
             .items_center()
             .justify_center()
             .size(px(28.))
-            .rounded(px(6.))
+            .rounded(corner::md(cx))
             .bg(cx.theme().background)
             .shadow(look::surface::resting(cx))
             .cursor_pointer()
@@ -1029,7 +1030,7 @@ impl Render for AgentIssueStack {
                                 .bottom(px(-4.))
                                 .left(px(-4.))
                                 .right(px(-4.))
-                                .rounded(px(18.))
+                                .rounded(cx.theme().radius_3xl())
                                 .border_2()
                                 .border_color(cx.theme().ring),
                         )

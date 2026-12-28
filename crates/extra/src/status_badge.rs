@@ -14,6 +14,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look;
@@ -241,7 +243,7 @@ impl RenderOnce for StatusBadge {
             .when(self.on_remove.is_some(), |this| this.pr_0p5())
             .map(|this| {
                 if tag {
-                    this.rounded(px(4.))
+                    this.rounded(corner::sm(cx))
                 } else {
                     // A soft rectangle rather than a pill.
                     this.rounded(px(if medium { 6. } else { 5. }))
@@ -256,7 +258,7 @@ impl RenderOnce for StatusBadge {
                     .aria_label(spoken_label(&self.label, self.count, self.live))
             })
             .when(self.live && dot, |this| {
-                this.child(div().size(px(6.)).rounded_full().bg(fg).with_animation(
+                this.child(div().size(px(6.)).rounded_full_style(cx).bg(fg).with_animation(
                     ElementId::NamedChild(self.id.clone().into(), "pulse".into()),
                     Animation::new(std::time::Duration::from_millis(1200)).repeat(),
                     |dot, delta| dot.opacity(0.35 + 0.65 * (1. - (delta * 2. - 1.).abs())),
@@ -264,7 +266,7 @@ impl RenderOnce for StatusBadge {
             })
             .when(
                 dot && !self.live && matches!(self.lead, Lead::Dot),
-                |this| this.child(div().flex_none().size(px(6.)).rounded_full().bg(fg)),
+                |this| this.child(div().flex_none().size(px(6.)).rounded_full_style(cx).bg(fg)),
             )
             .when_some(
                 match self.lead.clone() {
@@ -280,7 +282,7 @@ impl RenderOnce for StatusBadge {
             .children(self.count.map(|n| {
                 div()
                     .px_1()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(fg.opacity(0.15))
                     .child(capped(n, self.max))
             }))
@@ -310,7 +312,7 @@ impl RenderOnce for StatusBadge {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .pressable(true)
                     .bg(look::mix(fg.opacity(0.), fg.opacity(0.15), fade))
                     .on_hover(move |over, window, cx| {

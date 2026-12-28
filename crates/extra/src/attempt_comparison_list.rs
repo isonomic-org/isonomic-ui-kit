@@ -10,6 +10,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -386,13 +387,13 @@ impl RenderOnce for AttemptComparisonList {
                         .min_w(px(80.))
                         .max_w(px(240.))
                         .h(px(6.))
-                        .rounded(px(3.))
+                        .rounded(corner::xs(cx))
                         .bg(chip)
                         .child(
                             div()
                                 .h_full()
                                 .w(relative(bar_share))
-                                .rounded(px(3.))
+                                .rounded(corner::xs(cx))
                                 .bg(bar_color.opacity(0.7)),
                         ),
                 )
@@ -410,7 +411,7 @@ impl RenderOnce for AttemptComparisonList {
                                     this.child(
                                         div()
                                             .px_1p5()
-                                            .rounded(px(5.))
+                                            .rounded(corner::sm(cx))
                                             .bg(chip)
                                             .text_label_small()
                                             .child("Best"),

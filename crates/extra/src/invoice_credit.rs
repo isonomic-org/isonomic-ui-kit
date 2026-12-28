@@ -19,6 +19,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::motion::transition;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::TextRole as _;
@@ -512,12 +514,12 @@ impl InvoiceCredit {
             .child(
                 div()
                     .size(px(18.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(theme.info)
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(div().size(px(7.)).rounded_full().bg(Self::sheet_fill(cx))),
+                    .child(div().size(px(7.)).rounded_full_style(cx).bg(Self::sheet_fill(cx))),
             )
             .when(!narrow, |d| {
                 d.child(
@@ -555,7 +557,7 @@ impl InvoiceCredit {
                                 .id(self.key(format!("go-{label}")))
                                 .role(Role::Link)
                                 .aria_label(format!("{label} {value}, show it"))
-                                .rounded(px(2.))
+                                .rounded(corner::xs(cx))
                                 .cursor_pointer()
                                 .hover(|s| s.underline())
                                 .active(|s| s.opacity(0.7))
@@ -799,7 +801,7 @@ impl InvoiceCredit {
                                             .aria_label("Pay online")
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.info)
-                                            .rounded(px(2.))
+                                            .rounded(corner::xs(cx))
                                             .cursor_pointer()
                                             .hover(|s| s.underline())
                                             .active(|s| s.opacity(0.7))
@@ -955,7 +957,7 @@ impl InvoiceCredit {
                                                 .aria_label("Issued")
                                                 .px(px(6.))
                                                 .py(px(2.))
-                                                .rounded(px(4.))
+                                                .rounded(corner::sm(cx))
                                                 .bg(theme.success.opacity(0.14))
                                                 .text_color(theme.success)
                                                 .text_size(px(11.))
@@ -1110,7 +1112,7 @@ impl Render for InvoiceCredit {
             .w_full()
             .p(px(12.))
             .gap(px(12.))
-            .rounded(px(18.))
+            .rounded(cx.theme().radius_3xl())
             .bg(Self::tray_fill(cx))
             .child(ruler)
             .child(
@@ -1124,7 +1126,7 @@ impl Render for InvoiceCredit {
                             .aria_label("Sheet")
                             .gap(px(2.))
                             .p(px(2.))
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .bg(look::ink::wash(cx))
                             .on_key_down({
                                 let entity = entity.clone();
@@ -1161,7 +1163,7 @@ impl Render for InvoiceCredit {
                                             .px(px(14.))
                                             .flex()
                                             .items_center()
-                                            .rounded(px(6.))
+                                            .rounded(corner::md(cx))
                                             .text_caption()
                                             .font_weight(FontWeight::MEDIUM)
                                             .when(on, |d| {
@@ -1223,7 +1225,7 @@ impl Render for InvoiceCredit {
                             .left(px(14. - lag * 14.))
                             .right(px(14. - lag * 14.))
                             .h(px(48.))
-                            .rounded(px(12.))
+                            .rounded(corner::xl(cx))
                             .bg(fill)
                             .opacity(0.55 + 0.45 * lag)
                             .shadow(look::surface::resting(cx)),
@@ -1242,7 +1244,7 @@ impl Render for InvoiceCredit {
                             .pt(px(32.))
                             .px(px(pad_x))
                             .pb(px(28.))
-                            .rounded(px(12.))
+                            .rounded(corner::xl(cx))
                             .bg(fill)
                             .shadow(look::surface::resting(cx))
                             .child(front),

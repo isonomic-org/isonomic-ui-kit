@@ -12,9 +12,10 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::Button, h_flex, look, v_flex,
 };
 use isonomic_ui::{
@@ -291,6 +292,9 @@ fn paint_link(
 
 impl RenderOnce for FallbackRouteView {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_md = corner::md(cx);
+        let corner_hair = corner::hair(cx);
+        let corner_full = corner::full(cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let card_bg = theme.background;
@@ -404,7 +408,7 @@ impl RenderOnce for FallbackRouteView {
                         .items_center()
                         .justify_center()
                         .size(px(24.))
-                        .rounded(px(7.))
+                        .rounded(corner_full)
                         .bg(wash)
                         .text_color(subtle)
                         .child(Icon::new(icon).size(px(14.))),
@@ -478,7 +482,7 @@ impl RenderOnce for FallbackRouteView {
                     .items_center()
                     .justify_center()
                     .size(px(26.))
-                    .rounded(px(7.))
+                    .rounded(corner_md)
                     .bg(card_bg)
                     .shadow(resting.clone())
                     .when(rests, |this| this.opacity(0.6))
@@ -500,7 +504,7 @@ impl RenderOnce for FallbackRouteView {
                             .items_center()
                             .justify_center()
                             .size(px(13.))
-                            .rounded_full_style(cx)
+                            .rounded(corner_full)
                             .bg(badge_bg)
                             .when(badge_bg == card_bg, |this| this.shadow(resting.clone()))
                             .text_size(px(8.5))
@@ -518,7 +522,7 @@ impl RenderOnce for FallbackRouteView {
                     _ => idle_link,
                 };
                 let meter = h_flex().gap(px(2.)).h(px(4.)).children((0..METER).map(|n| {
-                    div().flex_1().h_full().rounded(px(1.)).bg(if n < lit {
+                    div().flex_1().h_full().rounded(corner_hair).bg(if n < lit {
                         lit_color
                     } else {
                         idle_link.opacity(0.5)
@@ -688,7 +692,7 @@ impl RenderOnce for FallbackRouteView {
                         div()
                             .flex_none()
                             .size(px(6.))
-                            .rounded_full()
+                            .rounded(corner_full)
                             .bg(summary_dot),
                     )
                     .child(div().min_w_0().truncate().child(summary)),

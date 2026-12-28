@@ -10,6 +10,7 @@
 //! for dense lists.
 
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
+use isonomic_ui::component::look::corner;
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
@@ -194,7 +195,7 @@ impl RenderOnce for MediaListRow {
         let media = match self.media {
             Some(RowMedia::Icon(name)) => Some(icon(name.path())),
             Some(RowMedia::Image(src)) => {
-                Some(img(src).size(px(20.)).rounded(px(4.)).into_any_element())
+                Some(img(src).size(px(20.)).rounded(corner::sm(cx)).into_any_element())
             }
             None => self.icon.map(icon),
         };

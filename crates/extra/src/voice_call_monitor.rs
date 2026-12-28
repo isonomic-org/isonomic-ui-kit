@@ -17,6 +17,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -590,7 +591,7 @@ fn badge(word: impl Into<SharedString>, tone: Option<Hsla>, cx: &App) -> impl In
         .h(px(20.))
         .px(px(6.))
         .gap(px(5.))
-        .rounded(px(5.))
+        .rounded(corner::sm(cx))
         .bg(bg)
         .text_color(fg)
         .text_caption()
@@ -674,7 +675,7 @@ impl VoiceCallMonitor {
                                 .ml(px(4.))
                                 .h(px(18.))
                                 .px(px(6.))
-                                .rounded(px(5.))
+                                .rounded(corner::sm(cx))
                                 .bg(look::ink::wash_strong(cx))
                                 .text_size(px(11.))
                                 .line_height(px(18.))
@@ -932,7 +933,7 @@ impl VoiceCallMonitor {
                     .pt(px(7.))
                     .px(px(10.))
                     .pb(px(8.))
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .bg(theme.foreground)
                     .text_color(theme.background)
                     .text_size(px(11.))
@@ -955,7 +956,7 @@ impl VoiceCallMonitor {
                                 |(i, (name, value))| {
                                     h_flex()
                                         .gap(px(8.))
-                                        .child(div().size(px(6.)).rounded(px(1.5)).bg(colors[i]))
+                                        .child(div().size(px(6.)).rounded(corner::hair(cx)).bg(colors[i]))
                                         .child(div().flex_1().opacity(0.72).child(name))
                                         .child(
                                             div()
@@ -989,7 +990,7 @@ impl VoiceCallMonitor {
                     .relative()
                     .h(px(18.))
                     .px(px(5.))
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .bg(bg)
                     .text_color(fg)
                     .text_size(px(11.))
@@ -1063,7 +1064,7 @@ impl VoiceCallMonitor {
             .mt(px(14.))
             .h(px(6.))
             .gap(px(2.))
-            .rounded(px(3.))
+            .rounded(corner::xs(cx))
             .bg(look::ink::wash(cx))
             .when(waiting, |this| this.opacity(0.45))
             .children(latency.into_iter().flat_map(|l| l.parts()).enumerate().map(
@@ -1072,7 +1073,7 @@ impl VoiceCallMonitor {
                         .flex_none()
                         .h_full()
                         .w(relative_w(value as f32 / scale))
-                        .rounded(px(2.))
+                        .rounded(corner::xs(cx))
                         .bg(colors[i])
                         .when(hot.is_some_and(|h| h != i), |this| this.opacity(0.28))
                 },
@@ -1105,7 +1106,7 @@ impl VoiceCallMonitor {
                         .px(px(6.))
                         .mx(px(-6.))
                         .my(px(-4.))
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .when(hot == Some(i), |this| this.bg(look::ink::wash(cx)))
                         .when(hot.is_some_and(|h| h != i), |this| this.opacity(0.28))
                         .when(focused, |this| this.focus_ring_style(window, cx))
@@ -1233,7 +1234,7 @@ impl VoiceCallMonitor {
                 .pl(px(6.))
                 .pr(px(7.))
                 .gap(px(5.))
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .bg(look::ink::wash_strong(cx))
                 .text_caption()
                 .text_color(look::ink::muted(cx))
@@ -1371,7 +1372,7 @@ impl Render for VoiceCallMonitor {
             .track_focus(&self.focus)
             .relative()
             .w_full()
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(theme.background)
             .shadow(look::surface::resting(cx))
             .text_body_large()

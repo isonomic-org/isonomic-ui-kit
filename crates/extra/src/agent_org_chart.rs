@@ -23,6 +23,8 @@
 use std::time::Duration;
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Easing, Presence, transition};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
@@ -702,7 +704,7 @@ fn lead(node: &OrgNode, size: f32, busy: bool, still: bool, cx: &App) -> AnyElem
         OrgKind::Person => div()
             .flex_none()
             .size(px(size))
-            .rounded_full()
+            .rounded_full_style(cx)
             .overflow_hidden()
             .child(Avatar::new().name(node.name.clone()).with_size(px(size)))
             .into_any_element(),
@@ -745,7 +747,7 @@ fn tool_tiles(tools: &[OrgTool], ring: Hsla, cx: &App) -> impl IntoElement {
                 .justify_center()
                 .size(px(18.))
                 .when(i > 0, |this| this.ml(px(-5.)))
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .bg(fill)
                 .border_1()
                 .border_color(ring)
@@ -820,7 +822,7 @@ impl AgentOrgChart {
                 .h(px(TOP_H))
                 .px(px(10.))
                 .gap(px(9.))
-                .rounded(px(10.))
+                .rounded(cx.theme().radius_lg)
                 .bg(surface)
                 .shadow(look::surface::resting(cx))
                 .when(!asks.is_empty(), |this| {
@@ -852,7 +854,7 @@ impl AgentOrgChart {
                                     .top(px(edge))
                                     .right(px(edge))
                                     .size(px(size))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(amber)
                                     .border_2()
                                     .border_color(surface),
@@ -949,7 +951,7 @@ impl AgentOrgChart {
                                     .h(px(18.))
                                     .mr(px(-4.))
                                     .px(px(5.))
-                                    .rounded(px(5.))
+                                    .rounded(corner::sm(cx))
                                     .bg(amber.opacity(0.14))
                                     .line_height(px(18.))
                                     .text_color(amber),
@@ -976,7 +978,7 @@ impl AgentOrgChart {
             .h(px(CARD_H))
             .flex()
             .flex_col()
-            .rounded(px(10.))
+            .rounded(cx.theme().radius_lg)
             .bg(tray)
             .shadow(if on {
                 look::surface::resting_hover(cx)
@@ -1109,7 +1111,7 @@ impl AgentOrgChart {
                 .items_center()
                 .h(px(24.))
                 .px(px(7.))
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .text_caption()
                 .font_weight(FontWeight::MEDIUM)
                 .cursor_pointer()
@@ -1144,7 +1146,7 @@ impl AgentOrgChart {
                     .mt(px(10.))
                     .p(px(10.))
                     .gap(px(4.))
-                    .rounded(px(9.))
+                    .rounded(corner::lg(cx))
                     .bg(look::mix(theme.background, amber, 0.08))
                     .border_1()
                     .border_color(amber.opacity(0.35))
@@ -1195,7 +1197,7 @@ impl AgentOrgChart {
             .top(px(y + CARD_H + 8. - 4. * (1. - shown)))
             .w(px(POP_W))
             .p(px(12.))
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(theme.popover)
             .shadow(look::surface::floating(cx))
             .opacity(shown)
@@ -1541,7 +1543,7 @@ impl Render for AgentOrgChart {
                                         .flex_none()
                                         .h(px(20.))
                                         .px(px(7.))
-                                        .rounded(px(6.))
+                                        .rounded(corner::md(cx))
                                         .bg(amber.opacity(0.14))
                                         .text_size(px(12.))
                                         .line_height(px(20.))

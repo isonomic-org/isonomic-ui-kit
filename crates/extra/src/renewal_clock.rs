@@ -13,6 +13,8 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look, tag::Tag,
@@ -730,7 +732,7 @@ impl RenderOnce for RenewalClock {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .border_2()
                         .border_color(ring_color),
                 )
@@ -762,7 +764,7 @@ impl RenderOnce for RenewalClock {
                 .gap_2()
                 .px_2()
                 .py(px(6.))
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .cursor_pointer()
                 .role(Role::Button)
                 .aria_label(spoken(contract, today))
@@ -807,7 +809,7 @@ impl RenderOnce for RenewalClock {
                                 .child(format!("Renews {}", contract.renews.short())),
                         ),
                 )
-                .child(status_tag(now).small().rounded_full().child(now.pill()))
+                .child(status_tag(now).small().rounded_full_style(cx).child(now.pill()))
         });
 
         let detail = picked.map(|ix| {
@@ -885,7 +887,7 @@ impl RenderOnce for RenewalClock {
                         div()
                             .w(px(12.))
                             .h(px(4.))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(ink.opacity(0.3)),
                     )
                     .child("Term"),
@@ -893,7 +895,7 @@ impl RenderOnce for RenewalClock {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().w(px(12.)).h(px(4.)).rounded_full().bg(warning))
+                    .child(div().w(px(12.)).h(px(4.)).rounded_full_style(cx).bg(warning))
                     .child("Notice window"),
             )
             .child(
@@ -903,7 +905,7 @@ impl RenderOnce for RenewalClock {
                         div()
                             .w(px(1.5))
                             .h(px(10.))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(ink.opacity(0.8)),
                     )
                     .child("Renewal"),

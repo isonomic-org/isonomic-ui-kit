@@ -17,6 +17,8 @@
 //! in a tooltip.
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, avatar::Avatar, h_flex, look,
     tooltip::Tooltip,
@@ -231,6 +233,7 @@ pub fn typing_dot_strength(ix: usize, phase: f32) -> f32 {
 
 impl RenderOnce for IdentityAvatar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_full = corner::full(cx);
         let theme = cx.theme();
         let fill = theme.background;
         let accent = theme.primary;
@@ -319,7 +322,7 @@ impl RenderOnce for IdentityAvatar {
             let (d, gap) = typing_dot_metrics(size);
             let ink = look::ink::strong(cx);
             let dots = (0..3).map(move |ix| {
-                let dot = div().size(px(d)).rounded_full().bg(ink);
+                let dot = div().size(px(d)).rounded(corner_full).bg(ink);
                 if still {
                     dot.opacity(typing_dot_strength(ix, 1. / 6.))
                         .into_any_element()
@@ -339,7 +342,7 @@ impl RenderOnce for IdentityAvatar {
                 .h(px(d + 6.))
                 .px(px(3.))
                 .gap(px(gap))
-                .rounded_full()
+                .rounded(corner_full)
                 .bg(theme.popover)
                 .shadow(look::surface::floating(cx))
                 .children(dots)
@@ -361,7 +364,7 @@ impl RenderOnce for IdentityAvatar {
                     .right(px(-1.))
                     .bottom(px(-1.))
                     .size(px(d))
-                    .rounded_full()
+                    .rounded(corner_full)
                     .border(px(1.5))
                     .border_color(fill)
                     .bg(color)
@@ -376,7 +379,7 @@ impl RenderOnce for IdentityAvatar {
                                 .debug_selector(|| "presence-bar".into())
                                 .w(px(d * 0.5))
                                 .h(px((d * 0.16).max(1.5)))
-                                .rounded_full()
+                                .rounded(corner_full)
                                 .bg(fill),
                         )
                     })
@@ -385,7 +388,7 @@ impl RenderOnce for IdentityAvatar {
                         this.child(
                             div()
                                 .size_full()
-                                .rounded_full()
+                                .rounded(corner_full)
                                 .border_1()
                                 .border_color(color)
                                 .bg(fill),
@@ -551,7 +554,7 @@ impl RenderOnce for IdentityStack {
             .children(self.people.iter().take(shown).enumerate().map(|(ix, who)| {
                 div()
                     .when(ix > 0, |this| this.ml(px(offset)))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .border_2()
                     .border_color(theme.background)
                     .child(
@@ -577,7 +580,7 @@ impl RenderOnce for IdentityStack {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .border_2()
                         .border_color(theme.background)
                         .bg(theme.muted)

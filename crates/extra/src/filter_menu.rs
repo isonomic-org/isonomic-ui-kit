@@ -10,6 +10,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Easing, MotionReveal, Presence, PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -300,7 +301,7 @@ fn key_cap(icon: AssetIcon, cx: &App) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(px(20.))
-        .rounded(px(6.))
+        .rounded_full_style(cx)
         .bg(cx.theme().background)
         .shadow(resting_shadow(cx))
         .text_color(look::ink::icon(cx))
@@ -595,7 +596,7 @@ impl RenderOnce for FilterMenu {
                         div()
                             .flex_none()
                             .size(px(18.))
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .border_1()
                             .border_color(look::mix(box_rest, ink, filled))
                             .bg(look::mix(on_ink, ink, filled))

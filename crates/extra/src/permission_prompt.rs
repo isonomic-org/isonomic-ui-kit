@@ -23,6 +23,7 @@ use std::{
 };
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -978,7 +979,7 @@ impl RenderOnce for PermissionPrompt {
                                 .flex_none()
                                 .gap_1()
                                 .px_1p5()
-                                .rounded(px(5.))
+                                .rounded(corner::sm(cx))
                                 .bg(color.opacity(0.16))
                                 .text_label_small()
                                 .child(Icon::new(icon).size_3().text_color(color))
@@ -1094,7 +1095,7 @@ impl RenderOnce for PermissionPrompt {
                             .child(
                                 div()
                                     .px_1()
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .border_1()
                                     .border_color(line)
                                     .text_caption()

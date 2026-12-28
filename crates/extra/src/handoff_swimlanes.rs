@@ -8,6 +8,8 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
@@ -856,7 +858,7 @@ impl RenderOnce for HandoffSwimlanes {
                         .gap(px(1.5))
                         .children((0..3).map(|_| {
                             h_flex().gap(px(1.5)).children(
-                                (0..3).map(|_| div().size(px(3.)).rounded(px(0.75)).bg(color)),
+                                (0..3).map(|_| div().size(px(3.)).rounded(corner::hair(cx)).bg(color)),
                             )
                         }))
                         .into_any_element()
@@ -888,7 +890,7 @@ impl RenderOnce for HandoffSwimlanes {
                     .h(px(lane_h))
                     .px_2()
                     .gap_2()
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .cursor_pointer()
                     .hover(|this| this.bg(ink.opacity(0.04)))
                     .active(|this| this.bg(ink.opacity(0.07)))
@@ -985,7 +987,7 @@ impl RenderOnce for HandoffSwimlanes {
                             .gap_1p5()
                             .px_2()
                             .overflow_hidden()
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .bg(fill)
                             .border_1()
                             .border_color(if is_open { blue } else { edge })
@@ -1095,7 +1097,7 @@ impl RenderOnce for HandoffSwimlanes {
                                     div()
                                         .absolute()
                                         .inset(px(5.))
-                                        .rounded(px(3.))
+                                        .rounded(corner::xs(cx))
                                         .with_animation(
                                             part(format!("breathe-{ix}")),
                                             Animation::new(Duration::from_millis(2_400)).repeat(),
@@ -1114,7 +1116,7 @@ impl RenderOnce for HandoffSwimlanes {
                         // wide as it needs, inside the lane.
                         base.h(px(h))
                             .w(px(w))
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(shape)
                             .child(
@@ -1128,7 +1130,7 @@ impl RenderOnce for HandoffSwimlanes {
                                     .child(
                                         div()
                                             .px_1p5()
-                                            .rounded(px(6.))
+                                            .rounded(corner::md(cx))
                                             .border_1()
                                             .border_color(ink.opacity(0.1))
                                             .bg(card_bg)
@@ -1150,13 +1152,13 @@ impl RenderOnce for HandoffSwimlanes {
                         let above = name_above[ix];
                         base.h(px(h))
                             .w(px(w))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(
                                 div()
                                     .flex_none()
                                     .size(px(CIRCLE))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(if reached && task.kind == TaskKind::End {
                                         ink
                                     } else {
@@ -1295,7 +1297,7 @@ impl RenderOnce for HandoffSwimlanes {
             let body = v_flex()
                 .gap_1()
                 .p_3()
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(ink.opacity(0.04));
             match t {
                 Target::Lane(ix) => {
@@ -1434,13 +1436,13 @@ impl RenderOnce for HandoffSwimlanes {
             .gap_1p5()
             .px_2()
             .py_0p5()
-            .rounded(px(6.))
+            .rounded(corner::md(cx))
             .bg(tone.opacity(0.1))
             .role(Role::Status)
             .aria_label(state.words())
             .text_caption()
             .text_color(tone)
-            .child(div().size(px(6.)).rounded_full().bg(tone))
+            .child(div().size(px(6.)).rounded_full_style(cx).bg(tone))
             .child(state.words());
         let head = div().text_body().text_color(quiet).child(format!(
             "{} {}, {} {}",

@@ -8,6 +8,8 @@
 use std::time::{Duration, Instant};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -763,7 +765,7 @@ impl Render for PetriNet {
                         .child(n.to_string())
                         .into_any_element()
                 } else {
-                    let dot = || div().size(px(4.)).rounded(px(1.)).bg(ink);
+                    let dot = || div().size(px(4.)).rounded(corner::hair(cx)).bg(ink);
                     let n = n as usize;
                     v_flex()
                         .gap(px(2.))
@@ -784,7 +786,7 @@ impl Render for PetriNet {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(card_bg)
                     .border(px(if end { 2. } else { 1.25 }))
                     .border_color(if end && n > 0 {
@@ -861,7 +863,7 @@ impl Render for PetriNet {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .bg(tint.opacity(0.16))
                         .child(pixel_mark(
                             part(format!("mark-{ix}")),
@@ -879,7 +881,7 @@ impl Render for PetriNet {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(ink.opacity(0.08))
                             .text_eyebrow()
                             .text_color(ink)
@@ -901,7 +903,7 @@ impl Render for PetriNet {
                     None => div()
                         .flex_none()
                         .size(px(18.))
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .bg(ink.opacity(0.06))
                         .into_any_element(),
                 };
@@ -948,7 +950,7 @@ impl Render for PetriNet {
                     .justify_center()
                     .gap_0p5()
                     .px_2p5()
-                    .rounded(px(12.))
+                    .rounded(corner::xl(cx))
                     .bg(card_bg)
                     .border_1()
                     .border_color(if is_open { blue } else { ink.opacity(0.14) })
@@ -1072,7 +1074,7 @@ impl Render for PetriNet {
                 v_flex()
                     .gap_1()
                     .p_3()
-                    .rounded(px(12.))
+                    .rounded(corner::xl(cx))
                     .bg(ink.opacity(0.04))
                     .child(div().text_label().text_color(ink).child(step.label.clone()))
                     .child(div().text_caption().text_color(quiet).child(format!(

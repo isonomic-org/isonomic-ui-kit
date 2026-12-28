@@ -17,6 +17,7 @@
 //! a pick does to a range.
 
 use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::component::look::corner;
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
@@ -467,7 +468,7 @@ impl RenderOnce for DueDatePicker {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .text_body()
                     .when(!in_month, |this| this.text_color(quiet.opacity(0.6)))
                     .when(!ok, |this| {

@@ -12,6 +12,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, StyledExt as _, ThemeStyled as _, h_flex,
     v_flex,
@@ -427,7 +428,7 @@ impl RenderOnce for TotalBreakdownCard {
                 .flex_none()
                 .gap_0p5()
                 .px_1p5()
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .bg(color.opacity(0.14))
                 .text_label_small()
                 .children(icon.map(|icon| Icon::new(icon).size_3().text_color(color)))
@@ -472,7 +473,7 @@ impl RenderOnce for TotalBreakdownCard {
                         div()
                             .w_full()
                             .h(px(6.))
-                            .rounded(px(2.))
+                            .rounded(corner::xs(cx))
                             .bg(colors[ix].opacity(if dimmed { 0.35 } else { 1. })),
                     )
             }));
@@ -531,7 +532,7 @@ impl RenderOnce for TotalBreakdownCard {
                         })
                     }
                 })
-                .child(div().flex_none().size_2().rounded(px(2.)).bg(colors[ix]))
+                .child(div().flex_none().size_2().rounded(corner::xs(cx)).bg(colors[ix]))
                 .child(
                     div()
                         .flex_1()

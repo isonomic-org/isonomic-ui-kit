@@ -11,6 +11,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -160,7 +162,7 @@ impl RenderOnce for SelectAllChecklist {
             .gap_2()
             .py_1p5()
             .cursor_pointer()
-            .rounded(px(4.))
+            .rounded(corner::sm(cx))
             .press_tint(cx)
             .role(Role::CheckBox)
             .aria_label(format!(
@@ -181,7 +183,7 @@ impl RenderOnce for SelectAllChecklist {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .border_1()
                     .border_color(if state == ParentState::None {
                         line
@@ -194,7 +196,7 @@ impl RenderOnce for SelectAllChecklist {
                             this.child(Icon::new(IconName::Check).xsmall().text_color(fill))
                         }
                         ParentState::Some => {
-                            this.child(div().w(px(8.)).h(px(2.)).rounded_full().bg(fill))
+                            this.child(div().w(px(8.)).h(px(2.)).rounded_full_style(cx).bg(fill))
                         }
                         ParentState::None => this,
                     }),

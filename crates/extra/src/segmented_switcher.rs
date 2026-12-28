@@ -16,6 +16,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable, Size, StyledExt as _, h_flex,
     tab::{Tab, TabBar, TabVariant},
@@ -256,7 +257,7 @@ impl RenderOnce for SegmentedSwitcher {
                                 div()
                                     .px_1()
                                     .min_w(px(18.))
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .bg(if on { on_chip } else { off_chip })
                                     .text_badge()
                                     .text_center()
@@ -267,7 +268,7 @@ impl RenderOnce for SegmentedSwitcher {
                             this.child(
                                 div()
                                     .px_1p5()
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .bg(badge_fill)
                                     .text_color(badge_ink)
                                     .text_badge()

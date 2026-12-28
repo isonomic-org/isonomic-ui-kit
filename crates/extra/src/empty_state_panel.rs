@@ -17,6 +17,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -320,7 +321,7 @@ impl RenderOnce for EmptyStatePanel {
             })
             .when(filled, |this| {
                 this.py(px(46.))
-                    .rounded(px(16.))
+                    .rounded(corner::xxl(cx))
                     .border_1()
                     .border_color(line)
                     .bg(isonomic_ui::component::look::ink::wash_strong(cx))

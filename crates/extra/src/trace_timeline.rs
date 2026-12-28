@@ -18,6 +18,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -633,6 +634,10 @@ fn depth_color(depth: usize, cx: &App) -> Hsla {
 
 impl RenderOnce for TraceTimeline {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_sm = corner::sm(cx);
+        let corner_xs = corner::xs(cx);
+        let corner_md = corner::md(cx);
+        let corner_full = corner::full(cx);
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let theme = cx.theme();
         let ink = theme.foreground;
@@ -733,7 +738,7 @@ impl RenderOnce for TraceTimeline {
                         let crumb = div()
                             .id(part(format!("crumb-{key}")))
                             .px_1()
-                            .rounded(px(4.))
+                            .rounded(corner_sm)
                             .text_color(if here { ink } else { quiet })
                             // Where the zoom is now reads as a label; the
                             // steps back out are links.
@@ -823,7 +828,7 @@ impl RenderOnce for TraceTimeline {
                                     .w(relative(
                                         (bar_to.saturating_sub(bar_from) as f32 / wide).max(0.004),
                                     ))
-                                    .rounded(px(3.))
+                                    .rounded(corner_xs)
                                     .border_1()
                                     .border_color(color.opacity(0.5))
                                     .bg(color.opacity(if is_selected { 0.5 } else { 0.22 }))
@@ -875,7 +880,7 @@ impl RenderOnce for TraceTimeline {
                                             .items_center()
                                             .justify_center()
                                             .when(has_children, |this| {
-                                                this.rounded(px(4.))
+                                                this.rounded(corner_sm)
                                                     .role(Role::Button)
                                                     .aria_label(if is_open {
                                                         format!("Fold {}", span.label)
@@ -993,7 +998,7 @@ impl RenderOnce for TraceTimeline {
                                             .left(relative(t))
                                             .ml(px(-2.5))
                                             .size(px(6.))
-                                            .rounded_full()
+                                            .rounded(corner_full)
                                             .bg(accent)
                                     })),
                             ),
@@ -1044,7 +1049,7 @@ impl RenderOnce for TraceTimeline {
                                     .size_full()
                                     .px(px(6.))
                                     .gap_1()
-                                    .rounded(px(4.))
+                                    .rounded(corner_sm)
                                     .overflow_hidden()
                                     .border_l_2()
                                     .border_color(base)
@@ -1147,7 +1152,7 @@ impl RenderOnce for TraceTimeline {
                             .relative()
                             .w_full()
                             .h(px(depth as f32 * FLAME_ROW))
-                            .rounded(px(4.))
+                            .rounded(corner_sm)
                             .role(Role::Group)
                             .aria_label(spoken)
                             .tab_index(0)
@@ -1223,7 +1228,7 @@ impl RenderOnce for TraceTimeline {
                             p.label,
                             metric.amount(p.value)
                         ))
-                        .child(div().size(px(8.)).rounded(px(2.)).bg(color_of(ix, p)))
+                        .child(div().size(px(8.)).rounded(corner_xs).bg(color_of(ix, p)))
                         .child(div().text_color(quiet).child(p.label.clone()))
                         .child(
                             div()
@@ -1285,7 +1290,7 @@ impl RenderOnce for TraceTimeline {
                     h_flex()
                         .h(px(8.))
                         .w_full()
-                        .rounded(px(4.))
+                        .rounded(corner_sm)
                         .overflow_hidden()
                         .bg(wash)
                         .children(segments),
@@ -1384,12 +1389,12 @@ impl RenderOnce for TraceTimeline {
                                 .gap_1()
                                 .h(px(22.))
                                 .px_2()
-                                .rounded(px(6.))
+                                .rounded(corner_md)
                                 .bg(accent.opacity(0.08))
                                 .text_caption()
                                 .font_medium()
                                 .text_color(accent)
-                                .child(div().size(px(6.)).rounded_full().bg(accent))
+                                .child(div().size(px(6.)).rounded(corner_full).bg(accent))
                                 .child("Live"),
                         )
                     })

@@ -13,6 +13,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -262,7 +264,7 @@ impl RenderOnce for ProjectSummaryCard {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .border_2()
                 .border_color(fill)
                 .bg(fill.blend(tint.opacity(0.2)))
@@ -281,7 +283,7 @@ impl RenderOnce for ProjectSummaryCard {
             ))
             .ghost()
             .xsmall()
-            .rounded_full()
+            .rounded_full_style(cx)
             .px_0p5()
             .accessibility_label(format!("People: {}", self.people.join(", ")))
             .child(
@@ -368,7 +370,7 @@ impl RenderOnce for ProjectSummaryCard {
             .xsmall()
             .h(px(20.))
             .px_1p5()
-            .rounded(px(4.))
+            .rounded(corner::sm(cx))
             .bg(tint)
             .text_color(tone_color)
             .accessibility_label(format!("Status: {}", self.status.word()))
@@ -378,7 +380,7 @@ impl RenderOnce for ProjectSummaryCard {
                     .text_caption()
                     .font_medium()
                     .text_color(tone_color)
-                    .child(div().size(px(6.)).rounded_full().bg(tone_color))
+                    .child(div().size(px(6.)).rounded_full_style(cx).bg(tone_color))
                     .child(self.status.word()),
             )
             .dropdown_menu(move |menu, _, _| {
@@ -409,7 +411,7 @@ impl RenderOnce for ProjectSummaryCard {
                         .min_w_0()
                         .gap_3()
                         .p_1()
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .cursor_pointer()
                         .press_tint(cx)
                         .key_stop_inside(cx)
@@ -463,7 +465,7 @@ impl RenderOnce for ProjectSummaryCard {
                         .h(px(32.))
                         .px_1()
                         .cursor_pointer()
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .press_tint(cx)
                         .key_stop(cx)
                         .role(Role::CheckBox)
@@ -483,7 +485,7 @@ impl RenderOnce for ProjectSummaryCard {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .border_1()
                                 .border_color(if done { tone_color } else { ink.opacity(0.3) })
                                 .when(done, |this| this.bg(tone_color))

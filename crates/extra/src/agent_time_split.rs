@@ -8,6 +8,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{PressableExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, TextRole as _,
@@ -264,6 +265,10 @@ fn purple(cx: &App) -> Hsla {
 
 impl RenderOnce for AgentTimeSplit {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_hair = corner::hair(cx);
+        let corner_xs = corner::xs(cx);
+        let corner_md = corner::md(cx);
+        let corner_full = corner::full(cx);
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let parts = fold_parts(&self.slices);
         let weights: Vec<f64> = parts.iter().map(|slice| slice.ms).collect();
@@ -370,7 +375,7 @@ impl RenderOnce for AgentTimeSplit {
                                 .flex_1()
                                 .min_w_0()
                                 .h(px(22. * grown))
-                                .rounded(px(1.))
+                                .rounded(corner_hair)
                                 .bg(fill);
                             if shimmer {
                                 bar.with_animation(
@@ -405,7 +410,7 @@ impl RenderOnce for AgentTimeSplit {
                         div()
                             .flex_none()
                             .size(px(8.))
-                            .rounded(px(2.))
+                            .rounded(corner_xs)
                             .bg(colors[ix]),
                     )
                     .child(
@@ -441,7 +446,7 @@ impl RenderOnce for AgentTimeSplit {
                     .gap_2()
                     .px_1()
                     .py_1()
-                    .rounded(px(6.))
+                    .rounded(corner_md)
                     .opacity(strength)
                     .press_tint(cx)
                     .when(pin == Some(ix), |this| this.bg(track))
@@ -471,7 +476,7 @@ impl RenderOnce for AgentTimeSplit {
                             .flex_none()
                             .w(px(2.))
                             .h(px(30.))
-                            .rounded_full()
+                            .rounded(corner_full)
                             .bg(colors[ix]),
                     )
                     .child(

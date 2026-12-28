@@ -21,6 +21,7 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Rope, Selectable as _, Sizable as _, Size, StyledExt as _,
@@ -482,7 +483,7 @@ impl RenderOnce for CodeBlock {
                 .ghost()
                 .large()
                 .icon_size(Size::Small)
-                .rounded_full()
+                .rounded_full_style(cx)
                 .icon(CatalogIcon::TextWrap)
                 .selected(wrap)
                 .toggled(wrap)
@@ -536,7 +537,7 @@ impl RenderOnce for CodeBlock {
                 .child(
                     Button::new((self.id.clone(), "fold"))
                         .large()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .label(fold_words(total, folded_at, false))
                         .accessibility_label(fold_label(total, folded_at, false))
                         .on_click(toggle_fold.clone()),
@@ -546,7 +547,7 @@ impl RenderOnce for CodeBlock {
             h_flex().justify_center().pt(px(6.)).child(
                 Button::new((self.id.clone(), "fold"))
                     .ghost()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .text_color(quiet)
                     .label(fold_words(total, folded_at, true))
                     .accessibility_label(fold_label(total, folded_at, true))

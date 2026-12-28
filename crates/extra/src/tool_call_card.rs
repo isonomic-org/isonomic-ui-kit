@@ -21,6 +21,7 @@ use std::{
 };
 
 use isonomic_ui::base::Button as Pressable;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Easing, MotionReveal, Presence, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -1046,7 +1047,7 @@ impl RenderOnce for ToolCallCard {
                                 this.child(
                                     Button::new((self.id.clone(), "retry"))
                                         .danger()
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .h(px(28.))
                                         .px_3()
                                         .icon(IconName::RefreshCw)
@@ -1429,7 +1430,7 @@ impl RenderOnce for ToolCallGroup {
                             .justify_center()
                             .size(px(22.))
                             .when(ix > 0, |this| this.ml(px(-4.)))
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .bg(raised)
                             .shadow(resting_shadow(cx))
                             .text_color(quiet)

@@ -734,7 +734,7 @@ fn file_fan(badges: [SharedString; 2], cx: &App) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(8.))
+                .rounded_full_style(cx)
                 .bg(fill)
                 .shadow(resting_shadow(cx))
                 .text_color(quiet)

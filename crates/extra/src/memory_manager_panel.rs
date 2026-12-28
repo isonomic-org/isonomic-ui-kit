@@ -34,6 +34,7 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, PressableExt as _, Transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -833,7 +834,7 @@ impl Render for MemoryManagerPanel {
                                 .flex()
                                 .items_center()
                                 .gap_1p5()
-                                .rounded(px(7.))
+                                .rounded(corner::md(cx))
                                 .border_1()
                                 .text_body()
                                 .when(on, |this| {
@@ -967,7 +968,7 @@ impl Render for MemoryManagerPanel {
                         .gap_3()
                         .px_2p5()
                         .py_2()
-                        .rounded(px(8.))
+                        .rounded(corner::lg(cx))
                         .bg(look::mix(wash.opacity(0.), wash, fade))
                         .when(!leaving, |this| this.on_hover(on_hover))
                         // Pressing a row opens it for editing, as its Edit
@@ -1219,7 +1220,7 @@ impl Render for MemoryManagerPanel {
             .flex_none()
             .h(px(18.))
             .px_1p5()
-            .rounded(px(5.))
+            .rounded(corner::sm(cx))
             .bg(look::ink::wash_strong(cx))
             .text_label_small()
             .text_color(quiet)
@@ -1263,7 +1264,7 @@ impl Render for MemoryManagerPanel {
                     .gap_2()
                     .px_2p5()
                     .py_2()
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .cursor_pointer()
                     .press_tint(cx)
                     .key_stop(cx)

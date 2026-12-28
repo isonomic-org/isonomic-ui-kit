@@ -8,6 +8,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Colorize as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
@@ -455,7 +456,7 @@ impl RenderOnce for LatencyRange {
                 .aria_label(summary)
                 .when_some(description, |this, words| this.aria_description(words))
                 .gap_2()
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .focus_visible(|this| this.bg(grid))
                 .on_key_down(move |event: &KeyDownEvent, _, cx| {
                     let key = event.keystroke.key.as_str();

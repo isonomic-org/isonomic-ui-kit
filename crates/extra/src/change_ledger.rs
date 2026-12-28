@@ -14,6 +14,7 @@ use std::{
 };
 
 use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
@@ -499,7 +500,7 @@ impl RenderOnce for ChangeLedger {
             let right = match (flag, show_button.then_some(()).and(button)) {
                 (Some((words, color)), _) => div()
                     .px_1p5()
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(color.opacity(0.14))
                     .text_color(color)
                     .text_label_small()

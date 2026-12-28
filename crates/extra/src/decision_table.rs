@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use crate::common::KeyStopExt as _;
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -658,7 +659,7 @@ impl DecisionTable {
         div()
             .flex_none()
             .px(px(6.))
-            .rounded(px(5.))
+            .rounded(corner::sm(cx))
             .bg(look::ink::wash(cx))
             .text_size(px(12.))
             .line_height(px(20.))
@@ -673,7 +674,7 @@ impl DecisionTable {
         div()
             .flex_none()
             .size(px(14.))
-            .rounded_full()
+            .rounded_full_style(cx)
             .flex()
             .items_center()
             .justify_center()
@@ -709,7 +710,7 @@ impl DecisionTable {
                         div().flex().child(
                             div()
                                 .px(px(6.))
-                                .rounded(px(5.))
+                                .rounded(corner::sm(cx))
                                 .bg(color.opacity(if strong { 0.2 } else { 0.1 }))
                                 .text_color(color)
                                 .text_size(px(12.))
@@ -905,7 +906,7 @@ impl DecisionTable {
             .mb(px(10.))
             .p(px(12.))
             .gap(px(6.))
-            .rounded(px(10.))
+            .rounded(cx.theme().radius_lg)
             .bg(Self::card_fill(cx))
             .shadow(look::surface::floating(cx))
             .text_size(px(12.))
@@ -971,7 +972,7 @@ impl DecisionTable {
             .justify_between()
             .p(px(12.))
             .gap(px(10.))
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(look::ink::wash(cx))
             .child(
                 h_flex()
@@ -1012,7 +1013,7 @@ impl DecisionTable {
                             h_flex()
                                 .gap(px(6.))
                                 .px(px(8.))
-                                .rounded(px(6.))
+                                .rounded(corner::md(cx))
                                 .bg(Self::card_fill(cx))
                                 .shadow(look::surface::resting(cx))
                                 .text_body()
@@ -1119,7 +1120,7 @@ impl DecisionTable {
                                 .role(Role::Button)
                                 .aria_label(format!("Check {} again", req.name))
                                 .key_stop(cx)
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.8))
                                 .active(|s| s.opacity(0.6))
@@ -1232,7 +1233,7 @@ impl Render for DecisionTable {
             .w_full()
             .p(px(12.))
             .gap(px(12.))
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(Self::card_fill(cx))
             .shadow(look::surface::resting(cx))
             .child(ruler)
@@ -1256,7 +1257,7 @@ impl Render for DecisionTable {
                         d.child(
                             div()
                                 .px(px(5.))
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .border_1()
                                 .border_color(look::ink::hairline(cx))
                                 .text_size(px(11.))
@@ -1275,7 +1276,7 @@ impl Render for DecisionTable {
                                 .child(
                                     div()
                                         .size(px(8.))
-                                        .rounded(px(2.))
+                                        .rounded(corner::xs(cx))
                                         .bg(theme.info)
                                         .when(!self.done && self.request.is_some(), |d| {
                                             d.opacity(0.6)
@@ -1295,7 +1296,7 @@ impl Render for DecisionTable {
                             .gap(px(6.))
                             .h(px(26.))
                             .px(px(6.))
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .border_1()
                             .border_color(look::ink::hairline(cx))
                             .text_body()
@@ -1303,7 +1304,7 @@ impl Render for DecisionTable {
                             .child(
                                 div()
                                     .size(px(16.))
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -1320,7 +1321,7 @@ impl Render for DecisionTable {
             .child(
                 div()
                     .id(self.key("frame"))
-                    .rounded(px(10.))
+                    .rounded(cx.theme().radius_lg)
                     .border_1()
                     .border_color(look::ink::hairline(cx))
                     .overflow_x_scroll()

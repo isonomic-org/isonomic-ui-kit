@@ -18,6 +18,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
@@ -412,6 +413,8 @@ fn meter(heights: Vec<f32>, color: Hsla) -> impl IntoElement {
 
 impl RenderOnce for VoiceSession {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_full = corner::full(cx);
+        let corner_radius_lg = cx.theme().radius_lg;
         let numbered = |name: &'static str, ix: usize| {
             ElementId::NamedChild(self.id.clone().into(), format!("{name}-{ix}").into())
         };
@@ -471,7 +474,7 @@ impl RenderOnce for VoiceSession {
                 .gap_2()
                 .px_3()
                 .py_2()
-                .rounded(px(10.))
+                .rounded(corner_radius_lg)
                 .bg(warning.opacity(0.12))
                 .text_color(warning)
                 .child(Icon::new(CatalogIcon::VoiceActivate).size(px(16.)))
@@ -529,7 +532,7 @@ impl RenderOnce for VoiceSession {
                         .w(px(112.))
                         .flex_none()
                         .gap_2()
-                        .child(div().flex_none().size(px(8.)).rounded_full().bg(colors[ix]))
+                        .child(div().flex_none().size(px(8.)).rounded(corner_full).bg(colors[ix]))
                         .child(
                             div()
                                 .truncate()
@@ -612,7 +615,7 @@ impl RenderOnce for VoiceSession {
                             }))
                             .when(arriving, |this| {
                                 this.child(
-                                    div().size(px(6.)).rounded_full().bg(colors[turn.speaker]),
+                                    div().size(px(6.)).rounded(corner_full).bg(colors[turn.speaker]),
                                 )
                             })
                             .when(turn.cut, |this| {

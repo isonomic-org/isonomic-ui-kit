@@ -13,6 +13,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, TextRole as _,
@@ -625,7 +626,7 @@ impl Render for DataTreeViewer {
                         .flex_none()
                         .max_w(px(220.))
                         .px(px(2.))
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .text_color(key_ink)
                         .cursor_pointer()
                         .bg(crate::common::faded(cursor_wash, key_fade))

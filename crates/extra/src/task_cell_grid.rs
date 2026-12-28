@@ -11,6 +11,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
@@ -456,7 +457,7 @@ impl RenderOnce for TaskCellGrid {
             div()
                 .id(("cell", ix))
                 .size(px(CELL))
-                .rounded(px(3.))
+                .rounded(corner::xs(cx))
                 .border_1()
                 .border_color(if is_shown {
                     ink
@@ -526,7 +527,7 @@ impl RenderOnce for TaskCellGrid {
                             div()
                                 .flex_none()
                                 .size_2()
-                                .rounded(px(2.))
+                                .rounded(corner::xs(cx))
                                 .bg(tone(task.status)),
                         )
                         .child(
@@ -706,7 +707,7 @@ impl RenderOnce for TaskCellGrid {
                                     .child(
                                         div()
                                             .size(px(10.))
-                                            .rounded(px(3.))
+                                            .rounded(corner::xs(cx))
                                             .border_1()
                                             .border_color(cell_line(status))
                                             .bg(cell_fill(status)),

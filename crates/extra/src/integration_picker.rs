@@ -9,6 +9,8 @@
 //! arrows move, Enter switches, Escape clears and then closes.
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
@@ -458,7 +460,7 @@ impl Render for IntegrationPicker {
                                 .mt(px(-ring / 2.))
                                 .ml(px(-ring / 2.))
                                 .size(px(ring))
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .border_1()
                                 .border_color(ink.opacity(0.05))
                         }))
@@ -468,7 +470,7 @@ impl Render for IntegrationPicker {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(12.))
+                                .rounded(corner::xl(cx))
                                 .bg(ink)
                                 .text_color(fill)
                                 .text_size(px(22.))
@@ -506,7 +508,7 @@ impl Render for IntegrationPicker {
                                             this.child(
                                                 div()
                                                     .px_1()
-                                                    .rounded(px(4.))
+                                                    .rounded(corner::sm(cx))
                                                     .bg(success.opacity(0.14))
                                                     .text_color(success)
                                                     .child("Connected"),
@@ -559,7 +561,7 @@ impl Render for IntegrationPicker {
         let key = |label: &'static str| {
             div()
                 .px_1()
-                .rounded(px(4.))
+                .rounded(corner::sm(cx))
                 .border_1()
                 .border_color(line)
                 .child(label)
@@ -571,7 +573,7 @@ impl Render for IntegrationPicker {
                 .items_center()
                 .justify_center()
                 .size(px(20.))
-                .rounded(px(6.))
+                .rounded_full_style(cx)
                 .border_1()
                 .border_color(line)
                 .child(Icon::new(icon).size(px(12.)))
@@ -616,7 +618,7 @@ impl Render for IntegrationPicker {
                             div()
                                 .flex_none()
                                 .px_1p5()
-                                .rounded(px(6.))
+                                .rounded(corner::md(cx))
                                 .bg(chip)
                                 .child(section),
                         ),
@@ -646,7 +648,7 @@ impl Render for IntegrationPicker {
                     .border_color(line)
                     .text_caption()
                     .text_color(quiet)
-                    .child(div().size(px(6.)).rounded_full().bg(if on > 0 {
+                    .child(div().size(px(6.)).rounded_full_style(cx).bg(if on > 0 {
                         success
                     } else {
                         quiet

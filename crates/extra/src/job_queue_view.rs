@@ -14,6 +14,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -423,11 +425,11 @@ impl RenderOnce for JobQueueView {
                 h_flex()
                     .gap_1()
                     .px_1p5()
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(if paused { chip } else { success.opacity(0.12) })
                     .text_caption()
                     .text_color(if paused { quiet } else { success })
-                    .child(div().size(px(6.)).rounded_full().bg(if paused {
+                    .child(div().size(px(6.)).rounded_full_style(cx).bg(if paused {
                         quiet
                     } else {
                         success
@@ -649,7 +651,7 @@ impl RenderOnce for JobQueueView {
                             .h(px(26.))
                             .px_2()
                             .gap_1p5()
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .overflow_hidden()
                             .bg(chip)
                             .child(
@@ -682,7 +684,7 @@ impl RenderOnce for JobQueueView {
                             .px_2()
                             .flex()
                             .items_center()
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .border_1()
                             .border_dashed()
                             .border_color(line)
@@ -715,7 +717,7 @@ impl RenderOnce for JobQueueView {
                                     .items_center()
                                     .justify_center()
                                     .size(px(18.))
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .bg(color.opacity(0.14))
                                     .child(Icon::new(icon).xsmall().text_color(color)),
                             )

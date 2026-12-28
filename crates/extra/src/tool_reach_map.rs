@@ -13,6 +13,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -501,7 +502,7 @@ impl RenderOnce for ToolReachMap {
                                 .items_center()
                                 .justify_center()
                                 .size(px(14.))
-                                .rounded(px(3.))
+                                .rounded(corner::xs(cx))
                                 .bg(chip)
                                 .text_size(px(9.))
                                 .font_medium()
@@ -535,7 +536,7 @@ impl RenderOnce for ToolReachMap {
                             this.child(
                                 div()
                                     .px_1()
-                                    .rounded(px(3.))
+                                    .rounded(corner::xs(cx))
                                     .bg(danger.opacity(0.12))
                                     .child(note.clone()),
                             )
@@ -577,7 +578,7 @@ impl RenderOnce for ToolReachMap {
                                 .flex_none()
                                 .gap_1()
                                 .px_1p5()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(info.opacity(0.12))
                                 .text_caption()
                                 .text_color(info)

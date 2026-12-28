@@ -11,6 +11,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, button::Button, h_flex,
     hover_card::HoverCard, v_flex,
@@ -170,7 +171,7 @@ impl RenderOnce for EntityPreviewCard {
                     .aria_label(self.label.clone())
                     .aria_description(words.clone())
                     .track_focus(&focus)
-                    .when(focused, |this| this.rounded(px(2.)).bg(ring.opacity(0.15)))
+                    .when(focused, |this| this.rounded(corner::xs(cx)).bg(ring.opacity(0.15)))
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         if event.keystroke.key == "enter"
                             && let Some(open) = &key_open
@@ -193,7 +194,7 @@ impl RenderOnce for EntityPreviewCard {
                 let status = preview.status.clone().map(|(label, tone)| {
                     div()
                         .px_1p5()
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .bg(tone.tint(cx))
                         .text_caption()
                         .text_color(tone.color(cx))
@@ -216,7 +217,7 @@ impl RenderOnce for EntityPreviewCard {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(8.))
+                                    .rounded(corner::lg(cx))
                                     .bg(chip)
                                     .child(
                                         Icon::new(preview.kind.icon()).small().text_color(quiet),

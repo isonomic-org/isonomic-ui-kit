@@ -10,6 +10,8 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
@@ -1029,7 +1031,7 @@ impl RenderOnce for AgentStateMachine {
                 StateKind::Normal => div()
                     .flex_none()
                     .size(px(8.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(color)
                     .into_any_element(),
                 kind => div()
@@ -1073,7 +1075,7 @@ impl RenderOnce for AgentStateMachine {
                     .justify_center()
                     .gap_0p5()
                     .px_3()
-                    .rounded(px(12.))
+                    .rounded(corner::xl(cx))
                     .bg(wash)
                     .border_1()
                     .border_color(if here {
@@ -1143,7 +1145,7 @@ impl RenderOnce for AgentStateMachine {
                                         .flex_none()
                                         .gap_0p5()
                                         .p_0p5()
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .border_1()
                                         .border_color(line_color)
                                         .children(state.apps.iter().take(3).map(|app| {
@@ -1163,7 +1165,7 @@ impl RenderOnce for AgentStateMachine {
                                                     .justify_center()
                                                     .size(px(16.))
                                                     .when(n > 0, |this| this.ml(px(-4.)))
-                                                    .rounded(px(5.))
+                                                    .rounded(corner::sm(cx))
                                                     .border_1()
                                                     .border_color(theme.background)
                                                     .bg(ink.opacity(0.1))
@@ -1246,7 +1248,7 @@ impl RenderOnce for AgentStateMachine {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(theme.background)
                     .border_1()
                     .border_color(if is_open || ring { blue } else { line_color })
@@ -1298,7 +1300,7 @@ impl RenderOnce for AgentStateMachine {
                 .relative()
                 .w_full()
                 .h(px(geometry.height))
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
                     let at = state_stops.iter().position(|stop| stop.is_focused(window));
@@ -1334,7 +1336,7 @@ impl RenderOnce for AgentStateMachine {
             let body = v_flex()
                 .gap_1()
                 .p_3()
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(ink.opacity(0.04));
             match t {
                 Target::State(ix) => {
@@ -1473,12 +1475,12 @@ impl RenderOnce for AgentStateMachine {
                     .gap_1p5()
                     .h(px(22.))
                     .px_2()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .bg(now_color.opacity(0.1))
                     .text_body()
                     .font_medium()
                     .text_color(now_color)
-                    .child(div().size(px(6.)).rounded_full().bg(now_color))
+                    .child(div().size(px(6.)).rounded_full_style(cx).bg(now_color))
                     .child(where_now),
             );
 

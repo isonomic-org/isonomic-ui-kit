@@ -6,6 +6,8 @@
 //! and how each is drawn.
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -302,12 +304,12 @@ impl PromptComposer {
                                     .flex_none()
                                     .w(px(48.))
                                     .h(px(3.))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(wash)
                                     .child(
                                         div()
                                             .h_full()
-                                            .rounded_full()
+                                            .rounded_full_style(cx)
                                             .bg(quiet.opacity(0.6))
                                             .w(px(48. * share.clamp(0.02, 1.))),
                                     ),
@@ -467,7 +469,7 @@ impl PromptComposer {
                         .gap_1()
                         .min_h(px(28.))
                         .pl_1()
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .cursor_pointer()
                         .press_tint(cx)
                         .on_click(cx.listener(move |_, _, _, cx| {

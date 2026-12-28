@@ -489,6 +489,75 @@ pub mod surface {
     }
 }
 
+/// Corner radii. One scale, derived from [`crate::Theme::radius`], so an app
+/// that changes its radius rounds every part in step, and one that squares
+/// its corners squares them all.
+///
+/// | Step | Of `radius` | Default |
+/// |---|---|---|
+/// | [`hair`] | 1/6 | 1px |
+/// | [`xs`] | 1/3 | 2px |
+/// | [`sm`] | 2/3 | 4px |
+/// | [`md`] | 1 | 6px |
+/// | [`lg`] | 4/3 | 8px |
+/// | [`xl`] | 2 | 12px |
+/// | [`xxl`] | 8/3 | 16px |
+/// | [`full`] | a circle or a pill | |
+///
+/// Containers take [`crate::Theme::radius_lg`]; the larger surface tiers are
+/// [`crate::Theme::radius_2xl`] and up. A corner that must match a size, such
+/// as half a bar's height, is computed from that size instead.
+pub mod corner {
+    use gpui::{App, Pixels};
+
+    use crate::ActiveTheme as _;
+
+    fn base(cx: &App) -> Pixels {
+        cx.theme().radius
+    }
+
+    /// The corner of a tick, a meter segment or a tiny dot: 1px.
+    pub fn hair(cx: &App) -> Pixels {
+        base(cx) / 6.
+    }
+
+    /// A small mark, a thin bar, a swatch: 2px.
+    pub fn xs(cx: &App) -> Pixels {
+        base(cx) / 3.
+    }
+
+    /// A chip, a tag, a cell, a compact control: 4px.
+    pub fn sm(cx: &App) -> Pixels {
+        base(cx) * 2. / 3.
+    }
+
+    /// A control: the theme radius itself, 6px.
+    pub fn md(cx: &App) -> Pixels {
+        base(cx)
+    }
+
+    /// A row, a tile, a small card: 8px.
+    pub fn lg(cx: &App) -> Pixels {
+        base(cx) * 4. / 3.
+    }
+
+    /// A card or a panel: 12px.
+    pub fn xl(cx: &App) -> Pixels {
+        base(cx) * 2.
+    }
+
+    /// A large card or a sheet: 16px.
+    pub fn xxl(cx: &App) -> Pixels {
+        base(cx) * 8. / 3.
+    }
+
+    /// As round as the shape allows: a circle or a pill. Square when the
+    /// theme is. See [`crate::Theme::radius_full`].
+    pub fn full(cx: &App) -> Pixels {
+        cx.theme().radius_full()
+    }
+}
+
 /// Eases `id`'s hover from 0 (at rest) to 1 (under the pointer) over the
 /// theme's fast duration, so fills, rings and ink fade instead of snapping.
 ///

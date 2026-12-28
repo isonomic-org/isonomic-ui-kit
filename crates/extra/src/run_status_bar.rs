@@ -31,6 +31,7 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -393,6 +394,8 @@ impl Styled for RunStatusBar {
 
 impl RenderOnce for RunStatusBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_sm = corner::sm(cx);
+        let corner_radius_lg = cx.theme().radius_lg;
         let status = self.status;
         let working = status == RunStatus::Running;
         // The clock ticks only while there is something to count or turn.
@@ -500,7 +503,7 @@ impl RenderOnce for RunStatusBar {
                 .loading(button.busy)
                 .h(px(30.))
                 .px_2p5()
-                .rounded(px(4.))
+                .rounded(corner_sm)
                 .text_label_small()
                 .when_some(on_click, |this, on_click| {
                     this.on_click(move |event, window, cx| on_click(event, window, cx))
@@ -518,7 +521,7 @@ impl RenderOnce for RunStatusBar {
             .pl_3()
             .pr_1p5()
             .py_1p5()
-            .rounded(px(10.))
+            .rounded(corner_radius_lg)
             .border_1()
             .border_color(edge)
             .bg(fill)
@@ -550,7 +553,7 @@ impl RenderOnce for RunStatusBar {
                                     div()
                                         .flex_none()
                                         .px_1()
-                                        .rounded(px(4.))
+                                        .rounded(corner_sm)
                                         .bg(theme.foreground.opacity(0.06))
                                         .text_badge()
                                         .line_height(px(18.))
@@ -702,6 +705,7 @@ mod agent_line {
 
     use isonomic_ui::assets::IconName as CatalogIcon;
     use isonomic_ui::component::TextRole as _;
+    use isonomic_ui::component::ThemeStyled as _;
     use isonomic_ui::component::{
         ActiveTheme as _, Icon, StyledExt as _,
         button::{Button, ButtonVariants as _},
@@ -952,7 +956,7 @@ mod agent_line {
                 .items_center()
                 .justify_center()
                 .size(px(20.))
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(fill)
                 .text_color(ink)
                 .child(Icon::new(icon).size(px(size)))
@@ -964,7 +968,7 @@ mod agent_line {
                 h_flex()
                     .gap(px(3.))
                     .children((0..3).map(|ix| {
-                        let dot = div().size(px(5.)).rounded_full().bg(brand);
+                        let dot = div().size(px(5.)).rounded_full_style(cx).bg(brand);
                         if still {
                             dot.into_any_element()
                         } else {
@@ -1162,7 +1166,7 @@ mod agent_line {
             let stop = self.on_stop.clone().filter(|_| working).map(|stop| {
                 Button::new(part("stop"))
                     .secondary()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .icon(Icon::new(CatalogIcon::StopFilledAlt))
                     .label("Stop")
                     .accessibility_label("Stop agent")

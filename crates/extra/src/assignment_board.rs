@@ -17,6 +17,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
     switch::Switch, v_flex,
@@ -249,13 +250,13 @@ struct DraggedWork {
 }
 
 impl Render for DraggedWork {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         h_flex()
             .gap_2()
             .w(px(200.))
             .px_3()
             .py_2()
-            .rounded(px(8.))
+            .rounded(corner::lg(cx))
             .border_1()
             .border_color(self.line)
             .bg(self.fill)
@@ -482,7 +483,7 @@ impl RenderOnce for AssignmentBoard {
                         .max_w(px(200.))
                         .h(px(26.))
                         .px_2()
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .border_1()
                         .border_color(if is_selected { ink } else { line })
                         .map(|this| {
@@ -550,7 +551,7 @@ impl RenderOnce for AssignmentBoard {
                             .children(
                                 item.tag
                                     .clone()
-                                    .map(|tag| div().px_1().rounded(px(4.)).bg(chip).child(tag)),
+                                    .map(|tag| div().px_1().rounded(corner::sm(cx)).bg(chip).child(tag)),
                             )
                             .children(
                                 item.apps.iter().map(|icon| {
@@ -612,7 +613,7 @@ impl RenderOnce for AssignmentBoard {
                         .child(
                             div()
                                 .px_1p5()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(fill)
                                 .text_caption()
                                 .text_color(ink)
@@ -713,7 +714,7 @@ impl RenderOnce for AssignmentBoard {
                                 .items_center()
                                 .justify_center()
                                 .size(px(28.))
-                                .rounded(px(7.))
+                                .rounded(corner::md(cx))
                                 .border_1()
                                 .border_color(line)
                                 .text_caption()
@@ -757,7 +758,7 @@ impl RenderOnce for AssignmentBoard {
                                     .flex_none()
                                     .gap_1()
                                     .px_1p5()
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .border_1()
                                     .border_color(if over { danger } else { line })
                                     .text_caption()
@@ -774,7 +775,7 @@ impl RenderOnce for AssignmentBoard {
                                     .max_w(px(180.))
                                     .truncate()
                                     .px_1p5()
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .bg(if busy || away {
                                         chip
                                     } else {

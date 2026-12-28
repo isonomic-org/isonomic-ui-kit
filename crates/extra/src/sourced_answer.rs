@@ -15,6 +15,7 @@
 use std::{ops::Range, rc::Rc, time::Duration};
 
 use isonomic_ui::component::look;
+use isonomic_ui::component::look::corner;
 
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
@@ -287,6 +288,7 @@ struct AnswerState {
 
 impl RenderOnce for SourcedAnswer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_sm = corner::sm(cx);
         let theme = cx.theme();
         let popover = theme.popover;
         let ink = theme.foreground;
@@ -378,7 +380,7 @@ impl RenderOnce for SourcedAnswer {
                 .items_center()
                 .justify_center()
                 .size(px(16.))
-                .rounded(px(4.))
+                .rounded(corner_sm)
                 .border_1()
                 .border_color(line)
                 .bg(fill)
@@ -583,7 +585,7 @@ impl RenderOnce for SourcedAnswer {
                                 div()
                                     .flex_none()
                                     .px_1()
-                                    .rounded(px(4.))
+                                    .rounded(corner_sm)
                                     .bg(chip)
                                     .text_caption()
                                     .text_color(quiet)

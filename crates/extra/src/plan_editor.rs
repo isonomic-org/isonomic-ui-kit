@@ -8,6 +8,8 @@
 //! took, and where it stopped, with a way to try again from a failed step.
 
 use isonomic_ui::component::spinner::Spinner;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
@@ -630,7 +632,7 @@ impl Render for PlanEditor {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .border_1()
                         .border_color(line)
                         .text_caption()
@@ -649,7 +651,7 @@ impl Render for PlanEditor {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .bg(accent)
                         .child(Icon::new(IconName::Check).xsmall().text_color(accent_ink))
                         .into_any_element(),
@@ -658,7 +660,7 @@ impl Render for PlanEditor {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .bg(danger)
                         .child(Icon::new(IconName::Close).xsmall().text_color(accent_ink))
                         .into_any_element(),
@@ -716,7 +718,7 @@ impl Render for PlanEditor {
                                 .children(step.tool.clone().map(|tool| {
                                     div()
                                         .px_1()
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .bg(chip)
                                         .font_family(mono.clone())
                                         .whitespace_nowrap()

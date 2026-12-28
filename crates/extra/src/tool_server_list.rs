@@ -12,6 +12,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{MotionReveal, TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -340,6 +341,8 @@ fn status_mark(status: ServerStatus, cx: &App) -> impl IntoElement {
 
 impl RenderOnce for ToolServerList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_xxl = corner::xxl(cx);
+        let corner_full = corner::full(cx);
         let id = self.id.clone();
         let part = |name: &str| ElementId::NamedChild(id.clone().into(), name.to_string().into());
         let still = cx.reduce_motion();
@@ -375,7 +378,7 @@ impl RenderOnce for ToolServerList {
             };
             h_flex()
                 .gap_3()
-                .rounded(px(16.))
+                .rounded(corner_xxl)
                 .px_3()
                 .py_2()
                 .hover(|this| this.bg(wash))
@@ -541,7 +544,7 @@ impl RenderOnce for ToolServerList {
                                     )
                                     .child(
                                         Tag::secondary()
-                                            .rounded_full()
+                                            .rounded(corner_full)
                                             .child(server.transport.label()),
                                     ),
                             )
@@ -608,7 +611,7 @@ impl RenderOnce for ToolServerList {
                         div()
                             .mx(px(14.))
                             .mb_3()
-                            .rounded(px(16.))
+                            .rounded(corner_xxl)
                             .bg(danger.opacity(0.1))
                             .px_3()
                             .py_2()

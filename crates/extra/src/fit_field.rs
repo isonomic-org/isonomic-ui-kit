@@ -13,6 +13,8 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look,
@@ -564,7 +566,7 @@ impl RenderOnce for FitField {
                 .mt(px(8.))
                 .px_2()
                 .py_1()
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(raised)
                 .shadow_md()
                 .text_caption()
@@ -693,7 +695,7 @@ impl RenderOnce for FitField {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .border_2()
                         .border_color(ring),
                 )
@@ -783,7 +785,7 @@ impl RenderOnce for FitField {
                     .child(
                         h_flex().child(
                             tag.small()
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .child(tier_label(ix).unwrap_or_else(|| "Below threshold".into())),
                         ),
                     )
@@ -803,7 +805,7 @@ impl RenderOnce for FitField {
                         .gap_2()
                         .px_2()
                         .py(px(6.))
-                        .rounded(px(8.))
+                        .rounded(corner::lg(cx))
                         .cursor_pointer()
                         .role(Role::Button)
                         .aria_label(format!(
@@ -827,7 +829,7 @@ impl RenderOnce for FitField {
                         .on_click(move |_, window, cx| {
                             set_picked(&state, Some(ix), &ids, &select, window, cx)
                         })
-                        .child(div().size(px(8.)).rounded_full().bg(colors[ix]))
+                        .child(div().size(px(8.)).rounded_full_style(cx).bg(colors[ix]))
                         .child(
                             v_flex()
                                 .flex_1()
@@ -880,13 +882,13 @@ impl RenderOnce for FitField {
             .children(self.thresholds.iter().enumerate().map(|(ix, one)| {
                 h_flex()
                     .gap(px(6.))
-                    .child(div().size(px(8.)).rounded_full().bg(tier_color(Some(ix))))
+                    .child(div().size(px(8.)).rounded_full_style(cx).bg(tier_color(Some(ix))))
                     .child(format!("{} ({}+)", one.label, one.score.round()))
             }))
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().size(px(8.)).rounded_full().bg(tier_color(None)))
+                    .child(div().size(px(8.)).rounded_full_style(cx).bg(tier_color(None)))
                     .child("Below"),
             )
             .child(div().ml_auto().child("Nearer the centre fits better"));

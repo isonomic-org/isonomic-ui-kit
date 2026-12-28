@@ -23,6 +23,7 @@
 use std::{rc::Rc, time::Instant};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable, Size, StyledExt as _,
@@ -595,7 +596,7 @@ impl RenderOnce for ThinkingIndicator {
             })
             .justify_start()
             .gap(px(m.gap))
-            .rounded(px(4.))
+            .rounded(corner::sm(cx))
             .cursor_pointer()
             .press_tint(cx)
             .when(focused, |this| this.focus_ring_style(window, cx))

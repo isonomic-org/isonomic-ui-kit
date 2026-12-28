@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use isonomic_ui::base::{Easing, Transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, TextRole as _, h_flex, look, skeleton::Skeleton,
 };
@@ -136,7 +137,7 @@ pub fn figure_beside(
                             .mb_1()
                             .h(px(22.))
                             .px_2()
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .border_1()
                             .border_color(look::ink::hairline(cx))
                             .bg(theme.background)

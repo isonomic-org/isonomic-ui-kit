@@ -9,6 +9,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{MotionReveal, PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -320,7 +322,7 @@ impl RenderOnce for RateLimitCard {
             .gap_1()
             .h(px(20.))
             .px_2()
-            .rounded_full()
+            .rounded_full_style(cx)
             .text_label_small()
             .map(|this| {
                 if throttled {
@@ -349,7 +351,7 @@ impl RenderOnce for RateLimitCard {
             v_flex()
                 .mt_1p5()
                 .p_4()
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(warning.opacity(0.1))
                 .id(part("throttled".into()))
                 .role(Role::Status)
@@ -434,7 +436,7 @@ impl RenderOnce for RateLimitCard {
                         h_flex()
                             .gap_2()
                             .py_1()
-                            .child(div().flex_none().size(px(6.)).rounded_full().bg(warning))
+                            .child(div().flex_none().size(px(6.)).rounded_full_style(cx).bg(warning))
                             .child(
                                 div()
                                     .flex_1()

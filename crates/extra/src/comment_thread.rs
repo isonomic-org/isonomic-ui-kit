@@ -12,6 +12,7 @@
 //! answer back with [`CommentThread::push`].
 
 use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::component::look::corner;
 use std::time::{Duration, SystemTime};
 
 use isonomic_ui::base::Button as Pressable;
@@ -414,7 +415,7 @@ impl Render for CommentThread {
                                         div()
                                             .flex_none()
                                             .px_1()
-                                            .rounded(px(4.))
+                                            .rounded(corner::sm(cx))
                                             .bg(chip)
                                             .text_color(quiet)
                                             .font_family(mono.clone())

@@ -22,6 +22,7 @@
 use std::collections::{HashMap, HashSet};
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{self, TestSupportExt as _};
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::copy_button::CopyButton;
@@ -641,7 +642,7 @@ impl CommitTrail {
                             .gap(px(3.))
                             .pl(px(4.))
                             .pr(px(5.))
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .bg(look::ink::wash(cx))
                             .border_1()
                             .border_color(look::ink::hairline(cx))
@@ -671,7 +672,7 @@ impl CommitTrail {
                     div()
                         .flex_none()
                         .px(px(5.))
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .border_1()
                         .border_color(look::ink::hairline(cx))
                         .text_size(px(11.))
@@ -690,7 +691,7 @@ impl CommitTrail {
             .child(if p.agent {
                 div()
                     .size(px(8.))
-                    .rounded(px(2.))
+                    .rounded(corner::xs(cx))
                     .bg(p.color.unwrap_or(theme.info))
                     .into_any_element()
             } else {
@@ -788,7 +789,7 @@ impl CommitTrail {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(Self::card_fill(cx))
                 .child(Spinner::new().arc().xsmall().color(theme.info))
                 .into_any_element();
@@ -799,7 +800,7 @@ impl CommitTrail {
             .flex()
             .items_center()
             .justify_center()
-            .rounded_full()
+            .rounded_full_style(cx)
             // A soft disc over the rail, so the trail does not show through.
             .bg(Self::card_fill(cx).blend(theme.info.opacity(0.16)))
             .child(
@@ -841,7 +842,7 @@ impl CommitTrail {
                 .focusable(false)
                 .flex_none()
                 .size(px(20.))
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .cursor_pointer()
                 .press_tint(cx)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -871,7 +872,7 @@ impl CommitTrail {
             .pr(px(8.))
             .pl(px(if sub { 45. } else { 8. }))
             .gap(px(if sub { 12. } else { 15. }))
-            .rounded(px(6.))
+            .rounded(corner::md(cx))
             .cursor_pointer()
             .map(|d| {
                 if open {
@@ -908,7 +909,7 @@ impl CommitTrail {
                     div()
                         .flex_none()
                         .px(px(7.))
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .bg(color.opacity(0.12))
                         .text_color(color)
                         .text_size(px(12.))
@@ -1063,7 +1064,7 @@ impl CommitTrail {
                                 .left(px(BRANCH_X - 1.75))
                                 .top(px(9.5))
                                 .size(px(5.))
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .bg(trail),
                         )
                         .child(row)
@@ -1114,7 +1115,7 @@ impl Render for CommitTrail {
             .pt(px(4.))
             .px(px(8.))
             .pb(px(10.))
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(Self::card_fill(cx))
             .shadow(look::surface::resting(cx))
             .child(

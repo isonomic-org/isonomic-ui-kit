@@ -14,6 +14,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -451,7 +452,7 @@ impl RenderOnce for AgentTimelineLanes {
                             .flex()
                             .items_center()
                             .gap_1p5()
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .bg(bar)
                             .when(task.end.is_none() && !needs_you, |this| {
                                 this.bg(linear_gradient(
@@ -464,14 +465,14 @@ impl RenderOnce for AgentTimelineLanes {
                                 this.border_1().border_color(color.opacity(0.7))
                             })
                             .when(task.end.is_none(), |this| {
-                                this.rounded_r(px(2.)).child(
+                                this.rounded_r(corner::xs(cx)).child(
                                     div()
                                         .absolute()
                                         .top_0()
                                         .bottom_0()
                                         .right_0()
                                         .w(px(2.))
-                                        .rounded(px(1.))
+                                        .rounded(corner::hair(cx))
                                         .bg(color),
                                 )
                             })
@@ -516,7 +517,7 @@ impl RenderOnce for AgentTimelineLanes {
                                         .mr(px(-4.))
                                         .h(px(20.))
                                         .px_1p5()
-                                        .rounded(px(5.))
+                                        .rounded(corner::sm(cx))
                                         .bg(fill)
                                         .shadow(resting_shadow(cx))
                                         .text_caption()
@@ -554,7 +555,7 @@ impl RenderOnce for AgentTimelineLanes {
                             .flex()
                             .justify_center()
                             .cursor_pointer()
-                            .rounded(px(3.))
+                            .rounded(corner::xs(cx))
                             .press_tint(cx)
                             .key_stop(cx)
                             .role(Role::Button)
@@ -753,7 +754,7 @@ impl RenderOnce for AgentTimelineLanes {
                         div()
                             .px_2()
                             .py_0p5()
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .bg(look::ink::wash_strong(cx))
                             .text_caption()
                             .child(format!("Last {}", span_words(end - start))),
@@ -787,7 +788,7 @@ impl RenderOnce for AgentTimelineLanes {
                                     .right(relative(1. - now_share))
                                     .mr(px(-8.))
                                     .px_1p5()
-                                    .rounded(px(5.))
+                                    .rounded(corner::sm(cx))
                                     .bg(live.opacity(0.12))
                                     .text_color(live)
                                     .text_caption()

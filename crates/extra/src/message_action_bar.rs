@@ -22,6 +22,8 @@ pub use branches::{SwapDirection, swap_direction, swap_in, swap_offset};
 use std::{f32::consts::TAU, rc::Rc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Selectable as _,
     Sizable as _, Size, StyledExt as _,
@@ -879,7 +881,7 @@ impl RenderOnce for MessageActionBar {
                             .px_1()
                             .h(px(16.))
                             .gap(px(3.))
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .focus_visible(|style| style.border_1().border_color(accent))
                             .children(slots.into_iter().map(|slot| match slot {
                                 branches::Slot::Gap => branches::gap_mark(quiet.opacity(0.6)),
@@ -896,7 +898,7 @@ impl RenderOnce for MessageActionBar {
                                         .flex()
                                         .items_center()
                                         .h(px(12.))
-                                        .rounded(px(3.))
+                                        .rounded(corner::xs(cx))
                                         .cursor_pointer()
                                         .press_tint(cx)
                                         .on_click(go(n))
@@ -904,7 +906,7 @@ impl RenderOnce for MessageActionBar {
                                             div()
                                                 .w(px(branches::dot_width(current)))
                                                 .h(px(6.))
-                                                .rounded_full()
+                                                .rounded_full_style(cx)
                                                 .bg(if current {
                                                     accent
                                                 } else {

@@ -16,6 +16,7 @@
 use std::{ops::Range, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -673,7 +674,7 @@ impl RenderOnce for InlineDiffReview {
                         div()
                             .flex_none()
                             .px_1p5()
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .bg(look::ink::wash_strong(cx))
                             .text_label_small()
                             .child(open.to_string()),

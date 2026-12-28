@@ -10,6 +10,8 @@
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::spinner::Spinner;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use std::{
     collections::HashMap,
     rc::Rc,
@@ -447,7 +449,7 @@ impl RenderOnce for TaskInboxBoard {
                     .into_any_element(),
                 InboxStatus::Done => h_flex()
                     .gap_1p5()
-                    .child(div().size(px(7.)).rounded_full().bg(success))
+                    .child(div().size(px(7.)).rounded_full_style(cx).bg(success))
                     .children(task.elapsed.map(clock))
                     .into_any_element(),
                 InboxStatus::Waiting => h_flex()
@@ -573,7 +575,7 @@ impl RenderOnce for TaskInboxBoard {
                                                 .top(px(6.))
                                                 .left(px(0.5))
                                                 .size(px(5.))
-                                                .rounded_full()
+                                                .rounded_full_style(cx)
                                                 .bg(if last { color } else { quiet.opacity(0.4) }),
                                         ),
                                 )
@@ -702,7 +704,7 @@ impl RenderOnce for TaskInboxBoard {
                 .child(
                     div()
                         .px_1p5()
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .text_label_small()
                         .bg(if section == Section::NeedsYou && count > 0 {
                             warning.opacity(0.16)

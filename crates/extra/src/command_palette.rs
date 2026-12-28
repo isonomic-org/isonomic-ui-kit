@@ -10,6 +10,7 @@
 //! now are shown greyed with the reason.
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, h_flex,
@@ -521,7 +522,7 @@ impl Render for CommandPalette {
                             .gap_2p5()
                             .px_2()
                             .h(row_height)
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .when(selected == Some(ix), |this| this.bg(chip))
                             .when(!off, |this| this.cursor_pointer())
                             .when(!off && selected != Some(ix), |this| this.press_tint(cx))
@@ -684,7 +685,7 @@ impl Render for CommandPalette {
                                         .flex_none()
                                         .px_1()
                                         .py_0p5()
-                                        .rounded(px(3.))
+                                        .rounded(corner::xs(cx))
                                         .border_1()
                                         .border_color(line)
                                         .bg(fill)

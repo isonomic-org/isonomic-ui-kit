@@ -9,6 +9,8 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, v_flex,
@@ -956,7 +958,7 @@ impl RenderOnce for AgentLoop {
                             .justify_center()
                             .gap(px(1.))
                             .children(row.iter().map(|on| {
-                                div().flex_none().size(px(3.)).rounded(px(0.75)).bg(if *on {
+                                div().flex_none().size(px(3.)).rounded(corner::hair(cx)).bg(if *on {
                                     color
                                 } else {
                                     color.opacity(0.18)
@@ -989,7 +991,7 @@ impl RenderOnce for AgentLoop {
                                 .h_full()
                                 .w(isonomic_ui::relative(progress))
                                 .bg(color)
-                                .rounded_r(px(2.)),
+                                .rounded_r(corner::xs(cx)),
                         )
                         .into_any_element(),
                     None => track
@@ -1000,7 +1002,7 @@ impl RenderOnce for AgentLoop {
                                 .bottom_0()
                                 .w(isonomic_ui::relative(0.3))
                                 .bg(color)
-                                .rounded(px(2.))
+                                .rounded(corner::xs(cx))
                                 .with_animation(
                                     part(format!("sweep-{ix}")),
                                     Animation::new(Duration::from_millis(1_600)).repeat(),
@@ -1026,7 +1028,7 @@ impl RenderOnce for AgentLoop {
                 .justify_center()
                 .gap_0p5()
                 .px_3()
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(if running {
                     color.opacity(0.08)
                 } else {
@@ -1122,7 +1124,7 @@ impl RenderOnce for AgentLoop {
                                         .justify_center()
                                         .size(px(16.))
                                         .when(n > 0, |this| this.ml(px(-4.)))
-                                        .rounded(px(5.))
+                                        .rounded(corner::sm(cx))
                                         .border_1()
                                         .border_color(theme.background)
                                         .bg(ink.opacity(0.1))
@@ -1177,7 +1179,7 @@ impl RenderOnce for AgentLoop {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(theme.background)
                     .border_1()
                     .border_color(if open == Some(Target::Loop(n)) || ring {
@@ -1226,7 +1228,7 @@ impl RenderOnce for AgentLoop {
                 .relative()
                 .w_full()
                 .h(px(geometry.height))
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
                     let (back, ahead) = if stacked {
@@ -1331,7 +1333,7 @@ impl RenderOnce for AgentLoop {
                         })
                         .gap_1()
                         .p_1()
-                        .rounded(px(10.))
+                        .rounded(cx.theme().radius_lg)
                         .border_1()
                         .border_color(if open == Some(Target::Artifact(n)) || ring {
                             blue
@@ -1360,7 +1362,7 @@ impl RenderOnce for AgentLoop {
                                 .relative()
                                 .h(px(84.))
                                 .overflow_hidden()
-                                .rounded(px(7.))
+                                .rounded(corner::md(cx))
                                 .map(|this| match made.kind {
                                     ArtifactKind::Log => {
                                         this.p_1().children(made.lines.iter().take(5).map(|l| {
@@ -1387,7 +1389,7 @@ impl RenderOnce for AgentLoop {
                                             .top(px(4.))
                                             .right(px(4.))
                                             .size(px(7.))
-                                            .rounded_full()
+                                            .rounded_full_style(cx)
                                             .bg(color),
                                     )
                                 }),
@@ -1441,7 +1443,7 @@ impl RenderOnce for AgentLoop {
             let body = v_flex()
                 .gap_1()
                 .p_3()
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(ink.opacity(0.04));
             match target {
                 Target::Step(ix) => {
@@ -1577,12 +1579,12 @@ impl RenderOnce for AgentLoop {
                     .gap_1p5()
                     .h(px(22.))
                     .px_2()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .bg(state_color.opacity(0.1))
                     .text_body()
                     .font_medium()
                     .text_color(state_color)
-                    .child(div().size(px(6.)).rounded_full().bg(state_color))
+                    .child(div().size(px(6.)).rounded_full_style(cx).bg(state_color))
                     .child(state),
             );
 

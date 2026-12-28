@@ -16,6 +16,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, button::Button, h_flex, look,
     v_flex,
@@ -250,6 +251,10 @@ impl Styled for RelayRun {
 
 impl RenderOnce for RelayRun {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_hair = corner::hair(cx);
+        let corner_lg = corner::lg(cx);
+        let corner_xl = corner::xl(cx);
+        let corner_full = corner::full(cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let card = theme.background;
@@ -301,9 +306,9 @@ impl RenderOnce for RelayRun {
         let count = self.agents.len();
         let half = |fill: f32, visible: bool| {
             div().flex_1().h(px(1.5)).when(visible, |this| {
-                this.rounded(px(0.75))
+                this.rounded(corner_hair)
                     .bg(rail)
-                    .child(div().h_full().w(relative(fill)).rounded(px(0.75)).bg(baton))
+                    .child(div().h_full().w(relative(fill)).rounded(corner_hair).bg(baton))
             })
         };
         let lane = h_flex()
@@ -357,7 +362,7 @@ impl RenderOnce for RelayRun {
                                     .items_center()
                                     .justify_center()
                                     .size(px(TILE))
-                                    .rounded(px(9.))
+                                    .rounded(corner_lg)
                                     .bg(card)
                                     .border(px(0.5))
                                     .border_color(hairline)
@@ -391,7 +396,7 @@ impl RenderOnce for RelayRun {
                             })),
                     )
                     .focus_visible(|this| {
-                        this.rounded(px(12.)).shadow(vec![BoxShadow {
+                        this.rounded(corner_xl).shadow(vec![BoxShadow {
                             color: accent.opacity(0.7),
                             offset: point(px(0.), px(0.)),
                             blur_radius: px(0.),
@@ -417,7 +422,7 @@ impl RenderOnce for RelayRun {
                             .items_center()
                             .justify_center()
                             .size(px(20.))
-                            .rounded(px(6.))
+                            .rounded(corner_full)
                             .bg(well)
                             .text_color(look::ink::icon(cx))
                             .child(Icon::new(event.icon.clone()).size(px(12.))),

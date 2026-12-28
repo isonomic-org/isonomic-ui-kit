@@ -14,6 +14,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, look, v_flex};
 use isonomic_ui::{
@@ -265,12 +266,12 @@ impl RenderOnce for SequenceDiagram {
                     .left(relative(lifeline_at(w.who, count)))
                     .ml(px(-4.))
                     .w(px(8.))
-                    .rounded(px(3.))
+                    .rounded(corner::xs(cx))
                     .bg(fill)
                     .child(
                         div()
                             .size_full()
-                            .rounded(px(3.))
+                            .rounded(corner::xs(cx))
                             .border_1()
                             .border_color(color.opacity(0.55))
                             .bg(color.opacity(0.28)),
@@ -368,7 +369,7 @@ impl RenderOnce for SequenceDiagram {
                     .cursor_pointer()
                     .group("message")
                     .press_tint(cx)
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .key_stop(cx)
                     .role(Role::Button)
                     .aria_label(format!("{} to {}: {}", m.from, m.to, m.label))
@@ -382,7 +383,7 @@ impl RenderOnce for SequenceDiagram {
                         div()
                             .px_1p5()
                             .py_px()
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .border_1()
                             .border_color(if is_selected { accent } else { line })
                             .bg(if is_selected { chip_picked } else { chip })

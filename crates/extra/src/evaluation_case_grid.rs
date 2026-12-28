@@ -14,6 +14,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look,
@@ -422,6 +423,10 @@ struct GridState {
 
 impl RenderOnce for EvaluationCaseGrid {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_sm = corner::sm(cx);
+        let corner_xxl = corner::xxl(cx);
+        let corner_xl = corner::xl(cx);
+        let corner_full = corner::full(cx);
         let mut regressed_hovers = crate::common::tracked_hovers(
             &self.id,
             "regressed-hover",
@@ -495,7 +500,7 @@ impl RenderOnce for EvaluationCaseGrid {
                 CaseStatus::Fail => Tag::danger(),
                 CaseStatus::Regressed => Tag::warning(),
             }
-            .rounded_full()
+            .rounded(corner_full)
             .flex_none()
             .h(px(20.))
             .px_2()
@@ -555,7 +560,7 @@ impl RenderOnce for EvaluationCaseGrid {
                     .test_support()
                     .relative()
                     .aspect_square()
-                    .rounded(px(5.))
+                    .rounded(corner_sm)
                     .border_1()
                     .border_color(if focused && cursor == ix {
                         ring
@@ -739,7 +744,7 @@ impl RenderOnce for EvaluationCaseGrid {
                             .child(div().min_w_0().truncate().child(metric.label.clone()))
                             .child(
                                 verdict
-                                    .rounded_full()
+                                    .rounded(corner_full)
                                     .flex_none()
                                     .h(px(20.))
                                     .px_2()
@@ -762,7 +767,7 @@ impl RenderOnce for EvaluationCaseGrid {
                     .w_full()
                     .gap_2()
                     .p_2()
-                    .rounded(px(16.))
+                    .rounded(corner_xxl)
                     .cursor_pointer()
                     .bg(crate::common::faded(hover, fade))
                     .on_hover(on_hover)
@@ -823,7 +828,7 @@ impl RenderOnce for EvaluationCaseGrid {
                     .flex_1()
                     .min_w_0()
                     .p_2()
-                    .rounded(px(12.))
+                    .rounded(corner_xl)
                     .bg(slot)
                     .child(div().mb_1().text_caption().text_color(quiet).child(name))
                     .child(

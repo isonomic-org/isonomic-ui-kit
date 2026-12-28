@@ -8,6 +8,8 @@
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -953,7 +955,7 @@ impl RenderOnce for AgentMetroMap {
                 .left(px(x - r))
                 .top(px(y - r))
                 .size(px(r * 2.))
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(fill)
                 .border(px(1.5))
                 .border_color(ring)
@@ -987,7 +989,7 @@ impl RenderOnce for AgentMetroMap {
                         .left(px(x - r - 4.))
                         .top(px(y - r - 4.))
                         .size(px(r * 2. + 8.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .when(here, |this| this.border_2().border_color(blue)),
                 )
                 .child(dot)
@@ -999,7 +1001,7 @@ impl RenderOnce for AgentMetroMap {
                         .w(px(label.width))
                         .h(px(LABEL_H))
                         .px_1()
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .bg(card_bg)
                         .text_size(px(13.))
                         .line_height(px(LABEL_H))
@@ -1071,7 +1073,7 @@ impl RenderOnce for AgentMetroMap {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .bg(colors[r])
                     .border_2()
                     .border_color(card_bg)
@@ -1166,7 +1168,7 @@ impl RenderOnce for AgentMetroMap {
                 .relative()
                 .w_full()
                 .h(px(geometry.height))
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
                     let at = stops.iter().position(|stop| stop.is_focused(window));
@@ -1212,7 +1214,7 @@ impl RenderOnce for AgentMetroMap {
                     .gap_2()
                     .h(px(28.))
                     .px_2()
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .border_1()
                     .border_color(if is_open { blue } else { ink.opacity(0.1) })
                     .cursor_pointer()
@@ -1224,7 +1226,7 @@ impl RenderOnce for AgentMetroMap {
                     .aria_expanded(is_open)
                     .on_hover(move |inside, _, cx| hover(Target::Line(r), *inside, cx))
                     .on_click(move |_, window, cx| toggle(Target::Line(r), window, cx))
-                    .child(div().w(px(14.)).h(px(4.)).rounded_full().bg(colors[r]))
+                    .child(div().w(px(14.)).h(px(4.)).rounded_full_style(cx).bg(colors[r]))
                     .child(div().text_label().text_color(ink).child(line.name.clone()))
                     .child(
                         div()
@@ -1233,7 +1235,7 @@ impl RenderOnce for AgentMetroMap {
                             .items_center()
                             .justify_center()
                             .size(px(18.))
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .bg(colors[r].opacity(0.12))
                             .child(pixel_mark(
                                 part(format!("chip-mark-{r}")),
@@ -1250,7 +1252,7 @@ impl RenderOnce for AgentMetroMap {
             let body = v_flex()
                 .gap_1()
                 .p_3()
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(ink.opacity(0.04));
             match t {
                 Target::Station(ix) => {
@@ -1331,7 +1333,7 @@ impl RenderOnce for AgentMetroMap {
                                     .child(
                                         div()
                                             .size(px(8.))
-                                            .rounded_full()
+                                            .rounded_full_style(cx)
                                             .border_2()
                                             .border_color(colors[r])
                                             .when(reached, |this| this.bg(colors[r])),

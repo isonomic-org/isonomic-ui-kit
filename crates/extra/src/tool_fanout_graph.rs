@@ -19,6 +19,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look, tag::Tag,
@@ -719,7 +721,7 @@ impl RenderOnce for ToolFanoutGraph {
                                 .right(px(NODE_W + 8.))
                                 .gap(px(6.))
                                 .px(px(4.))
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(surface)
                                 .when(edge_picked, |this| this.bg(picked_fill))
                                 .font_family(mono.clone())
@@ -747,7 +749,7 @@ impl RenderOnce for ToolFanoutGraph {
                                 .h(px(NODE_H))
                                 .gap_2()
                                 .px_2()
-                                .rounded(px(10.))
+                                .rounded(cx.theme().radius_lg)
                                 .bg(surface)
                                 .border_1()
                                 .border_color(look::mix(
@@ -959,19 +961,19 @@ impl RenderOnce for ToolFanoutGraph {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().w(px(14.)).h(px(3.)).rounded_full().bg(accent))
+                    .child(div().w(px(14.)).h(px(3.)).rounded_full_style(cx).bg(accent))
                     .child("Hottest path"),
             )
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().w(px(14.)).h(px(3.)).rounded_full().bg(warning))
+                    .child(div().w(px(14.)).h(px(3.)).rounded_full_style(cx).bg(warning))
                     .child("Errors 1%+"),
             )
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().w(px(14.)).h(px(3.)).rounded_full().bg(danger))
+                    .child(div().w(px(14.)).h(px(3.)).rounded_full_style(cx).bg(danger))
                     .child("Errors 10%+"),
             )
             .child(div().child("Thicker lines carry more calls"));
@@ -1033,7 +1035,7 @@ impl RenderOnce for ToolFanoutGraph {
                             .relative()
                             .w_full()
                             .p(px(6.))
-                            .rounded(px(16.))
+                            .rounded(corner::xxl(cx))
                             .role(Role::Group)
                             .aria_label(spoken)
                             .tab_index(0)

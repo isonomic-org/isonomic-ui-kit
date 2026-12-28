@@ -13,6 +13,8 @@
 use std::{cell::Cell, collections::HashSet, f32::consts::TAU, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex};
 use isonomic_ui::{
@@ -681,7 +683,7 @@ impl RenderOnce for ReachRings {
                         .flex_none()
                         .whitespace_nowrap()
                         .px(px(3.))
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .bg(surface)
                         .text_size(px(11.))
                         .line_height(px(14.))
@@ -738,7 +740,7 @@ impl RenderOnce for ReachRings {
                 .max_w(px((room * scale - 12.).clamp(96., 208.)))
                 .px_3()
                 .py_2()
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(raised)
                 .shadow_md()
                 .text_caption()
@@ -786,7 +788,7 @@ impl RenderOnce for ReachRings {
             .children(kinds.iter().map(|(_, name, color)| {
                 h_flex()
                     .gap(px(6.))
-                    .child(div().size(px(8.)).rounded_full().bg(*color))
+                    .child(div().size(px(8.)).rounded_full_style(cx).bg(*color))
                     .child(name.clone())
             }))
             .when(affected > 0, |this| {
@@ -796,7 +798,7 @@ impl RenderOnce for ReachRings {
                         .child(
                             div()
                                 .size(px(10.))
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .border(px(1.5))
                                 .border_color(danger),
                         )

@@ -12,6 +12,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -667,11 +668,11 @@ impl RenderOnce for FileChangeReview {
                     this.tab_index(0)
                         .h(px(32.))
                         .flex_none()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .px_3()
                         .gap(px(6.))
                 })
-                .when(!tab, |this| this.rounded(px(16.)).px_2().py(px(6.)).gap_2())
+                .when(!tab, |this| this.rounded(corner::xxl(cx)).px_2().py(px(6.)).gap_2())
                 .cursor_pointer()
                 .map(|this| {
                     if chosen {
@@ -728,7 +729,7 @@ impl RenderOnce for FileChangeReview {
                             .aria_label(format!("Folder {label}"))
                             .aria_expanded(is_open)
                             .gap(px(6.))
-                            .rounded(px(16.))
+                            .rounded(corner::xxl(cx))
                             .px_2()
                             .py(px(6.))
                             .cursor_pointer()

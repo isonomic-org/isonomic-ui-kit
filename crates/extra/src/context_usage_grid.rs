@@ -25,6 +25,8 @@
 use std::{collections::HashSet, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Easing, PressableExt as _, Transition, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -653,7 +655,7 @@ impl RenderOnce for ContextUsageGrid {
                         .children(
                             shown
                                 .iter()
-                                .map(|color| div().flex_1().h(px(10.)).rounded(px(2.)).bg(*color)),
+                                .map(|color| div().flex_1().h(px(10.)).rounded(corner::xs(cx)).bg(*color)),
                         ),
                 )
                 .child(
@@ -739,7 +741,7 @@ impl RenderOnce for ContextUsageGrid {
                             .child(
                                 h_flex()
                                     .size_full()
-                                    .rounded(px(3.))
+                                    .rounded(corner::xs(cx))
                                     .overflow_hidden()
                                     .bg(empty)
                                     .children(segments),
@@ -751,7 +753,7 @@ impl RenderOnce for ContextUsageGrid {
                                     .bottom(px(-3.))
                                     .left(relative(self.warn_at.clamp(0., 1.)))
                                     .w(px(1.5))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(if warn { warning } else { quiet.opacity(0.6) }),
                             ),
                     )
@@ -799,7 +801,7 @@ impl RenderOnce for ContextUsageGrid {
         let badge = div()
             .flex_none()
             .px_1p5()
-            .rounded(px(6.))
+            .rounded(corner::md(cx))
             .bg(if warn {
                 warning.opacity(0.14)
             } else {
@@ -825,7 +827,7 @@ impl RenderOnce for ContextUsageGrid {
                 .h(px(22.))
                 .px_2()
                 .gap_1()
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .bg(look::ink::wash_strong(cx))
                 .text_caption()
                 .text_color(ink)
@@ -925,7 +927,7 @@ impl RenderOnce for ContextUsageGrid {
                             .flex_none()
                             .mt(px(6.))
                             .size(px(8.))
-                            .rounded(px(2.))
+                            .rounded(corner::xs(cx))
                             .bg(colors[ix]),
                     )
                     .child(

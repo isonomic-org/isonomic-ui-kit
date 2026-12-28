@@ -21,6 +21,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, TestSupportExt as _};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
@@ -496,13 +497,13 @@ struct DraggedTask {
 }
 
 impl Render for DraggedTask {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .w(px(256.))
             .px(px(14.))
             .py(px(10.))
             .gap(px(2.))
-            .rounded(px(10.))
+            .rounded(cx.theme().radius_lg)
             .bg(self.fill)
             .shadow(self.shadow.clone())
             .text_body()
@@ -1049,7 +1050,7 @@ impl TaskBoard {
                 div()
                     .w(px(2.))
                     .h(px(3. + 2.5 * i as f32))
-                    .rounded(px(1.))
+                    .rounded(corner::hair(cx))
                     .bg(if i < lit { on } else { look::ink::hairline(cx) })
             }))
             .into_any_element()
@@ -1144,7 +1145,7 @@ impl TaskBoard {
                             h_flex()
                                 .flex_none()
                                 .gap(px(4.))
-                                .child(div().size(px(6.)).rounded_full().bg(t.color))
+                                .child(div().size(px(6.)).rounded_full_style(cx).bg(t.color))
                                 .child(t.name.clone())
                         }))
                 })
@@ -1162,7 +1163,7 @@ impl TaskBoard {
                 .text_color(ink)
                 .when_some(fill, |d, fill| {
                     d.px(px(4.))
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .bg(fill)
                         .font_weight(FontWeight::MEDIUM)
                 })
@@ -1234,7 +1235,7 @@ impl TaskBoard {
             .pt(px(8.))
             .px(px(10.))
             .pb(px(7.))
-            .rounded(px(8.))
+            .rounded(corner::lg(cx))
             .bg(Self::card_fill(cx))
             .press_tint_on(Self::card_fill(cx), cx)
             .shadow(Self::card_shadow(hover, cx))
@@ -1329,7 +1330,7 @@ impl TaskBoard {
             .max_w(px(200.))
             .p(px(4.))
             .gap(px(4.))
-            .rounded(px(10.))
+            .rounded(cx.theme().radius_lg)
             .bg(look::ink::wash(cx).opacity(0.5))
             .on_hover(on_hover)
             .drag_over::<DraggedTask>(move |style, _, _, _| style.bg(over))
@@ -1366,7 +1367,7 @@ impl TaskBoard {
                             .flex_none()
                             .px(px(4.))
                             .h(px(14.))
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .bg(look::ink::wash(cx))
                             .text_size(px(8.5))
                             .line_height(px(14.))
@@ -1420,7 +1421,7 @@ impl TaskBoard {
             .id(self.key("scrim-el"))
             .absolute()
             .inset_0()
-            .rounded(px(14.))
+            .rounded(cx.theme().radius_2xl())
             .bg(hsla(0., 0., 0., 0.35 * scrim.progress))
             // The scrim closes the panel but is not a control: it keeps the arrow.
             .cursor_default()
@@ -1566,7 +1567,7 @@ impl TaskBoard {
             .pt(px(14.))
             .px(px(8.))
             .pb(px(12.))
-            .rounded(px(14.))
+            .rounded(cx.theme().radius_2xl())
             .bg(Self::card_fill(cx))
             .shadow(look::surface::floating(cx))
             .overflow_y_scroll()
@@ -1724,7 +1725,7 @@ impl Render for TaskBoard {
             .relative()
             .w_full()
             .h(px(400.))
-            .rounded(px(16.))
+            .rounded(corner::xxl(cx))
             .bg(cx.theme().background)
             .shadow(look::surface::resting(cx))
             .overflow_hidden()

@@ -17,6 +17,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
@@ -405,7 +406,7 @@ impl Render for RunControlComposer {
                                         div()
                                             .w(px(7.))
                                             .h(px(15.))
-                                            .rounded(px(2.))
+                                            .rounded(corner::xs(cx))
                                             .bg(quiet.opacity(0.5)),
                                     )
                                 }),
@@ -422,7 +423,7 @@ impl Render for RunControlComposer {
                             .child(
                                 div()
                                     .px_1()
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .border_1()
                                     .border_color(line)
                                     .child("Esc"),
@@ -473,7 +474,7 @@ impl Render for RunControlComposer {
                 .items_center()
                 .h(px(24.))
                 .px_2p5()
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .cursor_pointer()
                 .role(Role::RadioButton)
                 .aria_label(label)
@@ -519,7 +520,7 @@ impl Render for RunControlComposer {
             .gap_1p5()
             .h(px(26.))
             .px_2()
-            .rounded(px(6.))
+            .rounded(corner::md(cx))
             .cursor_pointer()
             .press_tint(cx)
             .key_stop(cx)
@@ -554,7 +555,7 @@ impl Render for RunControlComposer {
                         .gap_2()
                         .h(px(28.))
                         .px_2()
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .cursor_pointer()
                         .press_tint(cx)
                         .key_stop_inside(cx)
@@ -605,7 +606,7 @@ impl Render for RunControlComposer {
             .items_center()
             .justify_center()
             .size(px(28.))
-            .rounded_full()
+            .rounded_full_style(cx)
             .bg(if round_enabled { primary } else { chip })
             .text_color(if round_enabled { on_primary } else { quiet })
             .when(round_enabled, |this| {
@@ -624,7 +625,7 @@ impl Render for RunControlComposer {
             .child(if round_icon == IconName::Square {
                 div()
                     .size(px(9.))
-                    .rounded(px(2.))
+                    .rounded(corner::xs(cx))
                     .bg(on_primary)
                     .into_any_element()
             } else {

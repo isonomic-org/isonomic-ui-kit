@@ -17,6 +17,7 @@ use std::{
 };
 
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
@@ -902,7 +903,7 @@ impl Render for StepFormWizard {
                 .child(
                     div()
                         .size(px(44.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .flex()
                         .items_center()
                         .justify_center()
@@ -951,12 +952,12 @@ impl Render for StepFormWizard {
                         .role(Role::Tab)
                         .aria_label(format!("Step {} of {total}: {}", ix + 1, titles[ix]))
                         .aria_selected(current)
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .key_stop(cx)
                         .when(!current, |this| this.cursor_pointer())
                         .press_tint(cx)
                         .on_click(cx.listener(move |this, _, window, cx| this.jump(ix, window, cx)))
-                        .child(div().h(px(2.)).rounded_full().bg(
+                        .child(div().h(px(2.)).rounded_full_style(cx).bg(
                             if ix <= self.at.max(self.reached) {
                                 accent
                             } else {
@@ -1151,7 +1152,7 @@ impl Render for StepFormWizard {
                                         .gap_0p5()
                                         .pl_2()
                                         .pr_0p5()
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .bg(chip)
                                         .text_caption()
                                         .child(entry.clone())
@@ -1225,7 +1226,7 @@ impl Render for StepFormWizard {
                                             .child(
                                                 div()
                                                     .size(px(14.))
-                                                    .rounded_full()
+                                                    .rounded_full_style(cx)
                                                     .border_1()
                                                     .border_color(if on { accent } else { line })
                                                     .flex()
@@ -1235,7 +1236,7 @@ impl Render for StepFormWizard {
                                                         this.child(
                                                             div()
                                                                 .size(px(6.))
-                                                                .rounded_full()
+                                                                .rounded_full_style(cx)
                                                                 .bg(accent),
                                                         )
                                                     }),
@@ -1245,7 +1246,7 @@ impl Render for StepFormWizard {
                                         h_flex().child(
                                             div()
                                                 .px_1p5()
-                                                .rounded(px(4.))
+                                                .rounded(corner::sm(cx))
                                                 .bg(accent.opacity(0.12))
                                                 .text_color(accent)
                                                 .text_caption()

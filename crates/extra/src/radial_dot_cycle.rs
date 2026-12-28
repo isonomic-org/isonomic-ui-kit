@@ -11,6 +11,7 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
 use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex};
 use isonomic_ui::{
@@ -417,7 +418,7 @@ impl RenderOnce for RadialDotCycle {
                 .children(self.series.iter().zip(&colors).map(|(one, color)| {
                     h_flex()
                         .gap(px(6.))
-                        .child(div().size(px(8.)).rounded_full().bg(*color))
+                        .child(div().size(px(8.)).rounded_full_style(cx).bg(*color))
                         .child(one.name.clone())
                 }))
         });

@@ -14,6 +14,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex,
     v_flex,
@@ -470,7 +471,7 @@ impl RenderOnce for AgentRunTree {
                             .items_center()
                             .justify_center()
                             .when(row.has_children, |this| {
-                                this.rounded(px(4.))
+                                this.rounded(corner::sm(cx))
                                     .bg(crate::common::faded(line, fold_fade))
                                     .on_hover(fold_on_hover)
                                     .on_click(move |_, window, cx| {
@@ -515,12 +516,12 @@ impl RenderOnce for AgentRunTree {
                             .w(px(56.))
                             .flex_none()
                             .h(px(4.))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(chip)
                             .child(
                                 div()
                                     .h_full()
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(tone_color.opacity(0.7))
                                     .w(relative(share)),
                             ),
@@ -589,7 +590,7 @@ impl RenderOnce for AgentRunTree {
                             .child(
                                 div()
                                     .px_1p5()
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .bg(tone.tint(cx))
                                     .text_color(tone.color(cx))
                                     .child(match step.outcome {

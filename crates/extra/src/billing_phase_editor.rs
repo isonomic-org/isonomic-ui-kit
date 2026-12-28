@@ -17,6 +17,7 @@
 use std::collections::{HashMap, HashSet};
 
 use isonomic_ui::assets::IconName as Glyph;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -809,7 +810,7 @@ impl BillingPhaseEditor {
                             .gap_2()
                             .h(px(28.))
                             .px_2()
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .cursor_pointer()
                             .press_tint(cx)
                             .key_stop_inside(cx)
@@ -859,7 +860,7 @@ impl BillingPhaseEditor {
                     .gap_1p5()
                     .h(px(28.))
                     .px_2()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .cursor_pointer()
                     .press_tint(cx)
                     .key_stop(cx)
@@ -911,7 +912,7 @@ impl BillingPhaseEditor {
                     .gap_1()
                     .h(px(22.))
                     .px_1p5()
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .cursor_pointer()
                     .press_tint(cx)
                     .key_stop(cx)

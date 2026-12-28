@@ -15,6 +15,7 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
@@ -699,7 +700,7 @@ impl RenderOnce for StageStopwatch {
                             div()
                                 .max_w(relative(0.5))
                                 .px_1()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(surface)
                                 .truncate()
                                 .text_caption()
@@ -720,7 +721,7 @@ impl RenderOnce for StageStopwatch {
                                 .v_flex()
                                 .items_center()
                                 .px_2()
-                                .rounded(px(6.))
+                                .rounded(corner::md(cx))
                                 .bg(surface)
                                 .child(
                                     div()
@@ -761,7 +762,7 @@ impl RenderOnce for StageStopwatch {
         let ring = focus.is_focused(window) && window.last_input_was_keyboard();
         let dial = div()
             .id(part("dial"))
-            .rounded_full()
+            .rounded_full_style(cx)
             .when(ring, |this| this.focus_ring_style(window, cx))
             .test_support()
             .track_focus(&focus)
@@ -897,7 +898,7 @@ impl RenderOnce for StageStopwatch {
                                 h_flex()
                                     .min_w_0()
                                     .gap_2()
-                                    .child(div().flex_none().size(px(8.)).rounded_full().bg(marker))
+                                    .child(div().flex_none().size(px(8.)).rounded_full_style(cx).bg(marker))
                                     .child(
                                         div()
                                             .truncate()
