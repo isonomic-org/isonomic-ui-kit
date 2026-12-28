@@ -365,7 +365,7 @@ enum Field {
 enum Menu {
     Duration,
     Repeats(SharedString),
-    Billing(SharedString),
+    Cadence(SharedString),
 }
 
 /// The lengths offered for a phase; `None` is a milestone.
@@ -836,7 +836,7 @@ impl BillingPhaseEditor {
             item.name.to_string()
         };
         let repeats_open = self.menu == Some(Menu::Repeats(iid.clone()));
-        let billing_open = self.menu == Some(Menu::Billing(iid.clone()));
+        let billing_open = self.menu == Some(Menu::Cadence(iid.clone()));
 
         let (p, i) = (pid.clone(), iid.clone());
         let repeats = div()
@@ -918,7 +918,7 @@ impl BillingPhaseEditor {
                     .text_caption()
                     .text_color(quiet)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toggle_menu(Menu::Billing(i.clone()), cx)
+                        this.toggle_menu(Menu::Cadence(i.clone()), cx)
                     }))
                     .child(if item.in_advance {
                         "Billed in advance"
