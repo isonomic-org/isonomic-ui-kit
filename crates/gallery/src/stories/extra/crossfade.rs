@@ -7,8 +7,8 @@ use crate::Story;
 use isonomic_ui::component::button::{Button, ButtonRounded, ButtonVariants as _};
 use isonomic_ui::component::{ActiveTheme as _, Sizable as _, TextRole as _, h_flex, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, Styled as _, Window, div, px,
+    App, AppContext as _, Context, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, Render, Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::crossfade::{Crossfade, Morph};
 
@@ -27,14 +27,17 @@ const STAGES: [(&str, &str); 3] = [
 pub struct CrossfadeStory {
     publish: usize,
     stage: usize,
+    /// The card's own focus, so Escape can tell when the keyboard is on it.
+    focus: FocusHandle,
 }
 
 impl CrossfadeStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self {
+        cx.new(|cx| Self {
             publish: 0,
             stage: 0,
+            focus: cx.focus_handle(),
         })
     }
 
@@ -91,14 +94,24 @@ impl Render for CrossfadeStory {
             .bg(theme.background)
             .border_1()
             .border_color(theme.border)
-            // Escape goes back to the first note and a fresh draft.
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" && (this.stage, this.publish) != (0, 0) {
-                    cx.stop_propagation();
+            .track_focus(&self.focus)
+            // Escape goes back to the first note and a fresh draft; on the
+            // first note already, it lets go of the focused control. It
+            // passes on when neither changes anything.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                if (this.stage, this.publish) != (0, 0) {
                     this.stage = 0;
                     this.publish = 0;
                     cx.notify();
+                } else if this.focus.contains_focused(window, cx) {
+                    window.blur(cx);
+                } else {
+                    return;
                 }
+                cx.stop_propagation();
             }))
             .child(
                 h_flex()
