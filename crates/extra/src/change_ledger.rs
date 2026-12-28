@@ -15,17 +15,17 @@ use std::{
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    prelude::FluentBuilder as _, px, relative, transparent_black,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{focus_ring_shadow, resting_shadow};
 
 /// How often the "2m ago" times redraw.
 const TICK: Duration = Duration::from_secs(5);
@@ -525,6 +525,16 @@ impl RenderOnce for ChangeLedger {
                 _ => None,
             };
 
+            // The row's resting fill: tinted while it is part of an undo.
+            let row_fill = if stays {
+                warning.opacity(0.08)
+            } else if is_pointed || goes_too {
+                accent.opacity(0.06)
+            } else {
+                transparent_black()
+            };
+            let keyed = row_focus.is_focused(window) && window.last_input_was_keyboard();
+
             h_flex()
                 .id(("ledger-row", ix))
                 .role(Role::ListItem)
@@ -536,9 +546,9 @@ impl RenderOnce for ChangeLedger {
                 .border_b_1()
                 .border_color(line)
                 .on_hover(hover_row)
-                .when(is_pointed, |this| this.bg(accent.opacity(0.06)))
-                .when(goes_too, |this| this.bg(accent.opacity(0.06)))
-                .when(stays, |this| this.bg(warning.opacity(0.08)))
+                .bg(row_fill)
+                .press_tint_on(row_fill, cx)
+                .when(keyed, |this| this.shadow(vec![focus_ring_shadow(true, cx)]))
                 .when(is_undone, |this| this.opacity(0.55))
                 .child(
                     div()
