@@ -34,8 +34,8 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, Bounds, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
     prelude::FluentBuilder as _, px,
 };
 
@@ -513,4 +513,3 @@ pub fn next_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> 
         .h(size::FOOTER_BUTTON_HEIGHT)
         .px(size::FOOTER_BUTTON_PAD)
 }
-

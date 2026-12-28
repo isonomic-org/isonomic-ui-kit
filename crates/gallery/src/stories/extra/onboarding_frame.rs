@@ -84,21 +84,24 @@ impl OnboardingFrameStory {
                     ("quill", "Quill 3B", "Northwind Labs", "Writing · 2.1 GB"),
                     ("ledger", "Ledger 14B", "Fernhill", "Code · 9.0 GB"),
                 ];
-                let rows = models.into_iter().enumerate().map(|(ix, (id, name, maker, line))| {
-                    let on = self.picked[ix];
-                    CatalogCard::new(("frame-model", ix), name)
-                        .layout(CatalogLayout::Row)
-                        .mark(MakerMark::new(id).name(maker))
-                        .maker(maker)
-                        .about(line)
-                        .chip(CatalogChip::on_this_computer())
-                        .selected(on)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.picked[ix] = !this.picked[ix];
-                            cx.notify();
-                        }))
-                        .into_any_element()
-                });
+                let rows = models
+                    .into_iter()
+                    .enumerate()
+                    .map(|(ix, (id, name, maker, line))| {
+                        let on = self.picked[ix];
+                        CatalogCard::new(("frame-model", ix), name)
+                            .layout(CatalogLayout::Row)
+                            .mark(MakerMark::new(id).name(maker))
+                            .maker(maker)
+                            .about(line)
+                            .chip(CatalogChip::on_this_computer())
+                            .selected(on)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.picked[ix] = !this.picked[ix];
+                                cx.notify();
+                            }))
+                            .into_any_element()
+                    });
                 std::iter::once(
                     Alert::warning(
                         "frame-memory",
@@ -184,14 +187,14 @@ impl Render for OnboardingFrameStory {
                     },
                 )),
             )
-            .next(
-                next_button("frame-next", forward).on_click(cx.listener(move |this, _, _, cx| {
+            .next(next_button("frame-next", forward).on_click(cx.listener(
+                move |this, _, _, cx| {
                     if !last {
                         this.step += 1;
                     }
                     cx.notify();
-                })),
-            );
+                },
+            )));
         if self.step == 1 {
             page = page.header_extra(
                 TabBar::new("frame-tabs")
@@ -210,15 +213,18 @@ impl Render for OnboardingFrameStory {
             page = page.status("Choose at least one model, or skip this step.");
         }
         let body = self.body(cx);
-        v_flex().gap_3().child(div().text_caption().child(status)).child(
-            OnboardingFrame::new("frame")
-                .child(
-                    OnboardingSidebar::new().steps(
-                        OnboardingSteps::new("frame-steps", name, self.step, STEPS.len())
-                            .about(about),
-                    ),
-                )
-                .child(page.children(body)),
-        )
+        v_flex()
+            .gap_3()
+            .child(div().text_caption().child(status))
+            .child(
+                OnboardingFrame::new("frame")
+                    .child(
+                        OnboardingSidebar::new().steps(
+                            OnboardingSteps::new("frame-steps", name, self.step, STEPS.len())
+                                .about(about),
+                        ),
+                    )
+                    .child(page.children(body)),
+            )
     }
 }
