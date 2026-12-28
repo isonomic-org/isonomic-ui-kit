@@ -19,14 +19,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::motion::transition;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::checkbox::Checkbox;
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, PressTintExt as _, Sizable as _, h_flex, look, v_flex,
 };
@@ -519,7 +519,12 @@ impl InvoiceCredit {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(div().size(px(7.)).rounded_full_style(cx).bg(Self::sheet_fill(cx))),
+                    .child(
+                        div()
+                            .size(px(7.))
+                            .rounded_full_style(cx)
+                            .bg(Self::sheet_fill(cx)),
+                    ),
             )
             .when(!narrow, |d| {
                 d.child(

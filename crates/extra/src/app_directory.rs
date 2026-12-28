@@ -21,12 +21,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::avatar::MakerMark;
 use isonomic_ui::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, Size, h_flex, look, v_flex,

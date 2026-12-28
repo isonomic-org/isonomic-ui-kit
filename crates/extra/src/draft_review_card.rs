@@ -11,8 +11,8 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::key_hint::KeyHint;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     StyledExt as _,

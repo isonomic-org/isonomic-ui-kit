@@ -12,9 +12,9 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -663,11 +663,14 @@ impl RenderOnce for OptionTree {
                 .text_caption()
                 .text_color(paint.quiet)
                 .children((1..=of.min(8)).map(|n| {
-                    div().size(px(5.)).rounded_full_style(cx).bg(if n == at.min(8) {
-                        paint.ink
-                    } else {
-                        paint.ink.opacity(0.2)
-                    })
+                    div()
+                        .size(px(5.))
+                        .rounded_full_style(cx)
+                        .bg(if n == at.min(8) {
+                            paint.ink
+                        } else {
+                            paint.ink.opacity(0.2)
+                        })
                 }))
                 .child(div().px_1().child(format!("{at} of {of}")))
                 .child(step(

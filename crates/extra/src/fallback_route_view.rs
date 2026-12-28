@@ -12,11 +12,11 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
-    button::Button, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, button::Button, h_flex, look,
+    v_flex,
 };
 use isonomic_ui::{
     App, Bounds, BoxShadow, ElementId, Hsla, InteractiveElement as _, IntoElement,

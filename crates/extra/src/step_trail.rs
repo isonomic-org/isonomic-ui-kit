@@ -14,8 +14,8 @@
 //! steps a trail can list what it found, each with its sources, and the
 //! files it made.
 
-use isonomic_ui::component::spinner::Spinner;
 use isonomic_ui::component::look::corner;
+use isonomic_ui::component::spinner::Spinner;
 use std::{
     collections::HashMap,
     rc::Rc,
@@ -573,10 +573,14 @@ impl RenderOnce for StepTrail {
                     TrailState::Declined => {
                         ring.child(div().w(px(8.)).h(px(1.5)).rounded(corner_full).bg(quiet))
                     }
-                    TrailState::Pending if step.gate => ring
-                        .border_1()
-                        .border_color(warning)
-                        .child(div().size(px(6.)).rounded(corner_full).bg(warning.opacity(0.5))),
+                    TrailState::Pending if step.gate => {
+                        ring.border_1().border_color(warning).child(
+                            div()
+                                .size(px(6.))
+                                .rounded(corner_full)
+                                .bg(warning.opacity(0.5)),
+                        )
+                    }
                     TrailState::Pending => ring.border_1().border_color(line),
                 }
             };

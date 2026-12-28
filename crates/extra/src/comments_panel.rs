@@ -14,9 +14,9 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     StyledExt as _,

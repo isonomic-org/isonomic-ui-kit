@@ -13,9 +13,9 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look,
     progress::Progress, tag::Tag, v_flex,
@@ -882,13 +882,23 @@ impl RenderOnce for FitField {
             .children(self.thresholds.iter().enumerate().map(|(ix, one)| {
                 h_flex()
                     .gap(px(6.))
-                    .child(div().size(px(8.)).rounded_full_style(cx).bg(tier_color(Some(ix))))
+                    .child(
+                        div()
+                            .size(px(8.))
+                            .rounded_full_style(cx)
+                            .bg(tier_color(Some(ix))),
+                    )
                     .child(format!("{} ({}+)", one.label, one.score.round()))
             }))
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().size(px(8.)).rounded_full_style(cx).bg(tier_color(None)))
+                    .child(
+                        div()
+                            .size(px(8.))
+                            .rounded_full_style(cx)
+                            .bg(tier_color(None)),
+                    )
                     .child("Below"),
             )
             .child(div().ml_auto().child("Nearer the centre fits better"));

@@ -23,8 +23,8 @@ use std::{
 };
 
 use isonomic_ui::component::PressTintExt as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonCustomVariant, ButtonVariants as _},

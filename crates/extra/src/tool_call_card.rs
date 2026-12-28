@@ -21,9 +21,9 @@ use std::{
 };
 
 use isonomic_ui::base::Button as Pressable;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Easing, MotionReveal, Presence, transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Rope, Sizable as _, StyledExt as _,
     ThemeStyled as _,

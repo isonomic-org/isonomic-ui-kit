@@ -532,7 +532,13 @@ impl RenderOnce for TotalBreakdownCard {
                         })
                     }
                 })
-                .child(div().flex_none().size_2().rounded(corner::xs(cx)).bg(colors[ix]))
+                .child(
+                    div()
+                        .flex_none()
+                        .size_2()
+                        .rounded(corner::xs(cx))
+                        .bg(colors[ix]),
+                )
                 .child(
                     div()
                         .flex_1()

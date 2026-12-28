@@ -17,9 +17,9 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},

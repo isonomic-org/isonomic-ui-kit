@@ -171,7 +171,9 @@ impl RenderOnce for EntityPreviewCard {
                     .aria_label(self.label.clone())
                     .aria_description(words.clone())
                     .track_focus(&focus)
-                    .when(focused, |this| this.rounded(corner::xs(cx)).bg(ring.opacity(0.15)))
+                    .when(focused, |this| {
+                        this.rounded(corner::xs(cx)).bg(ring.opacity(0.15))
+                    })
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         if event.keystroke.key == "enter"
                             && let Some(open) = &key_open

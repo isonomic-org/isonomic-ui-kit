@@ -20,10 +20,10 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, h_flex, look,
     rolling_number::RollingNumber, tooltip::Tooltip, v_flex,

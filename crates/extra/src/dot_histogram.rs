@@ -12,9 +12,9 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, look};
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
@@ -330,7 +330,9 @@ impl RenderOnce for DotHistogram {
                 .test_support()
                 .flex_1()
                 .h_full()
-                .when(picked == Some(ix), |this| this.rounded(corner::md(cx)).bg(wash))
+                .when(picked == Some(ix), |this| {
+                    this.rounded(corner::md(cx)).bg(wash)
+                })
                 .on_hover(move |over, window, cx| {
                     let next = (*over && bin.count > 0).then_some(ix);
                     if *over || *active.read(cx) == Some(ix) {

@@ -306,9 +306,13 @@ impl RenderOnce for RelayRun {
         let count = self.agents.len();
         let half = |fill: f32, visible: bool| {
             div().flex_1().h(px(1.5)).when(visible, |this| {
-                this.rounded(corner_hair)
-                    .bg(rail)
-                    .child(div().h_full().w(relative(fill)).rounded(corner_hair).bg(baton))
+                this.rounded(corner_hair).bg(rail).child(
+                    div()
+                        .h_full()
+                        .w(relative(fill))
+                        .rounded(corner_hair)
+                        .bg(baton),
+                )
             })
         };
         let lane = h_flex()

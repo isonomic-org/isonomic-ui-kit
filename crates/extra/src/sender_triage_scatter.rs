@@ -14,9 +14,9 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -933,7 +933,12 @@ impl RenderOnce for SenderTriageScatter {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().size(px(8.)).rounded_full_style(cx).bg(ink.opacity(0.28)))
+                    .child(
+                        div()
+                            .size(px(8.))
+                            .rounded_full_style(cx)
+                            .bg(ink.opacity(0.28)),
+                    )
                     .child("Other senders"),
             )
             .child(

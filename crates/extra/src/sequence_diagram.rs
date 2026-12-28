@@ -14,8 +14,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use isonomic_ui::component::PressTintExt as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, look, v_flex};
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,

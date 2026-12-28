@@ -9,10 +9,10 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{MotionReveal, PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -436,7 +436,13 @@ impl RenderOnce for RateLimitCard {
                         h_flex()
                             .gap_2()
                             .py_1()
-                            .child(div().flex_none().size(px(6.)).rounded_full_style(cx).bg(warning))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .size(px(6.))
+                                    .rounded_full_style(cx)
+                                    .bg(warning),
+                            )
                             .child(
                                 div()
                                     .flex_1()

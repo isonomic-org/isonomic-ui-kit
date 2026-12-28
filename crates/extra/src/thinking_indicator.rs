@@ -23,8 +23,8 @@
 use std::{rc::Rc, time::Instant};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::Button as Pressable;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable, Size, StyledExt as _,
     ThemeStyled as _, h_flex, shimmer::ShimmerText, v_flex,

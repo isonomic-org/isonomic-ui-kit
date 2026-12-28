@@ -23,10 +23,10 @@
 use std::time::{Duration, Instant};
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Easing, Presence, transition};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, Icon, h_flex, look, v_flex};
 use isonomic_ui::{
     AnyElement, App, ClickEvent, Context, ElementId, EventEmitter, FocusHandle, Focusable, Hsla,

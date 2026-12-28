@@ -10,8 +10,8 @@
 //! now are shown greyed with the reason.
 
 use isonomic_ui::component::PressTintExt as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, h_flex,
     input::{Input, InputEvent, InputState},

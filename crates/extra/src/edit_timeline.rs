@@ -16,8 +16,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::component::PressTintExt as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},

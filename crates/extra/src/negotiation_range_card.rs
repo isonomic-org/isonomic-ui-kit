@@ -15,8 +15,8 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look, tag::Tag,
     v_flex,
@@ -567,7 +567,9 @@ impl RenderOnce for NegotiationRangeCard {
                                     .gap_1()
                                     .text_caption()
                                     .text_color(quiet)
-                                    .child(div().w(px(8.)).h(px(2.)).rounded(corner_full).bg(*color))
+                                    .child(
+                                        div().w(px(8.)).h(px(2.)).rounded(corner_full).bg(*color),
+                                    )
                                     .child(*name),
                             )
                             .child(
@@ -784,7 +786,13 @@ impl RenderOnce for NegotiationRangeCard {
             .items_start()
             .border_t_1()
             .border_color(border)
-            .child(div().mt(px(6.)).size(px(10.)).rounded(corner_full).bg(tone_color))
+            .child(
+                div()
+                    .mt(px(6.))
+                    .size(px(10.))
+                    .rounded(corner_full)
+                    .bg(tone_color),
+            )
             .child(
                 v_flex()
                     .flex_1()

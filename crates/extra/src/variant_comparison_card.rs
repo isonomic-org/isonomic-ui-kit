@@ -12,9 +12,9 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -517,10 +517,7 @@ impl RenderOnce for VariantComparisonCard {
                                     .gap_1p5()
                                     .text_color(tone.color(cx))
                                     .child(
-                                        div()
-                                            .size(px(6.))
-                                            .rounded(corner_full)
-                                            .bg(tone.color(cx)),
+                                        div().size(px(6.)).rounded(corner_full).bg(tone.color(cx)),
                                     )
                                     .child(label)
                             }))

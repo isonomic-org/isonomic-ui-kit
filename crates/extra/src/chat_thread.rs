@@ -13,9 +13,9 @@
 use std::time::Duration;
 
 use isonomic_ui::base::TestSupportExt as _;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
     bubble::{Bubble, BubbleContent, BubbleVariant},
@@ -613,7 +613,13 @@ impl RenderOnce for ChatThread {
                     .debug_selector(|| "chat-turn-header".into())
                     .items_center()
                     .gap_2()
-                    .child(div().flex_none().size(px(16.)).rounded(corner::sm(cx)).bg(mark))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(16.))
+                            .rounded(corner::sm(cx))
+                            .bg(mark),
+                    )
                     .child(
                         div()
                             .text_label()

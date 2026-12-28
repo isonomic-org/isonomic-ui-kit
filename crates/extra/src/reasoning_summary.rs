@@ -8,9 +8,9 @@
 use std::{collections::HashMap, rc::Rc, time::Instant};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, StyledExt as _, TextRole as _, h_flex,
     tooltip::Tooltip, v_flex,

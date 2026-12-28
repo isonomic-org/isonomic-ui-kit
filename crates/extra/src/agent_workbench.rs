@@ -21,9 +21,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, Transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::shimmer::ShimmerText;
 use isonomic_ui::component::spinner::Spinner;
 use isonomic_ui::component::{

@@ -18,8 +18,8 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -532,7 +532,13 @@ impl RenderOnce for VoiceSession {
                         .w(px(112.))
                         .flex_none()
                         .gap_2()
-                        .child(div().flex_none().size(px(8.)).rounded(corner_full).bg(colors[ix]))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(8.))
+                                .rounded(corner_full)
+                                .bg(colors[ix]),
+                        )
                         .child(
                             div()
                                 .truncate()
@@ -615,7 +621,10 @@ impl RenderOnce for VoiceSession {
                             }))
                             .when(arriving, |this| {
                                 this.child(
-                                    div().size(px(6.)).rounded(corner_full).bg(colors[turn.speaker]),
+                                    div()
+                                        .size(px(6.))
+                                        .rounded(corner_full)
+                                        .bg(colors[turn.speaker]),
                                 )
                             })
                             .when(turn.cut, |this| {

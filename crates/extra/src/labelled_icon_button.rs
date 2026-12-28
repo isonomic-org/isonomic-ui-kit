@@ -11,8 +11,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, StyledExt as _, key_hint::KeyHint, tooltip::Tooltip,
 };

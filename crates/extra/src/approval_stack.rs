@@ -21,9 +21,9 @@
 use std::rc::Rc;
 
 use isonomic_ui::base::PressableExt as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     StyledExt as _, ThemeStyled as _,
@@ -980,11 +980,12 @@ impl RenderOnce for ApprovalStack {
                             })
                             .text_caption()
                             .text_color(if waiting > 0 { warning } else { success })
-                            .child(div().size(px(6.)).rounded_full_style(cx).bg(if waiting > 0 {
-                                warning
-                            } else {
-                                success
-                            }))
+                            .child(
+                                div()
+                                    .size(px(6.))
+                                    .rounded_full_style(cx)
+                                    .bg(if waiting > 0 { warning } else { success }),
+                            )
                             .child(if waiting > 0 {
                                 "Waiting on you"
                             } else {
@@ -1259,7 +1260,12 @@ impl RenderOnce for ApprovalStack {
                                             .bg(tone.tint(cx))
                                             .text_caption()
                                             .text_color(tone_color)
-                                            .child(div().size(px(6.)).rounded_full_style(cx).bg(tone_color))
+                                            .child(
+                                                div()
+                                                    .size(px(6.))
+                                                    .rounded_full_style(cx)
+                                                    .bg(tone_color),
+                                            )
                                             .child(risk_word)
                                     }),
                             )

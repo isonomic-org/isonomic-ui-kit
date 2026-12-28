@@ -18,10 +18,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::Presence;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::rolling_number::RollingNumber;
 use isonomic_ui::component::shimmer::ShimmerText;
 use isonomic_ui::component::spinner::Spinner;

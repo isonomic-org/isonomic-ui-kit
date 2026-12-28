@@ -21,12 +21,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, TestSupportExt as _};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::progress::ProgressCircle;
 use isonomic_ui::component::{

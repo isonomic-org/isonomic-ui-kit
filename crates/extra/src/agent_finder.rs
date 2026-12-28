@@ -16,11 +16,11 @@
 use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, PressableExt as _, transition};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex,
     input::{Input, InputEvent, InputState},
@@ -957,7 +957,13 @@ fn progress_bar(id: ElementId, progress: Option<f32>, width: f32, cx: &App) -> A
             .rounded(corner::xs(cx))
             .bg(track)
             .overflow_hidden()
-            .child(div().h_full().w(relative(done)).rounded(corner::xs(cx)).bg(fill))
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(done))
+                    .rounded(corner::xs(cx))
+                    .bg(fill),
+            )
             .into_any_element(),
         None => {
             use isonomic_ui::{Animation, AnimationExt as _};
@@ -1652,7 +1658,13 @@ impl AgentFinder {
                 .child(div().flex_1())
                 // A failed count carries a dot of its colour before it.
                 .when_some(color, |this, color| {
-                    this.child(div().flex_none().size(px(6.)).rounded_full_style(cx).bg(color))
+                    this.child(
+                        div()
+                            .flex_none()
+                            .size(px(6.))
+                            .rounded_full_style(cx)
+                            .bg(color),
+                    )
                 })
                 .child(
                     div()

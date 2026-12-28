@@ -21,8 +21,8 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Rope, Selectable as _, Sizable as _, Size, StyledExt as _,
     button::{Button, ButtonVariants as _},

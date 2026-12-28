@@ -10,11 +10,11 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, StyledExt as _, TextRole as _, ThemeStyled as _,
     h_flex, look, tooltip::Tooltip,
 };
-use isonomic_ui::component::look::corner;
 use isonomic_ui::{
     App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,

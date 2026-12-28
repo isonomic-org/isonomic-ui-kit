@@ -12,9 +12,9 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Toggle, Transition, transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, rolling_number::RollingNumber,
 };
@@ -588,7 +588,13 @@ impl RenderOnce for DivergingBars {
                     h_flex()
                         .gap_2()
                         .text_color(quiet)
-                        .child(div().flex_none().size(px(8.)).rounded(corner::xs(cx)).bg(color))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(8.))
+                                .rounded(corner::xs(cx))
+                                .bg(color),
+                        )
                         .child(div().flex_1().child(name))
                         .child(
                             div()

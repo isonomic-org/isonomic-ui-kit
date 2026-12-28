@@ -34,9 +34,9 @@ use std::{
 };
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, PressableExt as _, Transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _,
     button::{Button, ButtonCustomVariant, ButtonVariants as _},

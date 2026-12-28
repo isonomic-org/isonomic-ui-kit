@@ -19,9 +19,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look, tag::Tag,
     v_flex,
@@ -967,7 +967,13 @@ impl RenderOnce for ToolFanoutGraph {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().w(px(14.)).h(px(3.)).rounded_full_style(cx).bg(warning))
+                    .child(
+                        div()
+                            .w(px(14.))
+                            .h(px(3.))
+                            .rounded_full_style(cx)
+                            .bg(warning),
+                    )
                     .child("Errors 1%+"),
             )
             .child(

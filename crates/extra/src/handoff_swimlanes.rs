@@ -8,9 +8,9 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -838,92 +838,92 @@ impl RenderOnce for HandoffSwimlanes {
 
         // Lane names, then the shapes column by column, top to bottom: the
         // order Tab takes.
-        let lane_rows: Vec<AnyElement> = self
-            .lanes
-            .iter()
-            .enumerate()
-            .map(|(ix, lane)| {
-                let toggle = toggle.clone();
-                let color = lane_colors[ix];
-                let busy = placed
-                    .iter()
-                    .any(|p| p.lane == ix && self.tasks[p.source].status == TaskStatus::Active);
-                // A person gets the full mark in ink.
-                let mark = if lane.kind == LaneKind::Person {
-                    v_flex()
-                        .flex_none()
-                        .size(px(16.))
-                        .items_center()
-                        .justify_center()
-                        .gap(px(1.5))
-                        .children((0..3).map(|_| {
-                            h_flex().gap(px(1.5)).children(
-                                (0..3).map(|_| div().size(px(3.)).rounded(corner::hair(cx)).bg(color)),
-                            )
-                        }))
-                        .into_any_element()
-                } else {
-                    pixel_mark(
-                        part(format!("lane-mark-{ix}")),
-                        &lane.name,
-                        color,
-                        busy,
-                        still,
-                        3.,
-                    )
-                };
-                let empty = !placed.iter().any(|p| p.lane == ix);
-                let mut words = format!("{} lane", lane.name);
-                if let Some(role) = &lane.role {
-                    words.push_str(&format!(", {role}"));
-                }
-                if empty {
-                    words.push_str(", nothing to hand over yet");
-                }
-                h_flex()
-                    .id(part(format!("lane-{ix}")))
-                    .tab_index(0)
-                    .absolute()
-                    .left_0()
-                    .top(px(ix as f32 * lane_h))
-                    .w(px(names_w))
-                    .h(px(lane_h))
-                    .px_2()
-                    .gap_2()
-                    .rounded(corner::lg(cx))
-                    .cursor_pointer()
-                    .hover(|this| this.bg(ink.opacity(0.04)))
-                    .active(|this| this.bg(ink.opacity(0.07)))
-                    .focus_visible(|this| this.border_2().border_color(blue))
-                    .role(Role::Button)
-                    .aria_label(words)
-                    .aria_expanded(open == Some(Target::Lane(ix)))
-                    .on_click(move |_, window, cx| toggle(Target::Lane(ix), window, cx))
-                    .child(mark)
-                    .when(!narrow, |this| {
-                        this.child(
-                            v_flex()
-                                .min_w_0()
-                                .flex_1()
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_label()
-                                        .text_color(ink)
-                                        .child(lane.name.clone()),
-                                )
-                                .children(lane.role.clone().map(|role| {
-                                    div()
-                                        .truncate()
-                                        .text_caption()
-                                        .text_color(quiet)
-                                        .child(role)
-                                })),
+        let lane_rows: Vec<AnyElement> =
+            self.lanes
+                .iter()
+                .enumerate()
+                .map(|(ix, lane)| {
+                    let toggle = toggle.clone();
+                    let color = lane_colors[ix];
+                    let busy = placed
+                        .iter()
+                        .any(|p| p.lane == ix && self.tasks[p.source].status == TaskStatus::Active);
+                    // A person gets the full mark in ink.
+                    let mark = if lane.kind == LaneKind::Person {
+                        v_flex()
+                            .flex_none()
+                            .size(px(16.))
+                            .items_center()
+                            .justify_center()
+                            .gap(px(1.5))
+                            .children((0..3).map(|_| {
+                                h_flex().gap(px(1.5)).children((0..3).map(|_| {
+                                    div().size(px(3.)).rounded(corner::hair(cx)).bg(color)
+                                }))
+                            }))
+                            .into_any_element()
+                    } else {
+                        pixel_mark(
+                            part(format!("lane-mark-{ix}")),
+                            &lane.name,
+                            color,
+                            busy,
+                            still,
+                            3.,
                         )
-                    })
-                    .into_any_element()
-            })
-            .collect();
+                    };
+                    let empty = !placed.iter().any(|p| p.lane == ix);
+                    let mut words = format!("{} lane", lane.name);
+                    if let Some(role) = &lane.role {
+                        words.push_str(&format!(", {role}"));
+                    }
+                    if empty {
+                        words.push_str(", nothing to hand over yet");
+                    }
+                    h_flex()
+                        .id(part(format!("lane-{ix}")))
+                        .tab_index(0)
+                        .absolute()
+                        .left_0()
+                        .top(px(ix as f32 * lane_h))
+                        .w(px(names_w))
+                        .h(px(lane_h))
+                        .px_2()
+                        .gap_2()
+                        .rounded(corner::lg(cx))
+                        .cursor_pointer()
+                        .hover(|this| this.bg(ink.opacity(0.04)))
+                        .active(|this| this.bg(ink.opacity(0.07)))
+                        .focus_visible(|this| this.border_2().border_color(blue))
+                        .role(Role::Button)
+                        .aria_label(words)
+                        .aria_expanded(open == Some(Target::Lane(ix)))
+                        .on_click(move |_, window, cx| toggle(Target::Lane(ix), window, cx))
+                        .child(mark)
+                        .when(!narrow, |this| {
+                            this.child(
+                                v_flex()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_label()
+                                            .text_color(ink)
+                                            .child(lane.name.clone()),
+                                    )
+                                    .children(lane.role.clone().map(|role| {
+                                        div()
+                                            .truncate()
+                                            .text_caption()
+                                            .text_color(quiet)
+                                            .child(role)
+                                    })),
+                            )
+                        })
+                        .into_any_element()
+                })
+                .collect();
 
         let mut order: Vec<usize> = (0..count).collect();
         order.sort_by_key(|ix| (placed[*ix].col, placed[*ix].lane));

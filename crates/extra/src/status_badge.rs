@@ -14,11 +14,11 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex,
 };
@@ -258,11 +258,17 @@ impl RenderOnce for StatusBadge {
                     .aria_label(spoken_label(&self.label, self.count, self.live))
             })
             .when(self.live && dot, |this| {
-                this.child(div().size(px(6.)).rounded_full_style(cx).bg(fg).with_animation(
-                    ElementId::NamedChild(self.id.clone().into(), "pulse".into()),
-                    Animation::new(std::time::Duration::from_millis(1200)).repeat(),
-                    |dot, delta| dot.opacity(0.35 + 0.65 * (1. - (delta * 2. - 1.).abs())),
-                ))
+                this.child(
+                    div()
+                        .size(px(6.))
+                        .rounded_full_style(cx)
+                        .bg(fg)
+                        .with_animation(
+                            ElementId::NamedChild(self.id.clone().into(), "pulse".into()),
+                            Animation::new(std::time::Duration::from_millis(1200)).repeat(),
+                            |dot, delta| dot.opacity(0.35 + 0.65 * (1. - (delta * 2. - 1.).abs())),
+                        ),
+                )
             })
             .when(
                 dot && !self.live && matches!(self.lead, Lead::Dot),

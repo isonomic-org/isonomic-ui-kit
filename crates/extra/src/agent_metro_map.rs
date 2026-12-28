@@ -8,8 +8,8 @@
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::base::TestSupportExt as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -1226,7 +1226,13 @@ impl RenderOnce for AgentMetroMap {
                     .aria_expanded(is_open)
                     .on_hover(move |inside, _, cx| hover(Target::Line(r), *inside, cx))
                     .on_click(move |_, window, cx| toggle(Target::Line(r), window, cx))
-                    .child(div().w(px(14.)).h(px(4.)).rounded_full_style(cx).bg(colors[r]))
+                    .child(
+                        div()
+                            .w(px(14.))
+                            .h(px(4.))
+                            .rounded_full_style(cx)
+                            .bg(colors[r]),
+                    )
                     .child(div().text_label().text_color(ink).child(line.name.clone()))
                     .child(
                         div()

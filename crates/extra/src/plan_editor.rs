@@ -7,9 +7,9 @@
 //! The same card then follows the run: which step is going, how long each one
 //! took, and where it stopped, with a way to try again from a failed step.
 
-use isonomic_ui::component::spinner::Spinner;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::spinner::Spinner;
 use std::{
     collections::HashMap,
     time::{Duration, Instant},

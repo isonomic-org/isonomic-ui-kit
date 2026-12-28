@@ -11,9 +11,9 @@
 //! away. The owner keeps which branches are folded and which card is
 //! selected. A header can name the task, with how many are working.
 
-use isonomic_ui::component::spinner::Spinner;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::spinner::Spinner;
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;

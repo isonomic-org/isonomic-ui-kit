@@ -9,9 +9,9 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, v_flex,
 };
@@ -958,11 +958,11 @@ impl RenderOnce for AgentLoop {
                             .justify_center()
                             .gap(px(1.))
                             .children(row.iter().map(|on| {
-                                div().flex_none().size(px(3.)).rounded(corner::hair(cx)).bg(if *on {
-                                    color
-                                } else {
-                                    color.opacity(0.18)
-                                })
+                                div()
+                                    .flex_none()
+                                    .size(px(3.))
+                                    .rounded(corner::hair(cx))
+                                    .bg(if *on { color } else { color.opacity(0.18) })
                             }))
                     }))
             };

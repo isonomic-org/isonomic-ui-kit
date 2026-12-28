@@ -19,9 +19,9 @@
 use std::time::Duration;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, ThemeStyled as _,
     h_flex, look, v_flex,

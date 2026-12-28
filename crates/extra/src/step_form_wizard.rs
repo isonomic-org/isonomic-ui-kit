@@ -17,8 +17,8 @@ use std::{
 };
 
 use isonomic_ui::component::PressTintExt as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -936,53 +936,52 @@ impl Render for StepFormWizard {
             .map(|step| step.title.clone())
             .chain([SharedString::from("Review")])
             .collect();
-        let bar =
-            h_flex()
-                .gap_1p5()
-                .px_5()
-                .pt_4()
-                .children((0..total).map(|ix| {
-                    let done = ix < self.at || (ix < self.reached && ix != self.at);
-                    let current = ix == self.at;
-                    v_flex()
-                        .id(("wizard-step", ix))
-                        .flex_1()
-                        .min_w_0()
-                        .gap_1p5()
-                        .role(Role::Tab)
-                        .aria_label(format!("Step {} of {total}: {}", ix + 1, titles[ix]))
-                        .aria_selected(current)
-                        .rounded(corner::sm(cx))
-                        .key_stop(cx)
-                        .when(!current, |this| this.cursor_pointer())
-                        .press_tint(cx)
-                        .on_click(cx.listener(move |this, _, window, cx| this.jump(ix, window, cx)))
-                        .child(div().h(px(2.)).rounded_full_style(cx).bg(
-                            if ix <= self.at.max(self.reached) {
-                                accent
+        let bar = h_flex()
+            .gap_1p5()
+            .px_5()
+            .pt_4()
+            .children((0..total).map(|ix| {
+                let done = ix < self.at || (ix < self.reached && ix != self.at);
+                let current = ix == self.at;
+                v_flex()
+                    .id(("wizard-step", ix))
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1p5()
+                    .role(Role::Tab)
+                    .aria_label(format!("Step {} of {total}: {}", ix + 1, titles[ix]))
+                    .aria_selected(current)
+                    .rounded(corner::sm(cx))
+                    .key_stop(cx)
+                    .when(!current, |this| this.cursor_pointer())
+                    .press_tint(cx)
+                    .on_click(cx.listener(move |this, _, window, cx| this.jump(ix, window, cx)))
+                    .child(div().h(px(2.)).rounded_full_style(cx).bg(
+                        if ix <= self.at.max(self.reached) {
+                            accent
+                        } else {
+                            line
+                        },
+                    ))
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .text_label_small()
+                            .text_color(if current { ink } else { quiet })
+                            .child(if done {
+                                Icon::new(IconName::Check)
+                                    .xsmall()
+                                    .text_color(accent)
+                                    .into_any_element()
                             } else {
-                                line
-                            },
-                        ))
-                        .child(
-                            h_flex()
-                                .gap_1p5()
-                                .text_label_small()
-                                .text_color(if current { ink } else { quiet })
-                                .child(if done {
-                                    Icon::new(IconName::Check)
-                                        .xsmall()
-                                        .text_color(accent)
-                                        .into_any_element()
-                                } else {
-                                    div()
-                                        .text_color(if current { accent } else { quiet })
-                                        .child((ix + 1).to_string())
-                                        .into_any_element()
-                                })
-                                .child(div().truncate().child(titles[ix].to_uppercase())),
-                        )
-                }));
+                                div()
+                                    .text_color(if current { accent } else { quiet })
+                                    .child((ix + 1).to_string())
+                                    .into_any_element()
+                            })
+                            .child(div().truncate().child(titles[ix].to_uppercase())),
+                    )
+            }));
 
         let label_row = |field: &WizardField| {
             h_flex()

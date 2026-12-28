@@ -22,10 +22,10 @@
 use std::collections::{HashMap, HashSet};
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{self, TestSupportExt as _};
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::copy_button::CopyButton;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::shimmer::ShimmerText;
 use isonomic_ui::component::spinner::Spinner;

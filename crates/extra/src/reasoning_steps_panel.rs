@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use crate::common::KeyStopExt as _;
 use isonomic_ui::base::{Button as Pressable, PressableExt as _};
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _, h_flex, press_fills, shimmer::ShimmerText, spinner::Spinner,

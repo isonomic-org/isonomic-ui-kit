@@ -13,9 +13,9 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -335,17 +335,22 @@ impl RenderOnce for RunMonitorCard {
             )
             .child(fold);
 
-        let progress = div().h(px(4.)).w_full().rounded_full_style(cx).bg(chip).child(
-            div()
-                .h_full()
-                .rounded_full_style(cx)
-                .w(relative(share.unwrap_or(0.)))
-                .bg(match self.state {
-                    MonitorState::Failed => danger,
-                    MonitorState::Done => tone_color,
-                    _ => ink.opacity(0.35),
-                }),
-        );
+        let progress = div()
+            .h(px(4.))
+            .w_full()
+            .rounded_full_style(cx)
+            .bg(chip)
+            .child(
+                div()
+                    .h_full()
+                    .rounded_full_style(cx)
+                    .w(relative(share.unwrap_or(0.)))
+                    .bg(match self.state {
+                        MonitorState::Failed => danger,
+                        MonitorState::Done => tone_color,
+                        _ => ink.opacity(0.35),
+                    }),
+            );
 
         let body = (!self.folded).then(|| {
             let current_icon = match self.state {
@@ -542,13 +547,18 @@ impl RenderOnce for RunMonitorCard {
             .child(header)
             .when(self.folded, |this| {
                 this.child(
-                    div().h(px(3.)).w_full().rounded_full_style(cx).bg(chip).child(
-                        div()
-                            .h_full()
-                            .rounded_full_style(cx)
-                            .w(relative(share.unwrap_or(0.)))
-                            .bg(ink.opacity(0.35)),
-                    ),
+                    div()
+                        .h(px(3.))
+                        .w_full()
+                        .rounded_full_style(cx)
+                        .bg(chip)
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded_full_style(cx)
+                                .w(relative(share.unwrap_or(0.)))
+                                .bg(ink.opacity(0.35)),
+                        ),
                 )
             })
             .children(body)

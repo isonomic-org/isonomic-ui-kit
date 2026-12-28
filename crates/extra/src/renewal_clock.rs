@@ -13,9 +13,9 @@
 use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look, tag::Tag,
     v_flex,
@@ -809,7 +809,12 @@ impl RenderOnce for RenewalClock {
                                 .child(format!("Renews {}", contract.renews.short())),
                         ),
                 )
-                .child(status_tag(now).small().rounded_full_style(cx).child(now.pill()))
+                .child(
+                    status_tag(now)
+                        .small()
+                        .rounded_full_style(cx)
+                        .child(now.pill()),
+                )
         });
 
         let detail = picked.map(|ix| {
@@ -895,7 +900,13 @@ impl RenderOnce for RenewalClock {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(div().w(px(12.)).h(px(4.)).rounded_full_style(cx).bg(warning))
+                    .child(
+                        div()
+                            .w(px(12.))
+                            .h(px(4.))
+                            .rounded_full_style(cx)
+                            .bg(warning),
+                    )
                     .child("Notice window"),
             )
             .child(

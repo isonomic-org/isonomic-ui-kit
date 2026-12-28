@@ -14,8 +14,8 @@
 //! line and an optional footer.
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, ThemeStyled as _, h_flex, look, v_flex,
 };
@@ -276,7 +276,14 @@ impl Render for VerificationCodeField {
                     .gap_1p5()
                     .children(boxes)
                     .when(g + 1 < self.groups.len(), |this| {
-                        this.child(div().w(px(8.)).h(px(1.5)).mx_1().rounded_full_style(cx).bg(line))
+                        this.child(
+                            div()
+                                .w(px(8.))
+                                .h(px(1.5))
+                                .mx_1()
+                                .rounded_full_style(cx)
+                                .bg(line),
+                        )
                     })
             });
 

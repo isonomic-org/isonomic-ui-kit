@@ -17,9 +17,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _, avatar::Avatar, h_flex, look, v_flex,
@@ -956,7 +956,12 @@ impl VoiceCallMonitor {
                                 |(i, (name, value))| {
                                     h_flex()
                                         .gap(px(8.))
-                                        .child(div().size(px(6.)).rounded(corner::hair(cx)).bg(colors[i]))
+                                        .child(
+                                            div()
+                                                .size(px(6.))
+                                                .rounded(corner::hair(cx))
+                                                .bg(colors[i]),
+                                        )
                                         .child(div().flex_1().opacity(0.72).child(name))
                                         .child(
                                             div()

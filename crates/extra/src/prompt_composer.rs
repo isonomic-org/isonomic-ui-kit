@@ -31,8 +31,8 @@ mod tray;
 pub use tray::{ComposerMode, ContextItem, QueuedMessage, token_words};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::PressTintExt as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::spinner::Spinner;
 use std::path::PathBuf;
 

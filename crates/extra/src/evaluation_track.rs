@@ -15,8 +15,8 @@
 use std::{f32::consts::PI, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, ThemeStyled as _, h_flex,
     look,
@@ -631,7 +631,13 @@ impl RenderOnce for EvaluationTrack {
                                 .on_click(move |_, window, cx| {
                                     pick((!is_picked).then_some(ix), window, cx)
                                 })
-                                .child(div().flex_none().size(px(8.)).rounded_full_style(cx).bg(colors[ix]))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(8.))
+                                        .rounded_full_style(cx)
+                                        .bg(colors[ix]),
+                                )
                                 .child(
                                     div()
                                         .truncate()

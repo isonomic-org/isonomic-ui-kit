@@ -25,13 +25,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use isonomic_ui::component::key_hint::KeyHint;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::switch::Switch;
 use isonomic_ui::component::tab::{Tab, TabBar};
@@ -748,7 +748,10 @@ impl ClientContext {
                                 h_flex()
                                     .gap(px(6.))
                                     .child(
-                                        div().size(px(6.)).rounded_full_style(cx).bg(look::ink::faint(cx)),
+                                        div()
+                                            .size(px(6.))
+                                            .rounded_full_style(cx)
+                                            .bg(look::ink::faint(cx)),
                                     )
                                     .child(
                                         div()

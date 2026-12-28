@@ -22,8 +22,8 @@ pub use branches::{SwapDirection, swap_direction, swap_in, swap_offset};
 use std::{f32::consts::TAU, rc::Rc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Selectable as _,
     Sizable as _, Size, StyledExt as _,

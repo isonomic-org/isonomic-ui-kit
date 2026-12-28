@@ -25,10 +25,10 @@
 use std::{collections::HashSet, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{Easing, PressableExt as _, Transition, transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonCustomVariant, ButtonVariants as _},
@@ -652,11 +652,9 @@ impl RenderOnce for ContextUsageGrid {
                         .role(isonomic_ui::Role::Meter)
                         .aria_label(spoken)
                         .aria_numeric_value(used as f64)
-                        .children(
-                            shown
-                                .iter()
-                                .map(|color| div().flex_1().h(px(10.)).rounded(corner::xs(cx)).bg(*color)),
-                        ),
+                        .children(shown.iter().map(|color| {
+                            div().flex_1().h(px(10.)).rounded(corner::xs(cx)).bg(*color)
+                        })),
                 )
                 .child(
                     h_flex()

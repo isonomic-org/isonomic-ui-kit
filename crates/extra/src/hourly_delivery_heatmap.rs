@@ -13,8 +13,8 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex,
     rolling_number::{RollingNumber, group_thousands},
@@ -887,9 +887,12 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                                 .size(px(10.))
                                 .rounded(corner_xs)
                                 .bg(ink.opacity(0.14)),
-                            Mark::Dash(color) => {
-                                div().flex_none().w_3().h(px(3.)).rounded(corner_full).bg(color)
-                            }
+                            Mark::Dash(color) => div()
+                                .flex_none()
+                                .w_3()
+                                .h(px(3.))
+                                .rounded(corner_full)
+                                .bg(color),
                         })
                         .child(
                             RollingNumber::grouped(part(format!("stat-{name}")), value)

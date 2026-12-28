@@ -17,9 +17,9 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::base::Button as Pressable;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -955,13 +955,18 @@ impl MultiAgentDashboard {
                     h_flex()
                         .gap_2()
                         .child(
-                            div().flex_1().h(px(4.)).rounded_full_style(cx).bg(chip).child(
-                                div()
-                                    .h_full()
-                                    .rounded_full_style(cx)
-                                    .bg(color)
-                                    .w(relative(fraction)),
-                            ),
+                            div()
+                                .flex_1()
+                                .h(px(4.))
+                                .rounded_full_style(cx)
+                                .bg(chip)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .rounded_full_style(cx)
+                                        .bg(color)
+                                        .w(relative(fraction)),
+                                ),
                         )
                         .child(div().flex_none().text_caption().text_color(quiet).child(
                             match percent(agent) {

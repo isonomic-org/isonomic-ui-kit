@@ -13,10 +13,10 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::look::corner;
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::base::{PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, look, progress::Progress,
     rolling_number::RollingNumber, v_flex,
@@ -403,7 +403,13 @@ impl RenderOnce for UsageSummary {
                 .rounded(corner::xxl(cx))
                 .text_size(px(14.))
                 .line_height(px(20.))
-                .child(div().flex_none().size_2().rounded_full_style(cx).bg(colors[m]))
+                .child(
+                    div()
+                        .flex_none()
+                        .size_2()
+                        .rounded_full_style(cx)
+                        .bg(colors[m]),
+                )
                 .child(
                     div()
                         .flex_1()

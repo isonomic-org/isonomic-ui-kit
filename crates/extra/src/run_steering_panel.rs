@@ -10,9 +10,9 @@
 //! Tab reaches each step, the arrows, Home and End move between them, and
 //! pressing one puts the caret in the field.
 
-use isonomic_ui::component::spinner::Spinner;
-use isonomic_ui::component::look::corner;
 use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
+use isonomic_ui::component::spinner::Spinner;
 use std::time::{Duration, Instant};
 
 use isonomic_ui::component::TextRole as _;
