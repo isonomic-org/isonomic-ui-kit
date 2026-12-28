@@ -654,7 +654,7 @@ impl ClientContext {
     fn card_fill(cx: &App) -> Hsla {
         let theme = cx.theme();
         if theme.mode.is_dark() {
-            theme.background.blend(isonomic_ui::hsla(0., 0., 1., 0.07))
+            theme.background.blend(theme.accent)
         } else {
             theme.background
         }
@@ -1658,7 +1658,7 @@ impl Render for ClientContext {
             ClientTab::Settings => self.render_settings(cx),
         };
         let entity = cx.entity().downgrade();
-        let (_, tab_held) = isonomic_ui::component::press_fills(gpui::transparent_black(), cx);
+        let (_, tab_held) = isonomic_ui::component::press_fills(cx.theme().transparent, cx);
         let selected = ClientTab::ALL
             .iter()
             .position(|t| *t == self.tab)
