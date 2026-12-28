@@ -424,7 +424,7 @@ impl RenderOnce for CriticalPath {
         let corner_sm = corner::sm(cx);
         let corner_lg = corner::lg(cx);
         let corner_full = corner::full(cx);
-        let corner_radius_lg = cx.theme().radius_lg;
+        let corner_container = corner::container(cx);
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let spans = Rc::new(self.spans.clone());
         let base: Vec<f64> = spans.iter().map(|span| span.duration.max(0.)).collect();
@@ -903,7 +903,7 @@ impl RenderOnce for CriticalPath {
             v_flex()
                 .gap_1()
                 .p_3()
-                .rounded(corner_radius_lg)
+                .rounded(corner_container)
                 .bg(line)
                 .child(div().text_label().text_color(ink).child(span.name.clone()))
                 .child(div().text_caption().text_color(quiet).child(describe(ix)))

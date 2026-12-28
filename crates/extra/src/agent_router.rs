@@ -590,11 +590,11 @@ impl AgentRouter {
     }
 
     /// A 3x3 mark of small squares in the agent's color.
-    fn mark(color: Hsla) -> AnyElement {
+    fn mark(color: Hsla, cx: &App) -> AnyElement {
         div()
             .size(px(20.))
             .flex_none()
-            .rounded(px(5.))
+            .rounded(corner::md(cx) * (5. / 6.))
             .bg(color.opacity(0.14))
             .flex()
             .items_center()
@@ -603,7 +603,7 @@ impl AgentRouter {
                 h_flex().gap(px(1.5)).children((0..3).map(move |c| {
                     div()
                         .size(px(2.5))
-                        .rounded(px(0.5))
+                        .rounded(corner::hair(cx) / 2.)
                         .bg(color.opacity(if (r + c) % 2 == 0 { 1. } else { 0.45 }))
                 }))
             })))
@@ -677,7 +677,7 @@ impl AgentRouter {
                     .max_w_full()
                     .p(px(10.))
                     .gap(px(4.))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .bg(Self::card_fill(cx))
                     .shadow(look::surface::resting(cx))
                     .cursor_pointer()
@@ -791,14 +791,14 @@ impl AgentRouter {
                     .max_w_full()
                     .p(px(10.))
                     .gap(px(6.))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .bg(Self::card_fill(cx))
                     .shadow(look::surface::resting(cx))
                     .when(at, |d| d.focus_ring_style(window, cx))
                     .child(
                         h_flex()
                             .gap(px(8.))
-                            .child(Self::mark(theme.info))
+                            .child(Self::mark(theme.info, cx))
                             .child(
                                 v_flex()
                                     .flex_1()
@@ -949,7 +949,7 @@ impl AgentRouter {
             ))
             .p(px(10.))
             .gap(px(6.))
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .bg(if lit {
                 Self::card_fill(cx).blend(color.opacity(0.16))
             } else {
@@ -974,7 +974,7 @@ impl AgentRouter {
                 cx.notify();
             }))
             .child(
-                h_flex().gap(px(8.)).child(Self::mark(color)).child(
+                h_flex().gap(px(8.)).child(Self::mark(color, cx)).child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
@@ -1045,7 +1045,7 @@ impl AgentRouter {
                 v_flex()
                     .p(px(8.))
                     .gap(px(6.))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .bg(look::ink::wash(cx))
                     .child(
                         h_flex()

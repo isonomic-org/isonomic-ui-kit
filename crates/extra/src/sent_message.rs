@@ -510,7 +510,7 @@ impl Render for SentMessage {
                 .content(
                     BubbleContent::new()
                         .rounded(corner::xxl(cx))
-                        .rounded_br(cx.theme().radius_lg)
+                        .rounded_br(corner::container(cx))
                         .px(px(14.))
                         .py_2()
                         .text_message()

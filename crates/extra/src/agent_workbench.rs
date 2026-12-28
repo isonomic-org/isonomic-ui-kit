@@ -805,8 +805,8 @@ impl AgentWorkbench {
                     .py(px(8.))
                     .px(px(10.))
                     .rounded_tl(corner::sm(cx))
-                    .rounded_tr(cx.theme().radius_lg)
-                    .rounded_b(cx.theme().radius_lg)
+                    .rounded_tr(corner::container(cx))
+                    .rounded_b(corner::container(cx))
                     .child(
                         div()
                             .text_body()

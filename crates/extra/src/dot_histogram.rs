@@ -13,7 +13,6 @@ use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, look};
 use isonomic_ui::{
@@ -437,7 +436,7 @@ impl RenderOnce for DotHistogram {
                         div()
                             .w(px(2.))
                             .h(px(12.))
-                            .rounded_full_style(cx)
+                            .rounded_full()
                             .bg(ink.opacity(0.7)),
                     )
                     .child("Median")
@@ -460,7 +459,7 @@ impl RenderOnce for DotHistogram {
                 this.child(
                     h_flex()
                         .gap(px(6.))
-                        .child(div().size(px(8.)).rounded_full_style(cx).bg(danger))
+                        .child(div().size(px(8.)).rounded_full().bg(danger))
                         .child(self.limit_label.clone())
                         .child(
                             div()

@@ -570,7 +570,7 @@ impl PricingPlans {
             .min_w_0()
             .gap(px(12.))
             .p(px(14.))
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .bg(Self::card_fill(cx))
             .shadow(shadow)
             .child(

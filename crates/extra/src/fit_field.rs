@@ -695,7 +695,7 @@ impl RenderOnce for FitField {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded_full_style(cx)
+                        .rounded_full()
                         .border_2()
                         .border_color(ring),
                 )
@@ -829,7 +829,7 @@ impl RenderOnce for FitField {
                         .on_click(move |_, window, cx| {
                             set_picked(&state, Some(ix), &ids, &select, window, cx)
                         })
-                        .child(div().size(px(8.)).rounded_full_style(cx).bg(colors[ix]))
+                        .child(div().size(px(8.)).rounded_full().bg(colors[ix]))
                         .child(
                             v_flex()
                                 .flex_1()
@@ -882,23 +882,13 @@ impl RenderOnce for FitField {
             .children(self.thresholds.iter().enumerate().map(|(ix, one)| {
                 h_flex()
                     .gap(px(6.))
-                    .child(
-                        div()
-                            .size(px(8.))
-                            .rounded_full_style(cx)
-                            .bg(tier_color(Some(ix))),
-                    )
+                    .child(div().size(px(8.)).rounded_full().bg(tier_color(Some(ix))))
                     .child(format!("{} ({}+)", one.label, one.score.round()))
             }))
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(
-                        div()
-                            .size(px(8.))
-                            .rounded_full_style(cx)
-                            .bg(tier_color(None)),
-                    )
+                    .child(div().size(px(8.)).rounded_full().bg(tier_color(None)))
                     .child("Below"),
             )
             .child(div().ml_auto().child("Nearer the centre fits better"));

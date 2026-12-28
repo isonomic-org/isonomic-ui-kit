@@ -732,7 +732,7 @@ impl RenderOnce for RenewalClock {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded_full_style(cx)
+                        .rounded_full()
                         .border_2()
                         .border_color(ring_color),
                 )

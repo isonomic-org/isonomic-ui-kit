@@ -362,7 +362,7 @@ impl RenderOnce for RunWindow {
                 .bottom_0()
                 .left(isonomic_ui::relative(left))
                 .w(isonomic_ui::relative((right - left).max(0.)))
-                .rounded(cx.theme().radius_lg)
+                .rounded(corner::container(cx))
                 .overflow_hidden()
                 // A full-strength pink-to-red bar with a soft glow under it.
                 .bg(linear_gradient(
@@ -507,7 +507,7 @@ impl RenderOnce for RunWindow {
                     .bottom_0()
                     .left(isonomic_ui::relative(left))
                     .w(isonomic_ui::relative((right - left).max(0.)))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .focus_visible(|this| this.border_2().border_color(ink)),
             )
             .children(
@@ -556,7 +556,7 @@ impl RenderOnce for RunWindow {
                 .id(part("ruler"))
                 .relative()
                 .h(px(TRACK))
-                .rounded(cx.theme().radius_lg)
+                .rounded(corner::container(cx))
                 .bg(track)
                 .child(measure)
                 .children(ticks.iter().map(|at| {

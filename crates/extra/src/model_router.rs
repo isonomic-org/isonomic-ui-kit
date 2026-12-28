@@ -990,7 +990,7 @@ impl ModelRouter {
                 .min_h(px(40.))
                 .px(px(10.))
                 .gap(px(8.))
-                .rounded(cx.theme().radius_lg)
+                .rounded(corner::container(cx))
                 .bg(look::ink::wash(cx))
                 .child(
                     Switch::new(self.key("fallback-switch"))

@@ -382,7 +382,7 @@ impl Render for ToastQueue {
                     .items_start()
                     .gap_2()
                     .p_3()
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(look::corner::container(cx))
                     .bg(fill)
                     .shadow(shadow.clone())
                     .role(if toast.tone == Tone::Danger {
@@ -496,7 +496,7 @@ impl Render for ToastQueue {
                                 .w(px(width))
                                 .h(px(PEEK + 4.))
                                 .mt(px(-4.))
-                                .rounded_b(cx.theme().radius_lg)
+                                .rounded_b(look::corner::container(cx))
                                 .bg(fill)
                                 // A tucked edge only needs to lift off the
                                 // page, not float like the front notice.

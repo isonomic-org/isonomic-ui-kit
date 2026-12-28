@@ -1006,7 +1006,7 @@ impl RenderOnce for ReasoningSummary {
                 v_flex()
                     .gap_0p5()
                     .p_2p5()
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .bg(ink.opacity(0.04))
                     .child(div().text_label().text_color(ink).child(model.name.clone()))
                     .child(

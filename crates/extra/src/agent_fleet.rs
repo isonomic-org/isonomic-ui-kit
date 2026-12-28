@@ -782,7 +782,7 @@ impl AgentFleet {
             .pt(px(10.))
             .px(px(10.))
             .pb(px(8.))
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .shadow(if lift > 0.5 {
                 look::surface::resting_hover(cx)
             } else {
@@ -1116,7 +1116,7 @@ impl AgentFleet {
             .mt(px(6. - 4. * (1. - shown)))
             .gap(px(2.))
             .p(px(6.))
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .bg(theme.popover)
             .shadow(look::surface::floating(cx))
             .opacity(shown)
@@ -1362,7 +1362,7 @@ impl Render for AgentFleet {
                 div()
                     .py(px(28.))
                     .px(px(12.))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .border_1()
                     .border_color(look::ink::hairline(cx))
                     .text_center()

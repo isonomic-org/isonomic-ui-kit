@@ -456,7 +456,7 @@ impl AppDirectory {
             ))
             .min_w_0()
             .p(px(12.))
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .bg(Self::card_fill(cx))
             .shadow(look::mix_shadows(
                 &look::surface::resting(cx),
@@ -534,7 +534,7 @@ impl AppDirectory {
             .id(self.key("discover"))
             .flex_1()
             .p(px(12.))
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .bg(fill)
             .shadow(look::surface::resting(cx))
             .child(

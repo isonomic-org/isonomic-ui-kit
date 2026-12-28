@@ -525,7 +525,7 @@ impl Ctx<'_> {
             .flex_col()
             .gap_2()
             .p_2p5()
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .border_1()
             .border_color(if is_selected {
                 paint.accent

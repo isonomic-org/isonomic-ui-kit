@@ -374,7 +374,7 @@ fn node(
         .gap_2p5()
         .px_3()
         .py(px(10.))
-        .rounded(cx.theme().radius_lg)
+        .rounded(corner::container(cx))
         .aria_label(describe(branch))
         .children(number.map(|n| {
             div()

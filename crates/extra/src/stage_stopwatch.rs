@@ -762,7 +762,7 @@ impl RenderOnce for StageStopwatch {
         let ring = focus.is_focused(window) && window.last_input_was_keyboard();
         let dial = div()
             .id(part("dial"))
-            .rounded_full_style(cx)
+            .rounded_full()
             .when(ring, |this| this.focus_ring_style(window, cx))
             .test_support()
             .track_focus(&focus)

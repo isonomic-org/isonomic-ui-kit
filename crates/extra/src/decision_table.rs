@@ -906,7 +906,7 @@ impl DecisionTable {
             .mb(px(10.))
             .p(px(12.))
             .gap(px(6.))
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .bg(Self::card_fill(cx))
             .shadow(look::surface::floating(cx))
             .text_size(px(12.))
@@ -1321,7 +1321,7 @@ impl Render for DecisionTable {
             .child(
                 div()
                     .id(self.key("frame"))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .border_1()
                     .border_color(look::ink::hairline(cx))
                     .overflow_x_scroll()

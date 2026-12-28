@@ -1240,7 +1240,7 @@ impl DeepResearchProgress {
                     .pr(px(10.))
                     .pb(px(10.))
                     .pl(px(12.))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .map(|this| match status {
                         SectionStatus::Queued if !writing => this.shadow(vec![BoxShadow {
                             color: look::ink::hairline(cx),

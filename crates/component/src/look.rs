@@ -503,10 +503,20 @@ pub mod surface {
 /// | [`xl`] | 2 | 12px |
 /// | [`xxl`] | 8/3 | 16px |
 /// | [`full`] | a circle or a pill | |
+/// | [`container`] | [`crate::Theme::radius_lg`], or 0 | 10px |
 ///
-/// Containers take [`crate::Theme::radius_lg`]; the larger surface tiers are
-/// [`crate::Theme::radius_2xl`] and up. A corner that must match a size, such
-/// as half a bar's height, is computed from that size instead.
+/// Containers (cards, popovers, panels) take [`container`]: the theme's own
+/// large radius, which a theme sets on its own and so does not scale with
+/// `radius`, but which is squared with the rest when `radius` is 0. The larger
+/// surface tiers are [`crate::Theme::radius_2xl`] and up. A corner that must
+/// match a size, such as half a bar's height, is computed from that size
+/// instead.
+///
+/// These steps are not the theme's `RadiusTokens`, which share some names:
+/// the token `sm` is half the radius (3px) and the token `lg` is
+/// `radius_lg` (10px), where [`sm`] here is 4px and [`lg`] 8px. The tokens
+/// describe a theme file; this scale is for drawing parts. The token `lg`'s
+/// counterpart here is [`container`].
 pub mod corner {
     use gpui::{App, Pixels};
 
@@ -549,6 +559,17 @@ pub mod corner {
     /// A large card or a sheet: 16px.
     pub fn xxl(cx: &App) -> Pixels {
         base(cx) * 8. / 3.
+    }
+
+    /// A container: a card, a popover, a panel. The theme's
+    /// [`crate::Theme::radius_lg`] (10px by default), or square when the
+    /// theme's radius is 0.
+    pub fn container(cx: &App) -> Pixels {
+        if base(cx) == gpui::px(0.) {
+            gpui::px(0.)
+        } else {
+            cx.theme().radius_lg
+        }
     }
 
     /// As round as the shape allows: a circle or a pill. Square when the
@@ -955,6 +976,7 @@ mod tests {
                 ]
             };
             assert_eq!(cx.theme().radius, px(6.));
+            assert_eq!(corner::container(cx), cx.theme().radius_lg);
             assert_eq!(
                 steps(cx),
                 [1., 2., 4., 6., 8., 12., 16.].map(px),
@@ -967,6 +989,11 @@ mod tests {
             crate::Theme::global_mut(cx).radius = px(0.);
             assert!(steps(cx).iter().all(|r| *r == px(0.)));
             assert_eq!(corner::full(cx), px(0.), "a square theme squares pills too");
+            assert_eq!(
+                corner::container(cx),
+                px(0.),
+                "a square theme squares containers too"
+            );
         });
     }
 }

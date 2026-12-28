@@ -257,7 +257,11 @@ impl RenderOnce for UsageSummary {
                         .w_full()
                         .flex_none()
                         .h(relative(share_of(m) as f32))
-                        .rounded(px(if dense { 2. } else { 5. }))
+                        .rounded(if dense {
+                            corner::xs(cx)
+                        } else {
+                            corner::md(cx) * (5. / 6.)
+                        })
                         .overflow_hidden()
                         .bg(colors[m])
                         .when(today, |this| {

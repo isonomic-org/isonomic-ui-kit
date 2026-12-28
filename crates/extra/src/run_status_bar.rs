@@ -395,7 +395,7 @@ impl Styled for RunStatusBar {
 impl RenderOnce for RunStatusBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let corner_sm = corner::sm(cx);
-        let corner_radius_lg = cx.theme().radius_lg;
+        let corner_container = corner::container(cx);
         let status = self.status;
         let working = status == RunStatus::Running;
         // The clock ticks only while there is something to count or turn.
@@ -521,7 +521,7 @@ impl RenderOnce for RunStatusBar {
             .pl_3()
             .pr_1p5()
             .py_1p5()
-            .rounded(corner_radius_lg)
+            .rounded(corner_container)
             .border_1()
             .border_color(edge)
             .bg(fill)

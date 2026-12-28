@@ -414,7 +414,7 @@ fn meter(heights: Vec<f32>, color: Hsla) -> impl IntoElement {
 impl RenderOnce for VoiceSession {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let corner_full = corner::full(cx);
-        let corner_radius_lg = cx.theme().radius_lg;
+        let corner_container = corner::container(cx);
         let numbered = |name: &'static str, ix: usize| {
             ElementId::NamedChild(self.id.clone().into(), format!("{name}-{ix}").into())
         };
@@ -474,7 +474,7 @@ impl RenderOnce for VoiceSession {
                 .gap_2()
                 .px_3()
                 .py_2()
-                .rounded(corner_radius_lg)
+                .rounded(corner_container)
                 .bg(warning.opacity(0.12))
                 .text_color(warning)
                 .child(Icon::new(CatalogIcon::VoiceActivate).size(px(16.)))

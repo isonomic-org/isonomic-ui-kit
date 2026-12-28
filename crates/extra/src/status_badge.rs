@@ -246,7 +246,11 @@ impl RenderOnce for StatusBadge {
                     this.rounded(corner::sm(cx))
                 } else {
                     // A soft rectangle rather than a pill.
-                    this.rounded(px(if medium { 6. } else { 5. }))
+                    this.rounded(if medium {
+                        corner::md(cx)
+                    } else {
+                        corner::md(cx) * (5. / 6.)
+                    })
                 }
             })
             .bg(bg)

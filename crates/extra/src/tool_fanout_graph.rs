@@ -749,7 +749,7 @@ impl RenderOnce for ToolFanoutGraph {
                                 .h(px(NODE_H))
                                 .gap_2()
                                 .px_2()
-                                .rounded(cx.theme().radius_lg)
+                                .rounded(corner::container(cx))
                                 .bg(surface)
                                 .border_1()
                                 .border_color(look::mix(

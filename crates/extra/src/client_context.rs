@@ -679,7 +679,7 @@ impl ClientContext {
                             .justify_center()
                             .flex_none()
                             .size(px(36.))
-                            .rounded(cx.theme().radius_lg)
+                            .rounded(corner::container(cx))
                             .bg(self.client.color)
                             .text_size(px(18.))
                             .font_weight(FontWeight::MEDIUM)
@@ -879,7 +879,7 @@ impl ClientContext {
                     .flex_1()
                     .gap(px(8.))
                     .p(px(16.))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .bg(fill)
                     .shadow(look::mix_shadows(
                         &look::surface::resting(cx),
@@ -1316,7 +1316,7 @@ impl ClientContext {
                                     this.add_note(window, cx);
                                 }
                             }))
-                            .rounded(cx.theme().radius_lg)
+                            .rounded(corner::container(cx))
                             .bg(Self::card_fill(cx))
                             .shadow(look::surface::resting(cx))
                             .child(

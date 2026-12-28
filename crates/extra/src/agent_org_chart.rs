@@ -822,7 +822,7 @@ impl AgentOrgChart {
                 .h(px(TOP_H))
                 .px(px(10.))
                 .gap(px(9.))
-                .rounded(cx.theme().radius_lg)
+                .rounded(corner::container(cx))
                 .bg(surface)
                 .shadow(look::surface::resting(cx))
                 .when(!asks.is_empty(), |this| {
@@ -978,7 +978,7 @@ impl AgentOrgChart {
             .h(px(CARD_H))
             .flex()
             .flex_col()
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::container(cx))
             .bg(tray)
             .shadow(if on {
                 look::surface::resting_hover(cx)

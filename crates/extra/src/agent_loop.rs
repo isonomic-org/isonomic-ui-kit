@@ -1333,7 +1333,7 @@ impl RenderOnce for AgentLoop {
                         })
                         .gap_1()
                         .p_1()
-                        .rounded(cx.theme().radius_lg)
+                        .rounded(corner::container(cx))
                         .border_1()
                         .border_color(if open == Some(Target::Artifact(n)) || ring {
                             blue

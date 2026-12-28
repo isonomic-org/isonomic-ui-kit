@@ -13,7 +13,6 @@ use std::{cell::Cell, f32::consts::TAU, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
-use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, rolling_number::group_thousands,
@@ -593,7 +592,7 @@ impl RenderOnce for MirroredDotStrips {
         let key = |color: Hsla, arrow: &'static str, name: SharedString| {
             h_flex()
                 .gap(px(6.))
-                .child(div().size(px(8.)).rounded_full_style(cx).bg(color))
+                .child(div().size(px(8.)).rounded_full().bg(color))
                 .child(format!("{arrow} {name}"))
         };
         let legend = h_flex()

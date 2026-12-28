@@ -316,11 +316,11 @@ pub fn handoff_words(
 }
 
 /// A small word beside a lane's name.
-fn lane_tag(words: &'static str, color: Hsla, fill: Hsla) -> Div {
+fn lane_tag(words: &'static str, color: Hsla, fill: Hsla, cx: &App) -> Div {
     div()
         .flex_none()
         .px_1()
-        .rounded(px(4.))
+        .rounded(corner::sm(cx))
         .bg(fill)
         .text_color(color)
         .text_eyebrow()
@@ -623,6 +623,7 @@ impl RenderOnce for AgentTimelineLanes {
                                                     "Needs you",
                                                     warn,
                                                     warn.opacity(0.13),
+                                                    cx,
                                                 ))
                                             })
                                             .when(!waiting(lane_id) && !working(lane_id), |this| {
@@ -630,6 +631,7 @@ impl RenderOnce for AgentTimelineLanes {
                                                     "Idle",
                                                     quiet,
                                                     look::ink::wash_strong(cx),
+                                                    cx,
                                                 ))
                                             }),
                                     )

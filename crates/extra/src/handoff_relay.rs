@@ -529,7 +529,7 @@ impl RenderOnce for HandoffRelay {
                     .items_center()
                     .justify_center()
                     .size(px(38.))
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::container(cx))
                     .border_1()
                     .border_color(if current { info.opacity(0.5) } else { line })
                     .bg(if current { fill } else { chip.opacity(0.5) })
