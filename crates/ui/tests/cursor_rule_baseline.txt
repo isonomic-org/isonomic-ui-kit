@@ -5,10 +5,10 @@ cursor 3 base/src/alert_dialog.rs::render  # trigger, cancel and action wrappers
 cursor 1 base/src/date_field.rs::render  # a press on the field's frame focuses it; the field keeps the text cursor
 cursor 2 base/src/dialog.rs::render  # trigger and close wrappers: the control passed in draws the cursor and states
 cursor 1 base/src/event.rs::on_double_click  # the generic double-click helper; its callers set the cursor
-cursor 1 base/src/input/base/element.rs::layout_fold_icons  # open: the code editor's fold chevron shows the arrow, as editor gutters do; decide with design
+cursor 1 base/src/input/base/element/render_view.rs::layout_fold_icons  # open: the code editor's fold chevron shows the arrow, as editor gutters do; decide with design
 cursor 2 base/src/number_input.rs::render  # the step buttons are Buttons, built in an Option closure the scan cannot follow
-cursor 1 base/src/slider.rs::render  # open: a press on the track jumps the thumb but shows the arrow; the thumb shows the hand
-cursor 1 base/src/text/node.rs::render_list_item_row  # the task checkbox is a Checkbox, built in a match the scan cannot follow
+cursor 1 base/src/slider/render.rs::render  # open: a press on the track jumps the thumb but shows the arrow; the thumb shows the hand
+cursor 1 base/src/text/node/render_view_2.rs::render_list_item_row  # the task checkbox is a Checkbox, built in a match the scan cannot follow
 cursor 1 base/src/time_field.rs::render  # a press on the field's frame focuses it; the field keeps the text cursor
 cursor 1 component/src/app_bar.rs::into_button  # a Button, rebound through a match
 cursor 1 component/src/app_bar.rs::into_menu_item  # a PopupMenuItem, rebound through a match
@@ -18,21 +18,21 @@ cursor 1 component/src/button/call_to_action.rs::on_click  # forwarded to the Bu
 cursor 1 component/src/button/toggle.rs::render  # the group's items are Toggles
 cursor 1 component/src/carousel/carousel.rs::render  # a press on the carousel region takes focus; its controls carry the hand
 cursor 1 component/src/checkbox.rs::render  # the press only keeps focus where it was; the base Checkbox sets the hand
-cursor 1 component/src/combobox.rs::render  # the clear control is a Button
-cursor 1 component/src/dialog/dialog.rs::render  # the dialog's trigger is a Button
+cursor 1 component/src/combobox/render.rs::render  # the clear control is a Button
+cursor 1 component/src/dialog/dialog/render_trigger.rs::render  # the dialog's trigger is a Button
 cursor 1 component/src/dialog/footer.rs::render  # the action wrapper: the control passed in draws the cursor and states
-cursor 2 component/src/diff/mod.rs::code_line  # found when the check began reading past test-module declarations; decide with design
-cursor 1 component/src/diff/mod.rs::render_gutter  # found when the check began reading past test-module declarations; decide with design
+cursor 2 component/src/diff/layout.rs::code_line  # found when the check began reading past test-module declarations; decide with design
+cursor 1 component/src/diff/render_3.rs::render_gutter  # found when the check began reading past test-module declarations; decide with design
 cursor 1 component/src/input/group.rs::on_click  # forwards to the group's Button
 cursor 1 component/src/input/group.rs::render  # a press on an input group's frame focuses the field, which keeps the text cursor
 cursor 2 component/src/radio.rs::render  # the press only keeps focus where it was (the base Radio sets the hand), and the group items are Radios
 cursor 1 component/src/sidebar/mod.rs::render  # the toggle is a Button
 cursor 1 component/src/stepper/stepper.rs::render  # the items are StepperItems, which set the hand
-cursor 1 component/src/tab/tab.rs::render  # the base Tab sets the hand
+cursor 1 component/src/tab/tab/render.rs::render  # the base Tab sets the hand
 cursor 3 component/src/title_bar.rs::render  # window controls and the drag area: the title bar answers hover and press, and keeps the system arrow
 cursor 1 component/src/tooltip.rs::managed_tooltip_with_focus  # a press on the trigger hides its tooltip; the trigger sets its own cursor
-cursor 1 extra/src/agent_fleet.rs::render  # a press on the background closes the open window
-cursor 1 extra/src/agent_fleet.rs::render_window  # the press only stops propagation, so the background does not close the window
+cursor 1 extra/src/agent_fleet/render_window.rs::render  # a press on the background closes the open window
+cursor 1 extra/src/agent_fleet/render_window.rs::render_window  # the press only stops propagation, so the background does not close the window
 cursor 1 extra/src/card.rs::render  # a Pressable inside the surface helper, which sets the hand
 cursor 1 extra/src/comments_panel.rs::render  # the run control is a Button, built in a match the scan cannot follow
 cursor 1 extra/src/onboarding_frame.rs::drags_window  # the press only starts a window move from the sidebar or header strip; a drag area shows the arrow

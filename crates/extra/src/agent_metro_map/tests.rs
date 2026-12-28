@@ -1,0 +1,82 @@
+use super::*;
+
+fn map() -> (Vec<MetroStation>, Vec<MetroLine>) {
+    (
+        vec![
+            MetroStation::new("brief", "Brief", 0, 1),
+            MetroStation::new("split", "Split", 1, 1),
+            MetroStation::new("code", "Code", 2, 0),
+            MetroStation::new("notes", "Notes", 2, 2),
+            MetroStation::new("review", "Review", 3, 1),
+            MetroStation::new("review", "Again", 4, 1),
+        ],
+        vec![
+            MetroLine::new("lead", "Lead", ["brief", "split", "review"]).at("review"),
+            MetroLine::new("coder", "Coder", ["split", "code", "nowhere", "review"]).at("missing"),
+            MetroLine::new("writer", "Writer", ["split", "notes", "review"])
+                .status(LineStatus::Done),
+            MetroLine::new("idle", "Idle", ["brief"]).status(LineStatus::Idle),
+            MetroLine::new("lead", "Twice", ["brief"]),
+        ],
+    )
+}
+
+#[test]
+fn cleaning_drops_repeats_and_unknown_stops() {
+    let (stations, lines) = map();
+    let (kept, routes) = clean(&stations, &lines);
+    assert_eq!(kept.len(), 5);
+    assert_eq!(routes.len(), 4);
+    assert_eq!(routes[0].at, Some(2));
+    assert_eq!(routes[1].stops, vec![1, 2, 4]);
+    assert_eq!(routes[1].at, Some(0));
+    assert_eq!(routes[2].at, Some(2));
+    assert_eq!(routes[3].at, None);
+}
+
+#[test]
+fn paths_bend_at_45_degrees_and_shared_legs_run_apart() {
+    assert_eq!(octilinear((0., 0.), (100., 0.)), vec![(0., 0.), (100., 0.)]);
+    let bend = octilinear((0., 0.), (100., 40.));
+    assert_eq!(bend, vec![(0., 0.), (30., 0.), (70., 40.), (100., 40.)]);
+    let moved = offset(&[(0., 0.), (10., 0.)], 5.);
+    assert_eq!(moved, vec![(0., 5.), (10., 5.)]);
+
+    let (stations, lines) = map();
+    let (kept, routes) = clean(&stations, &lines);
+    let geometry = lay_out(&kept, &routes, 900.);
+    assert_eq!(geometry.legs.len(), 2 + 2 + 2);
+    let pair = [
+        MetroLine::new("a", "A", ["brief", "split"]),
+        MetroLine::new("b", "B", ["split", "brief"]),
+    ];
+    let (kept2, routes2) = clean(&kept, &pair);
+    let side = lay_out(&kept2, &routes2, 900.);
+    let (a, b) = (&side.legs[0].points, &side.legs[1].points);
+    assert_eq!((a[0].1 - b[1].1).abs(), SPREAD);
+    // Every station has a name that doesn't overlap another.
+    for (i, a) in geometry.labels.iter().enumerate() {
+        for b in &geometry.labels[i + 1..] {
+            let apart = a.left + a.width <= b.left
+                || b.left + b.width <= a.left
+                || a.top + LABEL_H <= b.top
+                || b.top + LABEL_H <= a.top;
+            assert!(apart);
+        }
+    }
+}
+
+#[test]
+fn keys_walk_to_the_nearest_station() {
+    let points = [(0., 50.), (100., 50.), (200., 0.), (200., 100.)];
+    assert_eq!(step(0, "right", &points), Some(1));
+    assert_eq!(step(1, "up", &points), Some(2));
+    assert_eq!(step(1, "down", &points), Some(3));
+    assert_eq!(step(0, "left", &points), None);
+    assert_eq!(step(2, "home", &points), Some(0));
+    assert_eq!(step(0, "end", &points), Some(3));
+    assert_eq!(
+        join_and(&["A".into(), "B".into(), "C".into()]),
+        "A, B and C"
+    );
+}
