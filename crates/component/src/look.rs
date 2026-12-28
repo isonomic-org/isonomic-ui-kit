@@ -671,13 +671,6 @@ pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
     } else {
         (to.h, to.s, to.l)
     };
-    // A grey end (white, black) has no hue of its own: it takes the other
-    // end's hue and saturation, so tinting toward white stays the same colour.
-    let (fh, fs, th, ts) = match (fs == 0., ts == 0.) {
-        (true, false) => (th, ts, th, ts),
-        (false, true) => (fh, fs, fh, fs),
-        _ => (fh, fs, th, ts),
-    };
     hsla(
         fh + (th - fh) * t,
         fs + (ts - fs) * t,
@@ -811,16 +804,6 @@ mod tests {
         let half = mix(clear, blue, 0.5);
         assert_eq!(half.h, blue.h);
         assert!((half.a - 0.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn a_fade_toward_white_keeps_the_hue() {
-        let blue = hsla(0.6, 0.8, 0.5, 1.);
-        let white = hsla(0., 0., 1., 1.);
-        assert_eq!(mix(blue, white, 0.4).h, blue.h);
-        assert_eq!(mix(white, blue, 0.4).h, blue.h);
-        assert_eq!(mix(blue, white, 0.4).s, blue.s);
-        assert!((mix(blue, white, 0.5).l - 0.75).abs() < 1e-6);
     }
 
     #[test]

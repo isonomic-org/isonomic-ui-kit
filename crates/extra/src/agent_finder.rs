@@ -32,7 +32,6 @@ use isonomic_ui::{
     ParentElement as _, Pixels, Render, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Subscription, TestSupportExt as _, Toggled, Window, canvas, div,
     linear_color_stop, linear_gradient, percentage, prelude::FluentBuilder as _, px, relative,
-    white,
 };
 
 use crate::common::{KeyStopExt as _, ease, ease_out, focus_ring_shadow, over, pixel_mark};
@@ -374,11 +373,21 @@ pub struct AgentFinder {
     width: Rc<Cell<Pixels>>,
 }
 
+/// `color` lightened `t` of the way to white, keeping its hue and
+/// saturation, so a pale folder stays blue rather than drifting through
+/// green or teal on its way to white.
+fn pale(color: Hsla, t: f32) -> Hsla {
+    Hsla {
+        l: color.l + (1. - color.l) * t,
+        ..color
+    }
+}
+
 /// A folder: a tab behind, a body and a flap, with its agent's mark on it.
 fn folder_art(size: f32, name: Option<&str>, cx: &App) -> impl IntoElement {
     // Folders are blue, whatever the theme's info colour is.
-    let blue = look::mix(cx.theme().blue, white(), 0.42);
-    let deep = look::mix(cx.theme().blue, white(), 0.18);
+    let blue = pale(cx.theme().blue, 0.42);
+    let deep = pale(cx.theme().blue, 0.18);
     let unit = size / 64.;
     div()
         .relative()
@@ -418,7 +427,7 @@ fn folder_art(size: f32, name: Option<&str>, cx: &App) -> impl IntoElement {
                 .rounded(px(5. * unit))
                 .bg(linear_gradient(
                     180.,
-                    linear_color_stop(look::mix(blue, white(), 0.18), 0.),
+                    linear_color_stop(pale(blue, 0.18), 0.),
                     linear_color_stop(blue, 1.),
                 ))
                 .when_some(name.filter(|_| size >= 32.), |this, name| {
