@@ -24,7 +24,8 @@ use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::base::{Easing, MotionReveal, Presence, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Rope, Sizable as _, StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Rope, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     copy_button::CopyButton,
     h_flex,
@@ -839,6 +840,7 @@ impl RenderOnce for ToolCallCard {
             cx,
         );
         let wash = look::ink::wash(cx);
+        let held = look::ink::wash_strong(cx);
         let ok = theme_success;
         let brand = theme_info;
         let glyph: AnyElement = match status {
@@ -915,6 +917,8 @@ impl RenderOnce for ToolCallCard {
             .line_height(px(20.))
             .rounded(cx.theme().radius)
             .bg(look::mix(wash.opacity(0.), wash.opacity(0.6), lit))
+            // The eased hover wash above, and a firmer one while held.
+            .active(move |style| style.bg(held))
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .when(asks, |this| this.items_start())
             .child(mark)
@@ -1410,6 +1414,7 @@ impl RenderOnce for ToolCallGroup {
             .h(px(32.))
             .pr_1()
             .rounded(radius)
+            .press_tint(cx)
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .child(
                 // The tools overlap like a hand of cards: raised tiles, each
