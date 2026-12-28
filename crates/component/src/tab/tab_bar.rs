@@ -125,6 +125,15 @@ impl TabBar {
         self
     }
 
+    /// Outline tabs whose selected tab is filled grey and keeps the quiet
+    /// edge, with no dark ring. All children inherit the variant.
+    pub fn outline_filled(mut self) -> Self {
+        self.variant = TabVariant::Outline;
+        self.outlined = true;
+        self.window = false;
+        self
+    }
+
     /// Segmented tabs drawn as an outlined bar on the page colour, with the
     /// selected tab filled grey. All children inherit the variant.
     pub fn segmented_outlined(mut self) -> Self {

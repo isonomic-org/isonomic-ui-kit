@@ -1,24 +1,23 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Rate limit scheduler: queued calls laid out against the limits they share.
+//! Rate limit scheduler: a forecast of token use against a per-minute limit, over the day's runs.
 //!
-//! Each limit is a budget of calls per window, with what's used so far and
-//! when the window resets. Queued calls spend a budget in priority order;
-//! a call that doesn't fit waits for the next window. The scheduler shows
-//! when each call will go, on a timeline and in a list, and lets the owner
-//! pause a limit, reorder the queue or drop a call. It works the timing out
-//! but never runs anything.
+//! [`RateLimitScheduler`] draws what has been used so far, the forecast for
+//! every planned run after now, the picked run on its own and the limit,
+//! with a callout at the peak. Under the chart each run is a row with a bar
+//! for when it goes, and Spread out moves runs that haven't started so
+//! their peaks don't stack up. It works the timing out but never runs
+//! anything.
 //!
-//! A limit can instead be a refilling bucket: it holds up to its limit and
-//! gains a steady trickle back every second, so a call waits only until
-//! enough has dripped in. A call that was turned away carries a retry
-//! countdown, drawn as a draining bar under its name, with Retry now.
+//! Keyboard: the chart is a Tab stop where Left and Right move a cursor by
+//! half an hour; each run is a Tab stop where Enter picks it and Left and
+//! Right move a picked run half an hour. Escape clears the cursor, then
+//! the pick.
 //!
-//! Keyboard: each queued call is a Tab stop. Alt with Up or Down moves it,
-//! Delete drops it, and R retries a waiting retry now.
-//!
-//! [`RateLimitCard`] is the compact card for the same limits: each one a
+//! The module also keeps the call queue model: [`RateLimit`] budgets,
+//! [`QueuedCall`]s and [`schedule`], which works out when each call goes.
+//! [`RateLimitCard`] is the compact card for those limits: each one a
 //! striped level with what is left and when it resets, and a throttled
 //! block with the retry countdown and the calls waiting.
 
@@ -30,21 +29,21 @@ pub use buckets::{
 
 use std::rc::Rc;
 
-use isonomic_ui::base::{Transition, transition};
+use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
-    ThemeStyled as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
+    button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, PathBuilder, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, fill, point,
+    prelude::FluentBuilder as _, px, relative, size,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, Tone, dashed_line, resting_shadow, smooth_through};
 
 /// A budget of calls per window, shared by everything that uses it.
 #[derive(Debug, Clone, PartialEq)]
@@ -313,88 +312,279 @@ pub fn wait_words(secs: u32) -> String {
     }
 }
 
-type PauseHandler = Rc<dyn Fn(&SharedString, bool, &mut Window, &mut App)>;
-type MoveHandler = Rc<dyn Fn(&SharedString, bool, &mut Window, &mut App)>;
-type DropHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
-type RetryHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
+/// A run planned on the day, drawn as its token use over time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduledRun {
+    /// Identifies the run.
+    pub id: SharedString,
+    /// What it is, such as "Lead research".
+    pub name: SharedString,
+    /// When it starts, in minutes after midnight. May pass midnight.
+    pub start: u32,
+    /// How long it lasts, in minutes.
+    pub length: u32,
+    /// Its busiest rate, in thousands of tokens a minute.
+    pub peak_k: u32,
+    /// Whether it is already going.
+    pub running: bool,
+}
 
-/// Limits, the calls queued against them and when each will go.
+impl ScheduledRun {
+    /// Create a run.
+    pub fn new(
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        start: u32,
+        length: u32,
+        peak_k: u32,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            start,
+            length: length.max(10),
+            peak_k,
+            running: false,
+        }
+    }
+
+    /// Mark the run as already going.
+    pub fn running(mut self, running: bool) -> Self {
+        self.running = running;
+        self
+    }
+
+    /// Its rate at a minute, in thousands of tokens a minute: a quick climb
+    /// to its peak, then a long tail.
+    pub fn rate_at(&self, minute: f32) -> f32 {
+        let t = minute - self.start as f32;
+        let length = self.length as f32;
+        if t < 0. || t > length {
+            return 0.;
+        }
+        let rise = (length * 0.15).max(10.);
+        if t < rise {
+            self.peak_k as f32 * (1. - (std::f32::consts::PI * t / rise).cos()) / 2.
+        } else {
+            self.peak_k as f32 * (-(t - rise) / (length * 0.22)).exp()
+        }
+    }
+
+    /// Every token it spends, in thousands.
+    pub fn tokens_k(&self) -> f32 {
+        (self.start..self.start + self.length)
+            .map(|m| self.rate_at(m as f32 + 0.5))
+            .sum()
+    }
+}
+
+/// The combined rate of all runs at a minute, in thousands of tokens a minute.
+pub fn rate_at(runs: &[ScheduledRun], minute: f32) -> f32 {
+    runs.iter().map(|run| run.rate_at(minute)).sum()
+}
+
+/// The busiest minute from `from` to `to` and its rate.
+pub fn peak(runs: &[ScheduledRun], from: u32, to: u32) -> (u32, f32) {
+    (from..=to)
+        .map(|m| (m, rate_at(runs, m as f32)))
+        .fold(
+            (from, 0.),
+            |best, now| if now.1 > best.1 { now } else { best },
+        )
+}
+
+/// Move runs that haven't started so the combined rate stays under most of
+/// the limit: each, in start order, goes to the first half hour from its
+/// start, before `to`, where the peak so far stays below 80% of `limit_k`,
+/// or else wherever the peak is lowest. Running runs stay put.
+pub fn spread_out(runs: &[ScheduledRun], limit_k: u32, to: u32) -> Vec<ScheduledRun> {
+    let mut order: Vec<usize> = (0..runs.len()).collect();
+    order.sort_by_key(|&ix| (!runs[ix].running, runs[ix].start));
+    let mut placed: Vec<ScheduledRun> = Vec::new();
+    let mut out = runs.to_vec();
+    let target = limit_k as f32 * 0.8;
+    for ix in order {
+        let run = &runs[ix];
+        if run.running {
+            placed.push(run.clone());
+            continue;
+        }
+        let last = to.saturating_sub(run.length / 2).max(run.start);
+        let mut best = (run.start, f32::MAX);
+        let mut start = run.start;
+        while start <= last {
+            let mut trial = placed.clone();
+            let mut moved = run.clone();
+            moved.start = start;
+            trial.push(moved);
+            let (_, high) = peak(&trial, start, start + run.length);
+            if high <= target {
+                best = (start, high);
+                break;
+            }
+            if high < best.1 {
+                best = (start, high);
+            }
+            start += 30;
+        }
+        out[ix].start = best.0;
+        placed.push(out[ix].clone());
+    }
+    out
+}
+
+/// Write minutes after midnight as a clock time: "16:24".
+pub fn clock(minute: u32) -> String {
+    let minute = minute % (24 * 60);
+    format!("{:02}:{:02}", minute / 60, minute % 60)
+}
+
+/// Write thousands of tokens briefly: "91k", "41M".
+pub fn tokens_words(k: f32) -> String {
+    if k >= 1000. {
+        let m = k / 1000.;
+        if m >= 10. {
+            format!("{m:.0}M")
+        } else {
+            format!("{m:.1}M")
+        }
+    } else {
+        format!("{:.0}k", k)
+    }
+}
+
+type PickHandler = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
+type ShiftHandler = Rc<dyn Fn(&SharedString, u32, &mut Window, &mut App)>;
+type SpreadHandler = Rc<dyn Fn(Vec<ScheduledRun>, &mut Window, &mut App)>;
+type AddHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A forecast of token use against a per-minute limit, over the day's runs.
+///
+/// The chart shows what has been used so far, the forecast for every run
+/// after now, the picked run on its own, and the limit. Under it each run
+/// is a row with a bar for when it goes. Spread out moves runs so their
+/// peaks don't stack up.
+///
+/// Keyboard: the chart is a Tab stop where Left and Right move a cursor by
+/// half an hour and Escape clears it. Each run is a Tab stop; Enter picks
+/// it, Left and Right move a picked run half an hour, and Escape unpicks.
 #[derive(IntoElement)]
 pub struct RateLimitScheduler {
     id: ElementId,
     style: StyleRefinement,
     title: SharedString,
-    limits: Vec<RateLimit>,
-    calls: Vec<QueuedCall>,
-    horizon_secs: u32,
-    on_pause: Option<PauseHandler>,
-    on_move: Option<MoveHandler>,
-    on_drop: Option<DropHandler>,
-    on_retry_now: Option<RetryHandler>,
+    limit_k: u32,
+    runs: Vec<ScheduledRun>,
+    from: u32,
+    to: u32,
+    now: u32,
+    history: Vec<(u32, u32)>,
+    markers: Vec<(u32, SharedString)>,
+    picked: Option<SharedString>,
+    pace: Option<i32>,
+    on_pick: Option<PickHandler>,
+    on_shift: Option<ShiftHandler>,
+    on_spread: Option<SpreadHandler>,
+    on_add: Option<AddHandler>,
 }
 
 impl RateLimitScheduler {
-    /// Create a scheduler for these limits and calls, in queue order.
-    pub fn new(id: impl Into<ElementId>, limits: Vec<RateLimit>, calls: Vec<QueuedCall>) -> Self {
+    /// Create a forecast for runs against a limit, in thousands of tokens a minute.
+    pub fn new(id: impl Into<ElementId>, limit_k: u32, runs: Vec<ScheduledRun>) -> Self {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
-            title: "Queued calls".into(),
-            limits,
-            calls,
-            horizon_secs: 180,
-            on_pause: None,
-            on_move: None,
-            on_drop: None,
-            on_retry_now: None,
+            title: "Rate limit".into(),
+            limit_k: limit_k.max(1),
+            runs,
+            from: 6 * 60,
+            to: 29 * 60,
+            now: 6 * 60,
+            history: Vec::new(),
+            markers: Vec::new(),
+            picked: None,
+            pace: None,
+            on_pick: None,
+            on_shift: None,
+            on_spread: None,
+            on_add: None,
         }
     }
 
-    /// Offer Retry now on calls counting down to a retry, run when pressed.
-    pub fn on_retry_now(
-        mut self,
-        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_retry_now = Some(Rc::new(handler));
-        self
-    }
-
-    /// Set the heading.
+    /// Set the heading. "Rate limit" by default.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = title.into();
         self
     }
 
-    /// How far ahead the timeline reaches, in seconds. Three minutes by default.
-    pub fn horizon(mut self, secs: u32) -> Self {
-        self.horizon_secs = secs.max(30);
+    /// The stretch of time shown, in minutes after midnight; `to` may pass
+    /// midnight. 06:00 to 05:00 the next day by default.
+    pub fn span(mut self, from: u32, to: u32) -> Self {
+        self.from = from;
+        self.to = to.max(from + 60);
         self
     }
 
-    /// Run when a limit is paused (`true`) or resumed.
-    pub fn on_pause(
-        mut self,
-        handler: impl Fn(&SharedString, bool, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_pause = Some(Rc::new(handler));
+    /// The time now, in minutes after midnight.
+    pub fn now(mut self, minute: u32) -> Self {
+        self.now = minute;
         self
     }
 
-    /// Run when a call is moved up (`true`) or down the queue.
-    pub fn on_move(
-        mut self,
-        handler: impl Fn(&SharedString, bool, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_move = Some(Rc::new(handler));
+    /// What was used before now: minutes and thousands of tokens a minute.
+    pub fn history(mut self, points: Vec<(u32, u32)>) -> Self {
+        self.history = points;
         self
     }
 
-    /// Run when a call is dropped from the queue.
-    pub fn on_drop(
+    /// Mark a time on the chart, such as a nightly batch.
+    pub fn marker(mut self, minute: u32, label: impl Into<SharedString>) -> Self {
+        self.markers.push((minute, label.into()));
+        self
+    }
+
+    /// Show this run picked: its own curve on the chart and its row lit.
+    pub fn picked(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.picked = id.map(Into::into);
+        self
+    }
+
+    /// How far today runs above (or below) plan, in percent, to forecast the peak at that pace.
+    pub fn pace(mut self, percent: i32) -> Self {
+        self.pace = Some(percent);
+        self
+    }
+
+    /// Run when a run is picked, or the pick is cleared.
+    pub fn on_pick(
         mut self,
-        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+        handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_drop = Some(Rc::new(handler));
+        self.on_pick = Some(Rc::new(handler));
+        self
+    }
+
+    /// Run when a run is moved, with its new start.
+    pub fn on_shift(
+        mut self,
+        handler: impl Fn(&SharedString, u32, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_shift = Some(Rc::new(handler));
+        self
+    }
+
+    /// Offer Spread out, run with the runs moved apart.
+    pub fn on_spread(
+        mut self,
+        handler: impl Fn(Vec<ScheduledRun>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_spread = Some(Rc::new(handler));
+        self
+    }
+
+    /// Offer Add run, run when pressed.
+    pub fn on_add(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_add = Some(Rc::new(handler));
         self
     }
 }
@@ -405,610 +595,611 @@ impl Styled for RateLimitScheduler {
     }
 }
 
-/// A steady colour for each limit, so its calls match it on the timeline.
+/// A steady colour for each run, so its row matches it.
 fn hue(ix: usize, cx: &App) -> Hsla {
     let theme = cx.theme();
     let palette = [
-        theme.primary,
-        theme.success,
-        theme.warning,
         theme.info,
+        theme.chart_2,
+        theme.success,
         theme.danger,
+        theme.warning,
     ];
     palette[ix % palette.len()]
 }
 
+/// Width of the names column, which the chart's labels share.
+const GUTTER: f32 = 180.;
+/// Height of the plot.
+const PLOT: f32 = 132.;
+
 impl RenderOnce for RateLimitScheduler {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id.clone();
+        let child_id = |name: &str| ElementId::NamedChild(id.clone().into(), name.into());
+        let chart_focus = window
+            .use_keyed_state((id.clone(), "chart-focus"), cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let cursor_state = window.use_keyed_state((id.clone(), "cursor"), cx, |_, _| None::<u32>);
+        let cursor = *cursor_state.read(cx);
+        let ring = chart_focus.is_focused(window) && window.last_input_was_keyboard();
+
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
-        let fill = theme.background;
         let line = theme.border;
+        let fill_color = theme.background;
         let chip = theme.muted;
-        let danger = theme.danger;
-        let warning = theme.warning;
-        let success = theme.success;
-        let radius = theme.radius;
         let radius_lg = theme.radius_lg;
+        let danger = theme.danger;
+        let success = Tone::Success.color(cx);
+        let success_tint = Tone::Success.tint(cx);
+        let danger_tint = Tone::Danger.tint(cx);
 
-        let timings = schedule(&self.limits, &self.calls);
-        let horizon = self.horizon_secs;
-        let now_count = timings.iter().filter(|t| **t == CallTiming::At(0)).count();
-        let last = timings
-            .iter()
-            .filter_map(|t| match t {
-                CallTiming::At(secs) => Some(*secs),
-                _ => None,
-            })
-            .max();
-        let held = timings.iter().filter(|t| **t == CallTiming::Held).count();
-        let colors: Vec<Hsla> = (0..self.limits.len()).map(|ix| hue(ix, cx)).collect();
+        let (from, to, now) = (self.from, self.to, self.now);
+        let span = (to - from) as f32;
+        let frac = |m: u32| ((m.clamp(from, to) - from) as f32 / span).clamp(0., 1.);
+        let limit = self.limit_k as f32;
+        let ceiling = limit * 1.12;
 
-        let limit_rows: Vec<_> = self
-            .limits
-            .iter()
-            .enumerate()
-            .map(|(ix, limit)| {
-                let bucket = limit.refill_per_sec;
-                let share = if limit.limit == 0 {
-                    1.
-                } else if bucket.is_some() {
-                    // A bucket shows what it holds, so it fills as it refills.
-                    (limit.limit.saturating_sub(limit.used) as f32 / limit.limit as f32).min(1.)
-                } else {
-                    (limit.used as f32 / limit.limit as f32).min(1.)
-                };
-                let share = match bucket {
-                    Some(_) => transition(
-                        ElementId::NamedChild(
-                            self.id.clone().into(),
-                            format!("level-{}", limit.id).into(),
-                        ),
-                        share,
-                        Transition::new(std::time::Duration::from_millis(900)),
-                        window,
-                        cx,
-                    ),
-                    None => share,
-                };
-                let full = limit.used >= limit.limit;
-                let queued = self.calls.iter().filter(|c| c.limit == limit.id).count();
-                let pause = self.on_pause.clone();
-                let id = limit.id.clone();
-                let paused = limit.paused;
-                h_flex()
-                    .gap_3()
-                    .py_1p5()
-                    .child(div().size(px(8.)).flex_none().rounded_full().bg(colors[ix]))
-                    .child(
-                        v_flex()
-                            .w(px(150.))
-                            .flex_none()
-                            .child(div().truncate().font_medium().child(limit.name.clone()))
-                            .child(div().text_caption().text_color(quiet).child(match bucket {
-                                Some(rate) => {
-                                    format!("Holds {}, refills {}", limit.limit, refill_words(rate))
-                                }
-                                None => format!(
-                                    "{} per {}",
-                                    limit.limit,
-                                    if limit.window_secs % 60 == 0 {
-                                        match limit.window_secs / 60 {
-                                            1 => "minute".to_string(),
-                                            n => format!("{n} minutes"),
-                                        }
-                                    } else {
-                                        format!("{}s", limit.window_secs)
-                                    }
-                                ),
-                            })),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w(px(120.))
-                            .gap_1()
-                            .child(
-                                div().h(px(6.)).rounded_full().bg(chip).child(
-                                    div()
-                                        .h_full()
-                                        .rounded_full()
-                                        .bg(if full && bucket.is_none() {
-                                            danger
-                                        } else if bucket.is_some() && full {
-                                            danger
-                                        } else {
-                                            colors[ix]
-                                        })
-                                        .w(relative(share)),
-                                ),
-                            )
-                            .child(
-                                h_flex()
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .when(full, |this| this.text_color(danger))
-                                            .child(match bucket {
-                                                Some(_) => format!(
-                                                    "{} of {} left",
-                                                    limit.limit.saturating_sub(limit.used),
-                                                    limit.limit
-                                                ),
-                                                None => format!(
-                                                    "{} of {} used",
-                                                    limit.used, limit.limit
-                                                ),
-                                            }),
-                                    )
-                                    .child(match bucket {
-                                        Some(_) if limit.used == 0 => "full".to_string(),
-                                        Some(_) => {
-                                            format!("full {}", wait_words(bucket_full_in(limit)))
-                                        }
-                                        None => format!("resets {}", wait_words(limit.resets_in)),
-                                    }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .flex_none()
-                            .text_caption()
-                            .text_color(if paused { warning } else { quiet })
-                            .child(if paused {
-                                "Paused".to_string()
-                            } else {
-                                format!("{queued} queued")
-                            }),
-                    )
-                    .child(
-                        Button::new(ElementId::NamedChild(
-                            self.id.clone().into(),
-                            format!("pause-{}", limit.id).into(),
-                        ))
-                        .xsmall()
-                        .ghost()
-                        .icon(if paused {
-                            IconName::Play
-                        } else {
-                            IconName::Pause
-                        })
-                        .accessibility_label(format!(
-                            "{} {}",
-                            if paused { "Resume" } else { "Pause" },
-                            limit.name
-                        ))
-                        .on_click(move |_, window, cx| {
-                            if let Some(pause) = &pause {
-                                pause(&id, !paused, window, cx);
-                            }
-                        }),
-                    )
-            })
-            .collect();
+        // What lies ahead: the runs from now on.
+        let (peak_at, peak_k) = peak(&self.runs, now.max(from), to);
+        let peak_share = (peak_k / limit * 100.).round() as u32;
+        let over = peak_k > limit;
+        let total_k: f32 = self.runs.iter().map(ScheduledRun::tokens_k).sum();
+        let picked_ix = self
+            .picked
+            .as_ref()
+            .and_then(|p| self.runs.iter().position(|r| &r.id == p));
 
-        // The timeline: one track per limit, a mark for each call that goes
-        // within the horizon.
-        let tick_every = if horizon <= 120 { 30 } else { 60 };
-        let ticks: Vec<u32> = (0..=horizon).step_by(tick_every as usize).collect();
-        let tracks: Vec<_> = self
-            .limits
-            .iter()
-            .enumerate()
-            .map(|(ix, limit)| {
-                let mut marks: Vec<(u32, u32)> = Vec::new();
-                for (call, timing) in self.calls.iter().zip(&timings) {
-                    if call.limit != limit.id {
-                        continue;
+        // Header.
+        let status = h_flex()
+            .gap_1()
+            .h(px(26.))
+            .px_2()
+            .rounded(px(6.))
+            .bg(if over { danger_tint } else { success_tint })
+            .text_color(if over { danger } else { success })
+            .child(if over {
+                format!("Over limit \u{b7} peak {peak_share}%")
+            } else {
+                format!("Under limit \u{b7} peak {peak_share}%")
+            });
+        let spread = self.on_spread.clone().map(|handler| {
+            let runs = self.runs.clone();
+            let (limit_k, to) = (self.limit_k, self.to);
+            Button::new(child_id("spread"))
+                .outline()
+                .small()
+                .icon(Icon::new(CatalogIcon::ChartLine))
+                .label("Spread out")
+                .on_click(move |_, window, cx| handler(spread_out(&runs, limit_k, to), window, cx))
+        });
+        let header = h_flex()
+            .gap_2()
+            .items_start()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0p5()
+                    .child(div().text_lg().font_medium().child(self.title.clone()))
+                    .child(div().text_color(quiet).child(format!(
+                        "{} runs \u{b7} {} tokens \u{b7} {}k / min",
+                        self.runs.len(),
+                        tokens_words(total_k),
+                        self.limit_k
+                    ))),
+            )
+            .child(status)
+            .children(spread);
+
+        // Labels over the chart: now and the markers.
+        let mut tops: Vec<(u32, String, bool)> = vec![(now, format!("Now {}", clock(now)), true)];
+        tops.extend(
+            self.markers
+                .iter()
+                .map(|(m, label)| (*m, format!("{label} {}", clock(*m)), false)),
+        );
+        let top_labels = div().relative().h(px(18.)).ml(px(GUTTER)).children(
+            tops.iter()
+                .filter(|(m, _, _)| (from..=to).contains(m))
+                .map(|(m, label, _)| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(relative(frac(*m)))
+                        .ml(px(-80.))
+                        .w(px(160.))
+                        .text_center()
+                        .text_caption()
+                        .text_color(quiet)
+                        .child(label.clone())
+                }),
+        );
+
+        // The plot.
+        let runs = self.runs.clone();
+        let picked_run = picked_ix.map(|ix| self.runs[ix].clone());
+        let picked_hue = picked_ix.map_or(ink, |ix| hue(ix, cx));
+        let history = self.history.clone();
+        let plot = canvas(
+            |_, _, _| {},
+            move |bounds: Bounds<Pixels>, _, window, _| {
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                let origin = bounds.origin;
+                let x = |m: f32| ((m - from as f32) / span).clamp(0., 1.) * w;
+                let y = |k: f32| h - (k / ceiling).min(1.) * (h - 4.);
+                // The limit, and four fifths of it.
+                dashed_line(origin, (0., y(limit)), (w, y(limit)), danger, window);
+                dashed_line(
+                    origin,
+                    (0., y(limit * 0.8)),
+                    (w, y(limit * 0.8)),
+                    line,
+                    window,
+                );
+                let at = |(px_, py): (f32, f32)| origin + point(px(px_), px(py));
+                // What was used before now.
+                if history.len() >= 2 {
+                    let points: Vec<(f32, f32)> = history
+                        .iter()
+                        .map(|&(m, k)| (x(m as f32), y(k as f32)))
+                        .collect();
+                    let mut edge = PathBuilder::stroke(px(1.5));
+                    edge.move_to(at(points[0]));
+                    smooth_through(&points, origin, &mut edge);
+                    if let Ok(path) = edge.build() {
+                        window.paint_path(path, quiet);
                     }
-                    if let CallTiming::At(secs) = timing {
-                        if *secs <= horizon {
-                            match marks.iter_mut().find(|(at, _)| at == secs) {
-                                Some((_, count)) => *count += 1,
-                                None => marks.push((*secs, 1)),
+                }
+                // The forecast from now: a faint area and a dashed edge.
+                let step = 5;
+                let start = now.max(from);
+                let forecast: Vec<(f32, f32)> = (start..=to)
+                    .step_by(step)
+                    .map(|m| (x(m as f32), y(rate_at(&runs, m as f32))))
+                    .collect();
+                if forecast.len() >= 2 {
+                    let mut area = PathBuilder::fill();
+                    area.move_to(at((forecast[0].0, h)));
+                    for &p in &forecast {
+                        area.line_to(at(p));
+                    }
+                    area.line_to(at((forecast[forecast.len() - 1].0, h)));
+                    area.close();
+                    if let Ok(path) = area.build() {
+                        window.paint_path(path, quiet.opacity(0.06));
+                    }
+                    for (i, pair) in forecast.windows(2).enumerate() {
+                        if i % 2 == 0 {
+                            let mut dash = PathBuilder::stroke(px(1.2));
+                            dash.move_to(at(pair[0]));
+                            dash.line_to(at(pair[1]));
+                            if let Ok(path) = dash.build() {
+                                window.paint_path(path, quiet.opacity(0.7));
                             }
                         }
                     }
                 }
-                let resets: Vec<u32> = if limit.refill_per_sec.is_some() {
-                    Vec::new()
-                } else {
-                    (0..)
-                        .map(|n| limit.resets_in + n * limit.window_secs)
-                        .take_while(|at| *at <= horizon)
-                        .collect()
-                };
+                // The picked run on its own.
+                if let Some(run) = &picked_run {
+                    let points: Vec<(f32, f32)> = (from..=to)
+                        .step_by(step)
+                        .map(|m| (x(m as f32), y(run.rate_at(m as f32))))
+                        .collect();
+                    let mut area = PathBuilder::fill();
+                    area.move_to(at((points[0].0, h)));
+                    for &p in &points {
+                        area.line_to(at(p));
+                    }
+                    area.line_to(at((points[points.len() - 1].0, h)));
+                    area.close();
+                    if let Ok(path) = area.build() {
+                        window.paint_path(path, picked_hue.opacity(0.1));
+                    }
+                    let mut edge = PathBuilder::stroke(px(1.8));
+                    edge.move_to(at(points[0]));
+                    for &p in &points[1..] {
+                        edge.line_to(at(p));
+                    }
+                    if let Ok(path) = edge.build() {
+                        window.paint_path(path, picked_hue);
+                    }
+                }
+                // The cursor.
+                if let Some(m) = cursor {
+                    window.paint_quad(fill(
+                        Bounds::new(at((x(m as f32) - 0.5, 0.)), size(px(1.), px(h))),
+                        ink.opacity(0.35),
+                    ));
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
+
+        // The callout: the cursor's reading, or else the peak.
+        let (call_at, call_k, call_text) = match cursor {
+            Some(m) => {
+                let k = rate_at(&self.runs, m as f32);
+                (m, k, format!("{} \u{b7} {}", tokens_words(k), clock(m)))
+            }
+            None => (
+                peak_at,
+                peak_k,
+                format!("Peak {} \u{b7} {}", tokens_words(peak_k), clock(peak_at)),
+            ),
+        };
+        let call_y = PLOT - (call_k / ceiling).min(1.) * (PLOT - 4.);
+        let callout = div()
+            .absolute()
+            .left(relative(frac(call_at)))
+            .top(px((call_y - 26.).max(-18.)))
+            .ml(px(-56.))
+            .w(px(112.))
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .px_1p5()
+                    .py_0p5()
+                    .rounded(px(4.))
+                    .bg(fill_color)
+                    .border_1()
+                    .border_color(line)
+                    .text_caption()
+                    .text_color(ink)
+                    .whitespace_nowrap()
+                    .child(call_text.clone()),
+            );
+
+        // Columns over the plot for the pointer, one per half hour.
+        let slots = ((to - from) / 30).max(1);
+        let columns = h_flex().absolute().inset_0().children((0..slots).map(|ix| {
+            let state = cursor_state.clone();
+            let minute = from + ix * 30 + 15;
+            div()
+                .id(child_id(&format!("slot-{ix}")))
+                .flex_1()
+                .h_full()
+                .on_hover(move |hovered, _, cx| {
+                    state.update(cx, |cursor, cx| {
+                        let next = hovered.then_some(minute);
+                        if *hovered || *cursor == Some(minute) {
+                            *cursor = next;
+                            cx.notify();
+                        }
+                    });
+                })
+        }));
+
+        let key_focus = chart_focus.clone();
+        let key_state = cursor_state;
+        let y_label = |k: f32, color: Hsla| {
+            div()
+                .absolute()
+                .right(px(10.))
+                .top(px(PLOT - (k / ceiling).min(1.) * (PLOT - 4.) - 8.))
+                .text_caption()
+                .text_color(color)
+                .child(tokens_words(k))
+        };
+        let chart = h_flex()
+            .child(
                 div()
                     .relative()
-                    .h(px(18.))
-                    .w_full()
-                    .when(limit.paused, |this| this.opacity(0.45))
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(8.))
-                            .left_0()
-                            .right_0()
-                            .h(px(2.))
-                            .rounded_full()
-                            .bg(chip),
-                    )
-                    .children(resets.into_iter().map(|at| {
-                        div()
-                            .absolute()
-                            .top(px(3.))
-                            .left(relative(at as f32 / horizon as f32))
-                            .w(px(1.))
-                            .h(px(12.))
-                            .bg(line)
-                    }))
-                    .children(marks.into_iter().map(|(at, count)| {
-                        div()
-                            .absolute()
-                            .top(px(1.))
-                            .left(relative(at as f32 / horizon as f32))
-                            .ml(px(-8.))
-                            .h(px(16.))
-                            .min_w(px(16.))
-                            .px_1()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .bg(colors[ix])
-                            .text_color(fill)
-                            .text_label_small()
-                            .child(count.to_string())
-                    }))
-            })
-            .collect();
-
-        let call_rows: Vec<_> = self
-            .calls
-            .iter()
-            .zip(&timings)
-            .enumerate()
-            .map(|(row, (call, timing))| {
-                let limit_ix = self.limits.iter().position(|l| l.id == call.limit);
-                let color = limit_ix.map(|ix| colors[ix]).unwrap_or(quiet);
-                let limit_name = limit_ix
-                    .map(|ix| self.limits[ix].name.clone())
-                    .unwrap_or_else(|| "Unknown limit".into());
-                let (when, when_color) = match timing {
-                    CallTiming::At(0) if call.retry.is_some() => ("Retrying".to_string(), warning),
-                    CallTiming::At(0) => ("Now".to_string(), success),
-                    CallTiming::At(secs) if call.retry.is_some_and(|r| r.in_secs >= *secs) => {
-                        (wait_words(*secs), warning)
-                    }
-                    CallTiming::At(secs) => (wait_words(*secs), ink),
-                    CallTiming::Held => ("Held".to_string(), warning),
-                    CallTiming::Never => ("Won't fit".to_string(), danger),
-                };
-                let focus = window
-                    .use_keyed_state(
-                        (self.id.clone(), format!("call-{}", call.id)),
-                        cx,
-                        |_, cx| cx.focus_handle().tab_stop(true),
-                    )
-                    .read(cx)
-                    .clone();
-                let is_focused = focus.is_focused(window);
-                let first = row == 0;
-                let last_row = row + 1 == self.calls.len();
-                let keys = {
-                    let id = call.id.clone();
-                    let on_move = self.on_move.clone();
-                    let on_drop = self.on_drop.clone();
-                    let on_retry = self.on_retry_now.clone().filter(|_| call.retry.is_some());
-                    move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
-                        let key = event.keystroke.key.as_str();
-                        if key == "r" && !event.keystroke.modifiers.modified() {
-                            if let Some(on_retry) = &on_retry {
-                                on_retry(&id, window, cx);
-                                cx.stop_propagation();
-                            }
+                    .w(px(GUTTER))
+                    .h(px(PLOT))
+                    .flex_none()
+                    .child(y_label(limit, danger))
+                    .child(y_label(limit * 0.8, quiet)),
+            )
+            .child(
+                div()
+                    .id(child_id("chart"))
+                    .track_focus(&chart_focus)
+                    .role(Role::Image)
+                    .aria_label(format!(
+                        "Token rate forecast against a limit of {}k a minute. {call_text}",
+                        self.limit_k
+                    ))
+                    .relative()
+                    .flex_1()
+                    .h(px(PLOT))
+                    .rounded(px(4.))
+                    .when(ring, |this| this.focus_ring_style(window, cx))
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if !key_focus.is_focused(window) {
                             return;
                         }
-                        if event.keystroke.modifiers.alt && matches!(key, "up" | "down") {
-                            if let Some(on_move) = &on_move {
-                                let up = key == "up";
-                                if (up && !first) || (!up && !last_row) {
-                                    on_move(&id, up, window, cx);
+                        let current = *key_state.read(cx);
+                        let next = match event.keystroke.key.as_str() {
+                            "left" => Some(current.map_or(now, |m| m.saturating_sub(30).max(from))),
+                            "right" => Some(current.map_or(now, |m| (m + 30).min(to))),
+                            "home" => Some(from),
+                            "end" => Some(to),
+                            "escape" if current.is_some() => None,
+                            _ => return,
+                        };
+                        if next == current {
+                            return;
+                        }
+                        key_state.update(cx, |cursor, cx| {
+                            *cursor = next;
+                            cx.notify();
+                        });
+                        cx.stop_propagation();
+                    })
+                    .child(plot)
+                    .child(columns)
+                    .child(callout),
+            );
+
+        // Hours under the chart.
+        let tick_every = 180;
+        let first_tick = from.div_ceil(60) * 60;
+        let ticks: Vec<u32> = (first_tick..to).step_by(tick_every).collect();
+        let hours = div()
+            .relative()
+            .h(px(18.))
+            .ml(px(GUTTER))
+            .children(ticks.iter().map(|&m| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(relative(frac(m)))
+                    .ml(px(-20.))
+                    .w(px(40.))
+                    .text_center()
+                    .text_caption()
+                    .text_color(quiet)
+                    .child(clock(m))
+            }));
+
+        // The runs.
+        let rows: Vec<AnyElement> = self
+            .runs
+            .iter()
+            .enumerate()
+            .map(|(ix, run)| {
+                let color = hue(ix, cx);
+                let on = picked_ix == Some(ix);
+                let rid = run.id.clone();
+                let on_pick = self.on_pick.clone();
+                let on_key_pick = self.on_pick.clone();
+                let on_shift = self.on_shift.clone();
+                let (start, running) = (run.start, run.running);
+                let key_rid = run.id.clone();
+                let end = run.start + run.length * 3 / 5;
+                let bar_left = frac(run.start);
+                let bar_width = (frac(end) - bar_left).max(0.02);
+                let dot = move |strong: bool| {
+                    div()
+                        .size(px(4.))
+                        .rounded_full()
+                        .bg(color.opacity(if strong { 1. } else { 0.45 }))
+                };
+                let icon = v_flex()
+                    .flex_none()
+                    .gap(px(2.))
+                    .child(h_flex().gap(px(2.)).child(dot(true)).child(dot(false)))
+                    .child(h_flex().gap(px(2.)).child(dot(true)).child(dot(true)));
+                h_flex()
+                    .id(child_id(&format!("run-{}", run.id)))
+                    .h(px(34.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .map(|this| {
+                        if on {
+                            this.bg(chip).press_tint_on(chip, cx)
+                        } else {
+                            this.press_tint(cx)
+                        }
+                    })
+                    .key_stop(cx)
+                    .role(Role::Button)
+                    .aria_label(format!(
+                        "{}, {}, peak {}k",
+                        run.name,
+                        if running {
+                            "running".to_string()
+                        } else {
+                            format!("starts {}", clock(start))
+                        },
+                        run.peak_k
+                    ))
+                    .aria_selected(on)
+                    .on_click(move |_, window, cx| {
+                        if let Some(handler) = &on_pick {
+                            handler(if on { None } else { Some(&rid) }, window, cx);
+                        }
+                    })
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        let key = event.keystroke.key.as_str();
+                        match key {
+                            "left" | "right" if on && !running => {
+                                let next = if key == "left" {
+                                    start.saturating_sub(30).max(from)
+                                } else {
+                                    (start + 30).min(to)
+                                };
+                                if let (Some(handler), true) = (&on_shift, next != start) {
+                                    handler(&key_rid, next, window, cx);
+                                    cx.stop_propagation();
                                 }
                             }
-                            cx.stop_propagation();
-                        } else if matches!(key, "delete" | "backspace") {
-                            if let Some(on_drop) = &on_drop {
-                                on_drop(&id, window, cx);
+                            "escape" if on => {
+                                if let Some(handler) = &on_key_pick {
+                                    handler(None, window, cx);
+                                    cx.stop_propagation();
+                                }
                             }
-                            cx.stop_propagation();
-                        }
-                    }
-                };
-                let button = |name: &str, icon: IconName, label: String, disabled: bool| {
-                    Button::new(ElementId::NamedChild(
-                        self.id.clone().into(),
-                        format!("{name}-{}", call.id).into(),
-                    ))
-                    .xsmall()
-                    .ghost()
-                    .icon(icon)
-                    .disabled(disabled)
-                    .accessibility_label(label)
-                };
-                let up = {
-                    let on_move = self.on_move.clone();
-                    let id = call.id.clone();
-                    button(
-                        "up",
-                        IconName::ArrowUp,
-                        format!("Move {} up", call.label),
-                        first,
-                    )
-                    .on_click(move |_, window, cx| {
-                        if let Some(on_move) = &on_move {
-                            on_move(&id, true, window, cx);
+                            _ => {}
                         }
                     })
-                };
-                let down = {
-                    let on_move = self.on_move.clone();
-                    let id = call.id.clone();
-                    button(
-                        "down",
-                        IconName::ArrowDown,
-                        format!("Move {} down", call.label),
-                        last_row,
-                    )
-                    .on_click(move |_, window, cx| {
-                        if let Some(on_move) = &on_move {
-                            on_move(&id, false, window, cx);
-                        }
-                    })
-                };
-                let remove = {
-                    let on_drop = self.on_drop.clone();
-                    let id = call.id.clone();
-                    button(
-                        "drop",
-                        IconName::Close,
-                        format!("Drop {}", call.label),
-                        false,
-                    )
-                    .on_click(move |_, window, cx| {
-                        if let Some(on_drop) = &on_drop {
-                            on_drop(&id, window, cx);
-                        }
-                    })
-                };
-                h_flex()
-                    .id(ElementId::NamedChild(
-                        self.id.clone().into(),
-                        format!("row-{}", call.id).into(),
-                    ))
-                    .track_focus(&focus)
-                    .on_key_down(keys)
-                    .gap_2()
-                    .px_2()
-                    .py_1()
-                    .rounded(radius)
-                    .when(row > 0, |this| this.border_t_1().border_color(line))
-                    .when(is_focused, |this| this.focus_ring_style(window, cx))
-                    .role(Role::Row)
-                    .aria_label(format!(
-                        "{}, {}, {}{}{}",
-                        call.label,
-                        limit_name,
-                        when.to_lowercase(),
-                        if call.cost > 1 {
-                            format!(", costs {}", call.cost)
-                        } else {
-                            String::new()
-                        },
-                        call.retry
-                            .map(|r| format!(", turned away, {}", retry_words(&r).to_lowercase()))
-                            .unwrap_or_default()
-                    ))
-                    .child(
-                        div()
-                            .w(px(18.))
-                            .flex_none()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child((row + 1).to_string()),
-                    )
-                    .child(div().size(px(8.)).flex_none().rounded_full().bg(color))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().truncate().child(call.label.clone()))
-                            .child(
-                                div().truncate().text_caption().text_color(quiet).child(
-                                    match (&call.source, call.cost) {
-                                        (Some(source), 1) => {
-                                            format!("{limit_name} \u{b7} {source}")
-                                        }
-                                        (Some(source), cost) => {
-                                            format!(
-                                                "{limit_name} \u{b7} {source} \u{b7} costs {cost}"
-                                            )
-                                        }
-                                        (None, 1) => limit_name.to_string(),
-                                        (None, cost) => format!("{limit_name} \u{b7} costs {cost}"),
-                                    },
-                                ),
-                            )
-                            .when_some(call.retry, |this, retry| {
-                                let left = transition(
-                                    ElementId::NamedChild(
-                                        self.id.clone().into(),
-                                        format!("retry-{}", call.id).into(),
-                                    ),
-                                    retry.in_secs as f32 / retry.of_secs as f32,
-                                    Transition::new(std::time::Duration::from_millis(900)),
-                                    window,
-                                    cx,
-                                );
-                                this.child(
-                                    h_flex()
-                                        .gap_2()
-                                        .mt_0p5()
-                                        .child(
-                                            div()
-                                                .flex_none()
-                                                .text_caption()
-                                                .text_color(warning)
-                                                .child(retry_words(&retry)),
-                                        )
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .max_w(px(160.))
-                                                .h(px(3.))
-                                                .rounded_full()
-                                                .bg(chip)
-                                                .child(
-                                                    div()
-                                                        .h_full()
-                                                        .rounded_full()
-                                                        .bg(warning)
-                                                        .w(relative(left.clamp(0., 1.))),
-                                                ),
-                                        ),
-                                )
-                            }),
-                    )
-                    .child(
-                        div()
-                            .w(px(72.))
-                            .flex_none()
-                            .text_right()
-                            .text_label_small()
-                            .text_color(when_color)
-                            .child(when),
-                    )
                     .child(
                         h_flex()
+                            .w(px(GUTTER))
                             .flex_none()
-                            .when_some(
-                                self.on_retry_now.clone().filter(|_| call.retry.is_some()),
-                                |this, on_retry| {
-                                    let id = call.id.clone();
-                                    this.child(
-                                        button(
-                                            "retry",
-                                            IconName::Redo,
-                                            format!("Retry {} now", call.label),
-                                            false,
-                                        )
-                                        .on_click(move |_, window, cx| on_retry(&id, window, cx)),
-                                    )
-                                },
+                            .gap_2()
+                            .pl_2()
+                            .child(icon)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(if running { quiet } else { ink })
+                                    .child(run.name.clone()),
                             )
-                            .child(up)
-                            .child(down)
-                            .child(remove),
+                            .child(
+                                div()
+                                    .w(px(56.))
+                                    .flex_none()
+                                    .text_color(if on { color } else { quiet })
+                                    .child(if running {
+                                        "Running".to_string()
+                                    } else {
+                                        clock(start)
+                                    }),
+                            ),
                     )
+                    .child(
+                        div().relative().flex_1().h(px(18.)).child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left(relative(bar_left))
+                                .w(relative(bar_width))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(if running { line } else { color.opacity(0.45) })
+                                .bg(if running {
+                                    chip
+                                } else {
+                                    color.opacity(if on { 0.22 } else { 0.12 })
+                                })
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .pr_1p5()
+                                .text_caption()
+                                .text_color(if running { quiet } else { color })
+                                .child(format!("{}k", run.peak_k)),
+                        ),
+                    )
+                    .into_any_element()
             })
             .collect();
 
+        // Lines through the chart and rows: hours, now and the markers.
+        let guides = div()
+            .absolute()
+            .top(px(18.))
+            .bottom_0()
+            .left(px(GUTTER))
+            .right_0()
+            .children(ticks.iter().map(|&m| {
+                div()
+                    .absolute()
+                    .top(px(PLOT + 18.))
+                    .bottom_0()
+                    .left(relative(frac(m)))
+                    .w(px(1.))
+                    .bg(line.opacity(0.6))
+            }))
+            .children(tops.iter().filter(|(m, _, _)| (from..=to).contains(m)).map(
+                |(m, _, solid)| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(relative(frac(*m)))
+                        .w(px(1.))
+                        .bg(if *solid { ink.opacity(0.55) } else { line })
+                },
+            ));
+
+        let add = self.on_add.clone().map(|handler| {
+            div()
+                .id(child_id("add-run"))
+                .flex()
+                .items_center()
+                .gap_2()
+                .h(px(30.))
+                .px_2()
+                .rounded(px(6.))
+                .cursor_pointer()
+                .press_tint(cx)
+                .key_stop(cx)
+                .role(Role::Button)
+                .aria_label("Add run")
+                .text_color(quiet)
+                .on_click(move |_, window, cx| handler(window, cx))
+                .child(Icon::new(IconName::Plus).xsmall())
+                .child("Add run")
+        });
+
+        let pace = self.pace.map(|percent| {
+            let reach = peak_k * (100 + percent) as f32 / 100.;
+            let share = (reach / limit * 100.).round() as u32;
+            h_flex()
+                .gap_3()
+                .flex_wrap()
+                .text_color(quiet)
+                .child(format!(
+                    "Today runs {}% {} plan \u{2013} at this pace the peak reaches",
+                    percent.abs(),
+                    if percent >= 0 { "above" } else { "below" }
+                ))
+                .child(
+                    div()
+                        .text_color(if share > 100 { danger } else { ink })
+                        .child(format!("{share}% of the limit at {}", clock(peak_at))),
+                )
+        });
+
+        let escape_pick = self.on_pick.clone();
+        let has_pick = picked_ix.is_some();
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .max_w(px(760.))
+            .gap_3()
+            .p_4()
             .rounded(radius_lg)
-            .bg(fill)
-            .text_color(ink)
-            .text_body()
+            .border_1()
+            .border_color(line)
+            .bg(fill_color)
             .shadow(resting_shadow(cx))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(line)
-                    .child(Icon::new(IconName::Time).small().text_color(quiet))
-                    .child(div().flex_1().font_medium().child(self.title))
-                    .child(div().text_caption().text_color(quiet).child(
-                        match (self.calls.len(), last) {
-                            (0, _) => "Nothing queued".to_string(),
-                            (n, Some(last)) if last > 0 => format!(
-                                "{n} queued, {now_count} now, all done {}{}",
-                                wait_words(last),
-                                if held > 0 {
-                                    format!(", {held} held")
-                                } else {
-                                    String::new()
-                                }
-                            ),
-                            (n, _) => format!(
-                                "{n} queued, {now_count} now{}",
-                                if held > 0 {
-                                    format!(", {held} held")
-                                } else {
-                                    String::new()
-                                }
-                            ),
-                        },
-                    )),
-            )
-            .child(v_flex().px_4().py_1().children(limit_rows))
-            .child(
-                v_flex()
-                    .gap_1p5()
-                    .px_4()
-                    .py_3()
-                    .border_t_1()
-                    .border_color(line)
-                    .children(tracks)
-                    .child(
-                        div()
-                            .relative()
-                            .h(px(14.))
-                            .w_full()
-                            .text_caption()
-                            .text_color(quiet)
-                            .children(ticks.into_iter().map(|at| {
-                                let words = match at {
-                                    0 => "Now".to_string(),
-                                    _ if at % 60 == 0 => format!("{}m", at / 60),
-                                    _ => format!("{at}s"),
-                                };
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .when(at < horizon, |this| {
-                                        this.left(relative(at as f32 / horizon as f32))
-                                    })
-                                    .when(at == horizon, |this| this.right_0())
-                                    .child(words)
-                            })),
-                    ),
-            )
-            .child(
-                v_flex()
-                    .px_2()
-                    .py_2()
-                    .border_t_1()
-                    .border_color(line)
-                    .children(call_rows)
-                    .when(self.calls.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .px_2()
-                                .py_3()
-                                .text_color(quiet)
-                                .child("Nothing waiting for room."),
-                        )
-                    }),
-            )
+            .text_body()
+            .text_color(ink)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" && has_pick {
+                    if let Some(handler) = &escape_pick {
+                        handler(None, window, cx);
+                        cx.stop_propagation();
+                    }
+                }
+            })
             .refine_style(&self.style)
+            .child(header)
+            .child(
+                div()
+                    .relative()
+                    .child(guides)
+                    .child(top_labels)
+                    .child(chart)
+                    .child(hours)
+                    .child(v_flex().gap_0p5().children(rows))
+                    .children(add),
+            )
+            .children(pace)
     }
 }
 
@@ -1116,5 +1307,38 @@ mod tests {
         assert_eq!(wait_words(42), "in 42s");
         assert_eq!(wait_words(120), "in 2m");
         assert_eq!(wait_words(125), "in 2m 5s");
+    }
+
+    #[test]
+    fn a_run_climbs_to_its_peak_then_tails_off() {
+        let run = ScheduledRun::new("r", "Run", 600, 200, 80);
+        assert_eq!(run.rate_at(599.), 0.);
+        assert!((run.rate_at(630.) - 80.).abs() < 0.01);
+        assert!(run.rate_at(700.) < 40.);
+        assert_eq!(run.rate_at(801.), 0.);
+    }
+
+    #[test]
+    fn spreading_out_moves_planned_runs_off_each_other() {
+        let runs = vec![
+            ScheduledRun::new("a", "A", 600, 200, 70).running(true),
+            ScheduledRun::new("b", "B", 600, 200, 70),
+        ];
+        let (_, before) = peak(&runs, 600, 1200);
+        assert!(before > 96.);
+        let spread = spread_out(&runs, 120, 1440);
+        assert_eq!(spread[0].start, 600);
+        assert!(spread[1].start > 600);
+        let (_, after) = peak(&spread, 600, 1440);
+        assert!(after <= 96.);
+    }
+
+    #[test]
+    fn clocks_and_tokens_read_briefly() {
+        assert_eq!(clock(16 * 60 + 24), "16:24");
+        assert_eq!(clock(25 * 60), "01:00");
+        assert_eq!(tokens_words(91.4), "91k");
+        assert_eq!(tokens_words(41_000.), "41M");
+        assert_eq!(tokens_words(1_500.), "1.5M");
     }
 }

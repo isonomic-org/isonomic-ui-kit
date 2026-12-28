@@ -63,6 +63,16 @@ impl FlowStepKind {
         }
     }
 
+    /// The step's type, as its badge reads.
+    fn badge(self) -> &'static str {
+        match self {
+            Self::Trigger => "Trigger",
+            Self::Action => "Action",
+            Self::Branch => "If / else",
+            Self::Delay => "Wait",
+        }
+    }
+
     fn word(self) -> &'static str {
         match self {
             Self::Trigger => "When",
@@ -100,6 +110,9 @@ pub struct FlowStep {
     pub kind: FlowStepKind,
     /// Its name.
     pub title: SharedString,
+    /// A short line under the name: where the step reads from or what it
+    /// tests, such as the form a trigger watches.
+    pub source: Option<SharedString>,
     /// A line about it, such as the condition of a branch.
     pub detail: Option<SharedString>,
     /// The Yes lane of a branch.
@@ -121,11 +134,19 @@ impl FlowStep {
             id: id.into(),
             kind,
             title: title.into(),
+            source: None,
             detail: None,
             yes: Vec::new(),
             no: Vec::new(),
             run: StepRun::Idle,
         }
+    }
+
+    /// Add a short quiet line under the name, such as the form a trigger
+    /// watches or the field a branch tests.
+    pub fn source(mut self, source: impl Into<SharedString>) -> Self {
+        self.source = Some(source.into());
+        self
     }
 
     /// Add a line about the step.
@@ -363,6 +384,8 @@ struct Paint {
     quiet: Hsla,
     fill: Hsla,
     line: Hsla,
+    /// The lines joining steps.
+    link: Hsla,
     chip: Hsla,
     accent: Hsla,
     success: Hsla,
@@ -388,8 +411,15 @@ impl Ctx<'_> {
     fn joint(&self, at: InsertAt, key: String, branch_allowed: bool) -> impl IntoElement {
         let paint = self.paint;
         let add = self.handlers.add.clone();
-        let line = || div().w(px(2.)).h(px(10.)).bg(paint.line);
-        v_flex().items_center().child(line()).when_some(
+        let line = || div().w(px(2.)).h(px(10.)).bg(paint.link);
+        // A small ring marks where the line leaves the step above.
+        let dot = div()
+            .size(px(7.))
+            .rounded_full()
+            .border(px(1.5))
+            .border_color(paint.link)
+            .bg(paint.fill);
+        v_flex().items_center().child(dot).child(line()).when_some(
             add.filter(|_| !self.testing),
             |this, add| {
                 this.child(
@@ -491,7 +521,8 @@ impl Ctx<'_> {
             .w(px(260.))
             .max_w_full()
             .flex()
-            .gap_2p5()
+            .flex_col()
+            .gap_2()
             .p_2p5()
             .rounded(px(10.))
             .border_1()
@@ -515,88 +546,108 @@ impl Ctx<'_> {
                 }
             })
             .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(28.))
-                    .rounded(px(7.))
-                    .bg(if step.kind == FlowStepKind::Trigger {
-                        paint.accent.opacity(0.15)
-                    } else {
-                        paint.chip
-                    })
-                    .text_color(if step.kind == FlowStepKind::Trigger {
-                        paint.accent
-                    } else {
-                        paint.ink
-                    })
-                    .child(Icon::new(step.kind.icon()).small()),
-            )
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_0p5()
+                h_flex()
+                    .items_start()
+                    .gap_2p5()
                     .child(
-                        h_flex()
-                            .gap_2()
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(26.))
+                            .rounded(px(7.))
+                            .map(|this| {
+                                if step.kind == FlowStepKind::Trigger {
+                                    // The trigger's mark is a solid ink tile.
+                                    this.bg(paint.ink).text_color(paint.fill)
+                                } else {
+                                    this.border_1()
+                                        .border_color(paint.line)
+                                        .bg(paint.fill)
+                                        .text_color(paint.ink)
+                                }
+                            })
+                            .child(Icon::new(step.kind.icon()).small()),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            // A lone name centres on the mark.
+                            .when(step.source.is_none(), |this| this.pt(px(4.)))
                             .child(
                                 div()
-                                    .flex_none()
-                                    .text_caption()
-                                    .text_color(paint.quiet)
-                                    .child(step.kind.word()),
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .line_height(px(18.))
+                                    .font_medium()
+                                    .child(step.title.clone()),
                             )
-                            .child(div().flex_1())
-                            .children(self.badge(&step.run)),
+                            .children(step.source.clone().map(|source| {
+                                div()
+                                    .truncate()
+                                    .text_caption()
+                                    .line_height(px(14.))
+                                    .text_color(paint.quiet)
+                                    .child(source)
+                            })),
                     )
-                    .child(div().truncate().font_medium().child(step.title.clone()))
-                    .children(step.detail.clone().map(|detail| {
+                    .children(self.badge(&step.run))
+                    .child(
                         div()
-                            .text_caption()
-                            .text_color(paint.quiet)
-                            .line_clamp(2)
-                            .child(detail)
-                    }))
-                    .children(output.map(|(text, color)| {
-                        div()
-                            .mt_1()
+                            .flex_none()
                             .px_1p5()
-                            .py_0p5()
                             .rounded(px(5.))
                             .bg(paint.chip)
                             .text_caption()
-                            .text_color(color)
-                            .line_clamp(2)
-                            .child(text)
-                    }))
+                            .line_height(px(18.))
+                            .text_color(paint.ink.opacity(0.75))
+                            .child(step.kind.badge()),
+                    ),
+            )
+            .children(step.detail.clone().map(|detail| {
+                div()
+                    .text_body()
+                    .text_color(paint.quiet)
+                    .line_clamp(2)
+                    .child(detail)
+            }))
+            .children(output.map(|(text, color)| {
+                div()
+                    .px_1p5()
+                    .py_0p5()
+                    .rounded(px(5.))
+                    .bg(paint.chip)
+                    .text_caption()
+                    .text_color(color)
+                    .line_clamp(2)
+                    .child(text)
+            }))
+            .child(
+                h_flex()
+                    .mt_0p5()
+                    .gap_3()
                     .child(
-                        h_flex()
-                            .mt_1p5()
-                            .gap_3()
+                        div()
+                            .flex_1()
+                            .h(px(3.))
+                            .rounded_full()
+                            .bg(paint.chip)
                             .child(
                                 div()
-                                    .flex_1()
-                                    .h(px(3.))
+                                    .h_full()
+                                    .w(relative(meter))
                                     .rounded_full()
-                                    .bg(paint.chip)
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .w(relative(meter))
-                                            .rounded_full()
-                                            .bg(meter_color),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_caption()
-                                    .text_color(paint.quiet)
-                                    .child(took),
+                                    .bg(meter_color),
                             ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_caption()
+                            .text_color(paint.quiet)
+                            .child(took),
                     ),
             )
     }
@@ -636,7 +687,7 @@ impl Ctx<'_> {
                             .flex_1()
                             .min_w_0()
                             .items_center()
-                            .child(div().w(px(2.)).h(px(10.)).bg(paint.line))
+                            .child(div().w(px(2.)).h(px(10.)).bg(paint.link))
                             .child(
                                 div()
                                     .px_2()
@@ -688,6 +739,7 @@ impl RenderOnce for FlowBuilder {
             quiet: theme.muted_foreground,
             fill: theme.background,
             line: theme.border,
+            link: theme.info.opacity(0.5),
             chip: theme.muted,
             accent: theme.info,
             success: theme.success,
@@ -878,33 +930,22 @@ impl RenderOnce for FlowBuilder {
             .id(self.id.clone())
             .w_full()
             .max_w(px(640.))
-            .rounded(radius_lg)
-            .border_1()
-            .border_color(paint.line)
-            .bg(paint.chip.opacity(0.35))
             .text_color(paint.ink)
             .text_body()
             .line_height(relative(1.4))
+            // The title and its count sit straight on the page, with the
+            // test button at the far end; the canvas below has no frame.
             .child(
                 h_flex()
                     .gap_2()
                     .px_4()
                     .py_2p5()
-                    .border_b_1()
-                    .border_color(paint.line)
-                    .bg(paint.fill)
-                    .rounded_t(radius_lg)
+                    .child(div().min_w_0().truncate().font_medium().child(self.title))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .font_medium()
-                            .child(self.title),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
                             .text_caption()
                             .text_color(if failed > 0 {
                                 paint.danger
@@ -927,15 +968,7 @@ impl RenderOnce for FlowBuilder {
                             }),
                     ),
             )
-            .children(tools.map(|tools| {
-                div()
-                    .px_4()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(paint.line)
-                    .bg(paint.fill)
-                    .child(tools)
-            }))
+            .children(tools.map(|tools| div().px_4().py_1().child(tools)))
             .child(
                 div()
                     .id(ctx.child_id("canvas".into()))

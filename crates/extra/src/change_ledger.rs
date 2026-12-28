@@ -13,19 +13,21 @@ use std::{
     time::{Duration, Instant},
 };
 
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Task, Window, div, prelude::FluentBuilder as _, px, relative,
+    transparent_black,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{focus_ring_shadow, resting_shadow};
 
 /// How often the "2m ago" times redraw.
 const TICK: Duration = Duration::from_secs(5);
@@ -279,6 +281,9 @@ fn ago_words(ago: Duration) -> String {
 #[derive(Default)]
 struct LedgerUi {
     pointed: Option<SharedString>,
+    /// The change a press on its row picked, which `pointed` falls back to
+    /// once the pointer leaves an Undo button.
+    picked: Option<SharedString>,
     hovered: Option<SharedString>,
     undone: HashSet<SharedString>,
     ticker: Option<Task<()>>,
@@ -310,9 +315,14 @@ impl RenderOnce for ChangeLedger {
                 }));
             }
         });
-        let (pointed, hovered, own_undone) = {
+        let (pointed, picked, hovered, own_undone) = {
             let ui = ui.read(cx);
-            (ui.pointed.clone(), ui.hovered.clone(), ui.undone.clone())
+            (
+                ui.pointed.clone(),
+                ui.picked.clone(),
+                ui.hovered.clone(),
+                ui.undone.clone(),
+            )
         };
         let undone: HashSet<SharedString> = match &self.undone {
             Some(ids) => ids.iter().cloned().collect(),
@@ -400,25 +410,32 @@ impl RenderOnce for ChangeLedger {
                 let on_redo = self.on_redo.clone();
                 let id = entry.id.clone();
                 Some(
-                    Button::new(("ledger-redo", ix))
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Redo2)
-                        .label("Redo")
-                        .on_click(move |_, window, cx| {
-                            let plan = redo_plan(&entries, &id, &undone);
-                            if !controlled {
-                                ui.update(cx, |ui, cx| {
-                                    for id in &plan {
-                                        ui.undone.remove(id);
+                    div()
+                        .id(("ledger-redo-wrap", ix))
+                        // A press on the button is not a press on its row.
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(
+                            Button::new(("ledger-redo", ix))
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Redo2)
+                                .label("Redo")
+                                .on_click(move |_, window, cx| {
+                                    cx.stop_propagation();
+                                    let plan = redo_plan(&entries, &id, &undone);
+                                    if !controlled {
+                                        ui.update(cx, |ui, cx| {
+                                            for id in &plan {
+                                                ui.undone.remove(id);
+                                            }
+                                            cx.notify();
+                                        });
                                     }
-                                    cx.notify();
-                                });
-                            }
-                            if let Some(handler) = &on_redo {
-                                handler(&plan, window, cx);
-                            }
-                        })
+                                    if let Some(handler) = &on_redo {
+                                        handler(&plan, window, cx);
+                                    }
+                                }),
+                        )
                         .into_any_element(),
                 )
             } else if entry.reversible {
@@ -437,11 +454,13 @@ impl RenderOnce for ChangeLedger {
                                 if *hovered {
                                     ui.pointed = Some(hover_id.clone());
                                 } else if ui.pointed.as_ref() == Some(&hover_id) {
-                                    ui.pointed = None;
+                                    ui.pointed = ui.picked.clone();
                                 }
                                 cx.notify();
                             })
                         })
+                        // A press on the button is not a press on its row.
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
                             Button::new(("ledger-undo", ix))
                                 .outline()
@@ -449,12 +468,14 @@ impl RenderOnce for ChangeLedger {
                                 .icon(IconName::Undo2)
                                 .label("Undo")
                                 .on_click(move |_, window, cx| {
+                                    cx.stop_propagation();
                                     let (goes, _) = undo_plan(&entries, &id, &undone);
                                     ui_click.update(cx, |ui, cx| {
                                         if !controlled {
                                             ui.undone.extend(goes.iter().cloned());
                                         }
                                         ui.pointed = None;
+                                        ui.picked = None;
                                         cx.notify();
                                     });
                                     if let Some(handler) = &on_undo {
@@ -525,10 +546,33 @@ impl RenderOnce for ChangeLedger {
                 _ => None,
             };
 
+            // The row's resting fill: tinted while it is part of an undo.
+            let row_fill = if stays {
+                warning.opacity(0.08)
+            } else if is_pointed || goes_too {
+                accent.opacity(0.06)
+            } else {
+                transparent_black()
+            };
+            let pick_row = {
+                let ui = ui.clone();
+                let id = entry.id.clone();
+                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    ui.update(cx, |ui, cx| {
+                        let picked = (ui.picked.as_ref() != Some(&id)).then(|| id.clone());
+                        ui.pointed = picked.clone();
+                        ui.picked = picked;
+                        cx.notify();
+                    })
+                }
+            };
+            let keyed = row_focus.is_focused(window) && window.last_input_was_keyboard();
+
             h_flex()
                 .id(("ledger-row", ix))
                 .role(Role::ListItem)
                 .aria_label(row_words)
+                .aria_selected(picked.as_ref() == Some(&entry.id))
                 .track_focus(&row_focus)
                 .gap_3()
                 .h(px(64.))
@@ -536,9 +580,13 @@ impl RenderOnce for ChangeLedger {
                 .border_b_1()
                 .border_color(line)
                 .on_hover(hover_row)
-                .when(is_pointed, |this| this.bg(accent.opacity(0.06)))
-                .when(goes_too, |this| this.bg(accent.opacity(0.06)))
-                .when(stays, |this| this.bg(warning.opacity(0.08)))
+                // A press picks the change and lights what its undo takes
+                // with it; a second press lets it go.
+                .pressable(true)
+                .on_click(pick_row)
+                .bg(row_fill)
+                .press_tint_on(row_fill, cx)
+                .when(keyed, |this| this.shadow(vec![focus_ring_shadow(true, cx)]))
                 .when(is_undone, |this| this.opacity(0.55))
                 .child(
                     div()

@@ -615,7 +615,7 @@ pub struct Tab {
     pub(super) selected: bool,
     pub(super) indicator_active: bool,
     pub(super) indicator_ready: bool,
-    /// Set by an outlined segmented [`super::TabBar`]: the selected tab is
+    /// Set by an outlined segmented or a filled outline [`super::TabBar`]: the selected tab is
     /// filled grey instead of lifted white.
     pub(super) outlined: bool,
     /// Set by a window [`super::TabBar`]: the tab fills its height, with
@@ -893,6 +893,13 @@ impl RenderOnce for Tab {
                 disabled_style.inner_bg = fill;
             }
             hover_style.shadow = false;
+        }
+        if self.outlined && self.variant == TabVariant::Outline {
+            // A filled outline bar marks the selected tab with the grey fill
+            // and keeps the quiet edge instead of a dark ring.
+            selected_style.bg = cx.theme().tokens.secondary.into();
+            selected_style.border_color = cx.theme().border;
+            selected_style.fg = cx.theme().foreground;
         }
         let tab_bar_prefix = self.tab_bar_prefix.unwrap_or_default();
         if !tab_bar_prefix {

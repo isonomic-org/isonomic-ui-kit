@@ -77,9 +77,11 @@ impl Render for ToastQueueStory {
             Button::new(id)
                 .outline()
                 .w_full()
-                .justify_start()
-                .icon(Icon::new(icon))
+                .h(px(32.))
+                .icon(Icon::new(icon).size(px(14.)))
                 .label(label)
+                // Keeps the icon and label at the start, as a list of actions.
+                .child(div().flex_1())
         };
         let actions = div()
             .grid()

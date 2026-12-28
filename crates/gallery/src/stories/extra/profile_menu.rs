@@ -4,7 +4,8 @@
 //! Gallery story for the profile menu.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, IconName, v_flex};
+use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::{ActiveTheme as _, Icon, IconName, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div,
@@ -71,12 +72,12 @@ impl Render for ProfileMenuStory {
                     )
                     .item(
                         ProfileMenuItem::new("apps", "Apps")
-                            .icon(IconName::LayoutDashboard)
+                            .icon(Icon::new(CatalogIcon::Grid))
                             .on_select(report("Apps")),
                     )
                     .item(
                         ProfileMenuItem::new("sign-out", "Sign out")
-                            .icon(IconName::ExternalLink)
+                            .icon(Icon::new(CatalogIcon::Logout))
                             .on_select(report("Sign out")),
                     )
                     .setup(

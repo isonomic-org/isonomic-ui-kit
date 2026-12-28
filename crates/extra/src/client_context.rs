@@ -448,6 +448,13 @@ pub struct ClientContext {
     added: usize,
     focus: FocusHandle,
     stops: HashMap<SharedString, FocusHandle>,
+    /// The figure strip's one Tab stop.
+    fig_focus: FocusHandle,
+    /// The sync button's focus, so the arrows can move between the header's
+    /// two buttons.
+    sync_focus: FocusHandle,
+    /// The figure the keyboard is on in the strip; the arrows move it.
+    fig_cursor: usize,
     width: Rc<Cell<f32>>,
     _subs: Vec<Subscription>,
 }
@@ -506,6 +513,9 @@ impl ClientContext {
             added: 0,
             focus: cx.focus_handle(),
             stops: HashMap::new(),
+            fig_focus: cx.focus_handle().tab_stop(true),
+            sync_focus: cx.focus_handle().tab_stop(true),
+            fig_cursor: 0,
             width: Rc::new(Cell::new(0.)),
             _subs: subs,
         }
@@ -601,17 +611,12 @@ impl ClientContext {
         self.picked.as_ref()
     }
 
-    /// Make sure every figure and report has its own tab stop.
+    /// Make sure every report has its own tab stop.
     fn ensure_stops(&mut self, cx: &mut Context<Self>) {
         let ids: Vec<SharedString> = self
-            .figures
+            .reports
             .iter()
-            .map(|f| SharedString::from(format!("fig-{}", f.id)))
-            .chain(
-                self.reports
-                    .iter()
-                    .map(|r| SharedString::from(format!("report-{}", r.id))),
-            )
+            .map(|r| SharedString::from(format!("report-{}", r.id)))
             .collect();
         for id in ids {
             self.stops
@@ -704,8 +709,38 @@ impl ClientContext {
             .child(
                 h_flex()
                     .gap(px(8.))
+                    // The two buttons read as a small toolbar: the arrows,
+                    // Home and End move between them, and Escape steps out.
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let on_sync = this.sync_focus.is_focused(window);
+                        let two = !this.clients.is_empty();
+                        match event.keystroke.key.as_str() {
+                            "right" | "down" | "left" | "up" if two => {
+                                if on_sync {
+                                    window.focus_next(cx);
+                                } else {
+                                    this.sync_focus.focus(window, cx);
+                                }
+                            }
+                            "end" if two && on_sync => window.focus_next(cx),
+                            "home" if two && !on_sync => this.sync_focus.focus(window, cx),
+                            "escape"
+                                if this.picked.is_none()
+                                    && this.search.read(cx).value().is_empty() =>
+                            {
+                                this.focus.focus(window, cx);
+                            }
+                            _ => return,
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }))
                     .child(
                         Button::new(self.key("sync"))
+                            .track_focus(&self.sync_focus)
                             .small()
                             .outline()
                             .child(
@@ -775,10 +810,13 @@ impl ClientContext {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme().clone();
+        let count = self.figures.len();
+        let cursor = self.fig_cursor.min(count.saturating_sub(1));
         let cards: Vec<AnyElement> = self
             .figures
             .iter()
-            .map(|figure| {
+            .enumerate()
+            .map(|(ix, figure)| {
                 let id = figure.id.clone();
                 let key = self.key(format!("fig-{id}"));
                 let (hover, on_hover) = look::tracked_hover(key.clone(), true, window, cx);
@@ -814,14 +852,15 @@ impl ClientContext {
                 )
                 .w(px(SPARK_W))
                 .h(px(SPARK_H));
-                let stop = self.stop(&format!("fig-{id}"));
-                let focused = stop.as_ref().is_some_and(|h| h.is_focused(window))
+                // The strip is one Tab stop: the ring marks the figure the
+                // arrows, Home and End are on.
+                let focused = ix == cursor
+                    && self.fig_focus.is_focused(window)
                     && window.last_input_was_keyboard();
                 let (_, held) = isonomic_ui::component::press_fills(fill, cx);
                 v_flex()
                     .id(key)
                     .test_support()
-                    .when_some(stop, |d, h| d.track_focus(&h))
                     .when(focused, |d| d.focus_ring_style(window, cx))
                     .role(Role::Button)
                     .aria_label(format!(
@@ -847,7 +886,9 @@ impl ClientContext {
                     .cursor_pointer()
                     .active(move |s| s.bg(held))
                     .on_hover(on_hover)
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.fig_cursor = ix;
+                        this.fig_focus.focus(window, cx);
                         this.picked = if this.picked.as_ref() == Some(&id) {
                             None
                         } else {
@@ -880,7 +921,45 @@ impl ClientContext {
                     .into_any_element()
             })
             .collect();
-        let mut grid = v_flex().gap(px(12.));
+        let mut grid = v_flex()
+            .id(self.key("figures"))
+            .track_focus(&self.fig_focus)
+            .role(Role::Group)
+            .aria_label("Figures")
+            .aria_description("Arrow keys move between figures, Enter picks one.")
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let last = count.saturating_sub(1);
+                let at = this.fig_cursor.min(last);
+                let to = match event.keystroke.key.as_str() {
+                    "right" | "down" => (at + 1).min(last),
+                    "left" | "up" => at.saturating_sub(1),
+                    "home" => 0,
+                    "end" => last,
+                    "enter" | "space" => {
+                        if let Some(figure) = this.figures.get(at) {
+                            let id = figure.id.clone();
+                            this.picked = if this.picked.as_ref() == Some(&id) {
+                                None
+                            } else {
+                                Some(id)
+                            };
+                            cx.notify();
+                        }
+                        cx.stop_propagation();
+                        return;
+                    }
+                    _ => return,
+                };
+                cx.stop_propagation();
+                if to != at {
+                    this.fig_cursor = to;
+                    cx.notify();
+                }
+            }))
+            .gap(px(12.));
         let per_row = if four { 4 } else { 2 };
         let mut cards = cards.into_iter().peekable();
         while cards.peek().is_some() {
@@ -1023,14 +1102,23 @@ impl ClientContext {
                             ","
                         });
                     }
+                    // A file wears its type's colour: red for a PDF,
+                    // green for a spreadsheet, quiet for anything else.
+                    let lower = file.to_lowercase();
+                    let (glyph, tint) = if lower.ends_with(".pdf") {
+                        (AssetIcon::DocumentPdf, cx.theme().danger)
+                    } else if [".xlsx", ".xls", ".csv"]
+                        .iter()
+                        .any(|ext| lower.ends_with(ext))
+                    {
+                        (AssetIcon::DataTable, cx.theme().success)
+                    } else {
+                        (AssetIcon::Document, muted)
+                    };
                     line = line.child(
                         h_flex()
                             .gap(px(4.))
-                            .child(
-                                Icon::new(AssetIcon::Document)
-                                    .size(px(12.))
-                                    .text_color(muted),
-                            )
+                            .child(Icon::new(glyph).size(px(12.)).text_color(tint))
                             .child(reference(file.clone())),
                     );
                 }
@@ -1566,6 +1654,7 @@ impl Render for ClientContext {
             ClientTab::Settings => self.render_settings(cx),
         };
         let entity = cx.entity().downgrade();
+        let (_, tab_held) = isonomic_ui::component::press_fills(gpui::transparent_black(), cx);
         let selected = ClientTab::ALL
             .iter()
             .position(|t| *t == self.tab)
@@ -1573,7 +1662,8 @@ impl Render for ClientContext {
         v_flex()
             .id(self.key("root"))
             .track_focus(&self.focus)
-            // Escape lets go of a picked figure, then clears the search.
+            // Escape lets go of a picked figure, then clears the search, then
+            // steps out of the figure strip.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key != "escape" {
                     return;
@@ -1584,6 +1674,11 @@ impl Render for ClientContext {
                 } else if !this.search.read(cx).value().is_empty() {
                     cx.stop_propagation();
                     this.search.update(cx, |s, cx| s.set_value("", window, cx));
+                    cx.notify();
+                } else if this.fig_focus.is_focused(window) {
+                    // Then it steps out of the figure strip.
+                    cx.stop_propagation();
+                    this.focus.focus(window, cx);
                     cx.notify();
                 }
             }))
@@ -1611,7 +1706,9 @@ impl Render for ClientContext {
                                     .small()
                                     .activate_on_focus(true)
                                     .selected_index(selected)
-                                    .children(ClientTab::ALL.map(|t| Tab::new().label(t.word())))
+                                    .children(ClientTab::ALL.map(|t| {
+                                        Tab::new().label(t.word()).active(move |s| s.bg(tab_held))
+                                    }))
                                     .on_click(move |ix: &usize, _, cx| {
                                         let tab = ClientTab::ALL[*ix];
                                         _ = entity.update(cx, |this, cx| this.set_tab(tab, cx));

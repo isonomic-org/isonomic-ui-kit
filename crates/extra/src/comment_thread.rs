@@ -17,12 +17,13 @@ use std::time::{Duration, SystemTime};
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
-    StyledExt as _, ThemeStyled as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ThemeStyled as _,
     avatar::Avatar,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonCustomVariant, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
+    look,
     shimmer::ShimmerText,
     v_flex,
 };
@@ -294,12 +295,12 @@ impl Render for CommentThread {
         let fill = theme.background;
         let line = theme.border;
         let chip = theme.muted;
+        let well = fill.blend(look::ink::wash_strong(cx));
         let success = theme.success;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
         let mono = theme.mono_font_family.clone();
         let now = SystemTime::now();
-        let can_send = !self.working && !self.input.read(cx).value().trim().is_empty();
 
         let meta = |author: &ThreadAuthor, time: Option<String>| {
             h_flex()
@@ -493,7 +494,8 @@ impl Render for CommentThread {
                     .id("messages")
                     .gap_3()
                     .p_4()
-                    .max_h(px(320.))
+                    .min_h(px(280.))
+                    .max_h(px(360.))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .children(messages)
@@ -508,16 +510,28 @@ impl Render for CommentThread {
                     .pb_2()
                     .child(
                         div()
+                            .id("reply-field")
                             .flex_1()
                             .min_w_0()
+                            .rounded(radius)
+                            .press_tint(cx)
+                            .cursor_text()
                             .child(Input::new(&self.input).appearance(false)),
                     )
                     .child(
                         Button::new("send")
                             .small()
+                            // A grey square, no outline, as in the original.
+                            .custom(
+                                ButtonCustomVariant::new(cx)
+                                    .color(well)
+                                    .solid(true)
+                                    .foreground(quiet)
+                                    .hover(well.blend(look::ink::wash_strong(cx)))
+                                    .active(well.blend(look::ink::wash_strong(cx))),
+                            )
                             .icon(IconName::ArrowUp)
                             .accessibility_label("Send reply")
-                            .disabled(!can_send)
                             .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
                     ),
             )

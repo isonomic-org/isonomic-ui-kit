@@ -22,9 +22,7 @@ use isonomic_ui::{
     px,
 };
 
-use crate::common::{
-    panel, pixel_mark, round_corners, shell, shell_header, wire_light, wire_stroke,
-};
+use crate::common::{dashed_wire, panel, pixel_mark, round_corners, wire_light, wire_stroke};
 
 type TaskHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type SelectHandler = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
@@ -662,15 +660,15 @@ impl RenderOnce for HandoffSwimlanes {
         let lines_layer = {
             let edges = edges.clone();
             let dims: Vec<bool> = edges.iter().map(|(f, t, _)| !lit(*f, *t)).collect();
-            let shades: Vec<Hsla> = edges
+            // A handoff that has happened is a firm line; one still to come
+            // is a fainter dashed one.
+            let settled: Vec<bool> = edges
                 .iter()
-                .map(|(f, _, _)| {
-                    if matches!(status(*f), TaskStatus::Done | TaskStatus::Failed) {
-                        ink.opacity(0.4)
-                    } else {
-                        ink.opacity(0.2)
-                    }
-                })
+                .map(|(f, _, _)| matches!(status(*f), TaskStatus::Done | TaskStatus::Failed))
+                .collect();
+            let shades: Vec<Hsla> = settled
+                .iter()
+                .map(|settled| ink.opacity(if *settled { 0.4 } else { 0.2 }))
                 .collect();
             canvas(
                 |_, _, _| {},
@@ -684,7 +682,11 @@ impl RenderOnce for HandoffSwimlanes {
                         };
                         let moved: Vec<(f32, f32)> =
                             points.iter().map(|(x, y)| (x + ox, y + oy)).collect();
-                        wire_stroke(&moved, 1.25, color, window);
+                        if settled[n] {
+                            wire_stroke(&moved, 1.25, color, window);
+                        } else {
+                            dashed_wire(&moved, 1.25, (4., 3.), color, window);
+                        }
                         if let Some(end) = moved.last() {
                             let mut head = PathBuilder::fill();
                             head.move_to(point(px(end.0 + 2.), px(end.1)));
@@ -1206,7 +1208,6 @@ impl RenderOnce for HandoffSwimlanes {
                     .right_0()
                     .top(px(ix as f32 * lane_h))
                     .h(px(lane_h))
-                    .when(ix % 2 == 1, |this| this.bg(ink.opacity(0.02)))
                     .when(ix > 0, |this| {
                         this.border_t_1().border_color(ink.opacity(0.06))
                     })
@@ -1427,39 +1428,58 @@ impl RenderOnce for HandoffSwimlanes {
             RunState::Running => blue,
             _ => quiet,
         };
+        // The state reads as a soft pill in its tone.
         let aside = h_flex()
             .id(part("state".into()))
             .gap_1p5()
+            .px_2()
+            .py_0p5()
+            .rounded(px(6.))
+            .bg(tone.opacity(0.1))
             .role(Role::Status)
             .aria_label(state.words())
             .text_caption()
             .text_color(tone)
             .child(div().size(px(6.)).rounded_full().bg(tone))
-            .child(state.words())
-            .into_any_element();
-        let head = div()
-            .child(format!(
-                "{} {}, {} {}",
-                lanes,
-                if lanes == 1 { "lane" } else { "lanes" },
-                count,
-                if count == 1 { "step" } else { "steps" }
-            ))
-            .into_any_element();
+            .child(state.words());
+        let head = div().text_body().text_color(quiet).child(format!(
+            "{} {}, {} {}",
+            lanes,
+            if lanes == 1 { "lane" } else { "lanes" },
+            count,
+            if count == 1 { "step" } else { "steps" }
+        ));
 
-        shell(cx)
+        // One flat card: the title line with the totals and the state, a
+        // rule, then the lanes.
+        panel(cx)
             .id(self.id.clone())
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::FlowData)),
-                self.title.clone().unwrap_or("Handoffs".into()),
-                Some(head),
-                Some(aside),
-                cx,
-            ))
+            .w_full()
+            .v_flex()
             .child(
-                panel(cx)
-                    .p_4()
-                    .v_flex()
+                h_flex()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .border_b_1()
+                    .border_color(ink.opacity(0.06))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_label()
+                            .font_medium()
+                            .child(self.title.clone().unwrap_or("Handoffs".into())),
+                    )
+                    .child(head)
+                    .child(aside),
+            )
+            .child(
+                v_flex()
+                    .px_4()
+                    .pt_2()
+                    .pb_4()
                     .gap_3()
                     .child(diagram)
                     .children(details),

@@ -290,7 +290,6 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "breadcrumb",
             "pagination",
             "sidebar",
-            "app_rail",
             "stepper",
             "tree",
             "app_bar",
@@ -581,6 +580,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
         Category::OnboardingIntegrationsBilling,
         &[
             "onboarding_checklist",
+            "onboarding_frame",
             "grouped_setup_checklist",
             "tips_grid",
             "app_directory",

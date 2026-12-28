@@ -7,17 +7,20 @@
 //! for the next step; when that step starts, the note moves under it. Ctrl or
 //! Cmd with Enter applies a note to the current step right away. Every note
 //! stays with the step it changed, so the run is easy to follow later.
+//! Tab reaches each step, the arrows, Home and End move between them, and
+//! pressing one puts the caret in the field.
 
 use isonomic_ui::component::spinner::Spinner;
 use std::time::{Duration, Instant};
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
-    look, v_flex,
+    v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
@@ -26,7 +29,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, resting_shadow};
 
 /// How often the clocks redraw while the run goes.
 const TICK: Duration = Duration::from_millis(200);
@@ -479,7 +482,19 @@ fn key_chip(label: &'static str, line: Hsla) -> impl IntoElement {
 }
 
 impl Render for RunSteeringPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let step_focus: std::rc::Rc<Vec<FocusHandle>> = std::rc::Rc::new(
+            (0..self.steps.len())
+                .map(|ix| {
+                    window
+                        .use_keyed_state(("steer-step-focus", ix), cx, |_, cx| {
+                            cx.focus_handle().tab_stop(true)
+                        })
+                        .read(cx)
+                        .clone()
+                })
+                .collect(),
+        );
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -588,7 +603,8 @@ impl Render for RunSteeringPanel {
                     .size(px(16.))
                     .rounded_full()
                     .border_1()
-                    .border_color(line),
+                    .border_dashed()
+                    .border_color(quiet.opacity(0.7)),
             };
             let time = match step.status {
                 SteerStepStatus::Active => step.started.map(|at| {
@@ -655,7 +671,35 @@ impl Render for RunSteeringPanel {
                 .role(Role::ListItem)
                 .aria_label(step_words)
                 .rounded(px(6.))
-                .hover(|this| this.bg(look::ink::wash_strong(cx)))
+                .track_focus(&step_focus[ix])
+                .key_stop_inside(cx)
+                .cursor_pointer()
+                .press_tint(cx)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    // A step is where a note starts: put the caret in the field.
+                    this.input.update(cx, |input, cx| input.focus(window, cx));
+                }))
+                .on_key_down({
+                    let step_focus = step_focus.clone();
+                    move |event: &KeyDownEvent, window, cx| {
+                        if !step_focus[ix].is_focused(window) {
+                            return;
+                        }
+                        let last = step_focus.len().saturating_sub(1);
+                        let to = match event.keystroke.key.as_str() {
+                            "up" => ix.saturating_sub(1),
+                            "down" => (ix + 1).min(last),
+                            "home" => 0,
+                            "end" => last,
+                            _ => return,
+                        };
+                        if to == ix {
+                            return;
+                        }
+                        window.focus(&step_focus[to], cx);
+                        cx.stop_propagation();
+                    }
+                })
                 .items_stretch()
                 .gap_2p5()
                 .child(
@@ -805,10 +849,11 @@ impl Render for RunSteeringPanel {
                         .gap_1()
                         .text_caption()
                         .text_color(quiet)
-                        .child(key_chip("Enter", line))
+                        .child(key_chip("\u{21b5}", line))
                         .child("next step")
                         .child(div().w_2())
-                        .child(key_chip("Ctrl+Enter", line))
+                        .child(key_chip("Ctrl", line))
+                        .child(key_chip("\u{21b5}", line))
                         .child("right away"),
                 )
         });

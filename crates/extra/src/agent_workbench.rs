@@ -1461,8 +1461,10 @@ impl Render for AgentWorkbench {
         });
         let phase = Rc::new(Cell::new(0.));
         let spots = self.spots.clone();
-        let wire = look::ink::subtle(cx);
         let blue = theme.info;
+        // Pale blue connectors, as the original draws them; the one in use
+        // is a step stronger.
+        let wire = blue.opacity(0.32);
         let fill = theme.background;
         let lights = active.is_some() && !still;
         let shared = phase.clone();

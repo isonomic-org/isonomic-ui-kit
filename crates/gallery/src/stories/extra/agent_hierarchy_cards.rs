@@ -4,7 +4,7 @@
 //! Gallery story for the agent hierarchy cards.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, IconName, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div,
@@ -19,32 +19,50 @@ pub struct AgentHierarchyCardsStory {
 }
 
 fn team() -> AgentNode {
-    AgentNode::new("lead", "Close coordinator", "Runs the March close")
+    AgentNode::new("lead", "Coordinator", "Large model")
         .state(AgentState::Working("Waiting for two helpers".into()))
         .progress(14, "$0.61")
+        .context(36_000, 200_000)
+        .tools([IconName::Globe, IconName::SquareTerminal])
         .helper(
-            AgentNode::new("recon", "Reconciler", "Matches bank and card lines")
+            AgentNode::new("recon", "Reconciler", "Medium model")
                 .state(AgentState::Working("Matching 214 card payouts".into()))
                 .progress(38, "$0.27")
+                .context(12_000, 200_000)
+                .tools([IconName::SquareTerminal, IconName::FileText])
                 .helper(
-                    AgentNode::new("bank", "Bank matcher", "Operating account")
+                    AgentNode::new("bank", "Bank matcher", "Small model")
                         .state(AgentState::Done)
-                        .progress(22, "$0.09"),
+                        .progress(22, "$0.09")
+                        .context(960, 32_000),
                 )
                 .helper(
-                    AgentNode::new("cards", "Card matcher", "Company cards")
+                    AgentNode::new("cards", "Card matcher", "Small model")
                         .state(AgentState::Failed("The March ledger is locked".into()))
-                        .progress(9, "$0.04"),
+                        .progress(9, "$0.04")
+                        .context(3_000, 64_000),
                 ),
         )
         .helper(
-            AgentNode::new("payables", "Payables assistant", "Supplier bills")
+            AgentNode::new("payables", "Payables", "Medium model")
                 .state(AgentState::Waiting("Maya's approval".into()))
-                .progress(11, "$0.08"),
+                .progress(11, "$0.08")
+                .context(8_000, 200_000)
+                .tools([IconName::Globe, IconName::BookOpen])
+                .helper(
+                    AgentNode::new("lookup", "Supplier lookup", "Small model")
+                        .context(1_000, 64_000),
+                ),
         )
         .helper(
-            AgentNode::new("report", "Report writer", "Drafts the close summary")
-                .state(AgentState::Idle),
+            AgentNode::new("report", "Report writer", "Large model")
+                .state(AgentState::Idle)
+                .context(6_000, 200_000)
+                .tools([IconName::FileText])
+                .helper(
+                    AgentNode::new("tables", "Table builder", "Small model")
+                        .context(6_000, 128_000),
+                ),
         )
 }
 
@@ -88,6 +106,7 @@ impl Render for AgentHierarchyCardsStory {
             .gap_3()
             .child(
                 AgentHierarchyCards::new("close-team", team)
+                    .title("Close the March books")
                     .folded(self.folded.clone())
                     .selected(self.selected.clone())
                     .on_select(move |id, _, cx| {

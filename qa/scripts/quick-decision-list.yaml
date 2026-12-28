@@ -2,17 +2,20 @@ component: quick-decision-list
 steps:
   - name: answering shows a confirmation and the count drops
     check: C4
-    click: Refund
-    expect: [{text: "2 need your input"}]
+    # Each answer is named with its question, so one row's "Yes" is not
+    # taken for another's.
+    click: "Refund: Refund order 4417 in full?"
+    expect: [{present: {name: "Answered: Refund"}}, {text: "2 need your input"}]
     shot: answered
   - name: the row leaves and the folded decision opens
     check: C4
     wait: 1.6
-    expect: [{absent: {name: Refund}}]
+    expect: [{absent: {name: "Refund: Refund order 4417 in full?"}}]
     shot: next-open
   - name: answer the rest
     check: C5
-    click: {name: "Yes"}
+    click: {name: "Yes: Let Dana invite outside reviewers?"}
+    expect: [{present: {name: "Answered: Yes"}}]
   - name: all answered
     check: C5
     wait: 1.6

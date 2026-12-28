@@ -20,7 +20,6 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | accordion | base-accordion | C1–C12 |
 | alert | base-alert | C1–C12 |
 | app_bar | base-appbar | C1–C12 |
-| app_rail | base-app-rail | C1–C12 |
 | aspect_ratio | base-aspect-ratio | C1–C12 |
 | attachment | base-attachment | C1–C12 |
 | audio_player | base-audio-player | C1–C12 |
@@ -323,6 +322,7 @@ Each component's story has its name, with `-` for `_`.
 | negotiation_range_card | C1–C12 |
 | notice_stack | C1–C12 S |
 | onboarding_checklist | C1–C12 S |
+| onboarding_frame | C1–C12 |
 | option_tree | C1–C12 |
 | page_navigator | C1–C12 |
 | path_breadcrumb | C1–C12 |

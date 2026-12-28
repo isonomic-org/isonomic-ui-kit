@@ -91,6 +91,9 @@ The card also takes `Styled` methods for its outer box.
   changes to "All caught up" when nothing is left.
 - The confirmation after an answer repeats the answer picked, with a check
   icon beside it, so it does not rely on colour.
+- A status line announces each answer as soon as it is picked, such as
+  "Answered: Refund", and keeps saying it after the row has left, until the
+  next answer or skip.
 - Folded decisions announce that they are collapsed.
 
 ## Motion

@@ -6,7 +6,9 @@
 //! Days run across, hours down. A scheduled session is a tile in its slot;
 //! a session still to place waits in the "To schedule" column on the left.
 //! Dragging a session onto a slot schedules it there; dragging it back to
-//! the column unschedules it. Each day has a cap on hours of sessions,
+//! the column unschedules it. From the keyboard, Tab reaches each session:
+//! Enter places a waiting one, the arrows move a placed one a day or an
+//! hour, and Escape sends it back. Each day has a cap on hours of sessions,
 //! shown as a bar in its header, and a day past its cap turns red. The
 //! Auto and Manual switch asks the owner to place everything.
 
@@ -18,12 +20,15 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    App, AppContext as _, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Render, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, lifted_shadow, pixel_mark, resting_shadow};
+use crate::common::{
+    KeyStopExt as _, Tone, focus_ring_shadow, lifted_shadow, pixel_mark, resting_shadow,
+};
 
 /// One session to run.
 #[derive(Debug, Clone, PartialEq)]
@@ -128,9 +133,53 @@ pub fn clashes(sessions: &[ScheduledSession], id: &str, hours: u32, slot: (usize
     })
 }
 
+/// Where a key moves a session, if it moves: `Some(None)` sends it back to
+/// the tray, `Some(Some(slot))` places it. A waiting session goes to the
+/// first slot that fits with Enter, Space or the right arrow; a placed one
+/// steps a day with the side arrows and an hour with up and down, and goes
+/// back with Escape, Delete or Backspace. A step that would clash, run past
+/// the hours shown or go over the day's cap does nothing.
+pub fn key_move(
+    sessions: &[ScheduledSession],
+    id: &str,
+    key: &str,
+    days: usize,
+    hours: (u32, u32),
+    cap: u32,
+) -> Option<Option<(usize, u32)>> {
+    let s = sessions.iter().find(|s| s.id.as_ref() == id)?;
+    let fits = |day: usize, hour: u32| {
+        let already = s.slot.is_some_and(|(d, _)| d == day);
+        let load = day_load(sessions, day) + if already { 0 } else { s.hours };
+        day < days
+            && hour >= hours.0
+            && hour + s.hours <= hours.1
+            && load <= cap
+            && !clashes(sessions, id, s.hours, (day, hour))
+    };
+    match (s.slot, key) {
+        (None, "enter" | "space" | "right") => (0..days)
+            .flat_map(|day| (hours.0..hours.1).map(move |hour| (day, hour)))
+            .find(|(day, hour)| fits(*day, *hour))
+            .map(Some),
+        (None, _) => None,
+        (Some(_), "escape" | "delete" | "backspace") => Some(None),
+        (Some((day, hour)), key) => {
+            let to = match key {
+                "left" => (day.checked_sub(1)?, hour),
+                "right" => (day + 1, hour),
+                "up" => (day, hour.checked_sub(1)?),
+                "down" => (day, hour + 1),
+                _ => return None,
+            };
+            fits(to.0, to.1).then_some(Some(to))
+        }
+    }
+}
+
 /// A session as it is drawn: its icon and name, then who runs it, then what
 /// it covers, as far as there is room.
-fn face(s: &ScheduledSession, lines: usize, cx: &App) -> isonomic_ui::Div {
+fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isonomic_ui::Div {
     let strong = look::ink::strong(cx);
     let subtle = cx.theme().foreground.opacity(0.5);
     let small = |this: isonomic_ui::Div| this.text_size(px(11.)).line_height(px(14.));
@@ -157,7 +206,9 @@ fn face(s: &ScheduledSession, lines: usize, cx: &App) -> isonomic_ui::Div {
                         .text_color(strong)
                         .child(s.label.clone()),
                 )
-                .child(div().flex_none().text_color(subtle).child(hours)),
+                .when(show_hours, |this| {
+                    this.child(div().flex_none().text_color(subtle).child(hours))
+                }),
         )
         .children(s.words().filter(|_| lines > 1).map(|words| {
             small(div())
@@ -199,6 +250,7 @@ fn face(s: &ScheduledSession, lines: usize, cx: &App) -> isonomic_ui::Div {
 struct DraggedSession {
     id: SharedString,
     session: ScheduledSession,
+    show_hours: bool,
 }
 
 impl Render for DraggedSession {
@@ -209,7 +261,7 @@ impl Render for DraggedSession {
             .rounded(cx.theme().radius + px(1.))
             .bg(cx.theme().background)
             .shadow(lifted_shadow(cx))
-            .child(face(&self.session, 3, cx))
+            .child(face(&self.session, 3, self.show_hours, cx))
     }
 }
 
@@ -230,6 +282,7 @@ pub struct RunScheduleBoard {
     title: SharedString,
     auto: bool,
     now: Option<(usize, f32)>,
+    session_hours: Option<u32>,
 }
 
 impl RunScheduleBoard {
@@ -252,7 +305,17 @@ impl RunScheduleBoard {
             title: "This week".into(),
             auto: false,
             now: None,
+            session_hours: None,
         }
+    }
+
+    /// Lay the days out in sessions of this many hours instead of single
+    /// hours: each session is a slot that holds any number of tasks, with a
+    /// bar of how much of its allowance they take (their shares added up).
+    /// A task placed in a session sits at the session's first hour.
+    pub fn session_hours(mut self, hours: u32) -> Self {
+        self.session_hours = Some(hours.max(1));
+        self
     }
 
     /// Set the heading. Defaults to "This week".
@@ -337,6 +400,26 @@ impl RenderOnce for RunScheduleBoard {
             )
             .read(cx)
             .clone();
+        let tile_focus: std::collections::HashMap<SharedString, FocusHandle> = self
+            .sessions
+            .iter()
+            .map(|s| {
+                let handle = window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("tile-focus-{}", s.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                (s.id.clone(), handle)
+            })
+            .collect();
+        let (tile_hover, tile_held) =
+            isonomic_ui::component::press_fills(cx.theme().background, cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let card = theme.background;
@@ -357,18 +440,48 @@ impl RenderOnce for RunScheduleBoard {
         let tile_radius = radius + px(1.);
         let (first, last) = self.hours;
         let sessions = Rc::new(self.sessions.clone());
+        // The first hour of each session, in session mode.
+        let starts: Option<Rc<Vec<u32>>> = self
+            .session_hours
+            .map(|n| Rc::new((first..last).step_by(n as usize).collect()));
+        let starts_shown = starts.is_none();
 
         let session_tile = |s: &ScheduledSession, tall: bool| {
             let dragged = DraggedSession {
                 id: s.id.clone(),
                 session: s.clone(),
+                show_hours: starts.is_none(),
             };
+            let starts = starts.clone();
             let id = s.id.clone();
+            let place = self.on_place.clone();
+            let all = sessions.clone();
+            let moved = s.id.clone();
+            let (days, hours, cap) = (self.days.len(), self.hours, self.cap);
+            let tile_focus = tile_focus.get(&s.id).cloned();
             div()
                 .id(ElementId::NamedChild(
                     self.id.clone().into(),
                     format!("session-{}", s.id).into(),
                 ))
+                .when_some(tile_focus.clone(), |this, focus| this.track_focus(&focus))
+                .key_stop(cx)
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if !tile_focus.as_ref().is_some_and(|f| f.is_focused(window)) {
+                        return;
+                    }
+                    let key = event.keystroke.key.as_str();
+                    let to = match &starts {
+                        Some(starts) => session_key_move(&all, &moved, key, days, starts),
+                        None => key_move(&all, &moved, key, days, hours, cap),
+                    };
+                    if let Some(to) = to
+                        && let Some(place) = &place
+                    {
+                        place(&moved, to, window, cx);
+                        cx.stop_propagation();
+                    }
+                })
                 .debug_selector(move || format!("schedule-tile-{id}"))
                 .pt(px(5.))
                 .pr(px(8.))
@@ -378,8 +491,11 @@ impl RenderOnce for RunScheduleBoard {
                 .bg(card)
                 .shadow(resting.clone())
                 .cursor_grab()
-                .hover(|this| this.shadow(look::surface::resting_hover(cx)))
-                .active(|this| this.cursor_grabbing())
+                .hover({
+                    let lifted = look::surface::resting_hover(cx);
+                    move |this| this.shadow(lifted).bg(tile_hover)
+                })
+                .active(move |this| this.cursor_grabbing().bg(tile_held))
                 .overflow_hidden()
                 .when(tall, |this| this.h(px(ROW * s.hours as f32 - 4.)))
                 .role(Role::Group)
@@ -388,7 +504,12 @@ impl RenderOnce for RunScheduleBoard {
                     None => format!("{}, {} hours", s.label, s.hours),
                 })
                 .on_drag(dragged, |d, _, _, cx| cx.new(|_| d.clone()))
-                .child(face(s, if tall { s.hours as usize } else { 3 }, cx))
+                .child(face(
+                    s,
+                    if tall { s.hours as usize } else { 3 },
+                    starts_shown,
+                    cx,
+                ))
         };
 
         let waiting: Vec<_> = self.sessions.iter().filter(|s| s.slot.is_none()).collect();
@@ -626,6 +747,153 @@ impl RenderOnce for RunScheduleBoard {
             })
             .collect();
 
+        // Session mode: a row per session, a slot per day in each.
+        let session_grid = starts.clone().map(|starts| {
+            let length = self.session_hours.unwrap_or(1);
+            let head_row = h_flex()
+                .gap_2()
+                .child(div().w(px(40.)).flex_none())
+                .children(self.days.iter().enumerate().map(|(day, name)| {
+                    let mut words = name.splitn(2, ' ');
+                    let short = words.next().unwrap_or_default().to_uppercase();
+                    let rest = words.next().map(str::to_string);
+                    h_flex()
+                        .debug_selector(move || format!("schedule-day-{day}"))
+                        .flex_1()
+                        .min_w(px(120.))
+                        .h(px(28.))
+                        .gap_1p5()
+                        .px_2()
+                        .rounded(radius + px(2.))
+                        .bg(tray)
+                        .border(px(0.5))
+                        .border_color(hairline)
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .line_height(px(12.))
+                                .font_medium()
+                                .text_color(subtle)
+                                .child(short),
+                        )
+                        .children(rest.map(|rest| {
+                            div()
+                                .text_size(px(13.))
+                                .line_height(px(16.))
+                                .font_medium()
+                                .text_color(strong)
+                                .child(rest)
+                        }))
+                }));
+            let mut rows = Vec::new();
+            for &start in starts.iter() {
+                let label = div()
+                    .w(px(40.))
+                    .flex_none()
+                    .pt_1()
+                    .pr_1()
+                    .text_size(px(11.))
+                    .line_height(px(14.))
+                    .text_right()
+                    .text_color(faint)
+                    .child(format!("{start:02}:00"));
+                let mut slots = Vec::new();
+                for day in 0..self.days.len() {
+                    let held: Vec<&ScheduledSession> = self
+                        .sessions
+                        .iter()
+                        .filter(|s| {
+                            s.slot
+                                .is_some_and(|(d, h)| d == day && h >= start && h < start + length)
+                        })
+                        .collect();
+                    let used: u32 = held.iter().filter_map(|s| s.share).sum();
+                    let over = used > 100;
+                    let place = self.on_place.clone();
+                    let now_line = now
+                        .filter(|(d, at)| {
+                            *d == day && *at >= start as f32 && *at < (start + length) as f32
+                        })
+                        .map(|(_, at)| {
+                            div()
+                                .debug_selector(|| "schedule-now".into())
+                                .absolute()
+                                .top(relative((at - start as f32) / length as f32))
+                                .left_0()
+                                .right_0()
+                                .h(px(1.5))
+                                .bg(danger)
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .left(px(-4.))
+                                        .top(px(-3.25))
+                                        .size(px(8.))
+                                        .rounded_full_style(cx)
+                                        .bg(danger),
+                                )
+                        });
+                    let tiles: Vec<_> = held.into_iter().map(|s| session_tile(s, false)).collect();
+                    slots.push(
+                        v_flex()
+                            .id(ElementId::NamedChild(
+                                self.id.clone().into(),
+                                format!("slot-{day}-{start}").into(),
+                            ))
+                            .debug_selector(move || format!("schedule-slot-{day}-{start}"))
+                            .relative()
+                            .flex_1()
+                            .min_w(px(120.))
+                            .min_h(px(150.))
+                            .gap_1p5()
+                            .p_1p5()
+                            .rounded(radius_lg)
+                            .bg(tray)
+                            .border(px(0.5))
+                            .border_color(hairline)
+                            .drag_over::<DraggedSession>(move |style, _, _, _| {
+                                style.bg(accent.opacity(0.08))
+                            })
+                            .on_drop(move |d: &DraggedSession, window, cx| {
+                                if let Some(place) = &place {
+                                    place(&d.id, Some((day, start)), window, cx);
+                                }
+                            })
+                            .children(tiles)
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .mx_1()
+                                    .mb_0p5()
+                                    .h(px(4.))
+                                    .rounded(px(2.))
+                                    .bg(wash)
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative((used as f32 / 100.).min(1.)))
+                                            .rounded(px(2.))
+                                            .bg(if over { danger } else { ink.opacity(0.3) }),
+                                    ),
+                            )
+                            .children(now_line),
+                    );
+                }
+                rows.push(
+                    h_flex()
+                        .items_stretch()
+                        .gap_2()
+                        .child(label)
+                        .children(slots),
+                );
+            }
+            v_flex()
+                .gap_2()
+                .min_w(px(400.))
+                .child(head_row)
+                .children(rows)
+        });
+
         let placed: u32 = self
             .sessions
             .iter()
@@ -636,6 +904,7 @@ impl RenderOnce for RunScheduleBoard {
         let auto = self.on_auto.clone();
         let auto_key = self.on_auto.clone();
         let auto_on = self.auto;
+        let ring = focus_ring_shadow(false, cx);
         let segment = |label: &'static str, selected: bool| {
             div()
                 .flex()
@@ -670,7 +939,7 @@ impl RenderOnce for RunScheduleBoard {
             .hover(|this| this.bg(ink.opacity(0.1)))
             .active(|this| this.bg(ink.opacity(0.15)))
             .track_focus(&focus)
-            .focus_visible(|this| this.border_1().border_color(info))
+            .focus_visible(move |this| this.shadow(vec![ring]))
             .on_click(move |_, window, cx| {
                 if let Some(auto) = &auto {
                     auto(window, cx);
@@ -715,11 +984,16 @@ impl RenderOnce for RunScheduleBoard {
             .debug_selector(|| "schedule-head".into())
             .gap_3()
             .child(
-                v_flex()
+                div()
                     .flex_1()
                     .min_w_0()
+                    .map(|this| match self.session_hours {
+                        Some(_) => this.flex().items_baseline().gap_2(),
+                        None => this.flex().flex_col(),
+                    })
                     .child(
                         div()
+                            .flex_none()
                             .text_size(px(15.))
                             .line_height(px(19.))
                             .font_medium()
@@ -732,10 +1006,13 @@ impl RenderOnce for RunScheduleBoard {
                             .text_size(px(12.))
                             .line_height(px(15.))
                             .text_color(subtle)
-                            .child(format!(
-                                "{placed} of {total} hours placed, at most {}h a day",
-                                self.cap
-                            )),
+                            .child(match self.session_hours {
+                                Some(length) => format!("{length}-hour sessions"),
+                                None => format!(
+                                    "{placed} of {total} hours placed, at most {}h a day",
+                                    self.cap
+                                ),
+                            }),
                     ),
             )
             .when(!agents.is_empty(), |this| {
@@ -785,23 +1062,82 @@ impl RenderOnce for RunScheduleBoard {
                         .flex_1()
                         .min_w_0()
                         .overflow_x_scroll()
-                        .child(
-                            h_flex()
-                                .items_start()
-                                .gap_2()
-                                .min_w(px(400.))
-                                .child(
-                                    v_flex()
-                                        .w(px(40.))
-                                        .flex_none()
-                                        .pt(px(DAY_HEAD + DAY_GAP))
-                                        .children(hour_labels),
-                                )
-                                .children(columns),
-                        ),
+                        .map(|this| match session_grid {
+                            Some(grid) => this.child(grid),
+                            None => this.child(
+                                h_flex()
+                                    .items_start()
+                                    .gap_2()
+                                    .min_w(px(400.))
+                                    .child(
+                                        v_flex()
+                                            .w(px(40.))
+                                            .flex_none()
+                                            .pt(px(DAY_HEAD + DAY_GAP))
+                                            .children(hour_labels),
+                                    )
+                                    .children(columns),
+                            ),
+                        }),
                 ),
             )
             .refine_style(&self.style)
+    }
+}
+
+/// Where a key moves a task in session mode, if it moves: `Some(None)`
+/// sends it back to the tray, `Some(Some(slot))` places it at a session's
+/// first hour. A waiting task goes to the first session with Enter, Space
+/// or the right arrow; a placed one steps a day with the side arrows and a
+/// session with up and down, and goes back with Escape, Delete or
+/// Backspace.
+pub fn session_key_move(
+    sessions: &[ScheduledSession],
+    id: &str,
+    key: &str,
+    days: usize,
+    starts: &[u32],
+) -> Option<Option<(usize, u32)>> {
+    let s = sessions.iter().find(|s| s.id.as_ref() == id)?;
+    let first = *starts.first()?;
+    match (s.slot, key) {
+        (None, "enter" | "space" | "right") => (days > 0).then_some(Some((0, first))),
+        (None, _) => None,
+        (Some(_), "escape" | "delete" | "backspace") => Some(None),
+        (Some((day, hour)), key) => {
+            let at = starts.iter().rposition(|&start| start <= hour).unwrap_or(0);
+            let to = match key {
+                "left" => (day.checked_sub(1)?, starts[at]),
+                "right" => (day + 1, starts[at]),
+                "up" => (day, starts[at.checked_sub(1)?]),
+                "down" => (day, *starts.get(at + 1)?),
+                _ => return None,
+            };
+            (to.0 < days).then_some(Some(to))
+        }
+    }
+}
+
+/// Place every waiting task in the first session, day by day, whose shares
+/// stay within its allowance once it is added. A plain auto mode for
+/// owners in session mode that don't have their own.
+pub fn auto_place_sessions(sessions: &mut [ScheduledSession], days: usize, starts: &[u32]) {
+    for ix in 0..sessions.len() {
+        if sessions[ix].slot.is_some() {
+            continue;
+        }
+        let need = sessions[ix].share.unwrap_or(0);
+        let free = (0..days)
+            .flat_map(|day| starts.iter().map(move |&start| (day, start)))
+            .find(|&(day, start)| {
+                let used: u32 = sessions
+                    .iter()
+                    .filter(|s| s.slot == Some((day, start)))
+                    .filter_map(|s| s.share)
+                    .sum();
+                used + need <= 100
+            });
+        sessions[ix].slot = free;
     }
 }
 
@@ -856,6 +1192,41 @@ mod tests {
         auto_place(&mut sessions, 2, (9, 17), 4);
         assert_eq!(sessions[1].slot, Some((1, 9)));
         assert_eq!(sessions[2].slot, Some((1, 11)));
+    }
+
+    #[test]
+    fn keys_move_a_session_where_it_fits() {
+        let sessions = vec![
+            ScheduledSession::new("a", "A", 2).at(0, 9),
+            ScheduledSession::new("b", "B", 1).at(1, 9),
+            ScheduledSession::new("c", "C", 1),
+        ];
+        let go = |id, key| key_move(&sessions, id, key, 2, (9, 12), 3);
+        assert_eq!(go("a", "down"), Some(Some((0, 10))));
+        assert_eq!(go("a", "up"), None, "before the first hour");
+        assert_eq!(go("a", "right"), None, "clashes with b");
+        assert_eq!(go("b", "left"), None, "clashes with a");
+        assert_eq!(go("a", "escape"), Some(None));
+        assert_eq!(go("c", "enter"), Some(Some((0, 11))));
+        assert_eq!(go("c", "escape"), None, "nothing to undo");
+    }
+
+    #[test]
+    fn sessions_take_tasks_until_their_allowance_is_used() {
+        let mut tasks = vec![
+            ScheduledSession::new("a", "A", 1).share(70).at(0, 7),
+            ScheduledSession::new("b", "B", 1).share(40),
+            ScheduledSession::new("c", "C", 1).share(20),
+        ];
+        auto_place_sessions(&mut tasks, 2, &[7, 12]);
+        assert_eq!(tasks[1].slot, Some((0, 12)));
+        assert_eq!(tasks[2].slot, Some((0, 7)));
+        let go = |key| session_key_move(&tasks, "a", key, 2, &[7, 12]);
+        assert_eq!(go("down"), Some(Some((0, 12))));
+        assert_eq!(go("up"), None);
+        assert_eq!(go("right"), Some(Some((1, 7))));
+        assert_eq!(go("left"), None);
+        assert_eq!(go("escape"), Some(None));
     }
 
     #[test]

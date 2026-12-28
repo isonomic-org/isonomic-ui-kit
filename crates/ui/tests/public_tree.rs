@@ -19,7 +19,11 @@
 use std::{fs, path::Path, process::Command};
 
 /// The documents `docs/` holds.
-const DOCS: &[&str] = &["docs/brand.md", "docs/design-language.md"];
+const DOCS: &[&str] = &[
+    "docs/brand.md",
+    "docs/design-language.md",
+    "docs/style-check.md",
+];
 
 /// The folder of the component documents the gallery builds in.
 const COMPONENT_DOCS: &str = "docs/components";

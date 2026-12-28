@@ -57,6 +57,8 @@ pub struct Branch {
     pub recommended: bool,
     /// What follows from it.
     pub children: Vec<Branch>,
+    /// The question its consequences answer, shown before them.
+    pub question: Option<SharedString>,
 }
 
 impl Branch {
@@ -74,7 +76,14 @@ impl Branch {
             risk_note: None,
             recommended: false,
             children: Vec::new(),
+            question: None,
         }
+    }
+
+    /// The question its consequences answer, shown as a chip before them.
+    pub fn question(mut self, question: impl Into<SharedString>) -> Self {
+        self.question = Some(question.into());
+        self
     }
 
     /// Flag a risk.
@@ -108,6 +117,7 @@ impl Branch {
 }
 
 type StepHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type OtherHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 type PickHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// A decision and the branches open from it.
@@ -123,6 +133,7 @@ pub struct OptionTree {
     place: Option<(usize, usize)>,
     on_pick: Option<PickHandler>,
     on_step: Option<StepHandler>,
+    on_other: Option<OtherHandler>,
 }
 
 impl OptionTree {
@@ -143,7 +154,15 @@ impl OptionTree {
             place: None,
             on_pick: None,
             on_step: None,
+            on_other: None,
         }
+    }
+
+    /// Offer a last "Other…" way, for an answer none of the options give.
+    /// Its number key picks it too.
+    pub fn on_other(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_other = Some(Rc::new(handler));
+        self
     }
 
     /// The option picked, if any.
@@ -216,7 +235,7 @@ struct Paint {
 
 /// The lines into one branch: off the trunk with a round turn, and the trunk
 /// on down to the branches after it.
-fn wire(ix: usize, count: usize, own: Hsla, trunk: Hsla) -> impl IntoElement {
+fn wire(ix: usize, count: usize, own: Hsla, trunk: Hsla, from_top: bool) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, _, window, _| {
@@ -230,16 +249,16 @@ fn wire(ix: usize, count: usize, own: Hsla, trunk: Hsla) -> impl IntoElement {
             );
             let (turn, y) = (left + (right - left) / 2., top + ANCHOR);
             if ix + 1 < count {
-                let from = if ix == 0 { y + 6. } else { top };
+                let from = if ix == 0 && !from_top { y + 6. } else { top };
                 wire_stroke(&[(turn, from), (turn, bottom)], 1.25, trunk, window);
             }
-            let points = if ix == 0 {
+            let points = if ix == 0 && !from_top {
                 vec![(left, y), (right, y)]
             } else {
                 vec![(turn, top), (turn, y), (right, y)]
             };
             wire_stroke(&round_corners(&points, 8.), 1.25, own, window);
-            if ix == 0 && count > 1 {
+            if ix == 0 && count > 1 && !from_top {
                 let bend = [(turn - 6., y), (turn, y), (turn, y + 6.)];
                 wire_stroke(&round_corners(&bend, 6.), 1.25, trunk, window);
             }
@@ -251,7 +270,7 @@ fn wire(ix: usize, count: usize, own: Hsla, trunk: Hsla) -> impl IntoElement {
 }
 
 /// The branches out of a card, one under the other, each with its line.
-fn fan(cards: Vec<(AnyElement, bool, bool)>, paint: &Paint) -> impl IntoElement {
+fn fan(cards: Vec<(AnyElement, bool, bool)>, paint: &Paint, from_top: bool) -> impl IntoElement {
     let count = cards.len();
     let trunk = paint.line;
     let accent = paint.accent;
@@ -264,7 +283,7 @@ fn fan(cards: Vec<(AnyElement, bool, bool)>, paint: &Paint) -> impl IntoElement 
                 h_flex()
                     .items_start()
                     .when(faint, |this| this.opacity(0.5))
-                    .child(wire(ix, count, own, trunk))
+                    .child(wire(ix, count, own, trunk, from_top))
                     .child(div().pb(px(GAP)).child(card))
             }),
     )
@@ -292,10 +311,12 @@ fn node(
     tree: &OptionTree,
     paint: &Paint,
     branch: &Branch,
+    root: &SharedString,
     number: Option<usize>,
     cx: &App,
 ) -> AnyElement {
     let chosen = tree.chosen.as_ref() == Some(&branch.id);
+    let root_chosen = tree.chosen.as_ref() == Some(root);
     let top = number.is_some();
     let flag = match branch.risk {
         BranchRisk::None => None,
@@ -376,14 +397,25 @@ fn node(
         }))
         .child(words)
         .map(|this| {
+            let pick = tree.on_pick.clone();
+            // A step further down picks the way it belongs to.
+            let id = root.clone();
             if !top {
+                let wash = look::ink::wash(cx);
                 return this
-                    .role(Role::Group)
-                    .bg(look::ink::wash(cx))
+                    .role(Role::Button)
+                    .aria_selected(root_chosen)
+                    .bg(wash)
+                    .cursor_pointer()
+                    .press_tint_on(wash, cx)
+                    .key_stop(cx)
+                    .on_click(move |_, window, cx| {
+                        if let Some(pick) = &pick {
+                            pick(&id, window, cx);
+                        }
+                    })
                     .into_any_element();
             }
-            let pick = tree.on_pick.clone();
-            let id = branch.id.clone();
             this.role(Role::Button)
                 .aria_selected(chosen)
                 .bg(paint.fill)
@@ -407,21 +439,54 @@ fn node(
     if branch.children.is_empty() {
         return card;
     }
-    let children = branch
+    let children: Vec<_> = branch
         .children
         .iter()
         .map(|child| {
             (
-                node(tree, paint, child, None, cx),
+                node(tree, paint, child, root, None, cx),
                 child.recommended || chosen,
                 false,
             )
         })
         .collect();
+    let lit = chosen || branch.children.iter().any(|c| c.recommended);
+    let after: AnyElement = match branch.question.clone() {
+        // The question sits level with the card, its answers hang below it.
+        Some(question) => fan(
+            vec![(
+                v_flex()
+                    .child(
+                        div().flex().pt(px(ANCHOR - 14.)).pb_1().child(
+                            div()
+                                .h(px(28.))
+                                .px_2p5()
+                                .flex()
+                                .items_center()
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(look::ink::hairline(cx))
+                                .bg(paint.fill)
+                                .text_caption()
+                                .text_color(paint.quiet)
+                                .child(question),
+                        ),
+                    )
+                    .child(fan(children, paint, true))
+                    .into_any_element(),
+                lit,
+                false,
+            )],
+            paint,
+            false,
+        )
+        .into_any_element(),
+        None => fan(children, paint, false).into_any_element(),
+    };
     h_flex()
         .items_start()
         .child(card)
-        .child(fan(children, paint))
+        .child(after)
         .into_any_element()
 }
 
@@ -448,26 +513,69 @@ impl RenderOnce for OptionTree {
             danger: Tone::Danger.color(cx),
         };
         let radius_lg = theme.radius_lg;
-        let hairline = look::ink::hairline(cx);
         let flagged = self
             .options
             .iter()
             .filter(|o| o.worst_risk() == BranchRisk::High)
             .count();
         let count = self.options.len();
-        let options = self
+        let mut options: Vec<_> = self
             .options
             .iter()
             .enumerate()
             .map(|(ix, option)| {
                 let chosen = self.chosen.as_ref() == Some(&option.id);
                 (
-                    node(&self, &paint, option, Some(ix), cx),
+                    node(&self, &paint, option, &option.id, Some(ix), cx),
                     chosen || (self.chosen.is_none() && option.recommended),
                     self.chosen.is_some() && !chosen,
                 )
             })
             .collect();
+        if let Some(other) = self.on_other.clone() {
+            let card = h_flex()
+                .id(ElementId::NamedChild(
+                    self.id.clone().into(),
+                    "other".into(),
+                ))
+                .w(px(236.))
+                .flex_none()
+                .gap_2p5()
+                .px_3()
+                .py(px(10.))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(look::ink::hairline(cx))
+                .bg(paint.fill)
+                .role(Role::Button)
+                .aria_label("Other, none of these")
+                .cursor_pointer()
+                .press_tint_on(paint.fill, cx)
+                .key_stop(cx)
+                .on_click(move |_, window, cx| other(window, cx))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(18.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(5.))
+                        .bg(look::ink::wash_strong(cx))
+                        .text_label_small()
+                        .text_color(paint.quiet)
+                        .child((count + 1).to_string()),
+                )
+                .child(
+                    div()
+                        .text_label()
+                        .line_height(px(20.))
+                        .text_color(paint.quiet)
+                        .child("Other\u{2026}"),
+                );
+            options.push((card.into_any_element(), false, self.chosen.is_some()));
+        }
+        let ways = count + usize::from(self.on_other.is_some());
 
         let source = v_flex()
             .w(px(224.))
@@ -572,6 +680,7 @@ impl RenderOnce for OptionTree {
         let keys = {
             let ids: Vec<SharedString> = self.options.iter().map(|o| o.id.clone()).collect();
             let pick = self.on_pick.clone();
+            let other = self.on_other.clone();
             let step = self.on_step.clone();
             let place = self.place;
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
@@ -594,11 +703,13 @@ impl RenderOnce for OptionTree {
                         _ => {}
                     }
                 }
-                let picked = key
-                    .parse::<usize>()
-                    .ok()
-                    .and_then(|n| n.checked_sub(1))
-                    .and_then(|ix| ids.get(ix));
+                let number = key.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+                if let Some(other) = other.as_ref().filter(|_| number == Some(ids.len())) {
+                    other(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                let picked = number.and_then(|ix| ids.get(ix));
                 if let (Some(id), Some(pick)) = (picked, &pick) {
                     pick(id, window, cx);
                     cx.stop_propagation();
@@ -612,32 +723,30 @@ impl RenderOnce for OptionTree {
             .aria_label(self.question.clone())
             .on_key_down(keys)
             .w_full()
-            .rounded(radius_lg)
-            .bg(paint.fill)
             .text_color(paint.ink)
             .text_body()
-            .shadow(resting_shadow(cx))
             .child(
                 h_flex()
                     .gap_2()
                     .pl_4()
                     .pr_2()
                     .h(px(44.))
-                    .border_b_1()
-                    .border_color(hairline)
                     .child(
                         Icon::new(CatalogIcon::Branch)
                             .small()
                             .text_color(paint.accent),
                     )
-                    .child(div().text_label().child("Decision"))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_caption()
-                            .text_color(paint.quiet)
-                            .child(format!("{count} options")),
-                    )
+                    .child(div().text_label().child(if self.place.is_some() {
+                        "Decisions"
+                    } else {
+                        "Decision"
+                    }))
+                    .child(div().flex_1().text_caption().text_color(paint.quiet).child(
+                        match self.place {
+                            Some((_, of)) => format!("{of} waiting for you"),
+                            None => format!("{count} options"),
+                        },
+                    ))
                     .children(pager),
             )
             .child(
@@ -654,7 +763,7 @@ impl RenderOnce for OptionTree {
                             .pt_5()
                             .pb_2()
                             .child(source)
-                            .child(fan(options, &paint)),
+                            .child(fan(options, &paint, false)),
                     ),
             )
             .child(
@@ -666,9 +775,9 @@ impl RenderOnce for OptionTree {
                     .text_color(paint.quiet)
                     .child("Pick a branch")
                     .child(key_cap("1", cx))
-                    .when(count > 1, |this| {
+                    .when(ways > 1, |this| {
                         this.child("\u{2013}")
-                            .child(key_cap(count.min(9).to_string(), cx))
+                            .child(key_cap(ways.min(9).to_string(), cx))
                     })
                     .when(
                         self.on_step.is_some() && self.place.is_some_and(|(at, of)| at < of),

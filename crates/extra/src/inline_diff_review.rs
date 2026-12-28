@@ -284,7 +284,7 @@ struct ReviewState {
 }
 
 /// How wide the floating choice is.
-const CHOICE: f32 = 208.;
+const CHOICE: f32 = 260.;
 
 /// The paragraph, its highlights and the range each change covers.
 fn paint(
@@ -382,7 +382,7 @@ fn paint(
 }
 
 /// The paragraph's line height.
-const LINE: Pixels = px(24.);
+const LINE: Pixels = px(26.);
 
 /// The key that does what a button does, in the button.
 fn key_letter(letter: &'static str, ink: Hsla) -> impl IntoElement {
@@ -596,7 +596,7 @@ impl RenderOnce for InlineDiffReview {
                             .child(
                                 Button::new((self.id.clone(), "accept"))
                                     .primary()
-                                    .small()
+                                    .large()
                                     .icon(IconName::Check)
                                     .label("Accept")
                                     .child(key_letter("Y", theme.primary_foreground))
@@ -611,7 +611,7 @@ impl RenderOnce for InlineDiffReview {
                             .child(
                                 Button::new((self.id.clone(), "reject"))
                                     .ghost()
-                                    .small()
+                                    .large()
                                     .icon(IconName::Close)
                                     .label("Reject")
                                     .child(key_letter("N", ink))
@@ -704,7 +704,7 @@ impl RenderOnce for InlineDiffReview {
                     .child(
                         Button::new((self.id.clone(), "reject-all"))
                             .outline()
-                            .small()
+                            .large()
                             .label("Reject all")
                             .disabled(open == 0)
                             .on_click(move |_, window, cx| reject_all(false, window, cx)),
@@ -712,7 +712,7 @@ impl RenderOnce for InlineDiffReview {
                     .child(
                         Button::new((self.id.clone(), "accept-all"))
                             .primary()
-                            .small()
+                            .large()
                             .label("Accept all")
                             .disabled(open == 0)
                             .on_click(move |_, window, cx| accept_all(true, window, cx)),
@@ -734,7 +734,7 @@ impl RenderOnce for InlineDiffReview {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_size(px(17.))
             .line_height(LINE)
             .shadow(resting_shadow(cx))
             .child(
@@ -753,7 +753,7 @@ impl RenderOnce for InlineDiffReview {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_caption()
+                            .text_body_large()
                             .text_color(quiet)
                             .child(title),
                     )

@@ -255,6 +255,7 @@ impl RenderOnce for AutonomyLevelControl {
         let chip = theme.muted;
         let warning = theme.warning;
         let danger = theme.danger;
+        let info = theme.info;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
 
@@ -299,6 +300,7 @@ impl RenderOnce for AutonomyLevelControl {
             .track_focus(&focus)
             .role(Role::RadioGroup)
             .aria_label("How much to ask")
+            .aria_description(level.meaning())
             .on_key_down({
                 let set_level = set_level.clone();
                 move |event, window, cx| {
@@ -310,10 +312,9 @@ impl RenderOnce for AutonomyLevelControl {
             })
             .w_full()
             .items_stretch()
-            .gap_1()
-            .p_0p5()
+            // Three separate pills rather than one track.
+            .gap_2()
             .rounded(radius)
-            .bg(chip)
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .children(
                 AutonomyLevel::ALL
@@ -342,7 +343,7 @@ impl RenderOnce for AutonomyLevelControl {
                                         .font_medium()
                                         .shadow(resting_shadow(cx))
                                 } else {
-                                    this.press_tint(cx).text_color(quiet)
+                                    this.press_tint_on(chip, cx).bg(chip).text_color(quiet)
                                 }
                             })
                             .on_click({
@@ -544,17 +545,22 @@ impl RenderOnce for AutonomyLevelControl {
                     .gap_3()
                     .p_4()
                     .child(
-                        v_flex()
-                            .child(div().font_medium().child(self.title))
-                            .child(div().text_color(quiet).child(self.subtitle)),
+                        h_flex()
+                            .gap_2p5()
+                            .child(
+                                Icon::new(isonomic_ui::assets::IconName::Sparkles)
+                                    .small()
+                                    .flex_none()
+                                    .text_color(info),
+                            )
+                            .child(
+                                v_flex()
+                                    .min_w_0()
+                                    .child(div().font_medium().child(self.title))
+                                    .child(div().text_color(quiet).child(self.subtitle)),
+                            ),
                     )
-                    .child(levels)
-                    .child(
-                        div()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(level.meaning()),
-                    ),
+                    .child(levels),
             )
             .child(
                 v_flex()

@@ -279,6 +279,10 @@ impl RenderOnce for SegmentedSwitcher {
                         // dims more while held, so a press reads apart from a
                         // hover.
                         .when(live, |this| this.hover(|style| style.opacity(0.8)))
+                        // The others keep the tab's own hover fill. An empty
+                        // hover still gives the label a hit area, without
+                        // which the press look below never shows.
+                        .when(!on && !disabled, |this| this.hover(|style| style))
                         .when(!disabled, |this| this.active(|style| style.opacity(0.6))),
                 )
         });
@@ -286,6 +290,8 @@ impl RenderOnce for SegmentedSwitcher {
         let pick = self.on_select.clone();
         let bar = TabBar::new(self.id.clone())
             .with_variant(look.variant())
+            // Pills mark the chosen one with a gray fill, not a dark ring.
+            .when(matches!(look, Look::Pills), |bar| bar.outline_filled())
             .activate_on_focus(true)
             .with_size(self.size)
             .selected_index(selected)

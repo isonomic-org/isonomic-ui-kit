@@ -4,14 +4,15 @@
 //! Cost breakdown waterfall: what each step of a run cost, stacked up to the total.
 //!
 //! Each row is a step, and its bar starts where the step before it ended,
-//! so the bars walk down and across to the run's total at the foot. Steps
+//! so the bars walk down and across to the run's total. Steps
 //! that ran helpers fold open into their own steps, which split the
-//! parent's bar. A switch shows cost or tokens. Selecting a row names its
-//! share of the whole.
+//! parent's bar. A switch shows cost or tokens. Selecting a row picks it
+//! out, and a screen reader hears its share of the whole.
 
 use std::rc::Rc;
 use std::time::Duration;
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
@@ -23,7 +24,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{KeyStopExt as _, Tone, panel, resting_shadow, shell, shell_header};
+use crate::common::{KeyStopExt as _, Tone, panel, resting_shadow};
 
 /// One step's cost, and the steps inside it.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +45,9 @@ pub struct CostStep {
     pub model: Option<SharedString>,
     /// Whether it is still running.
     pub running: bool,
+    /// The mark of the agent or tool that ran it, shown in a small tile
+    /// before its name.
+    pub icon: Option<CatalogIcon>,
     /// Steps inside it.
     pub children: Vec<CostStep>,
 }
@@ -65,6 +69,7 @@ impl CostStep {
             time: None,
             model: None,
             running: false,
+            icon: None,
             children: Vec::new(),
         }
     }
@@ -84,6 +89,12 @@ impl CostStep {
     /// Name the model it ran on.
     pub fn model(mut self, model: impl Into<SharedString>) -> Self {
         self.model = Some(model.into());
+        self
+    }
+
+    /// Show the mark of the agent or tool that ran it before its name.
+    pub fn icon(mut self, icon: CatalogIcon) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -378,6 +389,7 @@ impl RenderOnce for CostBreakdownWaterfall {
         let picked = isonomic_ui::component::look::ink::wash_strong(cx);
         let accent = isonomic_ui::component::look::data_palette(cx)[4];
         let radius = theme.radius;
+        let live = theme.info;
         let tokens = self.tokens;
 
         let rows = waterfall(&self.steps, &self.open, tokens);
@@ -533,6 +545,20 @@ impl RenderOnce for CostBreakdownWaterfall {
                                             )
                                     }),
                             )
+                            .children(step.icon.map(|icon| {
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(20.))
+                                    .mr_1()
+                                    .rounded(px(5.))
+                                    .border_1()
+                                    .border_color(line)
+                                    .bg(fill)
+                                    .child(Icon::new(icon).xsmall().text_color(ink))
+                            }))
                             .child(
                                 div()
                                     .min_w_0()
@@ -649,12 +675,12 @@ impl RenderOnce for CostBreakdownWaterfall {
                 .gap_0p5()
                 .px_4()
                 .py_3()
-                .child(div().text_caption().text_color(quiet).child(label))
+                .child(div().text_eyebrow().text_color(quiet).child(label))
                 .child(
                     h_flex()
                         .items_baseline()
                         .gap_2()
-                        .child(div().text_subheading().truncate().child(value))
+                        .child(div().text_title().truncate().child(value))
                         .children(note.map(|note| {
                             div()
                                 .flex_none()
@@ -668,63 +694,79 @@ impl RenderOnce for CostBreakdownWaterfall {
             div().w(px(width)).flex_none().text_right().child(words)
         };
 
-        shell(cx)
+        panel(cx)
             .id(self.id.clone())
+            // The selected row's share is read out rather than written in a
+            // footer, which the original has none of.
+            .role(Role::Group)
+            .aria_label(self.title.clone())
+            .aria_description(detail)
             .w_full()
             .max_w(px(820.))
+            .border_1()
+            .border_color(line)
             .text_color(ink)
             .text_body()
-            .child(shell_header(
-                Some(Icon::new(IconName::ChartPie)),
-                self.title.clone(),
-                self.subtitle.clone().map(|words| words.into_any_element()),
-                Some(
-                    h_flex()
-                        .gap_2()
-                        .when(running, |this| {
-                            this.child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .text_caption()
-                                    .text_color(Tone::Success.color(cx))
-                                    .child(
-                                        div()
-                                            .size(px(6.))
-                                            .rounded_full()
-                                            .bg(Tone::Success.color(cx)),
-                                    )
-                                    .child("Live"),
-                            )
-                        })
-                        .child(
-                            h_flex()
-                                .p_0p5()
-                                .rounded(px(7.))
-                                .bg(chip)
-                                .id(ElementId::NamedChild(
-                                    self.id.clone().into(),
-                                    "measure".into(),
-                                ))
-                                .role(Role::RadioGroup)
-                                .aria_label("Measure")
-                                .child(switch("Cost", false))
-                                .child(switch("Tokens", true)),
-                        )
-                        .into_any_element(),
-                ),
-                cx,
-            ))
             .child(
-                panel(cx)
+                h_flex()
+                    .gap_2()
+                    .pl_4()
+                    .pr_3()
+                    .h(px(48.))
+                    .border_b_1()
+                    .border_color(line)
+                    .child(Icon::new(CatalogIcon::Sparkles).small().text_color(live))
+                    .child(div().flex_none().text_label().child(self.title.clone()))
+                    .children(self.subtitle.clone().map(|words| {
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(quiet)
+                            .child(words)
+                    }))
+                    .when(self.subtitle.is_none(), |this| this.child(div().flex_1()))
+                    .child(
+                        h_flex()
+                            .p_0p5()
+                            .rounded(px(7.))
+                            .bg(chip)
+                            .id(ElementId::NamedChild(
+                                self.id.clone().into(),
+                                "measure".into(),
+                            ))
+                            .role(Role::RadioGroup)
+                            .aria_label("Measure")
+                            .child(switch("Cost", false))
+                            .child(switch("Tokens", true)),
+                    )
+                    .when(running, |this| {
+                        this.child(
+                            h_flex()
+                                .flex_none()
+                                .gap_1p5()
+                                .h(px(22.))
+                                .px_2()
+                                .rounded_full()
+                                .bg(live.opacity(0.12))
+                                .text_badge()
+                                .text_color(live)
+                                .child(div().size(px(6.)).rounded_full().bg(live))
+                                .child("Live"),
+                        )
+                    }),
+            )
+            .child(
+                div()
                     .child(
                         h_flex()
                             .items_stretch()
                             .border_b_1()
                             .border_color(line)
-                            .child(stat("Total cost", measure_words(sum.cost, false), None))
+                            .child(stat("TOTAL COST", measure_words(sum.cost, false), None))
                             .child(div().w(px(1.)).bg(line))
                             .child(stat(
-                                "Total tokens",
+                                "TOTAL TOKENS",
                                 measure_words(sum.tokens, true),
                                 sum.split.map(|(read, written)| {
                                     format!(
@@ -737,7 +779,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                             .child(div().w(px(1.)).bg(line))
                             .children(dearest(&self.steps).map(|step| {
                                 stat(
-                                    "Most expensive",
+                                    "MOST EXPENSIVE",
                                     step.label.to_string(),
                                     Some(measure_words(step.cost as u64, false)),
                                 )
@@ -750,9 +792,9 @@ impl RenderOnce for CostBreakdownWaterfall {
                             .h(px(30.))
                             .border_b_1()
                             .border_color(line)
-                            .text_caption()
+                            .text_eyebrow()
                             .text_color(quiet)
-                            .child(div().w(px(NAMES)).flex_none().pl(px(20.)).child("Step"))
+                            .child(div().w(px(NAMES)).flex_none().pl(px(20.)).child("STEP"))
                             .child(
                                 div()
                                     .relative()
@@ -764,6 +806,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                                             .top_0()
                                             .left(relative(*at as f32 / scale))
                                             .whitespace_nowrap()
+                                            .text_caption()
                                             .child(measure_words(*at, tokens))
                                     })),
                             )
@@ -772,53 +815,16 @@ impl RenderOnce for CostBreakdownWaterfall {
                                     .flex_none()
                                     .gap_2()
                                     .when(with_split, |this| {
-                                        this.child(head(44., "In")).child(head(44., "Out"))
+                                        this.child(head(44., "IN")).child(head(44., "OUT"))
                                     })
                                     .when(!with_split || tokens, |this| {
-                                        this.child(head(48., "Tokens"))
+                                        this.child(head(48., "TOKENS"))
                                     })
-                                    .child(head(48., "Cost"))
-                                    .when(with_time, |this| this.child(head(48., "Time"))),
+                                    .child(head(48., "COST"))
+                                    .when(with_time, |this| this.child(head(48., "TIME"))),
                             ),
                     )
-                    .child(v_flex().p_1p5().children(row_views))
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .px(px(14.))
-                            .h(px(36.))
-                            .border_t_1()
-                            .border_color(line)
-                            .child(
-                                div()
-                                    .w(px(NAMES))
-                                    .flex_none()
-                                    .pl(px(20.))
-                                    .font_medium()
-                                    .child("Total"),
-                            )
-                            .child(
-                                div().relative().flex_1().h(px(14.)).child(
-                                    div()
-                                        .size_full()
-                                        .rounded(px(4.))
-                                        .border_1()
-                                        .border_color(line)
-                                        .bg(chip),
-                                ),
-                            )
-                            .child(figures(&sum, true)),
-                    )
-                    .child(
-                        div()
-                            .px(px(14.))
-                            .py_2()
-                            .border_t_1()
-                            .border_color(line)
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(detail),
-                    ),
+                    .child(v_flex().p_1p5().children(row_views)),
             )
             .refine_style(&self.style)
     }

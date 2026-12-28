@@ -10,12 +10,12 @@ use isonomic_ui::{
     Styled as _, Subscription, Window, div,
 };
 use isonomic_ui_extra::billing_phase_editor::{
-    BillingPhase, BillingPhaseEditor, BillingPhaseEvent, LineItem, money,
+    BillingPhase, BillingPhaseEditor, BillingPhaseEvent, LineItem, Repeats, money,
 };
 
-/// Shows a bookkeeping firm's two-phase contract with a client: a pilot with
-/// a minimum, then the full service with a discount. The story keeps the
-/// plan the editor reports.
+/// Shows a two-phase billing schedule: a build-out phase that lasts until a
+/// milestone with a one-off set-up fee, then a running phase with monthly
+/// products and a discount. The story keeps the plan the editor reports.
 pub struct BillingPhaseEditorStory {
     editor: Entity<BillingPhaseEditor>,
     last: SharedString,
@@ -27,17 +27,16 @@ impl BillingPhaseEditorStory {
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             let phases = vec![
-                BillingPhase::new("pilot", "Pilot", "2027-01-01", 3)
-                    .item(LineItem::new("books", "Monthly bookkeeping", 1, 90_000))
-                    .item(LineItem::new("seats", "Client portal seats", 3, 2_500))
-                    .minimum(120_000),
-                BillingPhase::new("full", "Full service", "2027-04-01", 9)
-                    .item(LineItem::new("books", "Monthly bookkeeping", 1, 90_000))
-                    .item(LineItem::new("payroll", "Payroll runs", 2, 18_000))
-                    .item(LineItem::new("seats", "Client portal seats", 8, 2_500))
-                    .discount(10),
+                BillingPhase::new("build", "Build-out phase", "2026-01-01", 3)
+                    .milestone()
+                    .item(LineItem::new("setup", "Set-up fee", 1, 499_900).repeats(Repeats::Once)),
             ];
-            let editor = cx.new(|cx| BillingPhaseEditor::new(phases, window, cx));
+            // One phase, edited on its own, as the original shows it.
+            let editor = cx.new(|cx| {
+                let mut editor = BillingPhaseEditor::new(phases, window, cx);
+                editor.set_phase_controls(false, cx);
+                editor
+            });
             let events = cx.subscribe(&editor, |this: &mut Self, _, event, cx| {
                 let BillingPhaseEvent::Changed(phases) = event;
                 let total: i64 = phases.iter().map(|phase| phase.totals().total).sum();
@@ -60,7 +59,7 @@ impl Story for BillingPhaseEditorStory {
     }
 
     fn description() -> &'static str {
-        "The phases of a contract, each with its dates, line items, discount and minimum."
+        "One phase of a billing schedule as a form, with its products, discount and minimum."
     }
 
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {

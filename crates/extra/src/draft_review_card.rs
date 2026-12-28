@@ -11,7 +11,6 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::key_hint::KeyHint;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
@@ -23,11 +22,13 @@ use isonomic_ui::component::{
     spinner::Spinner,
     v_flex,
 };
+use isonomic_ui::component::{PressTintExt as _, TextRole as _};
 use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, Focusable as _, FontWeight, HighlightStyle,
     InteractiveElement as _, InteractiveText, IntoElement, KeyDownEvent, Keystroke,
-    ParentElement as _, Render, SharedString, Styled as _, StyledText, Subscription, Task,
-    UnderlineStyle, Window, div, prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledText, Subscription, Task, UnderlineStyle, Window, div, prelude::FluentBuilder as _, px,
+    relative,
 };
 
 use crate::common::{Unanswered, resting_shadow, unanswered_note};
@@ -613,11 +614,14 @@ impl Render for DraftReviewCard {
                     )
                     .into_any_element()
             } else {
+                // A short label, so the row does not wrap and the card keeps
+                // its height when the file comes off.
                 Button::new("attach")
                     .ghost()
                     .xsmall()
                     .icon(IconName::Plus)
-                    .label(format!("Attach {name}"))
+                    .label("Attach")
+                    .accessibility_label(format!("Attach {name}"))
                     .disabled(sending)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.attached = true;
@@ -654,20 +658,34 @@ impl Render for DraftReviewCard {
                 ));
                 url
             });
+            // The whole text is pressable, with the room around it: a press
+            // anywhere on it opens the editor, a press on the link opens it.
+            let editable = !sending;
             div()
                 .id("body")
+                .role(Role::Button)
+                .aria_label("Message, press to edit")
+                .mx(px(-8.))
+                .px(px(8.))
+                .my(px(-4.))
+                .py(px(4.))
+                .rounded(px(8.))
                 .cursor_text()
                 .text_size(px(15.))
                 .line_height(px(22.))
+                .when(editable, |this| {
+                    this.press_tint(cx)
+                        .on_click(cx.listener(|this, _, window, cx| this.edit(window, cx)))
+                })
                 .child(
                     InteractiveText::new(
                         "body-text",
                         StyledText::new(text).with_highlights(highlights),
                     )
-                    .on_click(ranges, move |ix, window, cx| {
-                        match (ix, url.as_ref()) {
-                            (1, Some(url)) => cx.open_url(url),
-                            _ => this.update(cx, |this, cx| this.edit(window, cx)),
+                    .on_click(ranges, move |ix, _, cx| {
+                        if let (1, Some(url)) = (ix, url.as_ref()) {
+                            cx.stop_propagation();
+                            cx.open_url(url);
                         }
                     }),
                 )
@@ -801,8 +819,8 @@ impl Render for DraftReviewCard {
                         .primary()
                         .h(px(30.))
                         .px_3()
-                        .accessibility_label("Send email")
-                        .child(div().text_body_large().font_medium().child("Send email"))
+                        .accessibility_label("Send")
+                        .child(div().text_body_large().font_medium().child("Send"))
                         .disabled(sending || to.is_none())
                         .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
                 ),

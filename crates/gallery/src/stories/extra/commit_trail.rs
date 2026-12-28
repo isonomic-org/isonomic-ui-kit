@@ -99,6 +99,24 @@ fn main_commits(pending: bool) -> Vec<TrailCommit> {
     list
 }
 
+fn older_commits() -> Vec<TrailCommit> {
+    vec![
+        TrailCommit::new(
+            "c5",
+            "Read recipes from `import.json`",
+            CommitPerson::new("Ama Boateng"),
+        )
+        .with(helper())
+        .kind("feat")
+        .when("2d", "Nov 27, 2026, 3:15 PM")
+        .change("9c4b2e1", 3, 120, 12),
+        TrailCommit::new("c4", "Cover the unit converter", helper())
+            .kind("test")
+            .when("3d", "Nov 26, 2026, 11:02 AM")
+            .change("3f70d9a", 1, 58, 0),
+    ]
+}
+
 fn other_branch() -> Vec<TrailCommit> {
     vec![
         TrailCommit::new("o2", "Draft the meal planner", helper())
@@ -124,9 +142,13 @@ impl CommitTrailStory {
                 trail
             });
             let narrow = cx.new(|cx| {
-                let mut trail =
-                    CommitTrail::new("narrow", "main", window, cx).commits(main_commits(false));
+                let mut trail = CommitTrail::new("narrow", "main", window, cx)
+                    .branches(&["main", "meal-planner"])
+                    .commits(main_commits(false))
+                    .has_more(true);
                 trail.set_unfolded(&"m2".into(), true, cx);
+                // One commit starts open, with its hash to copy.
+                trail.open_commit(Some("c9".into()), cx);
                 trail
             });
             // The agent's pending commit lands after a moment.
@@ -160,6 +182,12 @@ impl CommitTrailStory {
                                 CommitTrailEvent::Open(None) => "Closed the commit".into(),
                                 CommitTrailEvent::Fold(id, open) => {
                                     format!("{} {id}", if *open { "Unfolded" } else { "Folded" })
+                                }
+                                CommitTrailEvent::More => {
+                                    trail.update(cx, |t, cx| {
+                                        t.append_commits(older_commits(), false, cx)
+                                    });
+                                    "Showing older commits".into()
                                 }
                                 CommitTrailEvent::Branch(name) => {
                                     let commits = if name.as_ref() == "main" {

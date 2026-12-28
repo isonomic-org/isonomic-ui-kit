@@ -252,7 +252,6 @@ impl RenderOnce for AttemptComparisonList {
         let clear = theme.transparent;
         let chip = theme.muted;
         let accent = theme.info;
-        let success = theme.success;
         let danger = theme.danger;
         let radius = theme.radius;
 
@@ -293,7 +292,9 @@ impl RenderOnce for AttemptComparisonList {
             let fade = if steps_back { 0.6 } else { 1. };
             let (bar_color, under, under_color) = match attempt.state {
                 AttemptState::Running => (accent, attempt.step.clone(), accent),
-                AttemptState::Done => (success, attempt.note.clone(), quiet),
+                // Finished bars stay neutral; the best one a shade darker.
+                AttemptState::Done if is_best => (ink.opacity(0.45), attempt.note.clone(), quiet),
+                AttemptState::Done => (quiet.opacity(0.45), attempt.note.clone(), quiet),
                 AttemptState::Failed => (danger, attempt.note.clone(), danger),
             };
             let bar_share = match attempt.state {
@@ -313,18 +314,12 @@ impl RenderOnce for AttemptComparisonList {
                 .id(("attempt", ix))
                 .gap_3()
                 .px_3()
-                .py_2p5()
+                .py_3()
                 .rounded(radius)
                 .bg(fill)
                 .shadow(resting_shadow(cx))
                 .border_1()
-                .border_color(if is_used {
-                    success.opacity(0.45)
-                } else {
-                    clear
-                })
-                // Opaque fills, so the shadow never shows through the row.
-                .when(is_used, |this| this.bg(fill.blend(success.opacity(0.07))))
+                .border_color(if is_used { ink.opacity(0.22) } else { clear })
                 .on_hover({
                     let state = state.clone();
                     move |hovered, _, cx| {
@@ -416,7 +411,7 @@ impl RenderOnce for AttemptComparisonList {
                                         div()
                                             .px_1p5()
                                             .rounded(px(5.))
-                                            .bg(success.opacity(0.14))
+                                            .bg(chip)
                                             .text_label_small()
                                             .child("Best"),
                                     )
@@ -452,7 +447,7 @@ impl RenderOnce for AttemptComparisonList {
                                             h_flex()
                                                 .gap_1()
                                                 .text_caption()
-                                                .text_color(success)
+                                                .text_color(ink)
                                                 .child(Icon::new(IconName::Check).xsmall())
                                                 .child("In use"),
                                         )
@@ -488,7 +483,7 @@ impl RenderOnce for AttemptComparisonList {
             .w_full()
             .max_w(px(640.))
             .gap_2()
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.45))
             .text_color(ink)
             .child(

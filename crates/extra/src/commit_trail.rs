@@ -13,15 +13,16 @@
 //! bend off the trail as small dots. A commit still being written turns its
 //! marker and says "Committing" until it lands.
 //!
-//! The list is one tab stop: Up and Down move between commits (into an
-//! unfolded merge too), Home and End jump, Enter or Space opens a commit or
-//! folds a merge, and Escape closes or folds.
+//! The list is one tab stop, the row at the cursor: Up and Down move focus
+//! between commits (into an unfolded merge too), Home and End jump, Enter or
+//! Space opens a commit or folds a merge, and Escape closes or folds. Every
+//! row answers the pointer; a merge's chevron folds it too. With older
+//! commits to come, "Show older commits" asks the owner for them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::base::TestSupportExt as _;
-use isonomic_ui::component::TextRole as _;
+use isonomic_ui::base::{self, TestSupportExt as _};
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::copy_button::CopyButton;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -30,6 +31,7 @@ use isonomic_ui::component::spinner::Spinner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _, avatar::Avatar, h_flex, look, v_flex,
 };
+use isonomic_ui::component::{PressTintExt as _, TextRole as _};
 use isonomic_ui::{
     AnyElement, App, Context, ElementId, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Role,
@@ -197,6 +199,8 @@ pub enum CommitTrailEvent {
     Fold(SharedString, bool),
     /// Another branch was picked.
     Branch(SharedString),
+    /// Older commits were asked for.
+    More,
 }
 
 /// A piece of a message: plain text, or a name that was in backticks.
@@ -333,6 +337,10 @@ pub struct CommitTrail {
     cursor: usize,
     has_more: bool,
     focus: FocusHandle,
+    /// Each row's own focus; only the row at the cursor is a Tab stop.
+    row_focus: HashMap<SharedString, FocusHandle>,
+    /// The branch switcher's focus, so Down on it can step into the rows.
+    branch_focus: FocusHandle,
 }
 
 impl EventEmitter<CommitTrailEvent> for CommitTrail {}
@@ -360,7 +368,9 @@ impl CommitTrail {
             unfolded: HashSet::new(),
             cursor: 0,
             has_more: false,
-            focus: cx.focus_handle().tab_stop(true),
+            focus: cx.focus_handle(),
+            row_focus: HashMap::new(),
+            branch_focus: cx.focus_handle(),
         }
     }
 
@@ -385,6 +395,14 @@ impl CommitTrail {
         self
     }
 
+    /// Whether older commits exist; see [`CommitTrail::has_more`].
+    pub fn set_has_more(&mut self, more: bool, cx: &mut Context<Self>) {
+        if self.has_more != more {
+            self.has_more = more;
+            cx.notify();
+        }
+    }
+
     /// Show another branch's commits.
     pub fn set_branch(
         &mut self,
@@ -404,6 +422,19 @@ impl CommitTrail {
     pub fn set_commits(&mut self, commits: Vec<TrailCommit>, cx: &mut Context<Self>) {
         self.commits = commits;
         self.cursor = self.cursor.min(self.spots().len().saturating_sub(1));
+        cx.notify();
+    }
+
+    /// Add older commits after the last one, and say whether still older
+    /// ones exist.
+    pub fn append_commits(
+        &mut self,
+        commits: Vec<TrailCommit>,
+        has_more: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.commits.extend(commits);
+        self.has_more = has_more;
         cx.notify();
     }
 
@@ -499,7 +530,40 @@ impl CommitTrail {
         }
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn row_handle(&mut self, id: &SharedString, cx: &mut Context<Self>) -> FocusHandle {
+        self.row_focus
+            .entry(id.clone())
+            .or_insert_with(|| cx.focus_handle())
+            .clone()
+    }
+
+    /// Whether the list or one of its rows holds focus, and not a control
+    /// inside an open commit.
+    fn list_focused(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+            || self
+                .row_focus
+                .values()
+                .any(|handle| handle.is_focused(window))
+    }
+
+    /// Move focus to the row at the cursor.
+    fn focus_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let spots = self.spots();
+        let Some(spot) = spots.get(self.cursor).copied() else {
+            return;
+        };
+        let Some(id) = self.commit_at(spot).map(|c| c.id.clone()) else {
+            return;
+        };
+        let handle = self.row_handle(&id, cx);
+        window.focus(&handle, cx);
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.modifiers.modified() || !self.list_focused(window) {
+            return;
+        }
         let spots = self.spots();
         if spots.is_empty() {
             return;
@@ -511,8 +575,14 @@ impl CommitTrail {
             "home" => self.cursor = 0,
             "end" => self.cursor = last,
             "enter" | "space" => {
-                let spot = spots[self.cursor.min(last)];
-                self.press(spot, cx);
+                // A focused row takes the key as a click of its own when it
+                // comes up; only the list itself presses here.
+                if self.focus.is_focused(window) {
+                    let spot = spots[self.cursor.min(last)];
+                    self.press(spot, cx);
+                }
+                cx.stop_propagation();
+                return;
             }
             "escape" => {
                 if self.open.is_some() {
@@ -530,6 +600,9 @@ impl CommitTrail {
             }
             _ => return,
         }
+        // Focus follows the cursor, also when a folded branch took the
+        // focused row away.
+        self.focus_cursor(window, cx);
         cx.stop_propagation();
         cx.notify();
     }
@@ -749,26 +822,65 @@ impl CommitTrail {
         let open = self.open.as_ref() == Some(&commit.id);
         let merge = !sub && !commit.commits.is_empty();
         let unfolded = merge.then(|| self.unfolded.contains(&commit.id));
-        let at_cursor = self.cursor == ix && self.focus.is_focused(window);
+        let focus = self.row_focus.get(&commit.id)?.clone();
+        let row_focused = focus.is_focused(window);
+        let at_cursor = self.cursor == ix;
         let dim = self.open.is_some() && !open;
         let spoken = spoken_commit(&commit, open, unfolded);
+        let open_fill = look::ink::wash(cx);
+        // A merge shows whether its branch is folded; the chevron folds it as
+        // the row does, leaving focus on the row.
+        let fold = unfolded.map(|unfolded| {
+            base::Button::new(self.key(format!("{}-fold", commit.id)))
+                .accessibility_label(if unfolded {
+                    format!("Fold {} commits", commit.commits.len())
+                } else {
+                    format!("Show {} commits", commit.commits.len())
+                })
+                .tab_stop(false)
+                .focusable(false)
+                .flex_none()
+                .size(px(20.))
+                .rounded(px(5.))
+                .cursor_pointer()
+                .press_tint(cx)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.cursor = ix;
+                    this.press(spot, cx);
+                }))
+                .child(
+                    Icon::new(if unfolded {
+                        AssetIcon::ChevronUp
+                    } else {
+                        AssetIcon::ChevronDown
+                    })
+                    .size(px(12.))
+                    .text_color(look::ink::icon(cx)),
+                )
+        });
         let row = h_flex()
             .id(self.key(format!("row-{}", commit.id)))
             .test_support()
             .role(Role::TreeItem)
             .aria_label(spoken)
             .when_some(unfolded, |d, u| d.aria_expanded(u))
-            .aria_selected(at_cursor)
+            .aria_selected(at_cursor && self.list_focused(window))
+            .track_focus(&focus.tab_stop(at_cursor))
             .h(px(if sub { 24. } else { 32. }))
             .pr(px(8.))
             .pl(px(if sub { 45. } else { 8. }))
             .gap(px(if sub { 12. } else { 15. }))
             .rounded(px(6.))
             .cursor_pointer()
-            .when(open, |d| d.bg(look::ink::wash(cx)))
-            .when(!open, |d| d.hover(|s| s.bg(look::ink::wash(cx))))
-            .active(|s| s.bg(look::ink::wash_strong(cx)))
-            .when(at_cursor, |d| d.focus_ring_style(window, cx))
+            .map(|d| {
+                if open {
+                    d.bg(open_fill).press_tint_on(open_fill, cx)
+                } else {
+                    d.press_tint(cx)
+                }
+            })
+            .when(row_focused, |d| d.focus_ring_style(window, cx))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.cursor = ix;
                 this.press(spot, cx);
@@ -823,7 +935,8 @@ impl CommitTrail {
                     .text_color(look::ink::faint(cx))
                     .child(commit.ago.clone())
                     .into_any_element()
-            });
+            })
+            .children(fold);
         let indent = if sub { 46. } else { 34. };
         Some(
             v_flex()
@@ -969,6 +1082,11 @@ impl Render for CommitTrail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let spots: Vec<(usize, Spot)> = self.spots().into_iter().enumerate().collect();
         self.cursor = self.cursor.min(spots.len().saturating_sub(1));
+        for (_, spot) in &spots {
+            if let Some(id) = self.commit_at(*spot).map(|c| c.id.clone()) {
+                self.row_handle(&id, cx);
+            }
+        }
         let groups: Vec<AnyElement> = (0..self.commits.len())
             .map(|top| {
                 let mine: Vec<(usize, Spot)> = spots
@@ -1005,8 +1123,23 @@ impl Render for CommitTrail {
                     .px(px(8.))
                     .justify_between()
                     .gap(px(8.))
+                    // Down on the branch switcher steps into the rows, at
+                    // the cursor.
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.key != "down"
+                            || event.keystroke.modifiers.modified()
+                            || !this.branch_focus.is_focused(window)
+                            || this.commits.is_empty()
+                        {
+                            return;
+                        }
+                        this.focus_cursor(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }))
                     .child(if branches.len() > 1 {
                         Button::new(self.key("branch"))
+                            .track_focus(&self.branch_focus)
                             .ghost()
                             .small()
                             .label(self.branch.clone())
@@ -1052,6 +1185,8 @@ impl Render for CommitTrail {
             .child(
                 v_flex()
                     .id(self.key("list"))
+                    // The rows are the Tab stops; the list holds focus only
+                    // when its owner hands it over.
                     .track_focus(&self.focus)
                     .role(Role::Tree)
                     .aria_label(format!("Commits on {}", self.branch))
@@ -1068,6 +1203,17 @@ impl Render for CommitTrail {
                     })
                     .children(groups),
             )
+            .when(self.has_more && !self.commits.is_empty(), |d| {
+                d.child(
+                    h_flex().pl(px(26.)).pt(px(4.)).child(
+                        Button::new(self.key("more"))
+                            .ghost()
+                            .small()
+                            .label("Show older commits")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(CommitTrailEvent::More))),
+                    ),
+                )
+            })
     }
 }
 

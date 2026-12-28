@@ -477,15 +477,17 @@ fn eased_cell_color(id: ElementId, target: Hsla, window: &mut Window, cx: &mut A
     mix_rgb(fade.from, fade.to, fade.progress(fade.clock))
 }
 
-/// The six part hues in fill order: blue, indigo, violet, teal, green and
-/// grey, all from the theme.
+/// The six part hues in fill order: three graded blues, then violet, green
+/// and grey, all from the theme.
 fn part_palette(cx: &App) -> [Hsla; 6] {
     let theme = cx.theme();
     [
         theme.blue,
-        look::mix(theme.blue, theme.magenta, 0.4),
+        // Paler blues mixed in RGB: an HSL mix toward the white page would
+        // turn the hue through green on the way.
+        mix_rgb(theme.blue, theme.background, 0.4),
+        mix_rgb(theme.blue, theme.background, 0.68),
         theme.magenta,
-        theme.cyan,
         theme.green,
         theme.muted_foreground,
     ]

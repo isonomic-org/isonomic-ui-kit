@@ -304,7 +304,9 @@ impl RenderOnce for GroupedSetupChecklist {
                 .line_height(relative(1.4))
                 .cursor_pointer()
                 .press_tint(cx)
-                .when(head_focused, |this| this.focus_ring_style(window, cx))
+                .when(head_focused && window.last_input_was_keyboard(), |this| {
+                    this.focus_ring_style(window, cx)
+                })
                 .child(
                     div()
                         .min_w_0()
@@ -339,12 +341,16 @@ impl RenderOnce for GroupedSetupChecklist {
                 let group_id = group_id.clone();
                 let task_id = task.id.clone();
 
+                // A task waiting on the one before it still answers the
+                // pointer and the keyboard, but pressing it changes nothing.
                 Toggle::new(row_id)
                     .pressed(is_done)
-                    .disabled(!unlocked)
                     .accessibility_label(task.label.clone())
                     .track_focus(&focus)
                     .on_change(move |_, _, window, cx| {
+                        if !unlocked {
+                            return;
+                        }
                         let done = state.update(cx, |state, cx| {
                             state.toggle(&shape, &group_id, &task_id);
                             cx.notify();
@@ -360,9 +366,11 @@ impl RenderOnce for GroupedSetupChecklist {
                     .h(px(32.))
                     .px_3()
                     .rounded(radius)
-                    .pressable(unlocked)
-                    .when(unlocked, |this| this.press_tint(cx))
-                    .when(is_focused, |this| this.focus_ring_style(window, cx))
+                    .pressable(true)
+                    .press_tint(cx)
+                    .when(is_focused && window.last_input_was_keyboard(), |this| {
+                        this.focus_ring_style(window, cx)
+                    })
                     .child(
                         div()
                             .flex()
@@ -381,7 +389,7 @@ impl RenderOnce for GroupedSetupChecklist {
                                 } else if unlocked {
                                     this.border_color(quiet)
                                 } else {
-                                    this.border_color(line).border_dashed()
+                                    this.border_color(quiet.opacity(0.7)).border_dashed()
                                 }
                             }),
                     )
@@ -487,6 +495,7 @@ impl RenderOnce for GroupedSetupChecklist {
                                 div().flex_1().child(
                                     Progress::new("progress")
                                         .value(percent)
+                                        .color(accent)
                                         .accessibility_label(self.title),
                                 ),
                             )

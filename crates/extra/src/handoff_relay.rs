@@ -1,14 +1,18 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Handoff relay: a task passed from worker to worker.
+//! Handoff relay: a task passed from worker to worker, as a stepper over a live log.
 //!
-//! The workers stand in a row, each with what it is for and what it is on.
-//! Between two workers, a column holds what one handed to the next: a card
-//! per task with what went along, and what got lost on the way. Cards can be
-//! pushed on to a later worker, by dragging or from the opened card.
+//! The header names the relay and the task on it, with the time and cost
+//! so far; pressing the task steps to the next one. Under it the workers
+//! stand in a row as steps joined by a line: the ones the task has passed
+//! are done, the one on it now is lit, the rest wait. Pressing a later
+//! worker, or dropping a dragged step on it, pushes the task on to it. The
+//! log lists each handover with what went along and what got lost on the
+//! way, with Add back on a lost item. A footer says who is on the task and
+//! what it is doing, with Restart and Pause.
 
-use std::{any::Any, rc::Rc};
+use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
@@ -18,16 +22,12 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Bounds, ElementId, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathBuilder, Pixels, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px, relative,
+    App, AppContext as _, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::resting_shadow;
-
-/// The height of the band where the lines run from workers to columns.
-const LINES: f32 = 34.;
+use crate::common::{KeyStopExt as _, Tone, resting_shadow};
 
 /// One worker of the relay.
 #[derive(Debug, Clone)]
@@ -239,17 +239,24 @@ impl Handoff {
 
 type AssignHandler = Rc<dyn Fn(&SharedString, &SharedString, &mut Window, &mut App)>;
 type RestoreHandler = Rc<dyn Fn(&SharedString, &SharedString, &mut Window, &mut App)>;
+type PauseHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type RestartHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// A row of workers with what each handed to the next between them.
+/// Workers as steps over a live log of what each handed to the next.
 #[derive(IntoElement)]
 pub struct HandoffRelay {
     id: ElementId,
     style: StyleRefinement,
+    title: SharedString,
+    elapsed: Option<SharedString>,
     workers: Vec<RelayWorker>,
     tasks: Vec<RelayTask>,
     handoffs: Vec<Handoff>,
+    paused: bool,
     on_assign: Option<AssignHandler>,
     on_restore: Option<RestoreHandler>,
+    on_pause: Option<PauseHandler>,
+    on_restart: Option<RestartHandler>,
 }
 
 impl HandoffRelay {
@@ -258,12 +265,29 @@ impl HandoffRelay {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
+            title: "Handoff relay".into(),
+            elapsed: None,
             workers: Vec::new(),
             tasks: Vec::new(),
             handoffs: Vec::new(),
+            paused: false,
             on_assign: None,
             on_restore: None,
+            on_pause: None,
+            on_restart: None,
         }
+    }
+
+    /// Set the heading.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// How long the relay has run, as written, such as "1.3s".
+    pub fn elapsed(mut self, elapsed: impl Into<SharedString>) -> Self {
+        self.elapsed = Some(elapsed.into());
+        self
     }
 
     /// Add a worker, in relay order.
@@ -278,14 +302,20 @@ impl HandoffRelay {
         self
     }
 
-    /// Add a handover. The latest shows on top of its column.
+    /// Add a handover, oldest first.
     pub fn handoff(mut self, handoff: Handoff) -> Self {
         self.handoffs.push(handoff);
         self
     }
 
+    /// Whether the relay is paused. Pair it with `on_pause`.
+    pub fn paused(mut self, paused: bool) -> Self {
+        self.paused = paused;
+        self
+    }
+
     /// Run when a task is pushed on to a later worker: `(task, worker)`.
-    /// Cards only move down the relay, never back.
+    /// Tasks only move down the relay, never back.
     pub fn on_assign(
         mut self,
         handler: impl Fn(&SharedString, &SharedString, &mut Window, &mut App) + 'static,
@@ -302,6 +332,18 @@ impl HandoffRelay {
         self.on_restore = Some(Rc::new(handler));
         self
     }
+
+    /// Run when Pause or Resume is pressed, with whether it is now paused.
+    pub fn on_pause(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pause = Some(Rc::new(handler));
+        self
+    }
+
+    /// Run when Restart is pressed. Without it there is no Restart button.
+    pub fn on_restart(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_restart = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl Styled for HandoffRelay {
@@ -310,12 +352,12 @@ impl Styled for HandoffRelay {
     }
 }
 
-/// What a dragged card carries.
+/// What a dragged task carries.
 #[derive(Clone)]
 struct DraggedTask {
     task: SharedString,
     title: SharedString,
-    /// The column it came from; it may go to workers after this one.
+    /// The step it is at; it may go to workers after this one.
     column: usize,
 }
 
@@ -336,18 +378,29 @@ impl Render for DraggedTask {
     }
 }
 
-#[derive(Default)]
-struct RelayUi {
-    open: Option<SharedString>,
-    why: Option<(SharedString, SharedString)>,
+/// Which step a task is at: the worker on it, or past the last handover.
+fn task_step(workers: &[RelayWorker], handoffs: &[Handoff], task: &RelayTask) -> Option<usize> {
+    if let Some(worker) = &task.worker {
+        return workers.iter().position(|w| &w.id == worker);
+    }
+    let last = handoffs
+        .iter()
+        .filter(|h| h.task == task.id)
+        .filter_map(|h| workers.iter().position(|w| w.id == h.to))
+        .max();
+    match task.status {
+        RelayTaskStatus::Done | RelayTaskStatus::Warning => Some(workers.len()),
+        _ => last,
+    }
 }
 
-/// The column a handover sits in: the gap after the worker it came from.
-fn column_of(workers: &[RelayWorker], handoff: &Handoff) -> Option<usize> {
-    let at = workers
-        .iter()
-        .position(|worker| worker.id == handoff.from)?;
-    (at + 1 < workers.len()).then_some(at)
+/// Write a dollar sum short: "<$0.01", "$1.89".
+fn cost_words(dollars: f64) -> String {
+    if dollars < 0.01 {
+        "<$0.01".into()
+    } else {
+        format!("${dollars:.2}")
+    }
 }
 
 /// The carried items in a line: "brief.md, 12 sources".
@@ -372,543 +425,405 @@ fn kind_icon(kind: ItemKind) -> IconName {
 
 impl RenderOnce for HandoffRelay {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let shown = window.use_keyed_state((self.id.clone(), "task"), cx, |_, _| 0usize);
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let line = theme.border;
         let chip = theme.muted;
-        // A tint in the ring colour marks the part the keyboard is on.
-        let focus_tint = theme.ring.opacity(0.25);
-        let accent = theme.blue;
-        let success = theme.success;
-        let warning = theme.warning;
-        let radius = theme.radius;
         let radius_lg = theme.radius_lg;
+        let warning = theme.warning;
+        let info = Tone::Info.color(cx);
+        let success = Tone::Success.color(cx);
+        let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
 
-        let ui = window.use_keyed_state(self.id.clone(), cx, |_, _| RelayUi::default());
-        let (open, why) = {
-            let ui = ui.read(cx);
-            (ui.open.clone(), ui.why.clone())
-        };
-        let workers = Rc::new(self.workers);
-        let count = workers.len();
-        let tasks = Rc::new(self.tasks);
-        let task_of = |id: &SharedString| tasks.iter().find(|task| &task.id == id);
+        // The task shown: the one picked, or the first a worker is on.
+        let first_live = self
+            .tasks
+            .iter()
+            .position(|t| t.worker.is_some())
+            .unwrap_or(0);
+        let at = shown.read(cx).checked_sub(1).unwrap_or(first_live);
+        let at = at.min(self.tasks.len().saturating_sub(1));
+        let task = self.tasks.get(at);
+        let step = task.and_then(|t| task_step(&self.workers, &self.handoffs, t));
+        let cost: f64 = self.workers.iter().filter_map(|w| w.cost).sum();
+
+        let header = h_flex()
+            .items_start()
+            .gap_3()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().font_medium().child(self.title.clone()))
+                    .children(task.map(|task| {
+                        let shown = shown.clone();
+                        let count = self.tasks.len();
+                        h_flex()
+                            .id(child_id("next-task".into()))
+                            .gap_1()
+                            .self_start()
+                            .px_1()
+                            .ml(px(-4.))
+                            .rounded(px(4.))
+                            .cursor_pointer()
+                            .press_tint(cx)
+                            .key_stop(cx)
+                            .role(Role::Button)
+                            .aria_label(format!(
+                                "Task {} of {count}: {}. Show the next task",
+                                at + 1,
+                                task.title
+                            ))
+                            .text_color(quiet)
+                            .on_click(move |_, _, cx| {
+                                shown.update(cx, |shown, cx| {
+                                    *shown = (at + 1) % count + 1;
+                                    cx.notify();
+                                })
+                            })
+                            .child(div().truncate().child(task.title.clone()))
+                            .when(count > 1, |this| {
+                                this.child(
+                                    div()
+                                        .flex_none()
+                                        .text_caption()
+                                        .child(format!("{} of {count}", at + 1)),
+                                )
+                            })
+                    })),
+            )
+            .child(
+                h_flex()
+                    .flex_none()
+                    .gap_3()
+                    .text_color(quiet)
+                    .children(self.elapsed.clone())
+                    .child(cost_words(cost)),
+            );
+
+        // The workers as steps.
+        let count = self.workers.len();
+        let columns: Vec<_> = self
+            .workers
+            .iter()
+            .enumerate()
+            .map(|(ix, worker)| {
+                let done = step.is_some_and(|s| ix < s);
+                let current = step == Some(ix);
+                let later = step.is_some_and(|s| ix > s && s < count);
+                let can_push = later && self.on_assign.is_some();
+                let assign = self.on_assign.clone();
+                let drop_assign = self.on_assign.clone();
+                let (tid, wid) = (
+                    task.map(|t| t.id.clone()).unwrap_or_default(),
+                    worker.id.clone(),
+                );
+                let drop_worker = worker.id.clone();
+                let tile = div()
+                    .id(child_id(format!("step-{}", worker.id)))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(38.))
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(if current { info.opacity(0.5) } else { line })
+                    .bg(if current { fill } else { chip.opacity(0.5) })
+                    .when(current, |this| this.shadow(resting_shadow(cx)))
+                    .text_color(if current {
+                        info
+                    } else if done {
+                        success
+                    } else {
+                        quiet.opacity(0.5)
+                    })
+                    .role(Role::ListItem)
+                    .aria_label(format!(
+                        "{}{}",
+                        worker.name,
+                        if done {
+                            ", done"
+                        } else if current {
+                            ", working"
+                        } else {
+                            ", waiting"
+                        }
+                    ))
+                    .when(can_push, |this| {
+                        this.cursor_pointer()
+                            .press_tint_on(chip.opacity(0.5), cx)
+                            .key_stop(cx)
+                            .role(Role::Button)
+                            .aria_label(format!("Hand the task on to {}", worker.name))
+                            .on_click(move |_, window, cx| {
+                                if let Some(assign) = &assign {
+                                    assign(&tid, &wid, window, cx);
+                                }
+                            })
+                    })
+                    .drag_over::<DraggedTask>(move |style, dragged, _, _| {
+                        if ix > dragged.column {
+                            style.border_color(info)
+                        } else {
+                            style
+                        }
+                    })
+                    .on_drop(move |dragged: &DraggedTask, window, cx| {
+                        if ix > dragged.column
+                            && let Some(assign) = &drop_assign
+                        {
+                            assign(&dragged.task, &drop_worker, window, cx);
+                        }
+                    })
+                    .when(current, |this| {
+                        let dragged = DraggedTask {
+                            task: task.map(|t| t.id.clone()).unwrap_or_default(),
+                            title: task.map(|t| t.title.clone()).unwrap_or_default(),
+                            column: ix,
+                        };
+                        this.on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+                    })
+                    .child(Icon::new(if done { IconName::Check } else { IconName::Bot }).small());
+                let column = v_flex()
+                    .w(px(84.))
+                    .flex_none()
+                    .items_center()
+                    .gap_1()
+                    .child(tile)
+                    .child(
+                        div()
+                            .text_color(if current || done {
+                                ink
+                            } else {
+                                quiet.opacity(0.75)
+                            })
+                            .child(worker.name.clone()),
+                    )
+                    .children(worker.model.clone().map(|m| {
+                        div()
+                            .text_caption()
+                            .text_color(if current || done {
+                                quiet
+                            } else {
+                                quiet.opacity(0.5)
+                            })
+                            .truncate()
+                            .child(m)
+                    }));
+                (column, done)
+            })
+            .collect();
+        let mut steps = h_flex().items_start().justify_center();
+        for (ix, (column, done)) in columns.into_iter().enumerate() {
+            if ix > 0 {
+                steps = steps.child(
+                    div()
+                        .flex_1()
+                        .min_w(px(12.))
+                        .mx_1()
+                        .mt(px(19.))
+                        .h(px(1.))
+                        .bg(if done { success.opacity(0.5) } else { line }),
+                );
+            }
+            steps = steps.child(column);
+        }
+
+        // The log.
+        let task_id = task.map(|t| t.id.clone());
+        let entries: Vec<&Handoff> = self
+            .handoffs
+            .iter()
+            .filter(|h| Some(&h.task) == task_id.as_ref())
+            .collect();
         let name_of = |id: &SharedString| {
-            workers
+            self.workers
                 .iter()
-                .find(|worker| &worker.id == id)
-                .map(|worker| worker.name.clone())
+                .find(|w| &w.id == id)
+                .map(|w| w.name.clone())
                 .unwrap_or_else(|| id.clone())
         };
-
-        let cards = workers.iter().enumerate().map(|(ix, worker)| {
-            let working = tasks.iter().find(|task| {
-                task.status == RelayTaskStatus::Working && task.worker.as_ref() == Some(&worker.id)
-            });
-            let waiting: Vec<&RelayTask> = tasks
-                .iter()
-                .filter(|task| task.status == RelayTaskStatus::Todo)
-                .collect();
-            let worker_words = format!(
-                "{}{}, {}{}",
-                worker.name,
-                worker
-                    .model
-                    .as_ref()
-                    .map(|m| format!(", {m}"))
-                    .unwrap_or_default(),
-                match working {
-                    Some(task) => format!("working on {}", task.title),
-                    None => "idle".to_string(),
-                },
-                if ix == 0 && !waiting.is_empty() {
-                    format!(", {} waiting", waiting.len())
-                } else {
-                    String::new()
-                },
-            );
-            let current = match (working, ix == 0 && !waiting.is_empty()) {
-                (Some(task), _) => h_flex()
-                    .gap_1p5()
-                    .children(task.icon.clone().map(|icon| Icon::new(icon).xsmall()))
+        let row =
+            |icon: IconName, color: isonomic_ui::Hsla, text: String, aside: Option<String>| {
+                h_flex()
+                    .gap_2p5()
+                    .min_h(px(30.))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(task.title.clone()),
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(20.))
+                            .rounded(px(5.))
+                            .bg(chip)
+                            .child(Icon::new(icon).xsmall().text_color(color)),
                     )
+                    .child(div().flex_1().min_w_0().child(text))
                     .children(
-                        task.note
-                            .clone()
-                            .map(|note| div().flex_none().text_color(quiet).child(note)),
+                        aside.map(|a| div().flex_none().text_caption().text_color(quiet).child(a)),
                     )
-                    .into_any_element(),
-                (None, true) => h_flex()
-                    .gap_1p5()
-                    .child(div().flex_none().text_color(quiet).child("Up next"))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(waiting[0].title.clone()),
-                    )
-                    .when(waiting.len() > 1, |this| {
-                        this.child(
-                            div()
-                                .flex_none()
-                                .text_color(quiet)
-                                .child(format!("+{}", waiting.len() - 1)),
-                        )
-                    })
-                    .into_any_element(),
-                (None, false) => div()
-                    .text_color(quiet)
-                    .child("Ready for a task")
-                    .into_any_element(),
             };
-            let accepts = move |value: &dyn Any, _: &mut Window, _: &mut App| {
-                value
-                    .downcast_ref::<DraggedTask>()
-                    .is_some_and(|dragged| ix > dragged.column)
-            };
-            let on_assign = self.on_assign.clone();
-            let worker_id = worker.id.clone();
-            v_flex()
-                .id(("relay-worker", ix))
-                .role(Role::Group)
-                .aria_label(worker_words)
-                .flex_1()
-                .min_w_0()
-                .gap_2()
-                .p_3()
-                .rounded(radius_lg)
-                .bg(fill)
-                .shadow(resting_shadow(cx))
-                .can_drop(accepts)
-                .drag_over::<DraggedTask>(move |style, dragged, _, _| {
-                    if ix > dragged.column {
-                        style.border_color(accent).bg(accent.opacity(0.06))
-                    } else {
-                        style.opacity(0.5)
-                    }
-                })
-                .on_drop(move |dragged: &DraggedTask, window, cx| {
-                    if let Some(handler) = &on_assign {
-                        handler(&dragged.task, &worker_id, window, cx);
-                    }
-                })
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex_none()
-                                .size(px(26.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded_full()
-                                .border_1()
-                                .border_color(line)
-                                .child(Icon::new(IconName::Bot).small().text_color(quiet)),
-                        )
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .child(div().font_medium().truncate().child(worker.name.clone()))
-                                .children(worker.model.clone().map(|model| {
-                                    div()
-                                        .text_caption()
-                                        .text_color(quiet)
-                                        .truncate()
-                                        .child(model)
-                                })),
-                        )
-                        .children(worker.cost.map(|cost| {
-                            div()
-                                .flex_none()
-                                .text_caption()
-                                .text_color(quiet)
-                                .child(format!("${cost:.2}"))
-                        }))
-                        .child(
-                            div()
-                                .flex_none()
-                                .px_1p5()
-                                .rounded(px(4.))
-                                .text_caption()
-                                .map(|this| {
-                                    if working.is_some() {
-                                        this.bg(accent.opacity(0.12))
-                                            .text_color(accent)
-                                            .child("Working")
-                                    } else {
-                                        this.bg(chip).text_color(quiet).child("Idle")
-                                    }
-                                }),
-                        ),
-                )
-                .children(worker.about.clone().map(|about| {
-                    div()
-                        .text_caption()
-                        .text_color(quiet)
-                        .line_height(relative(1.4))
-                        .child(about)
-                }))
-                .child(
-                    div()
-                        .px_2()
-                        .py_1p5()
-                        .rounded(radius)
-                        .bg(chip.opacity(0.6))
-                        .text_caption()
-                        .child(current),
-                )
-        });
-        let cards: Vec<_> = cards.collect();
-
-        // Columns of handovers, one in each gap.
-        let columns = (0..count.saturating_sub(1)).map(|column| {
-            let mut here: Vec<&Handoff> = self
-                .handoffs
-                .iter()
-                .filter(|handoff| column_of(&workers, handoff) == Some(column))
-                .collect();
-            here.reverse();
-            let (from, to) = (&workers[column], &workers[column + 1]);
-            let handoff_cards = here.into_iter().enumerate().map(|(row, handoff)| {
-                let task = task_of(&handoff.task);
-                let title = task
-                    .map(|task| task.title.clone())
-                    .unwrap_or_else(|| handoff.task.clone());
-                let is_open = open.as_ref() == Some(&handoff.id);
-                // A card that skipped ahead says who it went to.
-                let skipped = (handoff.to != to.id).then(|| name_of(&handoff.to));
-                let lost = handoff
-                    .items
-                    .iter()
-                    .filter(|item| item.lost.is_some())
-                    .count();
-                let (state_color, state_words) = match task
-                    .map(|task| (task.status, task.worker.clone()))
-                {
-                    Some((RelayTaskStatus::Working, Some(worker))) => {
-                        (accent, format!("With {}", name_of(&worker)))
-                    }
-                    Some((RelayTaskStatus::Done, _)) => (success, "Looks good".to_string()),
-                    Some((RelayTaskStatus::Warning, _)) => (warning, "Needs a look".to_string()),
-                    _ => (quiet, "Waiting".to_string()),
-                };
-                let toggle = {
-                    let ui = ui.clone();
-                    let id = handoff.id.clone();
-                    move |_: &isonomic_ui::ClickEvent, _: &mut Window, cx: &mut App| {
-                        ui.update(cx, |ui, cx| {
-                            ui.open = if ui.open.as_ref() == Some(&id) {
-                                None
+        let log = v_flex()
+            .gap_0p5()
+            .when_some(task, |this, task| {
+                this.child(row(
+                    IconName::Play,
+                    info,
+                    format!("Started on {}", task.title),
+                    None,
+                ))
+            })
+            .children(entries.iter().map(|h| {
+                let carried = carried_line(&h.items);
+                v_flex()
+                    .child(row(
+                        IconName::ArrowRight,
+                        quiet,
+                        format!(
+                            "{} handed to {}{}",
+                            name_of(&h.from),
+                            name_of(&h.to),
+                            if carried.is_empty() {
+                                String::new()
                             } else {
-                                Some(id.clone())
-                            };
-                            ui.why = None;
-                            cx.notify();
-                        })
-                    }
-                };
-                let dragged = DraggedTask {
-                    task: handoff.task.clone(),
-                    title: title.clone(),
-                    column,
-                };
-                let items = is_open.then(|| {
-                    h_flex().flex_wrap().gap_1().pt_1().children(
-                        handoff.items.iter().enumerate().map(|(ix, item)| {
-                            let is_lost = item.lost.is_some();
-                            let ui = ui.clone();
-                            let key = (handoff.id.clone(), item.id.clone());
-                            let item_words = match &item.lost {
-                                Some(_) => format!("{}, lost on the way. Show why", item.label),
-                                None => format!("{}, carried", item.label),
-                            };
-                            h_flex()
-                                .id(("relay-item", ix))
-                                .role(if is_lost {
-                                    Role::Button
-                                } else {
-                                    Role::ListItem
-                                })
-                                .aria_label(item_words)
-                                .when(is_lost, |this| {
-                                    this.tab_index(0).focus_visible(move |s| s.bg(focus_tint))
-                                })
-                                .gap_1()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(4.))
-                                .text_caption()
-                                .border_1()
-                                .map(|this| {
-                                    if is_lost {
-                                        this.border_color(warning.opacity(0.5))
-                                            .text_color(warning)
-                                            .line_through()
-                                            .cursor_pointer()
-                                            .press_tint(cx)
-                                            .on_click(move |_, _, cx| {
-                                                cx.stop_propagation();
-                                                ui.update(cx, |ui, cx| {
-                                                    ui.why = if ui.why.as_ref() == Some(&key) {
-                                                        None
-                                                    } else {
-                                                        Some(key.clone())
-                                                    };
-                                                    cx.notify();
-                                                })
-                                            })
-                                    } else {
-                                        this.border_color(line)
-                                    }
-                                })
-                                .child(Icon::new(kind_icon(item.kind)).xsmall())
-                                .child(item.label.clone())
-                        }),
-                    )
-                });
-                let why_row = why
-                    .as_ref()
-                    .filter(|(handoff_id, _)| handoff_id == &handoff.id)
-                    .and_then(|(_, item_id)| handoff.items.iter().find(|item| &item.id == item_id))
-                    .and_then(|item| item.lost.clone().map(|reason| (item.id.clone(), reason)))
-                    .map(|(item_id, reason)| {
+                                format!(": {carried}")
+                            }
+                        ),
+                        None,
+                    ))
+                    .children(h.items.iter().filter(|i| i.lost.is_some()).map(|item| {
                         let restore = self.on_restore.clone();
-                        let handoff_id = handoff.id.clone();
+                        let (hid, iid) = (h.id.clone(), item.id.clone());
                         h_flex()
+                            .pl(px(30.))
                             .gap_2()
-                            .pt_1()
+                            .min_h(px(28.))
                             .text_caption()
-                            .child(div().flex_1().min_w_0().text_color(quiet).child(reason))
+                            .child(Icon::new(kind_icon(item.kind)).xsmall().text_color(warning))
+                            .child(div().flex_1().min_w_0().text_color(warning).child(format!(
+                                "Lost: {} \u{2013} {}",
+                                item.label,
+                                item.lost.clone().unwrap_or_default()
+                            )))
                             .when(restore.is_some(), |this| {
                                 this.child(
-                                    Button::new(("relay-restore", row))
-                                        .outline()
+                                    Button::new(child_id(format!("restore-{}-{}", h.id, item.id)))
                                         .xsmall()
+                                        .ghost()
                                         .label("Add back")
+                                        .accessibility_label(format!("Add back {}", item.label))
                                         .on_click(move |_, window, cx| {
-                                            cx.stop_propagation();
                                             if let Some(restore) = &restore {
-                                                restore(&handoff_id, &item_id, window, cx);
+                                                restore(&hid, &iid, window, cx);
                                             }
                                         }),
                                 )
                             })
-                    });
-                let give = (is_open && self.on_assign.is_some()).then(|| {
-                    h_flex().flex_wrap().gap_1().pt_1().children(
-                        workers
-                            .iter()
-                            .enumerate()
-                            .skip(column + 1)
-                            .map(|(at, worker)| {
-                                let on_assign = self.on_assign.clone();
-                                let (task_id, worker_id) =
-                                    (handoff.task.clone(), worker.id.clone());
-                                Button::new(("relay-give", row * 100 + at))
-                                    .ghost()
-                                    .xsmall()
-                                    .label(format!("Give to {}", worker.name))
-                                    .on_click(move |_, window, cx| {
-                                        cx.stop_propagation();
-                                        if let Some(handler) = &on_assign {
-                                            handler(&task_id, &worker_id, window, cx);
-                                        }
-                                    })
-                            }),
-                    )
-                });
-                let handoff_words = format!(
-                    "{title}, from {} to {}, {}{}{}",
-                    from.name,
-                    name_of(&handoff.to),
-                    state_words,
-                    if lost > 0 {
-                        format!(", {lost} lost")
-                    } else {
-                        String::new()
-                    },
-                    if is_open {
-                        ""
-                    } else {
-                        ". Press Enter for details"
-                    },
-                );
-                v_flex()
-                    .id(("relay-handoff", column * 1000 + row))
-                    .role(Role::Button)
-                    .aria_label(handoff_words)
-                    .aria_expanded(is_open)
-                    .tab_index(0)
-                    .focus_visible(move |s| s.bg(focus_tint))
-                    .gap_0p5()
-                    .p_2()
-                    .rounded(radius)
-                    .border_1()
-                    .border_color(if is_open { accent.opacity(0.5) } else { line })
-                    .bg(fill)
-                    .cursor_pointer()
-                    .press_tint_on(fill, cx)
-                    .on_click(toggle)
-                    .when(self.on_assign.is_some(), |this| {
-                        this.on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-                    })
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .font_medium()
-                            .children(
-                                task.and_then(|task| task.icon.clone())
-                                    .map(|icon| Icon::new(icon).xsmall()),
-                            )
-                            .child(div().flex_1().min_w_0().truncate().child(title))
-                            .children(skipped.map(|name| {
-                                div()
-                                    .flex_none()
-                                    .text_caption()
-                                    .font_normal()
-                                    .text_color(quiet)
-                                    .child(format!("To {name}"))
-                            })),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(carried_line(&handoff.items)),
-                            )
-                            .when(lost > 0, |this| {
-                                this.child(
-                                    div()
-                                        .flex_none()
-                                        .text_color(warning)
-                                        .child(format!("{lost} lost")),
-                                )
-                            }),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .text_caption()
-                            .child(div().size(px(6.)).rounded_full().bg(state_color))
-                            .child(state_words),
-                    )
-                    .children(items)
-                    .children(why_row)
-                    .children(give)
-            });
-            let cards: Vec<_> = handoff_cards.collect();
-            let total = cards.len();
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap_1p5()
-                .p_1p5()
-                .rounded(radius_lg)
-                .bg(chip.opacity(0.5))
-                .child(
-                    h_flex()
-                        .gap_1()
-                        .px_1()
-                        .text_caption()
-                        .text_color(quiet)
-                        .child(div().truncate().child(from.name.clone()))
-                        .child(Icon::new(IconName::ArrowRight).xsmall())
-                        .child(div().flex_1().min_w_0().truncate().child(to.name.clone()))
-                        .child(
-                            div()
-                                .flex_none()
-                                .px_1()
-                                .rounded(px(4.))
-                                .bg(accent.opacity(0.12))
-                                .text_color(accent)
-                                .child(total.to_string()),
+                    }))
+            }))
+            .when_some(
+                task.filter(|t| t.status != RelayTaskStatus::Todo),
+                |this, task| {
+                    let (icon, color, text) = match task.status {
+                        RelayTaskStatus::Working => (
+                            IconName::LoaderCircle,
+                            info,
+                            format!(
+                                "{}: {}",
+                                task.worker.as_ref().map(&name_of).unwrap_or_default(),
+                                task.note.clone().unwrap_or_default()
+                            ),
                         ),
-                )
-                .children(cards)
-                .when(total == 0, |this| {
-                    this.child(
-                        div()
-                            .px_1()
-                            .py_2()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child("Nothing handed over yet"),
-                    )
-                })
-        });
-        let columns: Vec<_> = columns.collect();
+                        RelayTaskStatus::Warning => (
+                            IconName::TriangleAlert,
+                            warning,
+                            "Through, needs a look".into(),
+                        ),
+                        _ => (IconName::CircleCheck, success, "Through the relay".into()),
+                    };
+                    this.child(row(icon, color, text, None))
+                },
+            )
+            .when(task.is_none(), |this| {
+                this.child(div().text_color(quiet).child("No tasks yet"))
+            });
 
-        // Lines from each pair of workers down into the column between them.
-        let lines = canvas(
-            |_, _, _| {},
-            move |bounds: Bounds<Pixels>, _, window, _| {
-                if count < 2 {
-                    return;
-                }
-                let slot = bounds.size.width / count as f32;
-                let middle = bounds.top() + px(LINES / 2.);
-                for column in 0..count - 1 {
-                    let gap = bounds.left() + slot * (column + 1) as f32;
-                    for (start, end) in [
-                        (bounds.left() + slot * (column as f32 + 0.5), gap - px(8.)),
-                        (bounds.left() + slot * (column as f32 + 1.5), gap + px(8.)),
-                    ] {
-                        let mut path = PathBuilder::stroke(px(1.5));
-                        path.move_to(point(start, bounds.top()));
-                        path.line_to(point(start, middle));
-                        path.line_to(point(end, middle));
-                        path.line_to(point(end, bounds.bottom()));
-                        if let Ok(path) = path.build() {
-                            window.paint_path(path, accent.opacity(0.45));
+        // The footer.
+        let on_task = task.and_then(|t| t.worker.as_ref()).map(&name_of);
+        let footer = h_flex()
+            .gap_2()
+            .px_4()
+            .py_2p5()
+            .border_t_1()
+            .border_color(line)
+            .child(Icon::new(IconName::Bot).xsmall().text_color(info))
+            .child(div().flex_1().min_w_0().truncate().text_color(quiet).child(
+                match (&on_task, task) {
+                    (Some(name), Some(task)) => format!(
+                        "{name} \u{b7} {}",
+                        task.note.clone().unwrap_or_else(|| "working".into())
+                    ),
+                    _ => "Nobody is on it".into(),
+                },
+            ))
+            .children(self.on_restart.clone().map(|restart| {
+                Button::new(child_id("restart".into()))
+                    .ghost()
+                    .small()
+                    .icon(IconName::RotateCw)
+                    .accessibility_label("Restart the relay")
+                    .on_click(move |_, window, cx| restart(window, cx))
+            }))
+            .child({
+                let on_pause = self.on_pause.clone();
+                let paused = self.paused;
+                Button::new(child_id("pause".into()))
+                    .outline()
+                    .small()
+                    .icon(if paused {
+                        IconName::Play
+                    } else {
+                        IconName::Pause
+                    })
+                    .label(if paused { "Resume" } else { "Pause" })
+                    .accessibility_label(if paused {
+                        "Resume the relay"
+                    } else {
+                        "Pause the relay"
+                    })
+                    .on_click(move |_, window, cx| {
+                        if let Some(handler) = &on_pause {
+                            handler(!paused, window, cx);
                         }
-                    }
-                }
-            },
-        )
-        .w_full()
-        .h(px(LINES));
+                    })
+            });
 
-        let slot = relative(1. / count.max(1) as f32);
         v_flex()
             .id(self.id.clone())
-            .role(Role::Group)
-            .aria_label("Handoff relay")
             .w_full()
+            .max_w(px(460.))
+            .rounded(radius_lg)
+            .border_1()
+            .border_color(line)
+            .bg(fill)
             .text_color(ink)
             .text_body()
-            .line_height(relative(1.3))
-            .child(h_flex().items_start().gap_3().children(cards))
-            .child(lines)
+            .shadow(resting_shadow(cx))
+            .child(v_flex().gap_5().p_4().child(header).child(steps))
             .child(
-                h_flex()
-                    .items_start()
-                    .gap_3()
-                    .pl(relative(0.5 / count.max(1) as f32))
-                    .pr(relative(0.5 / count.max(1) as f32))
-                    .children(
-                        columns
-                            .into_iter()
-                            .map(|column| div().w(slot).flex_1().child(column)),
-                    ),
+                div()
+                    .px_4()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(line)
+                    .min_h(px(140.))
+                    .child(log),
             )
+            .child(footer)
             .refine_style(&self.style)
     }
 }
@@ -923,21 +838,6 @@ mod tests {
             RelayWorker::new("b", "B"),
             RelayWorker::new("c", "C"),
         ]
-    }
-
-    #[test]
-    fn handovers_sit_after_their_sender() {
-        let workers = workers();
-        assert_eq!(
-            column_of(&workers, &Handoff::new("1", "a", "b", "t")),
-            Some(0)
-        );
-        assert_eq!(
-            column_of(&workers, &Handoff::new("2", "b", "c", "t")),
-            Some(1)
-        );
-        // From the last worker there is no column to sit in.
-        assert_eq!(column_of(&workers, &Handoff::new("3", "c", "a", "t")), None);
     }
 
     #[test]
@@ -956,5 +856,19 @@ mod tests {
             carried_line(&handoff.items),
             "brief.md, Old rates, 12 sources"
         );
+    }
+
+    #[test]
+    fn a_task_stands_at_its_worker_or_past_its_last_handover() {
+        let workers = workers();
+        let handoffs = [Handoff::new("1", "a", "b", "t")];
+        let on = RelayTask::new("t", "T").with("b", "Drafting");
+        assert_eq!(task_step(&workers, &handoffs, &on), Some(1));
+        let waiting = RelayTask::new("t", "T");
+        assert_eq!(task_step(&workers, &handoffs, &waiting), Some(1));
+        let done = RelayTask::new("t", "T").status(RelayTaskStatus::Done);
+        assert_eq!(task_step(&workers, &handoffs, &done), Some(3));
+        assert_eq!(cost_words(0.004), "<$0.01");
+        assert_eq!(cost_words(1.889), "$1.89");
     }
 }

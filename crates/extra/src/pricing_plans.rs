@@ -35,7 +35,7 @@ use isonomic_ui::{
 };
 
 /// From this width the cards sit side by side.
-const SIDE_BY_SIDE: f32 = 860.;
+const SIDE_BY_SIDE: f32 = 680.;
 
 /// How the plans are billed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -367,15 +367,6 @@ impl PricingPlans {
         }
     }
 
-    fn tray_fill(cx: &App) -> Hsla {
-        let theme = cx.theme();
-        if theme.mode.is_dark() {
-            theme.background.blend(isonomic_ui::hsla(0., 0., 1., 0.035))
-        } else {
-            theme.background.blend(isonomic_ui::hsla(0., 0., 0., 0.03))
-        }
-    }
-
     fn render_tool(&self, plan: &PricingPlan, ix: usize, tool: &PlanTool, cx: &App) -> AnyElement {
         let initial: String = tool.name.chars().take(1).collect();
         let name = tool.name.clone();
@@ -389,16 +380,16 @@ impl PricingPlans {
             .id(self.key(format!("{}-tool-{ix}", plan.id)))
             .role(Role::Image)
             .aria_label(name.clone())
-            .size(px(20.))
+            .size(px(16.))
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(5.))
+            .rounded(px(4.))
             .bg(fill)
             .shadow(look::surface::resting(cx))
-            .text_size(px(11.))
-            .line_height(px(16.))
+            .text_size(px(9.))
+            .line_height(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(ink)
             .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
@@ -412,8 +403,8 @@ impl PricingPlans {
             .id(self.key(format!("{}-details", plan.id)))
             .role(Role::Group)
             .aria_label(format!("{} details", plan.name))
-            .gap(px(12.))
-            .pt(px(16.))
+            .gap(px(10.))
+            .pt(px(12.))
             .border_t_1()
             .border_color(look::ink::hairline(cx))
             .when_some(plan.sync.as_ref(), |d, (every, chip, choose)| {
@@ -426,8 +417,8 @@ impl PricingPlans {
                                 .gap(px(8.))
                                 .child(
                                     div()
-                                        .text_size(px(10.))
-                                        .line_height(px(16.))
+                                        .text_size(px(8.))
+                                        .line_height(px(14.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(look::ink::subtle(cx))
                                         .child("INTEGRATIONS"),
@@ -435,7 +426,8 @@ impl PricingPlans {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_caption()
+                                        .text_size(px(10.))
+                                        .line_height(px(14.))
                                         .text_color(look::ink::subtle(cx))
                                         .child(every.clone()),
                                 ),
@@ -450,8 +442,8 @@ impl PricingPlans {
                                         .rounded(px(4.))
                                         .bg(theme.info.opacity(0.14))
                                         .text_color(theme.info)
-                                        .text_size(px(11.))
-                                        .line_height(px(16.))
+                                        .text_size(px(9.))
+                                        .line_height(px(14.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .truncate()
                                         .child(chip.clone()),
@@ -459,7 +451,8 @@ impl PricingPlans {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_caption()
+                                        .text_size(px(10.))
+                                        .line_height(px(14.))
                                         .text_color(look::ink::subtle(cx))
                                         .child(choose.clone()),
                                 ),
@@ -468,7 +461,7 @@ impl PricingPlans {
             })
             .when(!plan.tools.is_empty(), |d| {
                 d.child(
-                    h_flex().flex_wrap().gap(px(6.)).children(
+                    h_flex().flex_wrap().gap(px(5.)).children(
                         plan.tools
                             .iter()
                             .enumerate()
@@ -492,16 +485,16 @@ impl PricingPlans {
                                 format!("{}, not included", f.label)
                             })
                             .items_start()
-                            .gap(px(10.))
+                            .gap(px(7.))
                             .py(px(1.))
                             .child(
-                                div().pt(px(2.)).flex_none().child(
+                                div().pt(px(4.)).flex_none().child(
                                     Icon::new(if f.included {
                                         AssetIcon::Checkmark
                                     } else {
                                         AssetIcon::Subtract
                                     })
-                                    .size(px(14.))
+                                    .size(px(11.))
                                     .text_color(
                                         if f.included {
                                             look::ink::strong(cx)
@@ -514,7 +507,8 @@ impl PricingPlans {
                             .child(
                                 div()
                                     .min_w_0()
-                                    .text_body()
+                                    .text_size(px(10.5))
+                                    .line_height(px(18.))
                                     .text_color(if f.included {
                                         look::ink::strong(cx)
                                     } else {
@@ -548,6 +542,7 @@ impl PricingPlans {
         }
         let action = Button::new(self.key(format!("{}-start", plan.id)))
             .w_full()
+            .xsmall()
             .label(plan.action.clone())
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(PricingEvent::Select(plan_id.clone(), billing))
@@ -572,14 +567,14 @@ impl PricingPlans {
             ))
             .flex_1()
             .min_w_0()
-            .gap(px(16.))
-            .p(px(20.))
-            .rounded(px(12.))
+            .gap(px(12.))
+            .p(px(14.))
+            .rounded(px(10.))
             .bg(Self::card_fill(cx))
             .shadow(shadow)
             .child(
                 v_flex()
-                    .gap(px(4.))
+                    .gap(px(2.))
                     .child(
                         h_flex()
                             .justify_between()
@@ -588,7 +583,8 @@ impl PricingPlans {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_body()
+                                    .text_size(px(11.))
+                                    .line_height(px(16.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(look::ink::muted(cx))
                                     .child(plan.name.clone()),
@@ -597,12 +593,12 @@ impl PricingPlans {
                                 d.child(
                                     div()
                                         .flex_none()
-                                        .px(px(6.))
+                                        .px(px(5.))
                                         .rounded(px(4.))
                                         .bg(theme.info.opacity(0.14))
                                         .text_color(theme.info)
-                                        .text_size(px(11.))
-                                        .line_height(px(18.))
+                                        .text_size(px(9.))
+                                        .line_height(px(15.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(badge),
                                 )
@@ -614,8 +610,8 @@ impl PricingPlans {
                             .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(px(24.))
-                                    .line_height(px(32.))
+                                    .text_size(px(19.))
+                                    .line_height(px(26.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(look::ink::strong(cx))
                                     .child(
@@ -623,13 +619,13 @@ impl PricingPlans {
                                             self.key(format!("{}-price", plan.id)),
                                             text,
                                         )
-                                        .line_height(px(32.)),
+                                        .line_height(px(26.)),
                                     ),
                             )
                             .when(price.is_some(), |d| {
                                 d.child(
                                     div()
-                                        .text_caption()
+                                        .text_size(px(9.))
                                         .text_color(look::ink::subtle(cx))
                                         .child("per month"),
                                 )
@@ -637,7 +633,8 @@ impl PricingPlans {
                     )
                     .child(
                         div()
-                            .text_caption()
+                            .text_size(px(9.))
+                            .line_height(px(12.))
                             .text_color(look::ink::subtle(cx))
                             .child(match self.billing {
                                 Billing::Monthly => "Billed monthly",
@@ -649,17 +646,18 @@ impl PricingPlans {
             .when(!plan.limits.is_empty(), |d| {
                 d.child(
                     v_flex()
-                        .gap(px(10.))
-                        .pt(px(16.))
+                        .gap(px(6.))
+                        .pt(px(12.))
                         .border_t_1()
                         .border_color(look::ink::hairline(cx))
                         .children(plan.limits.iter().map(|l| {
                             h_flex()
-                                .gap(px(10.))
-                                .text_body()
+                                .gap(px(7.))
+                                .text_size(px(10.5))
+                                .line_height(px(16.))
                                 .child(
                                     Icon::new(l.icon)
-                                        .size(px(16.))
+                                        .size(px(12.))
                                         .text_color(look::ink::icon(cx)),
                                 )
                                 .child(
@@ -684,12 +682,20 @@ impl PricingPlans {
                     Button::new(self.key(format!("{}-toggle", plan.id)))
                         .ghost()
                         .xsmall()
-                        .label(if open { "Hide details" } else { "Show details" })
-                        .icon(Icon::new(if open {
-                            AssetIcon::ChevronUp
-                        } else {
-                            AssetIcon::ChevronDown
-                        }))
+                        // The chevron trails the words.
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .child(if open { "Hide details" } else { "Show details" })
+                                .child(
+                                    Icon::new(if open {
+                                        AssetIcon::ChevronUp
+                                    } else {
+                                        AssetIcon::ChevronDown
+                                    })
+                                    .xsmall(),
+                                ),
+                        )
                         .accessibility_label(format!(
                             "{} details, {}",
                             plan.name,
@@ -743,7 +749,7 @@ impl Render for PricingPlans {
             rows.push(
                 h_flex()
                     .items_start()
-                    .gap(px(16.))
+                    .gap(px(10.))
                     .children(row)
                     .into_any_element(),
             );
@@ -755,8 +761,8 @@ impl Render for PricingPlans {
                 .rounded(px(4.))
                 .bg(theme.info.opacity(0.14))
                 .text_color(theme.info)
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(px(9.))
+                .line_height(px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(format!("\u{2212}{s}%"))
         });
@@ -772,10 +778,10 @@ impl Render for PricingPlans {
                 .aria_selected(picked)
                 .flex()
                 .items_center()
-                .h(px(26.))
-                .px(px(10.))
-                .rounded(px(6.))
-                .text_size(px(13.))
+                .h(px(20.))
+                .px(px(8.))
+                .rounded(px(5.))
+                .text_size(px(10.))
                 .cursor_pointer()
                 .map(|d| {
                     if picked {
@@ -806,24 +812,22 @@ impl Render for PricingPlans {
             .aria_label(self.title.clone())
             .relative()
             .w_full()
-            .gap(px(24.))
-            .px(px(if side { 32. } else { 16. }))
-            .py(px(40.))
-            .rounded(px(18.))
-            .bg(Self::tray_fill(cx))
+            .gap(px(16.))
+            .px(px(if side { 8. } else { 0. }))
+            .py(px(24.))
             .child(ruler)
             .child(
                 v_flex()
                     .items_center()
-                    .gap(px(16.))
+                    .gap(px(12.))
                     .child(
                         v_flex()
                             .items_center()
-                            .gap(px(4.))
+                            .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(24.))
-                                    .line_height(px(32.))
+                                    .text_size(px(18.))
+                                    .line_height(px(26.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(look::ink::strong(cx))
                                     .child(self.title.clone()),
@@ -832,7 +836,8 @@ impl Render for PricingPlans {
                                 d.child(
                                     div()
                                         .text_center()
-                                        .text_body()
+                                        .text_size(px(10.))
+                                        .line_height(px(14.))
                                         .text_color(look::ink::muted(cx))
                                         .child(s),
                                 )
@@ -892,7 +897,7 @@ impl Render for PricingPlans {
                         .child("No plans to show yet."),
                 )
             })
-            .child(v_flex().gap(px(16.)).children(rows))
+            .child(v_flex().gap(px(10.)).children(rows))
     }
 }
 

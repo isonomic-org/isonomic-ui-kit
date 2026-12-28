@@ -15,9 +15,9 @@ use std::{
 
 use isonomic_ui::component::StyledExt as _;
 use isonomic_ui::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderOnce, SharedString, Size, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Pixels, RenderOnce, SharedString, Size, StyleRefinement, Styled, Window,
+    div, prelude::FluentBuilder as _, px,
 };
 
 /// Which sides of the box glide to the new content's size.
@@ -156,11 +156,34 @@ impl RenderOnce for Crossfade {
                 });
             };
 
+        // Escape from inside the content stops a swap in flight: the new copy
+        // shows at once and the box takes its size. With nothing fading it
+        // passes on.
+        let escape = {
+            let state = state.clone();
+            move |event: &KeyDownEvent, _: &mut Window, cx: &mut App| {
+                if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let stopped = state.update(cx, |swap, cx| {
+                    let stopped = swap.leaving.take().is_some();
+                    if stopped {
+                        cx.notify();
+                    }
+                    stopped
+                });
+                if stopped {
+                    cx.stop_propagation();
+                }
+            }
+        };
+
         let current = (self.content)(&key, window, cx);
         let Some(leaving) = leaving else {
             return div()
                 .on_children_prepainted(record)
                 .id(self.id)
+                .on_key_down(escape)
                 .child(div().child(current))
                 .refine_style(&self.style)
                 .into_any_element();
@@ -197,6 +220,7 @@ impl RenderOnce for Crossfade {
         div()
             .on_children_prepainted(record)
             .id(self.id)
+            .on_key_down(escape)
             .relative()
             .overflow_hidden()
             .when_some(size, |this, size| {

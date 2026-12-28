@@ -4,6 +4,7 @@
 //! Gallery story for the assignment board.
 
 use crate::Story;
+use isonomic_ui::assets::IconName as AppIcon;
 use isonomic_ui::component::{ActiveTheme as _, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
@@ -17,6 +18,7 @@ use isonomic_ui_extra::assignment_board::{
 /// The story moves cards when the board reports a hand-over.
 pub struct AssignmentBoardStory {
     items: Vec<WorkItem>,
+    auto: bool,
     selected: Option<SharedString>,
     last: Option<String>,
 }
@@ -26,15 +28,19 @@ fn lanes() -> Vec<AssigneeLane> {
         AssigneeLane::new("open", "Not picked up", AssigneeKind::Unassigned),
         AssigneeLane::new("recon", "Reconciler", AssigneeKind::Agent)
             .capacity(8)
-            .availability(Availability::Busy("Matching bank lines".into())),
+            .detail("Close model \u{b7} $0.08/min")
+            .availability(Availability::Busy("until 6:03".into())),
         AssigneeLane::new("payables", "Payables assistant", AssigneeKind::Agent)
             .capacity(5)
+            .detail("Small model \u{b7} $0.01/min")
             .availability(Availability::Free),
         AssigneeLane::new("maya", "Maya Okafor", AssigneeKind::Person)
             .capacity(4)
+            .detail("Controller")
             .availability(Availability::Free),
         AssigneeLane::new("tom", "Tom Brandt", AssigneeKind::Person)
             .capacity(3)
+            .detail("Bookkeeper")
             .availability(Availability::Away("Back Monday".into())),
     ]
 }
@@ -43,8 +49,20 @@ fn items() -> Vec<WorkItem> {
     vec![
         WorkItem::new("w1", "Review the March accrual for rent", "open")
             .points(2)
-            .tag("Close"),
-        WorkItem::new("w2", "Chase the missing Harbour Supply receipt", "open").tag("Payables"),
+            .app(AppIcon::Document)
+            .app(AppIcon::Finance)
+            .estimate("~12 min"),
+        WorkItem::new("w2", "Chase the missing Harbour Supply receipt", "open")
+            .app(AppIcon::Email)
+            .estimate("~20 min"),
+        WorkItem::new("w9", "Summarise the vendor calls", "open")
+            .app(AppIcon::Chat)
+            .app(AppIcon::Document)
+            .estimate("~15 min"),
+        WorkItem::new("w10", "Update the price list", "open")
+            .points(2)
+            .app(AppIcon::Receipt)
+            .estimate("~10 min"),
         WorkItem::new("w3", "Match 214 card payouts", "recon")
             .points(5)
             .tag("Bank"),
@@ -68,6 +86,7 @@ impl AssignmentBoardStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             items: items(),
+            auto: false,
             selected: None,
             last: None,
         })
@@ -80,7 +99,7 @@ impl Story for AssignmentBoardStory {
     }
 
     fn description() -> &'static str {
-        "Work items in one column per assignee, handed over by dragging."
+        "Unassigned work beside the agents and people who can take it, handed over by dragging."
     }
 
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {
@@ -104,6 +123,16 @@ impl Render for AssignmentBoardStory {
             .child(
                 AssignmentBoard::new("close-board", lanes, self.items.clone())
                     .selected(self.selected.clone())
+                    .auto(self.auto)
+                    .on_auto({
+                        let view = cx.entity();
+                        move |on, _, cx| {
+                            view.update(cx, |this, cx| {
+                                this.auto = on;
+                                cx.notify();
+                            })
+                        }
+                    })
                     .on_select(move |id, _, cx| {
                         select.update(cx, |this, cx| {
                             this.selected = Some(id.clone());
@@ -144,9 +173,8 @@ impl Render for AssignmentBoardStory {
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
                     .child(self.last.clone().unwrap_or_else(|| {
-                    "Drag a card to another column, or select one and press Alt with Left or Right."
-                        .into()
-                })),
+                        "Drag a card onto an assignee, or pick one and press an assignee.".into()
+                    })),
             )
     }
 }

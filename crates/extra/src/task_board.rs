@@ -841,7 +841,8 @@ impl TaskBoard {
             .min_w_0()
             .overflow_hidden()
             .gap(px(6.))
-            .text_body();
+            .text_size(px(10.5))
+            .line_height(px(16.));
         for (ix, part) in self.path.iter().enumerate() {
             if ix > 0 {
                 crumbs = crumbs.child(
@@ -867,9 +868,9 @@ impl TaskBoard {
             );
         }
         h_flex()
-            .h(px(52.))
+            .h(px(40.))
             .flex_none()
-            .px(px(14.))
+            .px(px(12.))
             .gap(px(8.))
             .child(
                 crumbs.child(
@@ -901,22 +902,22 @@ impl TaskBoard {
                     .role(Role::Status)
                     .aria_label(format!("{shown} tasks shown"))
                     .flex_none()
-                    .text_size(px(12.))
+                    .text_size(px(9.5))
                     .line_height(px(20.))
                     .text_color(look::ink::faint(cx))
                     .child(format!("{shown} task{}", if shown == 1 { "" } else { "s" })),
             )
             .child(
                 div()
-                    .w(px(if narrow { 120. } else { 180. }))
+                    .w(px(if narrow { 110. } else { 128. }))
                     .flex_shrink_1()
                     .min_w(px(96.))
                     .child(
                         Input::new(&self.search)
-                            .small()
+                            .xsmall()
                             .prefix(
                                 Icon::new(AssetIcon::Search)
-                                    .size(px(14.))
+                                    .size(px(12.))
                                     .text_color(look::ink::icon(cx)),
                             )
                             .cleanable(true),
@@ -1028,7 +1029,7 @@ impl TaskBoard {
         let theme = cx.theme();
         if priority == TaskPriority::Urgent {
             return Icon::new(AssetIcon::WarningSquareFilled)
-                .size(px(15.))
+                .size(px(11.))
                 .text_color(theme.danger)
                 .into_any_element();
         }
@@ -1039,15 +1040,15 @@ impl TaskBoard {
         };
         let lit = priority.bars();
         h_flex()
-            .size(px(15.))
+            .size(px(11.))
             .items_end()
             .justify_center()
-            .gap(px(1.5))
-            .pb(px(2.))
+            .gap(px(1.))
+            .pb(px(1.))
             .children((0..3).map(|i| {
                 div()
-                    .w(px(3.))
-                    .h(px(4. + 3. * i as f32))
+                    .w(px(2.))
+                    .h(px(3. + 2.5 * i as f32))
                     .rounded(px(1.))
                     .bg(if i < lit { on } else { look::ink::hairline(cx) })
             }))
@@ -1101,41 +1102,49 @@ impl TaskBoard {
 
         let title_row = h_flex()
             .items_start()
-            .gap(px(8.))
+            .gap(px(6.))
             .child(
                 div()
                     .pt(px(2.))
                     .flex_none()
                     .child(self.render_priority(task.priority, cx)),
             )
-            .child(div().flex_1().min_w_0().text_body().line_clamp(2).map(|d| {
-                if task.title.is_empty() {
-                    d.text_color(faint).child("Untitled")
-                } else {
-                    d.font_weight(FontWeight::MEDIUM)
-                        .text_color(look::ink::strong(cx))
-                        .child(task.title.clone())
-                }
-            }));
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(10.5))
+                    .line_height(px(14.))
+                    .line_clamp(2)
+                    .map(|d| {
+                        if task.title.is_empty() {
+                            d.text_color(faint).child("Untitled")
+                        } else {
+                            d.font_weight(FontWeight::MEDIUM)
+                                .text_color(look::ink::strong(cx))
+                                .child(task.title.clone())
+                        }
+                    }),
+            );
         let text = (!self.compact).then(|| {
             v_flex()
-                .pl(px(23.))
-                .text_size(px(12.5))
-                .line_height(px(19.))
+                .pl(px(17.))
+                .text_size(px(9.))
+                .line_height(px(13.))
                 .text_color(muted)
                 .child(div().truncate().child(meta_line(task)))
                 .child(if tags.is_empty() {
                     h_flex().text_color(faint).child("No labels")
                 } else {
                     h_flex()
-                        .gap(px(10.))
+                        .gap(px(8.))
                         .min_w_0()
                         .overflow_hidden()
                         .children(tags.iter().map(|t| {
                             h_flex()
                                 .flex_none()
-                                .gap(px(6.))
-                                .child(div().size(px(8.)).rounded_full().bg(t.color))
+                                .gap(px(4.))
+                                .child(div().size(px(6.)).rounded_full().bg(t.color))
                                 .child(t.name.clone())
                         }))
                 })
@@ -1147,46 +1156,46 @@ impl TaskBoard {
                 DueTone::Later => (faint, None),
             };
             h_flex()
-                .h(px(18.))
-                .gap(px(4.))
-                .text_size(px(12.))
+                .h(px(15.))
+                .gap(px(3.))
+                .text_size(px(9.5))
                 .text_color(ink)
                 .when_some(fill, |d, fill| {
-                    d.px(px(6.))
-                        .rounded(px(6.))
+                    d.px(px(4.))
+                        .rounded(px(4.))
                         .bg(fill)
                         .font_weight(FontWeight::MEDIUM)
                 })
-                .child(Icon::new(AssetIcon::Time).size(px(13.)).text_color(ink))
+                .child(Icon::new(AssetIcon::Time).size(px(10.)).text_color(ink))
                 .child(text.clone())
         });
         let foot = h_flex()
-            .h(px(20.))
+            .h(px(16.))
             .mt(px(2.))
-            .pl(px(4.))
-            .gap(px(8.))
-            .text_size(px(12.5))
-            .line_height(px(20.))
+            .pl(px(2.))
+            .gap(px(6.))
+            .text_size(px(9.5))
+            .line_height(px(16.))
             .child(
                 h_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(7.))
+                    .gap(px(5.))
                     .text_color(look::ink::subtle(cx))
                     .children(
-                        status_icon.map(|icon| Icon::new(icon).size(px(13.)).text_color(muted)),
+                        status_icon.map(|icon| Icon::new(icon).size(px(10.)).text_color(muted)),
                     )
                     .child(div().min_w_0().truncate().child(status.clone())),
             )
             .children(due)
             .children(task.subtasks.map(|(done, total)| {
                 h_flex()
-                    .gap(px(4.))
-                    .text_size(px(12.))
+                    .gap(px(3.))
+                    .text_size(px(9.5))
                     .text_color(faint)
                     .child(
                         ProgressCircle::new(self.key(format!("sub-{id}")))
-                            .with_size(px(12.))
+                            .with_size(px(10.))
                             .color(muted)
                             .value(if total == 0 {
                                 0.
@@ -1198,17 +1207,17 @@ impl TaskBoard {
             }))
             .children(task.change.clone().map(|change| {
                 h_flex()
-                    .gap(px(4.))
-                    .text_size(px(12.))
+                    .gap(px(3.))
+                    .text_size(px(9.5))
                     .text_color(faint)
                     .child(
                         Icon::new(AssetIcon::PullRequest)
-                            .size(px(12.))
+                            .size(px(10.))
                             .text_color(faint),
                     )
                     .child(change)
             }))
-            .children(person.map(|p| Avatar::new().name(p.name.clone()).with_size(px(20.))));
+            .children(person.map(|p| Avatar::new().name(p.name.clone()).with_size(px(16.))));
 
         let spoken = spoken_card(task, &status, &self.labels, &self.people);
         let dragging = self.dragging.as_ref() == Some(&task.id);
@@ -1221,11 +1230,11 @@ impl TaskBoard {
             .role(Role::Button)
             .aria_label(spoken)
             .flex_none()
-            .gap(px(6.))
-            .pt(px(12.))
-            .px(px(14.))
-            .pb(px(10.))
-            .rounded(px(10.))
+            .gap(px(4.))
+            .pt(px(8.))
+            .px(px(10.))
+            .pb(px(7.))
+            .rounded(px(8.))
             .bg(Self::card_fill(cx))
             .press_tint_on(Self::card_fill(cx), cx)
             .shadow(Self::card_shadow(hover, cx))
@@ -1317,10 +1326,10 @@ impl TaskBoard {
             .aria_label(format!("{}, {} tasks", status.name, tasks.len()))
             .min_h(px(300.))
             .overflow_y_scroll()
-            .max_w(px(340.))
+            .max_w(px(200.))
             .p(px(4.))
             .gap(px(4.))
-            .rounded(px(14.))
+            .rounded(px(10.))
             .bg(look::ink::wash(cx).opacity(0.5))
             .on_hover(on_hover)
             .drag_over::<DraggedTask>(move |style, _, _, _| style.bg(over))
@@ -1331,13 +1340,13 @@ impl TaskBoard {
             })
             .child(
                 h_flex()
-                    .h(px(34.))
+                    .h(px(26.))
                     .flex_none()
-                    .px(px(8.))
-                    .gap(px(8.))
+                    .px(px(6.))
+                    .gap(px(6.))
                     .child(
                         Icon::new(status.icon)
-                            .size(px(15.))
+                            .size(px(11.))
                             .text_color(look::ink::icon(cx)),
                     )
                     .child(
@@ -1346,8 +1355,8 @@ impl TaskBoard {
                             .min_w_0()
                             .truncate()
                             .text_center()
-                            .text_size(px(11.))
-                            .line_height(px(16.))
+                            .text_size(px(8.5))
+                            .line_height(px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(look::ink::muted(cx))
                             .child(status.name.to_uppercase()),
@@ -1355,12 +1364,12 @@ impl TaskBoard {
                     .child(
                         div()
                             .flex_none()
-                            .px(px(5.))
-                            .h(px(18.))
-                            .rounded(px(6.))
+                            .px(px(4.))
+                            .h(px(14.))
+                            .rounded(px(4.))
                             .bg(look::ink::wash(cx))
-                            .text_size(px(11.5))
-                            .line_height(px(18.))
+                            .text_size(px(8.5))
+                            .line_height(px(14.))
                             .text_color(look::ink::muted(cx))
                             .child(tasks.len().to_string()),
                     ),
@@ -1714,7 +1723,7 @@ impl Render for TaskBoard {
             .aria_label(format!("{name} board"))
             .relative()
             .w_full()
-            .h(px(583.))
+            .h(px(400.))
             .rounded(px(16.))
             .bg(cx.theme().background)
             .shadow(look::surface::resting(cx))

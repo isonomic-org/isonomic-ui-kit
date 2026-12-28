@@ -708,7 +708,11 @@ impl VoiceCallMonitor {
         let track_w = (self.width.get() - 40. - name_w).max(0.);
         let person_ink = look::ink::muted(cx);
         let agent_ink = self.agent_color(cx);
-        let dot = look::ink::hairline(cx);
+        // The idle line: small light squares, two pixels across.
+        let dot = {
+            let mark = look::ink::faint_mark(cx);
+            mark.alpha(mark.a * 0.4)
+        };
         let bars: Vec<(f32, f32)> = self.bars.iter().copied().collect();
         let moving = !self.paused && self.status != VoiceStatus::Ended && !still;
         let last_tick = self.last_tick;
@@ -746,10 +750,10 @@ impl VoiceCallMonitor {
                         let mut p = PathBuilder::fill();
                         p.add_polygon(
                             &[
-                                point(px(x0 + x), px(y0 + lane_y - 0.5)),
-                                point(px(x0 + x + 1.), px(y0 + lane_y - 0.5)),
-                                point(px(x0 + x + 1.), px(y0 + lane_y + 0.5)),
-                                point(px(x0 + x), px(y0 + lane_y + 0.5)),
+                                point(px(x0 + x), px(y0 + lane_y - 1.)),
+                                point(px(x0 + x + 2.), px(y0 + lane_y - 1.)),
+                                point(px(x0 + x + 2.), px(y0 + lane_y + 1.)),
+                                point(px(x0 + x), px(y0 + lane_y + 1.)),
                             ],
                             true,
                         );
@@ -864,7 +868,7 @@ impl VoiceCallMonitor {
                 .top(px(y - 8.))
                 .max_w(px(66.))
                 .gap(px(6.))
-                .text_caption()
+                .text_body()
                 .text_color(look::ink::muted(cx))
                 .child(self.speaker_lead(speaker, still, cx))
                 .when(!narrow, |this| {
@@ -1196,7 +1200,7 @@ impl VoiceCallMonitor {
                                 this.child(
                                     div()
                                         .ml(px(6.))
-                                        .text_caption()
+                                        .text_body()
                                         .text_color(look::ink::muted(cx))
                                         .child("voice to voice"),
                                 )
@@ -1370,7 +1374,7 @@ impl Render for VoiceCallMonitor {
             .rounded(px(12.))
             .bg(theme.background)
             .shadow(look::surface::resting(cx))
-            .text_body()
+            .text_body_large()
             .text_color(theme.foreground)
             .child(ruler)
             .child(

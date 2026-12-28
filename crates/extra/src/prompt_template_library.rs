@@ -13,7 +13,8 @@ use std::{collections::HashMap, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState, MoveEnd, MoveHome},
@@ -579,7 +580,8 @@ impl Render for PromptTemplateLibrary {
         };
 
         let visible = self.visible(cx);
-        let (_, held) = isonomic_ui::component::press_fills(isonomic_ui::transparent_black(), cx);
+        let (wash, held) =
+            isonomic_ui::component::press_fills(isonomic_ui::transparent_black(), cx);
         let rows = visible.iter().map(|ix| {
             let template = &self.templates[*ix];
             let picked = self.chosen.as_ref() == Some(&template.id);
@@ -600,7 +602,7 @@ impl Render for PromptTemplateLibrary {
                 .py_1p5()
                 .rounded(radius)
                 .cursor_pointer()
-                .when(picked, |this| this.bg(chip))
+                .when(picked, |this| this.bg(chip).press_tint_on(chip, cx))
                 .when(!picked, |this| {
                     this.bg(crate::common::hover_wash_strong(hover_fade, cx))
                         .active(move |style| style.bg(held))
@@ -645,12 +647,24 @@ impl Render for PromptTemplateLibrary {
             )
             .child(
                 h_flex()
+                    .id("prompt-search")
                     .gap_1()
                     .px_2()
                     .mb_1()
                     .rounded(radius)
                     .border_1()
                     .border_color(line)
+                    .cursor_text()
+                    .hover(move |style| style.bg(wash))
+                    .active(move |style| style.bg(held))
+                    .role(Role::Group)
+                    .aria_label("Search templates")
+                    .on_click({
+                        let search = self.search.clone();
+                        move |_, window, cx| {
+                            search.update(cx, |search, cx| search.focus(window, cx));
+                        }
+                    })
                     .child(Icon::new(IconName::Search).xsmall().text_color(quiet))
                     .child(
                         div()
@@ -728,24 +742,29 @@ impl Render for PromptTemplateLibrary {
                                 .shape_line(shown, text_size, &[run], None)
                                 .width
                                 .max(px(24.))
-                                + px(36.);
+                                + px(22.);
                             let lit = focused_blank.as_deref() == Some(name.as_str());
                             let empty = typed.trim().is_empty();
+                            let fill = if lit {
+                                accent.opacity(0.16)
+                            } else if empty {
+                                chip.opacity(0.6)
+                            } else {
+                                chip
+                            };
                             field
                                 .map(|field| {
                                     div()
                                         .id(("prompt-blank", ix))
                                         .w(width)
                                         .max_w_full()
-                                        .h(px(24.))
+                                        .h(px(26.))
+                                        .flex()
+                                        .items_center()
                                         .rounded(px(5.))
-                                        .bg(if lit {
-                                            accent.opacity(0.16)
-                                        } else if empty {
-                                            chip.opacity(0.6)
-                                        } else {
-                                            chip
-                                        })
+                                        .bg(fill)
+                                        .cursor_text()
+                                        .press_tint_on(fill, cx)
                                         .when(empty, |this| {
                                             this.border_1().border_dashed().border_color(line)
                                         })

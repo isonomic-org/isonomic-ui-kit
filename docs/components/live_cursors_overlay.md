@@ -164,7 +164,9 @@ impl Render for Walkthrough {
 
 `on_resolve` receives the suggestion's id and `true` for Accept or `false`
 for Reject. Keep the suggestions in your own state, apply the accepted one
-to your text, and drop it from the list.
+to your text, and drop it from the list. While some suggestions are out
+of sight, in the Table view or marked past the end of their paragraph, a
+Reject all button in the bar turns them all down at once.
 
 ```rust
 use isonomic_ui::*;
@@ -252,7 +254,7 @@ draws, and is handy in tests.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the Doc and Table tabs, Accept all, and the Reject and Accept buttons of each suggestion |
+| `Tab` | Moves through the Doc and Table tabs, Reject all when shown, Accept all, and the Reject and Accept buttons of each suggestion |
 | `Enter` or `Space` | Presses the focused button |
 
 ## Accessibility

@@ -147,14 +147,11 @@ impl RenderOnce for MergeConflictMatrix {
         let chip = theme.muted;
         let accent = theme.primary;
         let radius_lg = theme.radius_lg;
-        let mono = theme.mono_font_family.clone();
         let warning = Tone::Warning.color(cx);
         let success = Tone::Success.color(cx);
-        let danger = Tone::Danger.color(cx);
         let (conflicts, resolved) = conflict_counts(&self.files);
         let cell_w = px(116.);
-        let path_w = px(220.);
-        let choice_w = px(160.);
+        let path_w = px(300.);
 
         // The key to the cells' colours stands where the file column's
         // heading would.
@@ -221,8 +218,7 @@ impl RenderOnce for MergeConflictMatrix {
                             )),
                     )
                     .child(div().min_w_0().truncate().child(name.clone()))
-            }))
-            .child(div().w(choice_w).flex_none().px_2().child("Resolution"));
+            }));
 
         let rows: Vec<_> = self
             .files
@@ -233,43 +229,44 @@ impl RenderOnce for MergeConflictMatrix {
                 let cells: Vec<_> = file
                     .touches
                     .iter()
-                    .map(|touch| {
+                    .enumerate()
+                    .map(|(bx, touch)| {
+                        // A touched file shows a short pill in its state's
+                        // colour: changed, in conflict, or the side kept.
+                        let kept = matches!(
+                            &file.resolution,
+                            Some(Resolution::Keep(b))
+                                if self.branches.get(bx).is_some_and(|(id, _)| id == b)
+                        );
+                        let tone = if kept {
+                            success
+                        } else if conflict && file.resolution.is_none() {
+                            warning
+                        } else {
+                            accent
+                        };
                         div()
                             .w(cell_w)
                             .h_full()
                             .flex()
                             .items_center()
+                            .justify_center()
                             .flex_none()
-                            .px_1()
                             .border_l_1()
                             .border_color(line)
                             .child(match touch {
-                                Some(t) => h_flex()
-                                    .h(px(22.))
-                                    .gap_1()
-                                    .px_1p5()
-                                    .rounded(px(4.))
-                                    .bg(if conflict {
-                                        warning.opacity(0.16)
-                                    } else {
-                                        accent.opacity(0.1)
-                                    })
-                                    .text_caption()
-                                    .child(div().text_color(success).child(format!("+{}", t.added)))
-                                    .child(
-                                        div()
-                                            .text_color(danger)
-                                            .child(format!("\u{2212}{}", t.removed)),
-                                    )
+                                Some(_) => div()
+                                    .w(px(34.))
+                                    .h(px(8.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(tone.opacity(0.4))
+                                    .bg(tone.opacity(0.16))
                                     .into_any_element(),
                                 None => div()
-                                    .h(px(22.))
-                                    .flex()
-                                    .items_center()
-                                    .px_1p5()
-                                    .text_caption()
-                                    .text_color(line)
-                                    .child("\u{b7}")
+                                    .size(px(3.))
+                                    .rounded_full()
+                                    .bg(line)
                                     .into_any_element(),
                             })
                     })
@@ -336,11 +333,7 @@ impl RenderOnce for MergeConflictMatrix {
                     })
                     .into_any_element()
                 } else {
-                    div()
-                        .text_caption()
-                        .text_color(quiet)
-                        .child("No conflict")
-                        .into_any_element()
+                    div().into_any_element()
                 };
                 h_flex()
                     .id(ElementId::NamedChild(
@@ -354,10 +347,16 @@ impl RenderOnce for MergeConflictMatrix {
                     })
                     .role(Role::Row)
                     .aria_label(format!(
-                        "{}, changed on {} branches{}",
+                        "{}, changed on {} branches{}{}",
                         file.path,
                         file.touches.iter().filter(|t| t.is_some()).count(),
-                        if conflict { ", conflict" } else { "" }
+                        if conflict { ", conflict" } else { "" },
+                        file.touches
+                            .iter()
+                            .zip(&self.branches)
+                            .filter_map(|(t, (_, name))| t
+                                .map(|t| format!(", {name} +{} \u{2212}{}", t.added, t.removed)))
+                            .collect::<String>()
                     ))
                     .child(
                         h_flex()
@@ -379,7 +378,13 @@ impl RenderOnce for MergeConflictMatrix {
                                 })
                                 .into_any_element()
                             } else {
-                                div().w(px(12.)).into_any_element()
+                                div()
+                                    .flex_none()
+                                    .mx(px(4.5))
+                                    .size(px(3.))
+                                    .rounded_full()
+                                    .bg(quiet.opacity(0.5))
+                                    .into_any_element()
                             })
                             .child({
                                 // The folder reads quieter than the file's name.
@@ -388,11 +393,11 @@ impl RenderOnce for MergeConflictMatrix {
                                     None => ("", file.path.as_ref()),
                                 };
                                 h_flex()
+                                    .flex_1()
                                     .min_w_0()
                                     .overflow_hidden()
                                     .whitespace_nowrap()
-                                    .text_caption()
-                                    .font_family(mono.clone())
+                                    .text_body_large()
                                     .child(
                                         div()
                                             .flex_none()
@@ -400,10 +405,12 @@ impl RenderOnce for MergeConflictMatrix {
                                             .child(folder.to_string()),
                                     )
                                     .child(div().min_w_0().truncate().child(name.to_string()))
-                            }),
+                            })
+                            // A conflict is settled from a small menu at the
+                            // end of its file's name.
+                            .child(div().flex_none().child(choice)),
                     )
                     .children(cells)
-                    .child(div().w(choice_w).flex_none().px_2().child(choice))
             })
             .collect();
 

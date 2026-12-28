@@ -317,6 +317,8 @@ pub struct MemoryManagerPanel {
     bare: bool,
     /// Whether the search field and scope tabs show.
     show_toolbar: bool,
+    /// Whether the search has opened from its icon into a field.
+    search_open: bool,
     /// Whether the footer line under the list shows.
     show_footer: bool,
     /// The field a new memory is typed into, while it is open.
@@ -349,9 +351,15 @@ impl MemoryManagerPanel {
     /// Create a panel for these items.
     pub fn new(items: Vec<MemoryItem>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
-        let search_events = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
+        let search_events = cx.subscribe(&search, |this, state, event: &InputEvent, cx| {
+            match event {
+                InputEvent::Change => cx.notify(),
+                // An empty search folds back into its icon when left.
+                InputEvent::Blur if state.read(cx).value().is_empty() => {
+                    this.search_open = false;
+                    cx.notify();
+                }
+                _ => {}
             }
         });
         Self {
@@ -367,6 +375,7 @@ impl MemoryManagerPanel {
             show_add: true,
             bare: false,
             show_toolbar: true,
+            search_open: false,
             show_footer: true,
             adding: None,
             add_focus: cx.focus_handle().tab_stop(true),
@@ -740,6 +749,20 @@ impl Render for MemoryManagerPanel {
         self.row_heights
             .borrow_mut()
             .retain(|id, _| drawn_ids.contains(id));
+        // One stored Tab stop per scope chip (All first), so the arrow keys
+        // move focus along with the pick.
+        let scope_stops: Vec<FocusHandle> = (0..=scopes.len())
+            .map(|ix| {
+                window
+                    .use_keyed_state(
+                        ElementId::Name(format!("memory-scope-focus-{ix}").into()),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -747,6 +770,8 @@ impl Render for MemoryManagerPanel {
         let danger = theme.danger;
         let success = theme.success;
         let wash = look::ink::wash(cx);
+        let chip_on = look::ink::wash_strong(cx);
+        let held = wash.blend(look::ink::wash_strong(cx));
         let paused = self.items.iter().filter(|i| i.paused).count();
         let total = self.items.len();
         let scope_tabs = (!scopes.is_empty()).then(|| {
@@ -754,20 +779,87 @@ impl Render for MemoryManagerPanel {
                 .as_ref()
                 .and_then(|scope| scopes.iter().position(|(s, _)| s == scope))
                 .map_or(0, |ix| ix + 1);
-            let names: Vec<SharedString> = scopes.iter().map(|(s, _)| s.clone()).collect();
-            TabBar::new("memory-scopes")
-                .segmented()
-                .small()
-                .selected_index(at)
-                .on_click(cx.listener(move |this, ix: &usize, _, cx| {
-                    let next = ix.checked_sub(1).and_then(|ix| names.get(ix).cloned());
-                    this.set_scope(next, cx);
-                }))
-                .child(Tab::new().label(format!("All {}", self.items.len())))
+            // One chip per scope after All: the name, then its count, quieter.
+            let chips: Vec<(Option<SharedString>, SharedString, usize)> =
+                std::iter::once((None, SharedString::from("All"), self.items.len()))
+                    .chain(
+                        scopes
+                            .iter()
+                            .map(|(name, count)| (Some(name.clone()), name.clone(), *count)),
+                    )
+                    .collect();
+            let last = chips.len() - 1;
+            let order: Vec<Option<SharedString>> =
+                chips.iter().map(|(scope, _, _)| scope.clone()).collect();
+            h_flex()
+                .id("memory-scopes")
+                .role(Role::TabList)
+                .aria_label("Scopes")
+                .flex_wrap()
+                .gap_1()
+                .on_key_down({
+                    let stops = scope_stops.clone();
+                    cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        let next = match event.keystroke.key.as_str() {
+                            "left" => at.checked_sub(1),
+                            "right" => (at < last).then_some(at + 1),
+                            "home" => Some(0),
+                            "end" => Some(last),
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        if let Some(next) = next.filter(|next| *next != at) {
+                            if let Some(stop) = stops.get(next) {
+                                stop.focus(window, cx);
+                            }
+                            this.set_scope(order[next].clone(), cx);
+                        }
+                    })
+                })
                 .children(
-                    scopes
-                        .iter()
-                        .map(|(name, count)| Tab::new().label(format!("{name} {count}"))),
+                    chips
+                        .into_iter()
+                        .enumerate()
+                        .map(|(ix, (pick, name, count))| {
+                            let on = ix == at;
+                            div()
+                                .id(ElementId::Name(format!("memory-scope-{ix}").into()))
+                                .when_some(scope_stops.get(ix), |this, stop| this.track_focus(stop))
+                                .role(Role::Tab)
+                                .aria_label(format!("{name} {count}"))
+                                .aria_selected(on)
+                                .h(px(28.))
+                                .px_2p5()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .rounded(px(7.))
+                                .border_1()
+                                .text_body()
+                                .when(on, |this| {
+                                    this.bg(chip_on)
+                                        .border_color(chip_on)
+                                        .text_color(ink)
+                                        .press_tint_on(chip_on, cx)
+                                })
+                                .when(!on, |this| {
+                                    this.border_color(look::ink::hairline(cx))
+                                        .text_color(look::ink::subtle(cx))
+                                        .press_tint(cx)
+                                })
+                                .key_stop(cx)
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_scope(pick.clone(), cx);
+                                }))
+                                .child(name)
+                                .child(
+                                    div()
+                                        .text_caption()
+                                        .text_color(quiet)
+                                        .child(count.to_string()),
+                                )
+                        }),
                 )
         });
         let forget = scope.clone().map(|scope| {
@@ -878,6 +970,16 @@ impl Render for MemoryManagerPanel {
                         .rounded(px(8.))
                         .bg(look::mix(wash.opacity(0.), wash, fade))
                         .when(!leaving, |this| this.on_hover(on_hover))
+                        // Pressing a row opens it for editing, as its Edit
+                        // button does.
+                        .when(!leaving && editing.is_none(), |this| {
+                            let id = item.id.clone();
+                            this.cursor_pointer()
+                                .active(move |this| this.bg(held))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.start_edit(&id, window, cx)
+                                }))
+                        })
                         .role(Role::ListItem)
                         .aria_label(memory_words(item));
                     let [edit_focus, pause_focus, remove_focus] = focus;
@@ -976,6 +1078,7 @@ impl Render for MemoryManagerPanel {
                                             .track_focus(&edit_focus)
                                             .pressable(true)
                                             .on_click(cx.listener(move |this, _, window, cx| {
+                                                cx.stop_propagation();
                                                 this.start_edit(&edit_id, window, cx)
                                             })),
                                         )
@@ -998,6 +1101,7 @@ impl Render for MemoryManagerPanel {
                                             .track_focus(&pause_focus)
                                             .pressable(true)
                                             .on_click(cx.listener(move |_, _, _, cx| {
+                                                cx.stop_propagation();
                                                 cx.emit(MemoryEvent::Paused {
                                                     id: pause_id.clone(),
                                                     paused: !was_paused,
@@ -1021,6 +1125,7 @@ impl Render for MemoryManagerPanel {
                                             .track_focus(&remove_focus)
                                             .pressable(true)
                                             .on_click(cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
                                                 this.remove(&remove_id, cx)
                                             })),
                                         ),
@@ -1180,6 +1285,7 @@ impl Render for MemoryManagerPanel {
                 .child(
                     Switch::new("memory-in-use")
                         .small()
+                        .color(cx.theme().info)
                         .checked(in_use)
                         .accessibility_label("Use memory")
                         .on_change(cx.listener(|this, on: &bool, _, cx| {
@@ -1203,13 +1309,38 @@ impl Render for MemoryManagerPanel {
                 .children(switch);
             (Some(head), None)
         };
+        let search_open = self.search_open || !self.search.read(cx).value().is_empty();
         let search = self.show_toolbar.then(|| {
-            div().flex_1().min_w(px(140.)).child(
-                Input::new(&self.search)
-                    .small()
-                    .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
-                    .cleanable(true),
-            )
+            if search_open {
+                div()
+                    .flex_1()
+                    .min_w(px(140.))
+                    .child(
+                        Input::new(&self.search)
+                            .small()
+                            .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
+                            .cleanable(true),
+                    )
+                    .into_any_element()
+            } else {
+                h_flex()
+                    .flex_1()
+                    .justify_end()
+                    .child(
+                        Button::new("memory-search-open")
+                            .ghost()
+                            .small()
+                            .icon(IconName::Search)
+                            .accessibility_label("Search")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.search_open = true;
+                                this.search
+                                    .update(cx, |search, cx| search.focus(window, cx));
+                                cx.notify();
+                            })),
+                    )
+                    .into_any_element()
+            }
         });
         let scope_tabs = scope_tabs.filter(|_| self.show_toolbar);
         let toolbar =

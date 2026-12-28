@@ -37,7 +37,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{ease, over, pixel_mark};
+use crate::common::{ease, over, pixel_mark, round_corners};
 
 /// Width of a card.
 const CARD_W: f32 = 160.;
@@ -777,7 +777,9 @@ impl AgentOrgChart {
                 .escalations
                 .iter()
                 .any(|esc| esc.from.as_ref() == node.id.as_ref());
-        let focused = self.focus.is_focused(window) && self.cursor == ix;
+        // The ring marks the keyboard cursor, so a click alone draws none.
+        let focused =
+            self.focus.is_focused(window) && window.last_input_was_keyboard() && self.cursor == ix;
         let on = lit.contains(&ix);
         let dim = !lit.is_empty() && !on;
         let fade = transition(
@@ -983,6 +985,7 @@ impl AgentOrgChart {
             })
             .opacity(fade * grown)
             .cursor_pointer()
+            .press_tint_on(tray, cx)
             .when(focused, |this| this.border_2().border_color(theme.ring))
             .on_hover(move |hovered, _, cx| {
                 let hovered = *hovered;
@@ -1434,10 +1437,16 @@ impl Render for AgentOrgChart {
             }
             let on = lit.contains(&kid) && lit.contains(&up);
             let esc = escalated.contains(&(up, kid));
-            edges.push((edge_points(lay.at[up], (*x, *y), self.list), on, esc));
+            edges.push((
+                round_corners(&edge_points(lay.at[up], (*x, *y), self.list), 6.),
+                on,
+                esc,
+            ));
         }
-        let edge = look::ink::subtle(cx);
-        let edge_strong = look::ink::muted(cx);
+        // Pale grey lines, as the original draws them; the lit chain is a
+        // step firmer.
+        let edge = look::ink::faint_mark(cx);
+        let edge_strong = look::ink::subtle(cx);
         let edge_dim = look::ink::hairline(cx);
         let any_lit = !lit.is_empty();
         let port_fill = theme.background;
@@ -1470,7 +1479,9 @@ impl Render for AgentOrgChart {
                     } else {
                         edge
                     };
-                    port(origin, points[0], port_fill, ring, window);
+                    // The port sits just under the card, clear of its edge.
+                    let (x, y) = points[0];
+                    port(origin, (x, y + 4.), port_fill, ring, window);
                 }
             },
         )

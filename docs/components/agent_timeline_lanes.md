@@ -12,7 +12,7 @@ a line at the current moment. Every lane is named on the left. A task's
 block is tinted by its `Tone`: success for finished work, info while it is
 still running, warning when it waits on someone, danger when it failed. A
 running task has no end yet, so its block reaches the "now" line. Pressing
-a block or a decision selects it and names it in the footer.
+a block or a decision selects it, and a screen reader hears it named.
 
 ## When to use
 
@@ -184,7 +184,7 @@ fn overnight(now: u32) -> impl IntoElement {
 | --- | --- |
 | `Tab` | Moves through the task blocks and the decision marks |
 | `Enter` / `Space` | Selects the focused one |
-| Click | Selects a task block or a decision mark and names it in the footer |
+| Click | Selects a task block or a decision mark, named in the timeline's description |
 
 ## Accessibility
 
@@ -193,8 +193,8 @@ fn overnight(now: u32) -> impl IntoElement {
 - Each block is a button read as its label and its time range, such as
   "Run the full suite, 0:30 to now"; decisions are buttons too, and the
   selected one is marked as selected.
-- The footer repeats the selection in words, or counts the tasks, hand-offs
-  and decisions when nothing is selected.
+- The timeline's description repeats the selection in words, or counts the
+  tasks, hand-offs and decisions when nothing is selected.
 
 ## Motion
 

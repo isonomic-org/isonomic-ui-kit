@@ -106,6 +106,7 @@ fn load_saved(
 | --- | --- | --- | --- |
 | `BillingPhaseEditor::new` | `(Vec<BillingPhase>, &mut Window, &mut Context<Self>)` | none | Creates the editor for these phases. |
 | `set_currency` | `(impl Into<SharedString>, &mut Context<Self>)` | `"$"` | The sign written before every amount. |
+| `set_phase_controls` | `(bool, &mut Context<Self>)` | `true` | Shows the header's pager, remove and add phase, and the all-phases total; off, the shown phase is edited alone. |
 | `set_phases` | `(Vec<BillingPhase>, &mut Window, &mut Context<Self>)` | none | Replaces every phase, such as after loading a plan. |
 | `phases` | `fn(&self) -> &[BillingPhase]` | | The phases as they now stand. |
 | `BillingPhaseEvent::Changed` | `Vec<BillingPhase>` | | Emitted after every change, with the whole plan. |

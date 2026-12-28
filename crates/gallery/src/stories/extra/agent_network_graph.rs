@@ -20,23 +20,29 @@ pub struct AgentNetworkGraphStory {
 
 fn nodes() -> Vec<NetworkNode> {
     use NetworkNodeKind::*;
+    // The coordinator is the hub; its helpers sit around it and the tools
+    // and people they reach sit further out.
     vec![
         NetworkNode::new("lead", "Close coordinator", Agent)
-            .at(0.5, 0.5)
+            .detail("Large model")
+            .at(0.5, 0.48)
             .tone(Tone::Info),
         NetworkNode::new("recon", "Reconciler", Agent)
-            .at(0.5, 0.15)
+            .detail("Medium model")
+            .at(0.35, 0.28)
             .tone(Tone::Info),
-        NetworkNode::new("ledger", "Ledger", Tool).at(0.86, 0.15),
-        NetworkNode::new("bank", "Bank feed", Tool).at(0.14, 0.15),
+        NetworkNode::new("ledger", "Ledger", Tool).at(0.5, 0.08),
+        NetworkNode::new("bank", "Bank feed", Tool).at(0.1, 0.28),
         NetworkNode::new("cards", "Card matcher", Agent)
-            .at(0.86, 0.5)
+            .detail("Small model")
+            .at(0.65, 0.28)
             .tone(Tone::Danger),
         NetworkNode::new("payables", "Payables assistant", Agent)
-            .at(0.5, 0.84)
+            .detail("Small model")
+            .at(0.65, 0.7)
             .tone(Tone::Warning),
-        NetworkNode::new("maya", "Maya Okafor", Person).at(0.14, 0.5),
-        NetworkNode::new("mail", "Mail", Tool).at(0.86, 0.84),
+        NetworkNode::new("maya", "Maya Okafor", Person).at(0.35, 0.7),
+        NetworkNode::new("mail", "Mail", Tool).at(0.9, 0.7),
     ]
 }
 
@@ -80,6 +86,8 @@ impl Render for AgentNetworkGraphStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let select = cx.entity();
         AgentNetworkGraph::new("close-network", nodes(), links())
+            .title("Close team")
+            .height(420.)
             .selected(self.selected.clone())
             .on_select(move |id, _, cx| {
                 select.update(cx, |this, cx| {

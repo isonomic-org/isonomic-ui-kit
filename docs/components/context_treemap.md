@@ -10,8 +10,8 @@ redraws the same budget as it would look after compaction.
 
 The treemap answers two questions at a glance: what is taking the room, and
 how much a compaction would win back. Items that would shrink are drawn
-with a dashed outline in the after view, a legend totals every kind, and
-selecting a box names it with its size on the line under the map.
+with a dashed outline in the after view, and selecting a box names it with
+its size on the line under the map.
 
 ## When to use
 
@@ -187,8 +187,8 @@ the order they appear, and `tokens_words` writes a count short, such as
 
 - The map keeps a fixed height and fills the width of its card, up to a
   comfortable maximum
-- Boxes too small for their label truncate it; the details line under the
-  map names whatever is selected
+- Boxes too small for their label stay blank rather than show a clipped
+  one; the details line under the map names whatever is selected
 - The header wraps, so the switch drops below the counts in a narrow space
 - Colours come from the theme, so light and dark follow the app
 

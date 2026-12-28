@@ -11,6 +11,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::common::KeyStopExt as _;
 use isonomic_ui::base::{Button as Pressable, PressableExt as _};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -20,8 +21,8 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window,
+    div, prelude::FluentBuilder as _, px, relative,
 };
 
 /// How often the clock is redrawn while the work goes on.
@@ -291,6 +292,27 @@ impl RenderOnce for ReasoningStepsPanel {
                     })
                 }
             })
+            // Escape folds open steps away, as a second press would.
+            .on_key_down({
+                let state = state.clone();
+                let focus = focus.clone();
+                move |event, window, cx| {
+                    if event.keystroke.key != "escape" || !focus.is_focused(window) {
+                        return;
+                    }
+                    let folded = state.update(cx, |state, cx| {
+                        let was_open = !state.collapsed;
+                        state.collapsed = true;
+                        if was_open {
+                            cx.notify();
+                        }
+                        was_open
+                    });
+                    if folded {
+                        cx.stop_propagation();
+                    }
+                }
+            })
             .justify_start()
             .gap_2()
             .h(px(28.))
@@ -338,6 +360,7 @@ impl RenderOnce for ReasoningStepsPanel {
 
         let (chip_hover, chip_held) = press_fills(fill, cx);
         let chip = |key: String, source: ReasoningSource| {
+            let title = source.title.clone();
             div()
                 .id(child_id(key))
                 .flex()
@@ -350,7 +373,7 @@ impl RenderOnce for ReasoningStepsPanel {
                 .border_1()
                 .border_color(line)
                 .bg(fill)
-                .text_label()
+                .text_body()
                 .text_color(ink)
                 .child(Icon::new(IconName::Globe).small().text_color(quiet))
                 .child(div().max_w(px(220.)).truncate().child(source.title))
@@ -358,7 +381,11 @@ impl RenderOnce for ReasoningStepsPanel {
                     this.tooltip(move |window, cx| Tooltip::new(detail.clone()).build(window, cx))
                 })
                 .when_some(source.url, |this, url| {
-                    this.pressable(true)
+                    // A source with an address opens it: a button and a Tab stop.
+                    this.role(Role::Button)
+                        .aria_label(format!("Open {title}"))
+                        .key_stop(cx)
+                        .pressable(true)
                         .hover(move |style| style.bg(chip_hover))
                         .active(move |style| style.bg(chip_held))
                         .on_click(move |_, _, cx| cx.open_url(&url))
@@ -404,7 +431,7 @@ impl RenderOnce for ReasoningStepsPanel {
                     };
 
                     let marker = if searched {
-                        Icon::new(IconName::Search)
+                        Icon::new(isonomic_ui::assets::IconName::Earth)
                             .small()
                             .text_color(quiet)
                             .into_any_element()
@@ -502,7 +529,7 @@ impl RenderOnce for ReasoningStepsPanel {
             .id(self.id.clone())
             .w_full()
             .max_w(px(520.))
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.5))
             .text_color(ink)
             .child(h_flex().child(header))

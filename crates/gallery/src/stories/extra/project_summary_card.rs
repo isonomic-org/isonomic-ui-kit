@@ -73,6 +73,7 @@ impl Render for ProjectSummaryCardStory {
                         edit.update(cx, |this, cx| {
                             match change {
                                 ProjectEdit::Toggle => this.open = !this.open,
+                                ProjectEdit::Open => {}
                                 ProjectEdit::Status(status) => this.status = status,
                                 ProjectEdit::RemovePerson(name) => {
                                     this.people.retain(|p| p != &name)

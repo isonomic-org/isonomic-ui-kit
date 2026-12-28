@@ -3,8 +3,9 @@
 
 //! Token flow: where an agent run's tokens and money went, as a flow diagram
 //! of cards. What filled the prompt sits on the left, the models in the
-//! middle and what came of each call on the right; bands between them are
-//! as thick as the tokens (or dollars) they carry.
+//! middle and what came of each call on the right. The cards are all the
+//! same size, each with its share of the whole as a bar, and thin lines in
+//! the colour of where they start join each card to the next.
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
@@ -16,23 +17,23 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _,
     px,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, resting_shadow};
 
 type UnitHandler = Rc<dyn Fn(FlowUnit, &mut Window, &mut App)>;
 
-/// Default height of the diagram.
-const HEIGHT: f32 = 400.;
 /// Height of a card with a name over its number.
 const CARD: f32 = 46.;
 /// Height of a card on one line, once a column holds more than seven.
 const CARD_DENSE: f32 = 28.;
+/// Height of every card when the cards are laid out evenly.
+const EVEN_CARD: f32 = 64.;
 /// Room between cards in a column.
 const GAP: f32 = 10.;
 /// Below this width the cards shrink to their icon and number.
@@ -455,6 +456,52 @@ pub fn place(
     }
 }
 
+/// Lays the cards out all the same height, each column centred on the
+/// fullest one, with every link a thin line from the middle of one card to
+/// the middle of the next. A link that carries nothing gets no line.
+pub fn place_even(
+    edges: &[Edge],
+    values: &[f64],
+    lens: [usize; 3],
+    height: f32,
+    card: f32,
+) -> Placement {
+    let natural = (0..3)
+        .map(|col| lens[col] as f32 * card + GAP * lens[col].saturating_sub(1) as f32)
+        .fold(0., f32::max);
+    let height = natural.max(height);
+    let cards = std::array::from_fn(|col| {
+        let count = lens[col];
+        let total = count as f32 * card + GAP * count.saturating_sub(1) as f32;
+        let top = ((height - total) / 2.).max(0.);
+        (0..count)
+            .map(|n| (top + n as f32 * (card + GAP), card))
+            .collect::<Vec<_>>()
+    });
+    let bands = edges
+        .iter()
+        .zip(values)
+        .map(|(edge, value)| {
+            let (from, to) = edge.ends();
+            let (a, ah) = cards_at(&cards, from.0, from.1);
+            let (b, bh) = cards_at(&cards, to.0, to.1);
+            (
+                a + ah / 2.,
+                b + bh / 2.,
+                if *value > 0. { THIN } else { 0. },
+            )
+        })
+        .collect();
+    Placement {
+        cards,
+        bands,
+        height,
+    }
+}
+
+/// How wide a link is drawn when cards are laid out evenly.
+const THIN: f32 = 1.5;
+
 fn cards_at(cards: &[Vec<(f32, f32)>; 3], col: usize, ix: usize) -> (f32, f32) {
     cards[col].get(ix).copied().unwrap_or((0., 0.))
 }
@@ -622,7 +669,7 @@ impl TokenFlow {
             default_unit: FlowUnit::Tokens,
             on_unit_change: None,
             streaming: false,
-            height: HEIGHT,
+            height: 0.,
         }
     }
 
@@ -663,7 +710,8 @@ impl TokenFlow {
         self
     }
 
-    /// The diagram's height; it grows when a column needs more.
+    /// The diagram's least height; the columns sit centred in it, and it
+    /// grows when a column needs more.
     pub fn height(mut self, height: f32) -> Self {
         self.height = height.max(120.);
         self
@@ -724,9 +772,29 @@ impl RenderOnce for TokenFlow {
             .read(cx)
             .clone();
 
+        // Each card is its own Tab stop; the arrows move between them.
+        let card_focus: Rc<[Vec<FocusHandle>; 3]> = Rc::new(std::array::from_fn(|col| {
+            (0..lens[col])
+                .map(|ix| {
+                    window
+                        .use_keyed_state(part(format!("card-focus-{col}-{ix}")), cx, |_, cx| {
+                            cx.focus_handle().tab_stop(true)
+                        })
+                        .read(cx)
+                        .clone()
+                })
+                .collect()
+        }));
+        let focused_card = (0..3).find_map(|col| {
+            card_focus[col]
+                .iter()
+                .position(|handle| handle.is_focused(window))
+                .map(|ix| (col, ix))
+        });
+
         let unit = self.unit.unwrap_or(ui.read(cx).unit);
         let valid = |node: (usize, usize)| node.1 < lens[node.0];
-        let focused = ui.read(cx).focused.filter(|n| valid(*n));
+        let focused = focused_card.or(ui.read(cx).focused.filter(|n| valid(*n)));
         let hovered = ui.read(cx).hovered.filter(|n| valid(*n));
         let open = ui.read(cx).open && focused.is_some();
         let lit_node = hovered.or(focused);
@@ -748,7 +816,12 @@ impl RenderOnce for TokenFlow {
                 transition(part(key), (value / peak) as f32, ease.clone(), window, cx) as f64 * peak
             })
             .collect();
-        let placement = place(&edges, &values, lens, self.height, min_card);
+        let card_h = if lens.iter().any(|len| *len > 7) {
+            CARD_DENSE
+        } else {
+            EVEN_CARD
+        };
+        let placement = place_even(&edges, &values, lens, self.height, card_h);
         let sizes = node_values(&edges, &values, lens);
         let exact = node_values(&edges, &raw, lens);
         let exact_tokens = node_values(
@@ -902,14 +975,18 @@ impl RenderOnce for TokenFlow {
                                     if thick < 0.3 {
                                         continue;
                                     }
+                                    let thin = thick <= THIN;
                                     let thick = thick.max(1.);
                                     let (from, to) = edge.ends();
                                     let a = nodes[from.0][from.1].color;
-                                    let b = nodes[to.0][to.1].color;
-                                    let strength = match &lit {
-                                        Some(lit) if lit[ix] => 0.5,
-                                        Some(_) => 0.08,
-                                        None => 0.28,
+                                    let b = if thin { a } else { nodes[to.0][to.1].color };
+                                    let strength = match (&lit, thin) {
+                                        (Some(lit), true) if lit[ix] => 1.,
+                                        (Some(_), true) => 0.15,
+                                        (None, true) => 0.7,
+                                        (Some(lit), false) if lit[ix] => 0.5,
+                                        (Some(_), false) => 0.08,
+                                        (None, false) => 0.28,
                                     };
                                     let x0 = x[edge.stage];
                                     let x1 = to_x[edge.stage];
@@ -950,6 +1027,8 @@ impl RenderOnce for TokenFlow {
                 .inset_0()
         };
 
+        let (card_hover, card_held) =
+            isonomic_ui::component::press_fills(cx.theme().background, cx);
         let card = |node: (usize, usize)| -> AnyElement {
             let (col, ix) = node;
             let info = &nodes[col][ix];
@@ -1032,8 +1111,10 @@ impl RenderOnce for TokenFlow {
             let words = describe(node);
             let ui_hover = ui.clone();
             let ui_click = ui.clone();
-            let focus = focus.clone();
+            let focus = card_focus[col][ix].clone();
             x.id(part(format!("card-{col}-{ix}")))
+                .track_focus(&focus)
+                .key_stop(cx)
                 .absolute()
                 .top(px(top))
                 .h(px(h))
@@ -1050,7 +1131,11 @@ impl RenderOnce for TokenFlow {
                 .when(here, |this| this.border_2().border_color(theme.blue))
                 .opacity(if dim { 0.4 } else { 1. })
                 .cursor_pointer()
-                .hover(|this| this.shadow(resting_hover_shadow(cx)))
+                .hover({
+                    let lifted = resting_hover_shadow(cx);
+                    move |this| this.shadow(lifted).bg(card_hover)
+                })
+                .active(move |this| this.bg(card_held))
                 .role(Role::Button)
                 .aria_label(words)
                 .on_hover(move |inside, _, cx| {
@@ -1246,6 +1331,8 @@ impl RenderOnce for TokenFlow {
         let diagram = {
             let ui = ui.clone();
             let cards_at = placement.cards.clone();
+            let card_keys = card_focus.clone();
+            let diagram_focus = focus.clone();
             div()
                 .id(part("diagram".into()))
                 .test_support()
@@ -1265,34 +1352,69 @@ impl RenderOnce for TokenFlow {
                 .h(px(placement.height))
                 .rounded(px(8.))
                 .focus_visible(|this| this.bg(ink.opacity(0.03)))
-                .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    let on_card = (0..3).find_map(|col| {
+                        card_keys[col]
+                            .iter()
+                            .position(|handle| handle.is_focused(window))
+                            .map(|ix| (col, ix))
+                    });
+                    if on_card.is_none() && !diagram_focus.is_focused(window) {
+                        return;
+                    }
                     let key = event.keystroke.key.as_str();
-                    ui.update(cx, |ui, cx| {
-                        let at = ui.focused.filter(|n| n.1 < cards_at[n.0].len());
+                    let moved = ui.update(cx, |ui, cx| {
+                        let at = on_card.or(ui.focused.filter(|n| n.1 < cards_at[n.0].len()));
+                        let mut moved = None;
                         match (key, at) {
                             ("escape", _) => {
+                                // A focused card stays lit, so only an open
+                                // detail, a hover or a remembered card that is
+                                // drawn without focus counts as a change.
+                                let valid = |n: &(usize, usize)| n.1 < cards_at[n.0].len();
+                                let remembered = ui.focused.filter(valid);
+                                let changes = (ui.open && at.is_some())
+                                    || ui.hovered.filter(valid).is_some()
+                                    || (on_card.is_none() && remembered.is_some());
+                                if !changes {
+                                    return None;
+                                }
                                 ui.open = false;
                                 ui.focused = None;
                                 ui.hovered = None;
                             }
-                            ("enter" | "space", Some(_)) => ui.open = !ui.open,
+                            // On a card, its own keyboard click toggles it.
+                            ("enter" | "space", Some(at)) if on_card.is_none() => {
+                                ui.focused = Some(at);
+                                ui.open = !ui.open;
+                            }
                             ("up" | "down" | "left" | "right" | "home" | "end", None) => {
                                 match step((0, 0), "home", &cards_at) {
-                                    Some(first) => ui.focused = Some(first),
-                                    None => return,
+                                    Some(first) => moved = Some(first),
+                                    None => return None,
                                 }
                             }
                             (_, Some(at)) => match step(at, key, &cards_at) {
-                                Some(next) => {
-                                    ui.focused = Some(next);
-                                    ui.open = false;
-                                }
-                                None => return,
+                                Some(next) => moved = Some(next),
+                                None => return None,
                             },
-                            _ => return,
+                            _ => return None,
+                        }
+                        if let Some(next) = moved {
+                            ui.focused = Some(next);
+                            ui.open = false;
                         }
                         cx.notify();
+                        Some(moved)
                     });
+                    let Some(moved) = moved else {
+                        return;
+                    };
+                    if let Some((col, ix)) = moved
+                        && let Some(handle) = card_keys[col].get(ix)
+                    {
+                        window.focus(handle, cx);
+                    }
                     cx.stop_propagation();
                 })
                 .child(measure)

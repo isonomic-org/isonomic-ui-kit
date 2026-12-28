@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Agent loop: a run of agents working in fixed steps, as a row of cards,
-//! with every time the run went back drawn as a counted arc underneath and
-//! what each step made laid out below.
+//! with every time the run went back drawn underneath as a stepped line
+//! (down, across, up into the step it went back to) with its count on it,
+//! and what each step made laid out below.
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 
@@ -19,7 +20,7 @@ use isonomic_ui::{
     Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{inset, panel, shell, shell_header};
+use crate::common::{inset, panel, round_corners, stretch};
 
 type TimeFormat = Rc<dyn Fn(f64) -> String>;
 type SelectHandler = Rc<dyn Fn(Option<&LoopSelection>, &mut Window, &mut App)>;
@@ -823,7 +824,7 @@ impl RenderOnce for AgentLoop {
                                     }
                                 }
                                 for (n, arc) in arcs.iter().enumerate() {
-                                    let [p0, p1, p2, p3, _] = geometry.arcs[n];
+                                    let route = loop_route(geometry.arcs[n]);
                                     let strong = lit_arcs.as_ref().is_none_or(|l| l[n]);
                                     let fired = arc.count > 0;
                                     let color = if !strong {
@@ -833,62 +834,62 @@ impl RenderOnce for AgentLoop {
                                     } else {
                                         ink.opacity(0.2)
                                     };
-                                    if fired {
-                                        let mut path = PathBuilder::stroke(px(1.25));
-                                        path.move_to(at(p0));
-                                        path.cubic_bezier_to(at(p3), at(p1), at(p2));
+                                    let stroke = |points: &[(f32, f32)],
+                                                  width: f32,
+                                                  color: Hsla,
+                                                  window: &mut Window| {
+                                        if points.len() < 2 {
+                                            return;
+                                        }
+                                        let mut path = PathBuilder::stroke(px(width));
+                                        path.move_to(at(points[0]));
+                                        for spot in &points[1..] {
+                                            path.line_to(at(*spot));
+                                        }
                                         if let Ok(path) = path.build() {
                                             window.paint_path(path, color);
                                         }
+                                    };
+                                    if fired {
+                                        stroke(&route, 1.25, color, window);
                                     } else {
                                         // Never taken: dashed.
-                                        let rough = (p0.0 - p1.0).abs()
-                                            + (p1.0 - p2.0).abs()
-                                            + (p2.0 - p3.0).abs()
-                                            + (p0.1 - p1.1).abs()
-                                            + (p2.1 - p3.1).abs();
-                                        let pieces = ((rough / 5.) as usize).max(6);
-                                        for k in 0..pieces {
-                                            if k % 2 == 1 {
-                                                continue;
-                                            }
-                                            let a =
-                                                bezier(p0, p1, p2, p3, k as f32 / pieces as f32);
-                                            let b = bezier(
-                                                p0,
-                                                p1,
-                                                p2,
-                                                p3,
-                                                (k + 1) as f32 / pieces as f32,
+                                        let length: f32 = route
+                                            .windows(2)
+                                            .map(|p| (p[1].0 - p[0].0).hypot(p[1].1 - p[0].1))
+                                            .sum::<f32>()
+                                            .max(1.);
+                                        let mut from = 0.;
+                                        while from < length {
+                                            let piece = stretch(
+                                                &route,
+                                                from / length,
+                                                ((from + 4.) / length).min(1.),
                                             );
-                                            let mut path = PathBuilder::stroke(px(1.25));
-                                            path.move_to(at(a));
-                                            path.line_to(at(b));
-                                            if let Ok(path) = path.build() {
-                                                window.paint_path(path, color);
-                                            }
+                                            stroke(&piece, 1.25, color, window);
+                                            from += 8.;
                                         }
                                     }
-                                    // Arrowhead where it lands.
-                                    let end = p3;
-                                    let before = bezier(p0, p1, p2, p3, 0.94);
-                                    let (dx, dy) = (end.0 - before.0, end.1 - before.1);
-                                    let len = (dx * dx + dy * dy).sqrt().max(0.01);
-                                    let (ux, uy) = (dx / len, dy / len);
-                                    let mut head = PathBuilder::stroke(px(1.25));
-                                    head.move_to(at((
-                                        end.0 - ux * 5. + uy * 4.,
-                                        end.1 - uy * 5. - ux * 4.,
-                                    )));
-                                    head.line_to(at(end));
-                                    head.line_to(at((
-                                        end.0 - ux * 5. - uy * 4.,
-                                        end.1 - uy * 5. + ux * 4.,
-                                    )));
-                                    if let Ok(head) = head.build() {
-                                        window.paint_path(head, color);
+                                    // Arrowhead where it lands, along the last leg.
+                                    if let [.., before, end] = route[..] {
+                                        let (dx, dy) = (end.0 - before.0, end.1 - before.1);
+                                        let len = (dx * dx + dy * dy).sqrt().max(0.01);
+                                        let (ux, uy) = (dx / len, dy / len);
+                                        let mut head = PathBuilder::stroke(px(1.25));
+                                        head.move_to(at((
+                                            end.0 - ux * 5. + uy * 4.,
+                                            end.1 - uy * 5. - ux * 4.,
+                                        )));
+                                        head.line_to(at(end));
+                                        head.line_to(at((
+                                            end.0 - ux * 5. - uy * 4.,
+                                            end.1 - uy * 5. + ux * 4.,
+                                        )));
+                                        if let Ok(head) = head.build() {
+                                            window.paint_path(head, color);
+                                        }
                                     }
-                                    // A short spark now and then on the arcs the run took.
+                                    // A short spark now and then on the lines the run took.
                                     if fired && strong {
                                         let shift = (n as f32 * 0.37) % 1.;
                                         let head_at = ((t + shift) % 1.) * 1.8;
@@ -899,15 +900,12 @@ impl RenderOnce for AgentLoop {
                                                 if b < 0. {
                                                     break;
                                                 }
-                                                let mut path = PathBuilder::stroke(px(2.));
-                                                path.move_to(at(bezier(p0, p1, p2, p3, b)));
-                                                path.line_to(at(bezier(p0, p1, p2, p3, a)));
-                                                if let Ok(path) = path.build() {
-                                                    window.paint_path(
-                                                        path,
-                                                        blue.opacity(0.9 * (1. - k as f32 / 8.)),
-                                                    );
-                                                }
+                                                stroke(
+                                                    &stretch(&route, b, a),
+                                                    2.,
+                                                    blue.opacity(0.9 * (1. - k as f32 / 8.)),
+                                                    window,
+                                                );
                                             }
                                         }
                                     }
@@ -1512,10 +1510,32 @@ impl RenderOnce for AgentLoop {
         });
 
         let head = h_flex()
+            .flex_1()
+            .min_w_0()
             .gap_2()
-            .children(self.subtitle.clone().map(|s| div().truncate().child(s)))
-            .child(div().flex_none().child(format!("Iteration {iteration}")))
-            .into_any_element();
+            .child(
+                div()
+                    .flex_none()
+                    .text_title()
+                    .font_medium()
+                    .text_color(ink)
+                    .child(self.title.clone()),
+            )
+            .when_some(self.subtitle.clone(), |this, subtitle| {
+                this.child(
+                    Icon::new(CatalogIcon::Branch)
+                        .size(px(14.))
+                        .text_color(quiet),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_body()
+                        .text_color(quiet)
+                        .child(subtitle),
+                )
+            });
         let state = run_state(&steps);
         let state_color = if state.starts_with("Failed") {
             theme.red
@@ -1526,27 +1546,66 @@ impl RenderOnce for AgentLoop {
         } else {
             quiet
         };
-        let aside = div()
-            .id(part("state".into()))
-            .role(Role::Status)
-            .aria_label(state.clone())
-            .text_caption()
-            .text_color(state_color)
-            .child(state)
-            .into_any_element();
-
-        shell(cx)
-            .id(self.id.clone())
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::Repeat)),
-                self.title.clone(),
-                Some(head),
-                Some(aside),
-                cx,
-            ))
+        let total_tokens: f64 = steps
+            .iter()
+            .filter_map(|step| step.tokens.filter(|t| t.is_finite()))
+            .sum();
+        let total_time: f64 = steps
+            .iter()
+            .filter_map(|step| step.time.filter(|t| t.is_finite()))
+            .sum();
+        let aside = h_flex()
+            .gap_3()
             .child(
-                panel(cx)
-                    .p_4()
+                h_flex()
+                    .gap_3()
+                    .text_body()
+                    .text_color(quiet)
+                    .child(format!("Iteration {iteration}"))
+                    .when(total_time > 0., |this| {
+                        this.child((self.format_time)(total_time))
+                    })
+                    .when(total_tokens > 0., |this| {
+                        this.child(format!("{} tokens", format_tokens(total_tokens)))
+                    }),
+            )
+            .child(
+                h_flex()
+                    .id(part("state".into()))
+                    .role(Role::Status)
+                    .aria_label(state.clone())
+                    .gap_1p5()
+                    .h(px(22.))
+                    .px_2()
+                    .rounded(px(6.))
+                    .bg(state_color.opacity(0.1))
+                    .text_body()
+                    .font_medium()
+                    .text_color(state_color)
+                    .child(div().size(px(6.)).rounded_full().bg(state_color))
+                    .child(state),
+            );
+
+        // One flat white card: the header row sits on the same surface as
+        // the diagram, with no tray behind it.
+        panel(cx)
+            .w_full()
+            .id(self.id.clone())
+            .child(
+                h_flex()
+                    .gap_3()
+                    .pl(px(22.))
+                    .pr(px(18.))
+                    .pt(px(18.))
+                    .pb_2()
+                    .child(head)
+                    .child(aside),
+            )
+            .child(
+                div()
+                    .px(px(22.))
+                    .pt_2()
+                    .pb(px(22.))
                     .v_flex()
                     .gap_4()
                     .child(diagram)
@@ -1557,12 +1616,20 @@ impl RenderOnce for AgentLoop {
     }
 }
 
-fn bezier(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
-    let u = 1. - t;
-    let mix = |a: f32, b: f32, c: f32, d: f32| {
-        u * u * u * a + 3. * u * u * t * b + 3. * u * t * t * c + t * t * t * d
+/// The stepped line a loop takes, from its five layout points (start, two
+/// guides, end, and where its count sits): straight out from the card to
+/// the count's depth, across, and straight back into the step it lands on,
+/// with the corners rounded.
+pub fn loop_route(points: [(f32, f32); 5]) -> Vec<(f32, f32)> {
+    let [start, guide, _, end, apex] = points;
+    // A row leaves downward (the first guide is straight below the start);
+    // a stack leaves sideways.
+    let corners = if (guide.0 - start.0).abs() < 0.5 {
+        vec![start, (start.0, apex.1), (end.0, apex.1), end]
+    } else {
+        vec![start, (apex.0, start.1), (apex.0, end.1), end]
     };
-    (mix(p0.0, p1.0, p2.0, p3.0), mix(p0.1, p1.1, p2.1, p3.1))
+    round_corners(&corners, 6.)
 }
 
 #[cfg(test)]

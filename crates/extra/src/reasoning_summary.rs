@@ -20,7 +20,7 @@ use isonomic_ui::{
     linear_gradient, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{pixel_mark, shell};
+use crate::common::{panel, pixel_mark};
 use isonomic_ui::component::look::ink::wash_strong;
 
 /// How hard a model thought.
@@ -210,12 +210,12 @@ pub struct ReasonKind {
 /// The built-in kinds: name, icon and which palette slot colours them.
 fn built_in(kind: &str) -> Option<(&'static str, CatalogIcon, usize)> {
     Some(match kind {
-        "search" => ("Searching", CatalogIcon::Search, 0),
+        "search" => ("Searching", CatalogIcon::Search, 5),
         "analyze" => ("Analyzing", CatalogIcon::Analytics, 1),
         "code" => ("Coding", CatalogIcon::Code, 2),
         "test" => ("Testing", CatalogIcon::TestTool, 3),
         "write" => ("Writing", CatalogIcon::Edit, 4),
-        "plan" => ("Planning", CatalogIcon::Idea, 5),
+        "plan" => ("Planning", CatalogIcon::Idea, 0),
         _ => return None,
     })
 }
@@ -894,41 +894,33 @@ impl RenderOnce for ReasoningSummary {
                 )
             }
         };
-        let pill = |name: &str, label: String, what: Open| {
+        // The foot's two openers are quiet: plain words for the sources and
+        // a list mark for the steps, each edged only while open or focused.
+        let pill = |name: &str, label: String, content: AnyElement, what: Open| {
             let is_open = open == Some(what);
             h_flex()
                 .id(part(name))
                 .tab_index(0)
-                .gap_1()
-                .h(px(24.))
-                .px_2()
+                .gap_1p5()
+                .h(px(26.))
+                .px_1p5()
                 .rounded(px(6.))
                 .border_1()
                 .border_color(if is_open {
                     theme.blue
                 } else {
-                    ink.opacity(0.12)
+                    isonomic_ui::transparent_black()
                 })
                 .cursor_pointer()
                 .press_tint(cx)
                 .focus_visible(|this| this.border_2().border_color(theme.blue))
                 .role(Role::Button)
-                .aria_label(label.clone())
+                .aria_label(label)
                 .aria_expanded(is_open)
                 .on_click(toggle(what))
-                .text_caption()
-                .text_color(ink)
-                .child(label)
-                .child(
-                    div().text_color(quiet).child(
-                        Icon::new(if is_open {
-                            CatalogIcon::ChevronUp
-                        } else {
-                            CatalogIcon::ChevronDown
-                        })
-                        .size(px(10.)),
-                    ),
-                )
+                .text_body()
+                .text_color(quiet)
+                .child(content)
         };
         let source_total = self.source_count.unwrap_or(0).max(self.sources.len());
         let stack = h_flex().children(self.sources.iter().take(4).enumerate().map(|(n, s)| {
@@ -946,35 +938,48 @@ impl RenderOnce for ReasoningSummary {
                 .text_color(ink)
                 .child(s.name.chars().next().map(String::from).unwrap_or_default())
         }));
+        let sources_words = format!(
+            "{} {}",
+            format_count(source_total as f64, false),
+            if source_total == 1 {
+                "source"
+            } else {
+                "sources"
+            }
+        );
+        let steps_words = format!(
+            "{} {}",
+            self.steps.len(),
+            if self.steps.len() == 1 {
+                "step"
+            } else {
+                "steps"
+            }
+        );
         let foot = h_flex()
             .gap_2()
+            .pt_2()
+            .border_t_1()
+            .border_color(ink.opacity(0.06))
             .when(source_total > 0, |this| {
-                this.child(stack).child(pill(
+                this.child(pill(
                     "sources",
-                    format!(
-                        "{} {}",
-                        format_count(source_total as f64, false),
-                        if source_total == 1 {
-                            "source"
-                        } else {
-                            "sources"
-                        }
-                    ),
+                    sources_words.clone(),
+                    h_flex()
+                        .gap_2()
+                        .child(stack)
+                        .child(format!("Searched {sources_words}"))
+                        .into_any_element(),
                     Open::Sources,
                 ))
             })
             .child(div().flex_1())
             .child(pill(
                 "steps",
-                format!(
-                    "{} {}",
-                    self.steps.len(),
-                    if self.steps.len() == 1 {
-                        "step"
-                    } else {
-                        "steps"
-                    }
-                ),
+                steps_words,
+                Icon::new(CatalogIcon::ListBulleted)
+                    .size(px(14.))
+                    .into_any_element(),
                 Open::Steps,
             ));
 
@@ -1101,10 +1106,11 @@ impl RenderOnce for ReasoningSummary {
                 .into_any_element(),
         });
 
+        // The word leads; the running time sits at the far end of the row.
         let headline = if self.running {
-            format!("Reasoning · {}", format_ms(total))
+            "Reasoning"
         } else {
-            format!("Reasoned for {}", format_ms(total))
+            "Reasoned"
         };
         let done_words = format!(
             "Reasoned for {}, {} {}",
@@ -1133,8 +1139,9 @@ impl RenderOnce for ReasoningSummary {
         };
 
         let escape = set.clone();
-        shell(cx)
+        panel(cx)
             .id(self.id.clone())
+            .w_full()
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
                     escape(
@@ -1173,17 +1180,10 @@ impl RenderOnce for ReasoningSummary {
                                     } else {
                                         done_words.into()
                                     })
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child(format!(
-                                        "{} {}",
-                                        self.models.len(),
-                                        if self.models.len() == 1 {
-                                            "model"
-                                        } else {
-                                            "models"
-                                        }
-                                    )),
+                                    .text_label()
+                                    .font_medium()
+                                    .text_color(ink)
+                                    .child(format_ms(total)),
                             ),
                     )
                     .child(bar)

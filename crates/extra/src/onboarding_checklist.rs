@@ -195,6 +195,7 @@ impl RenderOnce for OnboardingChecklist {
         let accent = theme.info;
         let on_accent = theme.info_foreground;
         let wash = theme.foreground.opacity(0.04);
+        let (_, held) = isonomic_ui::component::press_fills(wash, cx);
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
 
@@ -292,6 +293,7 @@ impl RenderOnce for OnboardingChecklist {
                 .cursor_pointer()
                 .bg(crate::common::faded(wash, hover_fade))
                 .on_hover(hover_on_hover)
+                .active(move |s| s.bg(held))
                 .when(is_focused, |this| this.focus_ring_style(window, cx))
                 .child(
                     div()

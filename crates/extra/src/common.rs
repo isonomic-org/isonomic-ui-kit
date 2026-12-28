@@ -10,9 +10,10 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, TextRole as _, h_flex, look, skeleton::Skeleton,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity, Hsla,
-    InteractiveElement, IntoElement, ParentElement as _, PathBuilder, Pixels, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity,
+    FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement as _, PathBuilder, Pixels,
+    Point, SharedString, StatefulInteractiveElement, Styled, Window, div, point,
+    prelude::FluentBuilder as _, px,
 };
 
 /// The meaning a status carries, resolved to theme colors.
@@ -133,17 +134,29 @@ pub fn figure_beside(
                         h_flex()
                             .gap_1()
                             .mb_1()
-                            .px_1p5()
-                            .rounded(px(5.))
-                            .shadow(look::surface::resting(cx))
+                            .h(px(22.))
+                            .px_2()
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(look::ink::hairline(cx))
+                            .bg(theme.background)
                             .text_eyebrow()
                             .child(tag.into())
-                            .children(
-                                tag_value
-                                    .map(|(value, color)| div().text_color(color).child(value)),
-                            ),
+                            .children(tag_value.map(|(value, color)| {
+                                h_flex()
+                                    .gap_1()
+                                    .child(div().text_color(theme.muted_foreground).child("\u{b7}"))
+                                    .child(div().text_color(color).child(value))
+                            })),
                     )
-                    .child(div().text_subheading().whitespace_nowrap().child(value))
+                    .child(
+                        div()
+                            .text_size(px(18.))
+                            .line_height(px(26.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .whitespace_nowrap()
+                            .child(value),
+                    )
                     .child(
                         div()
                             .text_caption()
@@ -583,6 +596,83 @@ pub fn wire_stroke(points: &[(f32, f32)], width: f32, color: Hsla, window: &mut 
     }
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
+    }
+}
+
+/// Paint a dashed line through these points: `dash` drawn, then `gap`
+/// left out, all the way along, carrying the pattern round the corners.
+pub fn dashed_wire(
+    points: &[(f32, f32)],
+    width: f32,
+    (dash, gap): (f32, f32),
+    color: Hsla,
+    window: &mut Window,
+) {
+    let total: f32 = points
+        .windows(2)
+        .map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())
+        .sum();
+    if points.len() < 2 || total <= 0. || dash <= 0. {
+        return;
+    }
+    let mut walked = 0.;
+    while walked < total {
+        let piece = stretch(points, walked / total, (walked + dash).min(total) / total);
+        wire_stroke(&piece, width, color, window);
+        walked += dash + gap.max(0.);
+    }
+}
+
+/// Smooth a run of chart points into `path` with cubic curves that pass
+/// through every point. Each control point keeps its y between its two
+/// neighbours, so the curve never overshoots a peak or dips below a floor.
+/// The path must already have moved to the first point.
+pub fn smooth_through(points: &[(f32, f32)], origin: Point<Pixels>, path: &mut PathBuilder) {
+    let at = |(x, y): (f32, f32)| origin + point(px(x), px(y));
+    for i in 1..points.len() {
+        let (p0, p1) = (points[i - 1], points[i]);
+        let before = if i >= 2 { points[i - 2] } else { p0 };
+        let after = points.get(i + 1).copied().unwrap_or(p1);
+        let lo = p0.1.min(p1.1);
+        let hi = p0.1.max(p1.1);
+        let c1 = (
+            p0.0 + (p1.0 - before.0) / 6.,
+            (p0.1 + (p1.1 - before.1) / 6.).clamp(lo, hi),
+        );
+        let c2 = (
+            p1.0 - (after.0 - p0.0) / 6.,
+            (p1.1 - (after.1 - p0.1) / 6.).clamp(lo, hi),
+        );
+        path.cubic_bezier_to(at(p1), at(c1), at(c2));
+    }
+}
+
+/// A dashed straight line from `from` to `to`, in local coordinates off
+/// `origin`.
+pub fn dashed_line(
+    origin: Point<Pixels>,
+    from: (f32, f32),
+    to: (f32, f32),
+    color: Hsla,
+    window: &mut Window,
+) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = (dx * dx + dy * dy).sqrt();
+    if length <= 0. {
+        return;
+    }
+    let mut walked = 0.;
+    while walked < length {
+        let end = (walked + 3.).min(length);
+        let a = (from.0 + dx * walked / length, from.1 + dy * walked / length);
+        let b = (from.0 + dx * end / length, from.1 + dy * end / length);
+        let mut dash = PathBuilder::stroke(px(1.));
+        dash.move_to(origin + point(px(a.0), px(a.1)));
+        dash.line_to(origin + point(px(b.0), px(b.1)));
+        if let Ok(path) = dash.build() {
+            window.paint_path(path, color);
+        }
+        walked += 6.;
     }
 }
 

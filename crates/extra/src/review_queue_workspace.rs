@@ -25,9 +25,9 @@ use isonomic_ui::component::{
     look, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    App, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    Keystroke, ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, StyledText, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
@@ -396,6 +396,12 @@ fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
     let (quiet, success, danger) = (theme.muted_foreground, theme.success, theme.danger);
     let line = look::ink::hairline(cx);
     let mono = theme.mono_font_family.clone();
+    let paint = CodePaint {
+        keyword: theme.magenta,
+        call: theme.blue,
+        string: theme.success,
+        number: theme.warning,
+    };
     v_flex()
         .rounded(theme.radius)
         .border_1()
@@ -470,11 +476,82 @@ fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
                                             .text_color(tone.unwrap_or(quiet).opacity(0.7))
                                             .child(at.to_string()),
                                     )
-                                    .child(div().flex_1().min_w_0().child(words.clone()))
+                                    .child(
+                                        div().flex_1().min_w_0().child(
+                                            StyledText::new(words.clone())
+                                                .with_highlights(code_colors(words, &paint)),
+                                        ),
+                                    )
                             })),
                     )
                 })
         }))
+}
+
+/// The colours a line of code is drawn in.
+struct CodePaint {
+    keyword: Hsla,
+    call: Hsla,
+    string: Hsla,
+    number: Hsla,
+}
+
+const KEYWORDS: &[&str] = &[
+    "const", "let", "var", "if", "else", "return", "await", "async", "fn", "function", "for",
+    "while", "import", "from", "export", "new", "true", "false", "null", "pub", "use", "match",
+    "def", "class",
+];
+
+/// A light colouring for a line of code: keywords, called names and keys,
+/// strings and numbers.
+fn code_colors(line: &str, paint: &CodePaint) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
+    let color = |c: Hsla| HighlightStyle {
+        color: Some(c),
+        ..Default::default()
+    };
+    let bytes = line.as_bytes();
+    // A `key: value` line names its key before the first colon.
+    let key_end = line.find(':').filter(|&at| {
+        line[..at]
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == ' ' || c == '_')
+    });
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' || b == b'\'' || b == b'`' {
+            let end = bytes[i + 1..]
+                .iter()
+                .position(|&c| c == b)
+                .map_or(bytes.len(), |n| i + n + 2);
+            out.push((i..end, color(paint.string)));
+            i = end;
+        } else if b.is_ascii_digit() {
+            let end = bytes[i..]
+                .iter()
+                .position(|c| !(c.is_ascii_digit() || *c == b'.'))
+                .map_or(bytes.len(), |n| i + n);
+            out.push((i..end, color(paint.number)));
+            i = end;
+        } else if b.is_ascii_alphabetic() || b == b'_' {
+            let end = bytes[i..]
+                .iter()
+                .position(|c| !(c.is_ascii_alphanumeric() || *c == b'_'))
+                .map_or(bytes.len(), |n| i + n);
+            let word = &line[i..end];
+            let next = bytes.get(end).copied();
+            if KEYWORDS.contains(&word) {
+                out.push((i..end, color(paint.keyword)));
+            } else if next == Some(b'(') || key_end.is_some_and(|at| end <= at) {
+                out.push((i..end, color(paint.call)));
+            }
+            i = end;
+        } else {
+            i += line[i..].chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    out
 }
 
 /// A note from the assistant that made the proposal.
@@ -658,15 +735,6 @@ impl RenderOnce for ReviewQueueWorkspace {
                     None => None,
                 };
                 let decided = proposal.decision.is_some();
-                let (hover_fade, hover_on_hover) = isonomic_ui::component::look::tracked_hover(
-                    ElementId::NamedChild(
-                        self.id.clone().into(),
-                        format!("row-hover-{}", proposal.id).into(),
-                    ),
-                    !is_current,
-                    window,
-                    cx,
-                );
                 h_flex()
                     .id(ElementId::NamedChild(
                         self.id.clone().into(),
@@ -677,12 +745,12 @@ impl RenderOnce for ReviewQueueWorkspace {
                     .py(px(7.))
                     .rounded(radius)
                     .cursor_pointer()
-                    .when(is_current, |this| this.bg(fill).shadow(resting_shadow(cx)))
-                    .when(!is_current, |this| {
-                        this.bg(crate::common::faded(chip, hover_fade))
-                            .on_hover(hover_on_hover)
+                    .when(is_current, |this| {
+                        this.bg(fill)
+                            .shadow(resting_shadow(cx))
+                            .press_tint_on(fill, cx)
                     })
-                    .active(|this| this.bg(chip))
+                    .when(!is_current, |this| this.press_tint(cx))
                     .role(Role::ListItem)
                     .aria_label(format!(
                         "{}, {}{}",
@@ -701,23 +769,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                             select(&id, window, cx);
                         }
                     })
-                    .child(
-                        div()
-                            .relative()
-                            .flex_none()
-                            .child(asker(proposal, 4.))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .right(px(-4.))
-                                    .bottom(px(-4.))
-                                    .size(px(8.))
-                                    .rounded_full()
-                                    .border_1()
-                                    .border_color(fill)
-                                    .bg(risk_color(proposal.risk, cx)),
-                            ),
-                    )
+                    .child(div().flex_none().child(asker(proposal, 4.)))
                     .child(
                         v_flex()
                             .flex_1()
@@ -763,6 +815,7 @@ impl RenderOnce for ReviewQueueWorkspace {
         let detail = detail.map(|proposal| {
             let decide = self.on_decide.clone();
             let button = |label: &'static str,
+                          icon: Option<IconName>,
                           hint: &'static str,
                           decision: Option<ReviewDecision>,
                           primary: bool| {
@@ -783,6 +836,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                 .child(
                     h_flex()
                         .gap_1p5()
+                        .children(icon.map(|icon| Icon::new(icon).xsmall()))
                         .child(label)
                         .children(key(hint).map(|key_hint| key_hint.appearance(false))),
                 )
@@ -825,12 +879,30 @@ impl RenderOnce for ReviewQueueWorkspace {
                     Some((word, color)) => this
                         .child(div().text_color(color).font_medium().child(word))
                         .child(div().flex_1())
-                        .child(button("Reopen", "u", None, false)),
+                        .child(button("Reopen", None, "u", None, false)),
                     None => this
-                        .child(button("Approve", "a", Some(ReviewDecision::Approve), true))
+                        .child(button(
+                            "Approve",
+                            Some(IconName::Check),
+                            "a",
+                            Some(ReviewDecision::Approve),
+                            true,
+                        ))
                         .children(edit)
-                        .child(button("Reject", "r", Some(ReviewDecision::Reject), false))
-                        .child(button("Skip", "s", Some(ReviewDecision::Skip), false)),
+                        .child(button(
+                            "Reject",
+                            Some(IconName::Close),
+                            "r",
+                            Some(ReviewDecision::Reject),
+                            false,
+                        ))
+                        .child(button(
+                            "Skip",
+                            Some(IconName::ChevronRight),
+                            "s",
+                            Some(ReviewDecision::Skip),
+                            false,
+                        )),
                 });
             let body = v_flex()
                 .flex_1()
@@ -986,7 +1058,11 @@ impl RenderOnce for ReviewQueueWorkspace {
                 .rounded(radius)
                 .cursor_pointer()
                 .text_label_small()
-                .when(on, |this| this.bg(fill).shadow(resting_shadow(cx)))
+                .when(on, |this| {
+                    this.bg(fill)
+                        .shadow(resting_shadow(cx))
+                        .press_tint_on(fill, cx)
+                })
                 .when(!on, |this| this.press_tint(cx).text_color(quiet))
                 .key_stop(cx)
                 .child(words)

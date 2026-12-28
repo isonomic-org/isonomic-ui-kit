@@ -4,11 +4,10 @@
 //! Gallery story for the tilt card.
 
 use crate::Story;
-use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::component::{ActiveTheme as _, Icon, TextRole as _, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, TextRole as _, h_flex, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render,
-    Styled as _, Window, div, hsla, linear_color_stop, linear_gradient, px,
+    App, AppContext as _, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement as _,
+    Render, Styled as _, Window, div, hsla, linear_color_stop, linear_gradient, px,
 };
 use isonomic_ui_extra::tilt_card::TiltCard;
 
@@ -35,6 +34,22 @@ impl Story for TiltCardStory {
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {
         Self::view(window, cx)
     }
+}
+
+/// The contactless mark: three arcs opening to the right.
+fn contactless(color: Hsla) -> impl IntoElement {
+    h_flex()
+        .h(px(18.))
+        .items_center()
+        .gap(px(1.5))
+        .children([6., 11., 16.].map(|h: f32| {
+            div()
+                .w(px(h / 2.8))
+                .h(px(h))
+                .rounded_r(px(h))
+                .border_r(px(1.6))
+                .border_color(color)
+        }))
 }
 
 /// The card's printed chip: a gold plate split into contact pads.
@@ -116,11 +131,23 @@ impl Render for TiltCardStory {
                         .child(value),
                 )
         };
+        // A resting sheen across the upper right, under the pointer's glare.
+        let sheen = div()
+            .absolute()
+            .inset_0()
+            .rounded(px(20.))
+            .bg(linear_gradient(
+                225.,
+                linear_color_stop(hsla(0., 0., 1., 0.16), 0.),
+                linear_color_stop(hsla(0., 0., 1., 0.), 0.55),
+            ));
         let card = v_flex()
+            .relative()
             .h(px(212.))
             .px(px(24.))
             .py(px(22.))
             .text_color(paper)
+            .child(sheen)
             .child(
                 h_flex()
                     .justify_between()
@@ -132,7 +159,7 @@ impl Render for TiltCardStory {
                             .child("Ledger")
                             .child(div().text_color(dim).child("Pro")),
                     )
-                    .child(Icon::new(AssetIcon::Rss).size(px(18.)).text_color(dim)),
+                    .child(contactless(dim)),
             )
             .child(div().mt(px(30.)).child(chip()))
             .child(

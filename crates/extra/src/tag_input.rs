@@ -21,7 +21,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, SharedString,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
@@ -413,7 +413,8 @@ impl Render for TagInput {
         let danger = theme.danger;
         let radius = theme.radius;
         let hover_edge = theme.muted_foreground.opacity(0.5);
-        let (_, held_fill) = isonomic_ui::component::press_fills(fill, cx);
+        let (hover_fill, held_fill) = isonomic_ui::component::press_fills(fill, cx);
+        let (chip_hover, chip_held) = isonomic_ui::component::press_fills(chip, cx);
 
         let is_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let trouble = self.message.clone().or_else(|| self.error.clone());
@@ -427,7 +428,12 @@ impl Render for TagInput {
         let disabled = self.disabled;
 
         let chips = self.tags.iter().enumerate().map(|(ix, tag)| {
+            let marked = self.marked == Some(ix);
             h_flex()
+                .id(("chip", ix))
+                .role(Role::ListItem)
+                .aria_label(tag.clone())
+                .aria_selected(self.marked == Some(ix))
                 .flex_none()
                 .max_w_full()
                 .gap_1()
@@ -435,10 +441,28 @@ impl Render for TagInput {
                 .pl_1p5()
                 .pr_0p5()
                 .rounded(px(6.))
+                // A marked chip shows as held, so a pointer user sees the mark
+                // as well as the keyboard user who gets its focus ring.
                 .bg(if self.flashing == Some(ix) {
                     accent.opacity(0.25)
+                } else if marked {
+                    chip_held
                 } else {
                     chip
+                })
+                // A press on a chip marks it, as the arrow keys do, so
+                // Backspace or Delete then removes it.
+                .when(!disabled, |this| {
+                    this.cursor_pointer()
+                        .hover(move |style| style.bg(if marked { chip_held } else { chip_hover }))
+                        .active(move |style| style.bg(chip_held))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if ix < this.tags.len() {
+                                this.marked = Some(ix);
+                                this.input.read(cx).focus_handle(cx).focus(window, cx);
+                                cx.notify();
+                            }
+                        }))
                 })
                 .when(self.marked == Some(ix), |this| {
                     this.focus_ring_style(window, cx)
@@ -472,9 +496,11 @@ impl Render for TagInput {
                         .icon(IconName::Close)
                         .disabled(disabled)
                         .accessibility_label(format!("Remove {tag}"))
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.remove(ix, window, cx)),
-                        ),
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            // The chip around it must not mark what is gone.
+                            cx.stop_propagation();
+                            this.remove(ix, window, cx)
+                        })),
                 )
         });
         let chips: Vec<_> = chips.collect();
@@ -513,11 +539,27 @@ impl Render for TagInput {
                     .border_1()
                     .border_color(edge)
                     .bg(fill)
-                    // A resting field firms its edge under the pointer and
-                    // takes a faint wash while pressed, before focus lands.
-                    .when(!disabled && edge == line, |this| {
-                        this.hover(move |style| style.border_color(hover_edge))
-                            .active(move |style| style.border_color(hover_edge).bg(held_fill))
+                    // The field takes a faint wash under the pointer and a
+                    // firmer one while pressed; a resting field also firms
+                    // its edge.
+                    .when(!disabled, |this| {
+                        let resting = edge == line;
+                        this.hover(move |style| {
+                            let style = style.bg(hover_fill);
+                            if resting {
+                                style.border_color(hover_edge)
+                            } else {
+                                style
+                            }
+                        })
+                        .active(move |style| {
+                            let style = style.bg(held_fill);
+                            if resting {
+                                style.border_color(hover_edge)
+                            } else {
+                                style
+                            }
+                        })
                     })
                     // The field reads as text: a press anywhere lands in it.
                     .cursor_text()

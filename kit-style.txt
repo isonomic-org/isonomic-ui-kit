@@ -1,0 +1,15 @@
+# The kit's own allow file for its style check. See docs/style-check.md.
+# Every line says why after a `#`. Findings not fixed yet are counted in
+# kit-style-baseline.txt instead, and only go down.
+
+skip crates/gallery        # the gallery shows every state and raw value on purpose
+skip qa                    # parity harnesses copy the original parts' raw values to compare against
+skip crates/style-check    # quotes the very patterns it looks for
+
+allow * crates/component/src/look.rs           # defines the text roles, ink levels and surfaces the rules point to
+allow * crates/component/src/theme/            # defines the theme's colours and radii
+allow * crates/base/src/theme_tokens.rs        # defines the token scales
+allow pointer-cursor crates/base/src/pressable.rs   # defines `.pressable(..)`, the cursor the rule points to
+
+disable press-cursor       # crates/ui/tests/cursor_rule.rs runs the same scan per function, with a reason per exception
+disable press-hover        # as above

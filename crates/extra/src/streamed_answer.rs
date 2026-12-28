@@ -1183,7 +1183,11 @@ impl Render for StreamedAnswer {
                     .text_color(quiet)
                     .map(|this| {
                         if done {
-                            this.child(Icon::new(IconName::Bot).xsmall().text_color(accent))
+                            this.child(
+                                Icon::new(CatalogIcon::Sparkles)
+                                    .size(px(14.))
+                                    .text_color(accent),
+                            )
                         } else {
                             // A spark that breathes while the answer comes,
                             // and holds still when motion is reduced.

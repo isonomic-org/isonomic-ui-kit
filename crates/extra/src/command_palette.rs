@@ -12,13 +12,13 @@
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, StyledExt as _, h_flex,
+    ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, h_flex,
     input::{Input, InputEvent, InputState},
-    key_hint::KeyHint,
+    key_hint::{KeyHint, spoken_keystroke},
     look, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
+    App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _, Pixels,
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window, div, prelude::FluentBuilder as _, px,
@@ -26,7 +26,52 @@ use isonomic_ui::{
 
 use isonomic_ui::TestSupportExt as _;
 
-use crate::common::lifted_shadow;
+use crate::common::{KeyStopExt as _, focus_ring_shadow, lifted_shadow};
+
+/// One white cap per key, as the original draws them: "Ctrl" and "1" side by
+/// side rather than one chip. Read out as a whole, like a single key hint.
+fn key_caps(keys: &Keystroke, cx: &App) -> impl IntoElement + use<> {
+    let written = KeyHint::format(keys);
+    let parts: Vec<String> = if cfg!(target_os = "macos") {
+        written.chars().map(String::from).collect()
+    } else {
+        written.split('+').map(String::from).collect()
+    };
+    let spoken = spoken_keystroke(keys, cfg!(target_os = "macos"));
+    let line = cx.theme().border;
+    let fill = cx.theme().background;
+    let quiet = cx.theme().muted_foreground;
+    h_flex()
+        .id(ElementId::Name(format!("key_hint-{spoken}").into()))
+        .role(Role::Label)
+        .aria_value(spoken)
+        .flex_none()
+        .gap_1()
+        .children(
+            parts
+                .into_iter()
+                .map(move |part| key_cap(part, line, fill, quiet)),
+        )
+}
+
+/// A single outlined cap.
+fn key_cap(text: impl Into<SharedString>, line: Hsla, fill: Hsla, quiet: Hsla) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(px(20.))
+        .min_w(px(20.))
+        .px(px(5.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(line)
+        .bg(fill)
+        .text_caption()
+        .text_color(quiet)
+        .child(text.into())
+}
 
 /// One command.
 #[derive(Debug, Clone, PartialEq)]
@@ -400,19 +445,38 @@ impl CommandPalette {
 }
 
 impl Render for CommandPalette {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows = self.rows(cx);
+        let count = rows.len();
+        let hold_focus = self.options.hold_focus;
+        // Each row's stored Tab stop, so the arrows carry focus along with
+        // the highlight when a row, not the field, holds the keyboard.
+        let row_stops: Vec<FocusHandle> = if hold_focus {
+            Vec::new()
+        } else {
+            (0..count)
+                .map(|ix| {
+                    window
+                        .use_keyed_state(
+                            ElementId::Name(format!("palette-row-focus-{ix}").into()),
+                            cx,
+                            |_, cx| cx.focus_handle().tab_stop(true),
+                        )
+                        .read(cx)
+                        .clone()
+                })
+                .collect()
+        };
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let line = look::ink::hairline(cx);
         let chip = fill.blend(look::ink::wash_strong(cx));
-        let rows = self.rows(cx);
-        let count = rows.len();
         let selected = self.selected(count);
         let row_height = self.options.row_height;
         let field_focus = self.field.focus_handle(cx);
-        let hold_focus = self.options.hold_focus;
+        let field_ring = field_focus.is_focused(window) && window.last_input_was_keyboard();
         let footer_hints: Vec<SharedString> =
             self.options.footer_hints.clone().unwrap_or_else(|| {
                 vec![
@@ -461,6 +525,14 @@ impl Render for CommandPalette {
                             .when(selected == Some(ix), |this| this.bg(chip))
                             .when(!off, |this| this.cursor_pointer())
                             .when(!off && selected != Some(ix), |this| this.press_tint(cx))
+                            .when(!off && selected == Some(ix), |this| {
+                                this.press_tint_on(chip, cx)
+                            })
+                            // Tab moves from row to row, unless the palette
+                            // holds the keyboard in its field.
+                            .when_some(row_stops.get(ix), |this, stop| {
+                                this.track_focus(stop).key_stop_inside(cx)
+                            })
                             .aria_selected(selected == Some(ix))
                             .role(Role::ListBoxOption)
                             .aria_label(match &command.unavailable {
@@ -480,14 +552,11 @@ impl Render for CommandPalette {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .size(px(24.))
-                                    .rounded(px(6.))
-                                    .bg(fill)
-                                    .shadow(look::surface::resting(cx))
+                                    .size(px(20.))
                                     .child(
                                         Icon::default()
                                             .path(path)
-                                            .size(px(14.))
+                                            .size(px(16.))
                                             .text_color(if off { quiet } else { ink }),
                                     )
                             }))
@@ -502,7 +571,6 @@ impl Render for CommandPalette {
                                                 div()
                                                     .min_w_0()
                                                     .truncate()
-                                                    .font_medium()
                                                     .when(off, |this| this.text_color(quiet))
                                                     .child(command.name.clone()),
                                             )
@@ -530,7 +598,7 @@ impl Render for CommandPalette {
                                     .text_color(quiet)
                                     .child(meta)
                             }))
-                            .children(command.keys.clone().map(|keys| KeyHint::new(keys))),
+                            .children(command.keys.as_ref().map(|keys| key_caps(keys, cx))),
                     )
             })
             .collect();
@@ -553,60 +621,100 @@ impl Render for CommandPalette {
                     }
                 })
             })
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                // A focused row moves from where it is, and focus goes with it.
+                let focused_row = row_stops.iter().position(|stop| stop.is_focused(window));
+                let from = focused_row.or(selected);
+                let land = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    if focused_row.is_some()
+                        && let Some(stop) = row_stops.get(this.cursor)
+                    {
+                        stop.focus(window, cx);
+                    }
+                    this.scroll.scroll_to_item(this.cursor);
+                    this.touched = true;
+                    cx.notify();
+                    cx.stop_propagation();
+                };
                 match event.keystroke.key.as_str() {
                     "down" if count > 0 => {
                         // The first arrow lands on the first row when none was selected.
-                        this.cursor = match selected {
+                        this.cursor = match from {
                             Some(at) => (at + 1) % count,
                             None => 0,
                         };
-                        this.scroll.scroll_to_item(this.cursor);
-                        this.touched = true;
-                        cx.notify();
-                        cx.stop_propagation();
+                        land(this, window, cx);
                     }
                     "up" if count > 0 => {
-                        this.cursor = match selected {
+                        this.cursor = match from {
                             Some(at) => (at + count - 1) % count,
                             None => count - 1,
                         };
-                        this.scroll.scroll_to_item(this.cursor);
-                        this.touched = true;
-                        cx.notify();
-                        cx.stop_propagation();
+                        land(this, window, cx);
                     }
                     "escape" => cx.emit(PaletteEvent::Dismiss),
                     _ => {}
                 }
             }))
             .child(
-                div().p_2().border_b_1().border_color(line).child(
-                    Input::new(&self.field)
-                        .appearance(false)
-                        .with_size(self.options.input_size)
-                        .prefix(Icon::new(IconName::Search).small().text_color(quiet))
-                        .when(self.options.escape_hint, |this| {
-                            // The word, on every platform: a key chip would
-                            // draw the escape symbol on some.
-                            this.suffix(
-                                div()
-                                    .id("palette-escape-hint")
-                                    .role(Role::Label)
-                                    .aria_label("Escape")
-                                    .flex_none()
-                                    .px_1()
-                                    .py_0p5()
-                                    .rounded(px(3.))
-                                    .border_1()
-                                    .border_color(line)
-                                    .bg(fill)
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child("Esc"),
-                            )
-                        }),
-                ),
+                div()
+                    .id("palette-field")
+                    .p_2()
+                    .rounded_t(theme.radius_lg)
+                    .border_b_1()
+                    .border_color(line)
+                    .press_tint(cx)
+                    .cursor_text()
+                    .when(field_ring, |this| {
+                        this.shadow(vec![focus_ring_shadow(true, cx)])
+                    })
+                    .child(
+                        Input::new(&self.field)
+                            .appearance(false)
+                            .with_size(self.options.input_size)
+                            .prefix(Icon::new(IconName::Search).small().text_color(quiet))
+                            .when(self.options.escape_hint, |this| {
+                                // The word, on every platform: a key chip would
+                                // draw the escape symbol on some.
+                                this.suffix(
+                                    div()
+                                        .id("palette-escape-hint")
+                                        .role(Role::Label)
+                                        .aria_label("Escape")
+                                        .flex_none()
+                                        .px_1()
+                                        .py_0p5()
+                                        .rounded(px(3.))
+                                        .border_1()
+                                        .border_color(line)
+                                        .bg(fill)
+                                        .text_caption()
+                                        .text_color(quiet)
+                                        .child("Esc"),
+                                )
+                            })
+                            .when(!self.options.escape_hint, |this| {
+                                // An Enter cap at the end of the field, as the
+                                // original has: Enter runs the selected row.
+                                this.suffix(
+                                    div()
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .justify_center()
+                                        .size(px(20.))
+                                        .rounded(px(4.))
+                                        .border_1()
+                                        .border_color(line)
+                                        .bg(fill)
+                                        .child(
+                                            Icon::new(isonomic_ui::assets::IconName::Return)
+                                                .xsmall()
+                                                .text_color(quiet),
+                                        ),
+                                )
+                            }),
+                    ),
             )
             .child(
                 v_flex()

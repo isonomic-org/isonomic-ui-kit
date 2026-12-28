@@ -494,7 +494,7 @@ impl RenderOnce for FallbackRouteView {
                         div()
                             .debug_selector(move || format!("fallback-badge-{ix}"))
                             .absolute()
-                            .top(px(-4.))
+                            .bottom(px(-4.))
                             .right(px(-4.))
                             .flex()
                             .items_center()
@@ -618,18 +618,17 @@ impl RenderOnce for FallbackRouteView {
                             .gap(px(3.))
                             .text_size(px(11.5))
                             .line_height(px(14.))
+                            // The time sits over the cost, each on its own line.
                             .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .child(div().text_color(strong).child(
-                                        attempt.elapsed.map_or("\u{2013}".into(), elapsed_words),
-                                    ))
-                                    .children(
-                                        attempt
-                                            .cost
-                                            .clone()
-                                            .map(|cost| div().text_color(faint).child(cost)),
-                                    ),
+                                div().text_color(strong).child(
+                                    attempt.elapsed.map_or("\u{2013}".into(), elapsed_words),
+                                ),
+                            )
+                            .children(
+                                attempt
+                                    .cost
+                                    .clone()
+                                    .map(|cost| div().text_color(faint).child(cost)),
                             ),
                     )
                     .into_any_element()
@@ -654,6 +653,14 @@ impl RenderOnce for FallbackRouteView {
                     .on_click(move |_, window, cx| handler(window, cx))
             });
 
+        let summary_dot = match outcome {
+            Outcome::Trying(_) => accent,
+            Outcome::Answered(_) => success,
+            Outcome::Between(_) | Outcome::AllFailed => danger,
+            Outcome::Idle => subtle,
+        };
+        let hairline = look::ink::hairline(cx);
+        let rule = move || div().flex_none().w(px(1.)).h(px(12.)).bg(hairline);
         // The title and the totals sit above the card.
         let title_bar = h_flex()
             .debug_selector(|| "fallback-title".into())
@@ -667,18 +674,27 @@ impl RenderOnce for FallbackRouteView {
                     .text_color(strong)
                     .child(self.title.clone()),
             )
+            .child(div().flex_1())
+            // The attempt count leads the totals, marked with a dot in the
+            // route's state colour; thin rules part the figures.
             .child(
-                div()
+                h_flex()
                     .min_w_0()
-                    .truncate()
+                    .gap_1p5()
                     .text_caption()
                     .line_height(px(15.))
                     .text_color(subtle)
-                    .child(summary),
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(summary_dot),
+                    )
+                    .child(div().min_w_0().truncate().child(summary)),
             )
-            .child(div().flex_1())
             .when(!total.is_zero(), |this| {
-                this.child(
+                this.child(rule()).child(
                     h_flex()
                         .flex_none()
                         .gap_1()
@@ -690,12 +706,13 @@ impl RenderOnce for FallbackRouteView {
                 )
             })
             .children(self.total_cost.clone().map(|cost| {
-                div()
-                    .flex_none()
-                    .text_caption()
-                    .line_height(px(15.))
-                    .text_color(subtle)
-                    .child(cost)
+                h_flex().flex_none().gap_2().child(rule()).child(
+                    div()
+                        .text_caption()
+                        .line_height(px(15.))
+                        .text_color(subtle)
+                        .child(cost),
+                )
             }))
             .children(retry);
 

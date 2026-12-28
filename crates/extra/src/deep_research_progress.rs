@@ -25,14 +25,14 @@ use isonomic_ui::component::rolling_number::RollingNumber;
 use isonomic_ui::component::shimmer::ShimmerText;
 use isonomic_ui::component::spinner::Spinner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, ThemeStyled as _, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, ThemeStyled as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, ClickEvent, Context,
     ElementId, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels,
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledText, TestSupportExt as _, Window, canvas, deferred, div, point,
+    StyledText, TestSupportExt as _, Toggled, Window, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px, relative,
 };
 
@@ -397,6 +397,9 @@ pub struct DeepResearchProgress {
     card: Option<(usize, bool)>,
     focus: FocusHandle,
     deeper_focus: Vec<(SharedString, FocusHandle)>,
+    /// The section pressed to light the sources it draws on.
+    picked: Option<SharedString>,
+    section_focus: Vec<(SharedString, FocusHandle)>,
     scroll: ScrollHandle,
     width: Rc<Cell<f32>>,
     spots: Rc<RefCell<Spots>>,
@@ -436,6 +439,8 @@ impl DeepResearchProgress {
             card: None,
             focus: cx.focus_handle().tab_stop(true),
             deeper_focus: Vec::new(),
+            picked: None,
+            section_focus: Vec::new(),
             scroll: ScrollHandle::new(),
             width: Rc::new(Cell::new(0.)),
             spots: Rc::default(),
@@ -546,6 +551,34 @@ impl DeepResearchProgress {
         let h = cx.focus_handle().tab_stop(true);
         self.deeper_focus.push((id.clone(), h.clone()));
         h
+    }
+
+    fn section_handle(&mut self, id: &SharedString, cx: &mut App) -> FocusHandle {
+        if let Some((_, h)) = self.section_focus.iter().find(|(i, _)| i == id) {
+            return h.clone();
+        }
+        let h = cx.focus_handle().tab_stop(true);
+        self.section_focus.push((id.clone(), h.clone()));
+        h
+    }
+
+    /// Whether a source feeds the picked section, or `None` with no section
+    /// picked.
+    fn feeds_picked(&self, source: &ResearchSource) -> Option<bool> {
+        let picked = self.picked.as_ref()?;
+        let section = self.sections.iter().find(|s| &s.id == picked)?;
+        Some(section.cites.contains(&source.id) || source.sections.contains(picked))
+    }
+
+    /// Opens the card of the source at `ix` as a press on its row would.
+    fn show_source(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.cursor = ix;
+        self.card = match self.card {
+            Some((c, true)) if c == ix => None,
+            _ => Some((ix, true)),
+        };
+        self.scroll.scroll_to_item(ix);
+        cx.notify();
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -798,6 +831,7 @@ impl DeepResearchProgress {
         let now = reading(&self.sources);
         let stacked = self.stacked();
         let hover = look::ink::wash(cx);
+        let held = look::ink::wash_strong(cx);
         let mut rows = Vec::new();
         for (ix, source) in self.sources.iter().enumerate() {
             let came = Presence::new(self.key(format!("src-{}", source.id)), true)
@@ -805,6 +839,8 @@ impl DeepResearchProgress {
                 .sample(window, cx)
                 .progress;
             let status = source.status;
+            // A picked section lights the sources it draws on.
+            let unlit = self.feeds_picked(source) == Some(false);
             let shows = self.card.is_some_and(|(c, _)| c == ix);
             let on_cursor = focused && self.cursor == ix;
             let entity = cx.entity().downgrade();
@@ -825,13 +861,15 @@ impl DeepResearchProgress {
                     .cursor_pointer()
                     .top(px(-6. * (1. - came)))
                     .opacity(
-                        came * match status {
-                            SourceStatus::Queued => 0.5,
-                            SourceStatus::Skipped => 0.45,
-                            _ => 1.,
-                        },
+                        came * if unlit { 0.4 } else { 1. }
+                            * match status {
+                                SourceStatus::Queued => 0.5,
+                                SourceStatus::Skipped => 0.45,
+                                _ => 1.,
+                            },
                     )
                     .hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(held))
                     .when(shows, |this| this.bg(hover))
                     .when(status == SourceStatus::Reading, |this| {
                         this.bg(theme.info.opacity(0.14))
@@ -843,14 +881,7 @@ impl DeepResearchProgress {
                             .pr(px(6.))
                     })
                     .on_click(move |_: &ClickEvent, _, cx| {
-                        _ = entity.update(cx, |this, cx| {
-                            this.cursor = ix;
-                            this.card = match this.card {
-                                Some((c, true)) if c == ix => None,
-                                _ => Some((ix, true)),
-                            };
-                            cx.notify();
-                        });
+                        _ = entity.update(cx, |this, cx| this.show_source(ix, cx));
                     })
                     .child(note(&self.spots, Slot::Row(ix)))
                     .child(tile(source, 24., cx))
@@ -1114,6 +1145,7 @@ impl DeepResearchProgress {
             let dig = self.digging && running && status != SectionStatus::Done;
             let dig_handle = dig.then(|| self.deeper_handle(&section.id, cx));
             let dig_focused = dig_handle.as_ref().is_some_and(|h| h.is_focused(window));
+            let sec_handle = self.section_handle(&section.id, cx);
             let group: SharedString = format!("drp-sec-{}-{}", self.agent_id, section.id).into();
             let cites: Vec<&ResearchSource> = section
                 .cites
@@ -1137,10 +1169,68 @@ impl DeepResearchProgress {
             let blue = theme.info;
             let entity = cx.entity().downgrade();
             let section_id = section.id.clone();
+            let sec_focused = sec_handle.is_focused(window);
+            let picked = self.picked.as_ref() == Some(&section.id);
+            // The card's own fill, which its hover and press tint lie over.
+            let rest = if picked {
+                look::mix(theme.background, blue, 0.08)
+            } else {
+                match status {
+                    SectionStatus::Queued if !writing => isonomic_ui::transparent_black(),
+                    _ if writing => look::mix(theme.background, blue, 0.04),
+                    _ => theme.background,
+                }
+            };
+            let pick = {
+                let entity = entity.clone();
+                let id = section.id.clone();
+                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    _ = entity.update(cx, |this, cx| {
+                        this.picked = (this.picked.as_ref() != Some(&id)).then(|| id.clone());
+                        cx.notify();
+                    });
+                }
+            };
+            let unpick = {
+                let entity = entity.clone();
+                let handle = sec_handle.clone();
+                move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                    if event.keystroke.key != "escape"
+                        || event.keystroke.modifiers.modified()
+                        || !handle.is_focused(window)
+                    {
+                        return;
+                    }
+                    let changed = entity
+                        .update(cx, |this, cx| {
+                            let had = this.picked.take().is_some();
+                            if had {
+                                cx.notify();
+                            }
+                            had
+                        })
+                        .unwrap_or(false);
+                    if changed {
+                        cx.stop_propagation();
+                    }
+                }
+            };
+            let section_words = format!("Section {}: {}, {}", ix + 1, section.title, summary);
             cards.push(
                 h_flex()
                     .id(self.key(format!("sec-{}", section.id)))
                     .group(group.clone())
+                    .track_focus(&sec_handle)
+                    .role(Role::Button)
+                    .aria_label(section_words)
+                    .aria_toggled(if picked {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                    .cursor_pointer()
+                    .on_click(pick)
+                    .on_key_down(unpick)
                     .relative()
                     .items_start()
                     .gap(px(10.))
@@ -1179,6 +1269,9 @@ impl DeepResearchProgress {
                         }
                         _ => this.bg(theme.background).shadow(look::surface::resting(cx)),
                     })
+                    .when(picked, |this| this.bg(rest))
+                    .press_tint_on(rest, cx)
+                    .when(sec_focused, |this| this.focus_ring_style(window, cx))
                     .child(note(&self.spots, Slot::Section(ix)))
                     .child(
                         div()
@@ -1317,7 +1410,69 @@ impl DeepResearchProgress {
                                                         .transition(over(520, ease()))
                                                         .sample(window, cx)
                                                         .progress;
+                                                        let at = self
+                                                            .sources
+                                                            .iter()
+                                                            .position(|s| s.id == source.id);
+                                                        let entity = entity.clone();
+                                                        let ring = |color: Hsla| {
+                                                            vec![BoxShadow {
+                                                                color,
+                                                                offset: point(px(0.), px(0.)),
+                                                                blur_radius: px(0.),
+                                                                spread_radius: px(1.5),
+                                                                inset: false,
+                                                            }]
+                                                        };
+                                                        let (lit, held) =
+                                                            (ring(blue.opacity(0.55)), ring(blue));
+                                                        // A Tab stop of its own, so Enter and
+                                                        // Space open the source too.
+                                                        let cite_focus = window
+                                                            .use_keyed_state(
+                                                                self.key(format!(
+                                                                    "cite-focus-{}-{}",
+                                                                    section.id, source.id
+                                                                )),
+                                                                cx,
+                                                                |_, cx| {
+                                                                    cx.focus_handle().tab_stop(true)
+                                                                },
+                                                            )
+                                                            .read(cx)
+                                                            .clone();
+                                                        let cite_ring = cite_focus
+                                                            .is_focused(window)
+                                                            && window.last_input_was_keyboard();
                                                         div()
+                                                            .id(self.key(format!(
+                                                                "cite-tile-{}-{}",
+                                                                section.id, source.id
+                                                            )))
+                                                            .track_focus(&cite_focus)
+                                                            .role(Role::Link)
+                                                            .aria_label(format!(
+                                                                "Show {}",
+                                                                source.title
+                                                            ))
+                                                            .cursor_pointer()
+                                                            .hover(move |s| s.shadow(lit))
+                                                            .active(move |s| s.shadow(held))
+                                                            .on_click(
+                                                                move |_: &ClickEvent, _, cx| {
+                                                                    cx.stop_propagation();
+                                                                    if let Some(at) = at {
+                                                                        _ = entity.update(
+                                                                            cx,
+                                                                            |this, cx| {
+                                                                                this.show_source(
+                                                                                    at, cx,
+                                                                                )
+                                                                            },
+                                                                        );
+                                                                    }
+                                                                },
+                                                            )
                                                             .relative()
                                                             .when(i > 0, |this| this.ml(px(-5.)))
                                                             .left(px(-14. * (1. - came)))
@@ -1331,6 +1486,9 @@ impl DeepResearchProgress {
                                                                 spread_radius: px(1.5),
                                                                 inset: false,
                                                             }])
+                                                            .when(cite_ring, |this| {
+                                                                this.focus_ring_style(window, cx)
+                                                            })
                                                             .child(tile(source, 18., cx))
                                                     },
                                                 ))
@@ -1368,9 +1526,10 @@ impl DeepResearchProgress {
                                 this.opacity(0.)
                                     .group_hover(group.clone(), |s| s.opacity(1.))
                             })
-                            .hover(|s| s.bg(look::ink::wash_strong(cx)))
+                            .press_tint(cx)
                             .when(dig_focused, |this| this.focus_ring_style(window, cx))
                             .on_click(move |_: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
                                 let id = section_id.clone();
                                 _ = entity.update(cx, |_, cx| cx.emit(ResearchEvent::Deeper(id)));
                             })

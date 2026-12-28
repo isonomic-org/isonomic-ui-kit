@@ -163,6 +163,7 @@ fn side_panel() -> impl IntoElement {
 | --- | --- | --- | --- |
 | `new` | `(id)` | none | An empty board. |
 | `title` | `impl Into<SharedString>` | `"Tasks"` | The heading on the left of the bar. |
+| `parent` | `impl Into<SharedString>` | none | The page the board sits under, shown before the heading as a breadcrumb. |
 | `task` | `InboxTask` | none | Adds a task; inside a column tasks keep the order they were added. |
 | `layout` | `InboxLayout` | the reader's choice, starting with `Board` | Fixes the layout. |
 | `on_layout_change` | `Fn(InboxLayout, &mut Window, &mut App)` | none | Runs when Board or List is picked. |

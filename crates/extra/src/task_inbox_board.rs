@@ -8,6 +8,7 @@
 //! last steps and the one thing that can be done now: approve or reject,
 //! retry, or open. The same tasks can be read as a list instead.
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::spinner::Spinner;
 use std::{
     collections::HashMap,
@@ -15,12 +16,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, look, v_flex,
 };
+use isonomic_ui::component::{PressTintExt as _, TextRole as _};
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window,
@@ -166,6 +167,7 @@ pub struct TaskInboxBoard {
     id: ElementId,
     style: StyleRefinement,
     title: SharedString,
+    parent: Option<SharedString>,
     tasks: Vec<InboxTask>,
     layout: Option<InboxLayout>,
     on_layout_change: Option<LayoutHandler>,
@@ -182,6 +184,7 @@ impl TaskInboxBoard {
             id: id.into(),
             style: StyleRefinement::default(),
             title: "Tasks".into(),
+            parent: None,
             tasks: Vec::new(),
             layout: None,
             on_layout_change: None,
@@ -195,6 +198,13 @@ impl TaskInboxBoard {
     /// Set the heading.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = title.into();
+        self
+    }
+
+    /// Name the page the board sits under, shown before the heading as a
+    /// breadcrumb: "Agents / Inbox".
+    pub fn parent(mut self, parent: impl Into<SharedString>) -> Self {
+        self.parent = Some(parent.into());
         self
     }
 
@@ -426,17 +436,6 @@ impl RenderOnce for TaskInboxBoard {
             }
         };
 
-        let hovers: Vec<(f32, Rc<isonomic_ui::component::look::HoverListener>)> = (0..tasks.len())
-            .map(|ix| {
-                let (fade, listener) = isonomic_ui::component::look::tracked_hover(
-                    ("inbox-task-hover", ix),
-                    true,
-                    window,
-                    cx,
-                );
-                (fade, Rc::new(listener))
-            })
-            .collect();
         let card = |ix: usize, task: &InboxTask, compact: bool| {
             let is_open = open.as_ref() == Some(&task.id);
             let color = tone(task.status);
@@ -595,23 +594,19 @@ impl RenderOnce for TaskInboxBoard {
                 });
             let ui_toggle = ui.clone();
             let id = task.id.clone();
-            let (hover_fade, hover_listener) = hovers[ix].clone();
-            let hover_on_hover =
-                move |h: &bool, w: &mut Window, cx: &mut App| hover_listener(h, w, cx);
             v_flex()
                 .id(("inbox-task", ix))
                 .gap_1()
                 .p_3()
                 .rounded(radius + px(2.))
-                .bg(look::mix(fill, fill.blend(ink.opacity(0.03)), hover_fade))
+                .bg(fill)
+                .press_tint_on(fill, cx)
                 .shadow(resting_shadow(cx))
                 .cursor_pointer()
                 .key_stop(cx)
                 .role(Role::Button)
                 .aria_label(format!("{}, {}", task.title, state_words(task)))
                 .aria_expanded(is_open)
-                .active(|this| this.bg(fill.blend(ink.opacity(0.06))))
-                .on_hover(hover_on_hover)
                 .on_click(move |_, _, cx| {
                     ui_toggle.update(cx, |ui, cx| {
                         ui.open = Some(if is_open {
@@ -692,8 +687,15 @@ impl RenderOnce for TaskInboxBoard {
                 .pt_0p5()
                 .text_color(quiet)
                 .child(
+                    Icon::new(CatalogIcon::Sparkles)
+                        .xsmall()
+                        .flex_none()
+                        .text_color(cx.theme().info),
+                )
+                .child(
                     div()
                         .flex_1()
+                        .text_center()
                         .text_eyebrow()
                         .child(section.heading().to_uppercase()),
                 )
@@ -788,7 +790,17 @@ impl RenderOnce for TaskInboxBoard {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().flex_1().font_medium().child(self.title))
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_2()
+                            .text_body_large()
+                            .children(self.parent.clone().map(|parent| {
+                                h_flex().gap_2().text_color(quiet).child(parent).child("/")
+                            }))
+                            .child(div().truncate().font_medium().child(self.title)),
+                    )
                     .child(
                         h_flex()
                             .gap_0p5()

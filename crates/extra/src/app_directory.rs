@@ -24,7 +24,7 @@ use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::avatar::MakerMark;
-use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::{
@@ -393,6 +393,13 @@ impl AppDirectory {
         let (hover, on_hover) =
             look::tracked_hover(wrap_key.clone(), app.state == ConnectState::On, window, cx);
         let armed = app.state == ConnectState::On && hover > 0.5;
+        let success = cx.theme().success;
+        // Connected reads as green words on a pale green pill.
+        let connected = ButtonCustomVariant::new(cx)
+            .color(success.opacity(0.5))
+            .foreground(success)
+            .hover(success.opacity(0.1))
+            .active(success.opacity(0.16));
         let button = Button::new(self.key(format!("connect-{id}")))
             .small()
             .map(|b| match app.state {
@@ -403,7 +410,7 @@ impl AppDirectory {
                     .icon(Icon::new(AssetIcon::Unlink))
                     .label("Disconnect"),
                 ConnectState::On => b
-                    .success()
+                    .custom(connected)
                     .icon(Icon::new(AssetIcon::Link))
                     .label("Connected"),
             })
@@ -447,8 +454,8 @@ impl AppDirectory {
                 }
             ))
             .min_w_0()
-            .p(px(16.))
-            .rounded(px(12.))
+            .p(px(12.))
+            .rounded(px(10.))
             .bg(Self::card_fill(cx))
             .shadow(look::mix_shadows(
                 &look::surface::resting(cx),
@@ -458,8 +465,8 @@ impl AppDirectory {
             .on_hover(on_hover)
             .child(
                 h_flex()
-                    .gap(px(12.))
-                    .child(app.mark.clone().with_size(Size::Size(px(32.))))
+                    .gap(px(10.))
+                    .child(app.mark.clone().with_size(Size::Size(px(28.))))
                     .child(
                         v_flex()
                             .min_w_0()
@@ -490,9 +497,9 @@ impl AppDirectory {
             .child(
                 div()
                     .flex_1()
-                    .mt(px(12.))
-                    .mb(px(16.))
-                    .min_h(px(36.))
+                    .mt(px(10.))
+                    .mb(px(10.))
+                    .min_h(px(32.))
                     .text_caption()
                     .line_clamp(2)
                     .text_ellipsis()
@@ -525,8 +532,8 @@ impl AppDirectory {
         v_flex()
             .id(self.key("discover"))
             .flex_1()
-            .p(px(16.))
-            .rounded(px(12.))
+            .p(px(12.))
+            .rounded(px(10.))
             .bg(fill)
             .shadow(look::surface::resting(cx))
             .child(
@@ -595,6 +602,8 @@ impl AppDirectory {
                     .icon(Icon::new(icon))
                     .label(name.clone())
                     .toggled(on)
+                    // The open category sits on a grey wash.
+                    .when(on, |b| b.bg(cx.theme().muted))
                     .when(side, |b| {
                         b.w_full().justify_start().child(
                             div()
@@ -680,6 +689,8 @@ impl Render for AppDirectory {
         }
         let entity = cx.entity().downgrade();
         let show = self.show;
+        let search_focused =
+            self.search.focus_handle(cx).is_focused(window) && window.last_input_was_keyboard();
         let filter = Button::new(self.key("filter"))
             .outline()
             .icon(Icon::new(AssetIcon::Filter))
@@ -743,10 +754,10 @@ impl Render for AppDirectory {
             } else {
                 2
             };
-            let mut rows = v_flex().gap(px(12.));
+            let mut rows = v_flex().gap(px(8.));
             let mut cards = cards.into_iter().peekable();
             while cards.peek().is_some() {
-                let mut row = h_flex().items_stretch().gap(px(12.));
+                let mut row = h_flex().items_stretch().gap(px(8.));
                 for _ in 0..columns {
                     let cell = div().flex_1().min_w_0().flex().flex_col();
                     row = row.child(match cards.next() {
@@ -889,13 +900,28 @@ impl Render for AppDirectory {
                     .mt(px(20.))
                     .gap(px(8.))
                     .child(
-                        div().flex_1().min_w_0().child(
-                            Input::new(&self.search).prefix(
-                                Icon::new(AssetIcon::Search)
-                                    .size(px(16.))
-                                    .text_color(look::ink::icon(cx)),
+                        // A grey well rather than an outlined box; a ring
+                        // shows only when the keyboard brought focus here.
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(32.))
+                            .px(px(4.))
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(if search_focused {
+                                cx.theme().ring
+                            } else {
+                                cx.theme().transparent
+                            })
+                            .bg(look::ink::wash_strong(cx))
+                            .child(
+                                Input::new(&self.search).appearance(false).prefix(
+                                    Icon::new(AssetIcon::Search)
+                                        .size(px(14.))
+                                        .text_color(look::ink::icon(cx)),
+                                ),
                             ),
-                        ),
                     )
                     .child(filter),
             )

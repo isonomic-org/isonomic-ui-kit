@@ -1,0 +1,21 @@
+[package]
+name = "isonomic-ui-style-check"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+license = "GPL-3.0-or-later"
+description = "The kit's style check: fixed colours, raw text sizes and weights, fixed corners and press states, for the kit and every app."
+
+[lib]
+name = "isonomic_ui_style_check"
+path = "src/lib.rs"
+
+[[bin]]
+name = "isonomic-style-check"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+# No dependencies, on purpose: an app builds and runs the check in seconds,
+# without GPUI.

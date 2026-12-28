@@ -24,10 +24,13 @@ fn reconciling() -> Vec<ReasoningStep> {
             .finished_label("Searched")
             .source(
                 ReasoningSource::new("Ledger: March entries")
-                    .detail("books.example/ledger/2026-03"),
+                    .detail("books.example/ledger/2026-03")
+                    .url("https://books.example/ledger/2026-03"),
             )
             .source(
-                ReasoningSource::new("Bank feed: main account").detail("books.example/feeds/main"),
+                ReasoningSource::new("Bank feed: main account")
+                    .detail("books.example/feeds/main")
+                    .url("https://books.example/feeds/main"),
             )
             .source(ReasoningSource::new("Supplier statements"))
             .hidden_source(ReasoningSource::new("Payroll run 06"))
