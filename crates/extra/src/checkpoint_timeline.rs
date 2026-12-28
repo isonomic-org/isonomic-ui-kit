@@ -17,9 +17,10 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex, look, v_flex,
+    h_flex, look, press_fills, v_flex,
 };
 use isonomic_ui::{
     App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
@@ -581,6 +582,7 @@ impl RenderOnce for CheckpointTimeline {
                 )
             })
             .collect();
+        let (row_held, _) = press_fills(chip, cx);
         let rows = points.iter().enumerate().map(|(ix, checkpoint)| {
             let is_head = head.as_ref() == Some(&checkpoint.id);
             let left_behind = !way[ix];
@@ -656,6 +658,8 @@ impl RenderOnce for CheckpointTimeline {
                 .pr_2()
                 .rounded(radius)
                 .bg(look::mix(chip.opacity(0.), chip, row_hover[ix]))
+                // The hover wash fades in above; held, the row darkens a step more.
+                .active(move |style| style.bg(row_held))
                 .on_hover(hover)
                 .on_click({
                     let ui = ui.clone();
@@ -900,7 +904,9 @@ impl RenderOnce for CheckpointTimeline {
                         })
                         .relative()
                         .h(px(SCRUB))
+                        .rounded(radius)
                         .cursor_pointer()
+                        .press_tint(cx)
                         .on_mouse_down(MouseButton::Left, {
                             let ui = ui.clone();
                             let focus = focus.clone();
