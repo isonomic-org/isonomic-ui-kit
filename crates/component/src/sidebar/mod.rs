@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::{
-    ActiveTheme, Collapsible, Icon, IconName, Side, Sizable, StyledExt,
+    ActiveTheme, Collapsible, Icon, IconName, LayoutTokens, Side, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     h_flex,
     scroll::ScrollableElement,
@@ -28,25 +28,34 @@ pub use group::*;
 pub use header::*;
 pub use menu::*;
 
-/// The width of an expanded sidebar unless it is given one.
-pub const SIDEBAR_DEFAULT_WIDTH: Pixels = px(272.);
+/// The width of an expanded sidebar unless it is given one, in the default
+/// theme. A sidebar reads [`LayoutTokens::sidebar_width`] from the theme.
+pub const SIDEBAR_DEFAULT_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_width;
 /// The narrowest a person may drag an expanded sidebar.
-pub const SIDEBAR_MIN_WIDTH: Pixels = px(220.);
+pub const SIDEBAR_MIN_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_min_width;
 /// The widest a person may drag an expanded sidebar.
-pub const SIDEBAR_MAX_WIDTH: Pixels = px(380.);
-const DEFAULT_WIDTH: Pixels = SIDEBAR_DEFAULT_WIDTH;
+pub const SIDEBAR_MAX_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_max_width;
 /// The space between the rows' edge and the sidebar's, each side.
 const CONTENT_INSET: Pixels = px(6.);
 /// The space between one child (a group) and the next, so a group's label
 /// sits 24 px under the rows above it.
 const DEFAULT_CONTENT_GAP: Pixels = px(16.);
 
+/// The width of a sidebar folded to its icons.
+const COLLAPSED_WIDTH: Pixels = LayoutTokens::DEFAULT.sidebar_collapsed_width;
+
 /// Keep a dragged sidebar width within [`SIDEBAR_MIN_WIDTH`] and
 /// [`SIDEBAR_MAX_WIDTH`].
 pub fn clamp_sidebar_width(width: Pixels) -> Pixels {
     width.clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
 }
-const COLLAPSED_WIDTH: Pixels = px(48.);
+
+/// Keep a dragged sidebar width within the theme's
+/// [`LayoutTokens::sidebar_min_width`] and [`LayoutTokens::sidebar_max_width`].
+pub fn clamp_sidebar_width_in(width: Pixels, cx: &App) -> Pixels {
+    let layout = cx.theme().layout;
+    width.clamp(layout.sidebar_min_width, layout.sidebar_max_width)
+}
 const SIDEBAR_TRANSITION_DURATION: Duration = Duration::from_millis(200);
 
 /// The way a [`Sidebar`] behaves when it is collapsed.
@@ -225,11 +234,11 @@ fn sidebar_wrapper(
         .when(align_child_to_end, |this| this.justify_end())
 }
 
-fn sidebar_expanded_width(style: &StyleRefinement) -> Option<Pixels> {
+fn sidebar_expanded_width(style: &StyleRefinement, default: Pixels) -> Option<Pixels> {
     match style.size.width {
         Some(Length::Definite(DefiniteLength::Absolute(AbsoluteLength::Pixels(px)))) => Some(px),
         Some(_) => None,
-        None => Some(DEFAULT_WIDTH),
+        None => Some(default),
     }
 }
 
@@ -480,7 +489,8 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
 
         // Determine effective expanded width from user's custom style or default.
         // Non-pixel widths still render correctly, but cannot use pixel width transitions.
-        let expanded_width = sidebar_expanded_width(&self.style);
+        let default_width = cx.theme().layout.sidebar_width;
+        let expanded_width = sidebar_expanded_width(&self.style, default_width);
         let side = physical_side(self.side, cx);
         let layout = SidebarLayout::new(self.collapsible, self.collapsed, expanded_width, side);
         // Custom paddings apply to the expanded sidebar; collapsed to icons it
@@ -508,7 +518,7 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                 Side::Right => this.border_l_1(),
             })
             .when(self.style.size.width.is_none(), |this| {
-                this.w(DEFAULT_WIDTH)
+                this.w(default_width)
             })
             .refine_style(&self.style)
             .when(layout.icon_collapsed, |this| {

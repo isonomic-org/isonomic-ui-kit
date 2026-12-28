@@ -4,7 +4,7 @@
 use std::{ops::Range, rc::Rc};
 
 use crate::{
-    ActiveTheme as _, Icon, IconName, ResizableState, Sizable, Size, StyledExt,
+    ActiveTheme as _, Icon, IconName, LayoutTokens, ResizableState, Sizable, Size, StyledExt,
     empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle},
     group_box::GroupBoxVariant,
     h_resizable,
@@ -24,8 +24,9 @@ use rust_i18n::t;
 
 const STACKED_LAYOUT_MAX_WIDTH: Pixels = px(480.);
 
-/// The default width of the Settings sidebar.
-pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(272.);
+/// The default width of the Settings sidebar, in the default theme. Settings
+/// reads [`LayoutTokens::settings_sidebar_width`] from the theme.
+pub const SETTINGS_SIDEBAR_WIDTH: Pixels = LayoutTokens::DEFAULT.settings_sidebar_width;
 
 /// The text size the sidebar's width and resize range are given for.
 const SIDEBAR_BASE_TEXT_SIZE: Pixels = px(16.);
@@ -38,7 +39,7 @@ pub(super) fn sidebar_text_scale(font_size: Pixels) -> f32 {
 
 /// The width of the centred column a page's header and groups keep to; see
 /// [`Settings::column_width`].
-pub const SETTINGS_COLUMN_WIDTH: Pixels = px(696.);
+pub const SETTINGS_COLUMN_WIDTH: Pixels = LayoutTokens::DEFAULT.settings_column_width;
 
 /// The settings structure containing multiple pages for app settings.
 ///
@@ -58,8 +59,10 @@ pub struct Settings {
     pages: Vec<SettingPage>,
     group_variant: GroupBoxVariant,
     size: Size,
-    sidebar_width: Pixels,
-    sidebar_size_range: Range<Pixels>,
+    /// `None` reads the theme's [`LayoutTokens::settings_sidebar_width`].
+    sidebar_width: Option<Pixels>,
+    /// `None` reads the theme's settings sidebar range.
+    sidebar_size_range: Option<Range<Pixels>>,
     sidebar_style: StyleRefinement,
     default_selected_index: SelectIndex,
     selection: Option<Entity<SettingsSelection>>,
@@ -82,8 +85,8 @@ impl Settings {
             pages: vec![],
             group_variant: GroupBoxVariant::default(),
             size: Size::default(),
-            sidebar_width: SETTINGS_SIDEBAR_WIDTH,
-            sidebar_size_range: px(160.0)..px(360.0),
+            sidebar_width: None,
+            sidebar_size_range: None,
             sidebar_style: StyleRefinement::default(),
             default_selected_index: SelectIndex::default(),
             selection: None,
@@ -170,13 +173,13 @@ impl Settings {
     /// default 16 px text: with larger text in the theme both grow in step, so
     /// page names keep fitting.
     pub fn sidebar_width(mut self, width: impl Into<Pixels>) -> Self {
-        self.sidebar_width = width.into();
+        self.sidebar_width = Some(width.into());
         self
     }
 
     /// Set the resize range of the sidebar, default is `160px..360px`.
     pub fn sidebar_size_range(mut self, range: impl Into<Range<Pixels>>) -> Self {
-        self.sidebar_size_range = range.into();
+        self.sidebar_size_range = Some(range.into());
         self
     }
 
@@ -645,9 +648,14 @@ impl RenderOnce for Settings {
         // The sidebar's page names grow with the text size, so its width does
         // too: at the default 16 px text it is the width asked for.
         let text_scale = sidebar_text_scale(cx.theme().font_size);
-        let sidebar_size_range =
-            self.sidebar_size_range.start * text_scale..self.sidebar_size_range.end * text_scale;
-        let sidebar_width = self.sidebar_width * text_scale;
+        let layout = cx.theme().layout;
+        let range = self
+            .sidebar_size_range
+            .clone()
+            .unwrap_or(layout.settings_sidebar_min_width..layout.settings_sidebar_max_width);
+        let sidebar_size_range = range.start * text_scale..range.end * text_scale;
+        let sidebar_width =
+            self.sidebar_width.unwrap_or(layout.settings_sidebar_width) * text_scale;
         let sidebar = self
             .render_sidebar(&state, &filter, window, cx)
             .into_any_element();
