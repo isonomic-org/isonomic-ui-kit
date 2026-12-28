@@ -20,6 +20,7 @@
 //! marked or the reason it was not answered.
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -614,6 +615,9 @@ impl QuestionCard {
 
 impl Render for QuestionCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let corner_md = corner::md(cx);
+        let corner_sm = corner::sm(cx);
+        let corner_full = corner::full(cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -657,7 +661,7 @@ impl Render for QuestionCard {
                         .h(px(40.))
                         .pl_3()
                         .pr_2()
-                        .child(div().size(px(6.)).rounded_full_style(cx).bg(warning))
+                        .child(div().size(px(6.)).rounded(corner_full).bg(warning))
                         .child(
                             div()
                                 .flex_1()
@@ -686,7 +690,7 @@ impl Render for QuestionCard {
                 .items_center()
                 .justify_center()
                 .size(px(22.))
-                .rounded(px(6.))
+                .rounded(corner_md)
                 .bg(chip)
                 .text_caption()
                 .font_medium()
@@ -745,7 +749,7 @@ impl Render for QuestionCard {
                 div()
                     .flex_none()
                     .px_1p5()
-                    .rounded(px(5.))
+                    .rounded(corner_sm)
                     .bg(chip)
                     .text_color(subtle)
                     .text_badge()
@@ -909,7 +913,7 @@ impl Render for QuestionCard {
                         div()
                             .flex_none()
                             .px_1p5()
-                            .rounded(px(5.))
+                            .rounded(corner_sm)
                             .bg(warning.opacity(0.16))
                             .text_color(warning)
                             .text_badge()

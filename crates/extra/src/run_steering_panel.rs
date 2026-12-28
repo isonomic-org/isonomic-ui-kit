@@ -10,6 +10,8 @@
 //! Tab reaches each step, the arrows, Home and End move between them, and
 //! pressing one puts the caret in the field.
 
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::spinner::Spinner;
 use std::time::{Duration, Instant};
 
@@ -577,7 +579,7 @@ impl Render for RunSteeringPanel {
                     .flex_none()
                     .gap_1p5()
                     .text_caption()
-                    .child(div().size_2().rounded_full().bg(dot))
+                    .child(div().size_2().rounded_full_style(cx).bg(dot))
                     .child(format!("{state_words}, {}", clock(self.run_time()))),
             )
             .children(pause);
@@ -590,7 +592,7 @@ impl Render for RunSteeringPanel {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(accent)
                     .child(Icon::new(IconName::Check).xsmall().text_color(fill)),
                 SteerStepStatus::Active => div()
@@ -601,7 +603,7 @@ impl Render for RunSteeringPanel {
                     .child(Spinner::new().small().color(accent)),
                 SteerStepStatus::Pending => div()
                     .size(px(16.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .border_1()
                     .border_dashed()
                     .border_color(quiet.opacity(0.7)),
@@ -670,7 +672,7 @@ impl Render for RunSteeringPanel {
                 .id(("steer-step", ix))
                 .role(Role::ListItem)
                 .aria_label(step_words)
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .track_focus(&step_focus[ix])
                 .key_stop_inside(cx)
                 .cursor_pointer()
@@ -766,7 +768,7 @@ impl Render for RunSteeringPanel {
                         .child(
                             div()
                                 .px_1()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(chip)
                                 .child(self.queue.len().to_string()),
                         ),

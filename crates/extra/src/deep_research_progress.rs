@@ -21,6 +21,7 @@ use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::Presence;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::rolling_number::RollingNumber;
 use isonomic_ui::component::shimmer::ShimmerText;
 use isonomic_ui::component::spinner::Spinner;
@@ -764,7 +765,7 @@ impl DeepResearchProgress {
                                 .pl(px(6.))
                                 .pr(px(7.))
                                 .gap(px(5.))
-                                .rounded(px(6.))
+                                .rounded(corner::md(cx))
                                 .bg(look::ink::wash_strong(cx))
                                 .text_size(px(12.))
                                 .text_color(look::ink::muted(cx))
@@ -784,7 +785,7 @@ impl DeepResearchProgress {
                     .flex_none()
                     .h(px(22.))
                     .px(px(8.))
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .bg(theme.success.opacity(0.16))
                     .text_color(theme.success)
                     .text_size(px(12.))
@@ -857,7 +858,7 @@ impl DeepResearchProgress {
                     .pl(px(6.))
                     .pr(px(8.))
                     .gap(px(10.))
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .cursor_pointer()
                     .top(px(-6. * (1. - came)))
                     .opacity(
@@ -996,7 +997,7 @@ impl DeepResearchProgress {
                             div()
                                 .h(px(18.))
                                 .px(px(6.))
-                                .rounded(px(5.))
+                                .rounded(corner::sm(cx))
                                 .bg(theme.info.opacity(0.14))
                                 .text_color(theme.info)
                                 .text_size(px(11.))
@@ -1056,7 +1057,7 @@ impl DeepResearchProgress {
             .opacity(p)
             .gap(px(10.))
             .p(px(12.))
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(theme.popover)
             .text_color(theme.popover_foreground)
             .shadow(look::surface::floating(cx))
@@ -1092,7 +1093,7 @@ impl DeepResearchProgress {
                 div()
                     .py(px(8.))
                     .px(px(10.))
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .bg(look::ink::wash(cx))
                     .shadow(look::surface::well(cx))
                     .text_size(px(12.5))
@@ -1118,7 +1119,7 @@ impl DeepResearchProgress {
                             .max_w_full()
                             .truncate()
                             .px(px(6.))
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .bg(look::ink::wash_strong(cx))
                             .text_size(px(11.5))
                             .line_height(px(18.))
@@ -1239,7 +1240,7 @@ impl DeepResearchProgress {
                     .pr(px(10.))
                     .pb(px(10.))
                     .pl(px(12.))
-                    .rounded(px(10.))
+                    .rounded(corner::container(cx))
                     .map(|this| match status {
                         SectionStatus::Queued if !writing => this.shadow(vec![BoxShadow {
                             color: look::ink::hairline(cx),
@@ -1289,7 +1290,7 @@ impl DeepResearchProgress {
                                         .justify_center()
                                         .size(px(16. * (0.5 + 0.5 * check)))
                                         .opacity(check)
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .bg(theme.success.opacity(0.18))
                                         .child(
                                             Icon::new(AssetIcon::Checkmark)
@@ -1341,7 +1342,7 @@ impl DeepResearchProgress {
                                             div()
                                                 .flex_none()
                                                 .px(px(6.))
-                                                .rounded(px(5.))
+                                                .rounded(corner::sm(cx))
                                                 .bg(blue.opacity(0.14))
                                                 .text_color(blue)
                                                 .text_size(px(11.))
@@ -1478,7 +1479,7 @@ impl DeepResearchProgress {
                                                             .left(px(-14. * (1. - came)))
                                                             .top(px(-10. * (1. - came)))
                                                             .opacity(came)
-                                                            .rounded(px(6.))
+                                                            .rounded(corner::md(cx))
                                                             .shadow(vec![BoxShadow {
                                                                 color: theme.background,
                                                                 offset: point(px(0.), px(0.)),
@@ -1519,7 +1520,7 @@ impl DeepResearchProgress {
                             .items_center()
                             .justify_center()
                             .size(px(22.))
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .cursor_pointer()
                             .text_color(look::ink::muted(cx))
                             .when(!stacked && !dig_focused, |this| {
@@ -1803,7 +1804,7 @@ impl Render for DeepResearchProgress {
             .aria_label(format!("Deep research: {}", self.question))
             .relative()
             .w_full()
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(theme.background)
             .shadow(look::surface::resting(cx))
             .text_body()

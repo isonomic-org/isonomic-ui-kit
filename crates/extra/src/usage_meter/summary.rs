@@ -15,6 +15,8 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, look, progress::Progress,
     rolling_number::RollingNumber, v_flex,
@@ -255,7 +257,11 @@ impl RenderOnce for UsageSummary {
                         .w_full()
                         .flex_none()
                         .h(relative(share_of(m) as f32))
-                        .rounded(px(if dense { 2. } else { 5. }))
+                        .rounded(if dense {
+                            corner::xs(cx)
+                        } else {
+                            corner::md(cx) * (5. / 6.)
+                        })
                         .overflow_hidden()
                         .bg(colors[m])
                         .when(today, |this| {
@@ -268,7 +274,7 @@ impl RenderOnce for UsageSummary {
                     .min_w(px(144.))
                     .px_3()
                     .py_2()
-                    .rounded(px(16.))
+                    .rounded(corner::xxl(cx))
                     .bg(tip_fill)
                     .shadow(tip_shadow.clone())
                     .text_caption()
@@ -289,7 +295,7 @@ impl RenderOnce for UsageSummary {
                                 h_flex()
                                     .gap_1p5()
                                     .text_color(quiet)
-                                    .child(div().size(px(6.)).rounded_full().bg(colors[m]))
+                                    .child(div().size(px(6.)).rounded_full_style(cx).bg(colors[m]))
                                     .child(div().flex_1().child(history.models[m].label.clone()))
                                     .child(money(costs[ix][m]))
                             }),
@@ -398,10 +404,16 @@ impl RenderOnce for UsageSummary {
                 .gap_3()
                 .px_2()
                 .py_2()
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .text_size(px(14.))
                 .line_height(px(20.))
-                .child(div().flex_none().size_2().rounded_full().bg(colors[m]))
+                .child(
+                    div()
+                        .flex_none()
+                        .size_2()
+                        .rounded_full_style(cx)
+                        .bg(colors[m]),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -439,7 +451,7 @@ impl RenderOnce for UsageSummary {
                         .mt_0p5()
                         .gap_0p5()
                         .px_1p5()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .bg(tone.opacity(0.15))
                         .text_color(tone)
                         .text_label_small()

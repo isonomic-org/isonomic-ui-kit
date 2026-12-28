@@ -16,6 +16,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -247,7 +248,7 @@ impl RenderOnce for ScoreRating {
                     .when(left, |this| this.left_0())
                     .when(!left, |this| this.right_0())
                     .cursor_pointer()
-                    .rounded(px(3.))
+                    .rounded(corner::xs(cx))
                     .hover(|this| this.bg(lit.opacity(0.14)))
                     .active(|this| this.bg(lit.opacity(0.28)))
                     .on_hover(move |over, _, cx| {
@@ -326,7 +327,7 @@ impl RenderOnce for ScoreRating {
             })
             .when_some(focus, |this, focus| this.track_focus(&focus))
             .when(focused, |this| {
-                this.rounded(px(4.)).border_1().border_color(ring)
+                this.rounded(corner::sm(cx)).border_1().border_color(ring)
             })
             .when_some(self.on_change.clone(), |this, change| {
                 let (max, half) = (self.max, self.half_steps);

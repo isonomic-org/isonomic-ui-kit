@@ -19,6 +19,8 @@ use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Presence, PressableExt as _, transition};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex,
     input::{Input, InputEvent, InputState},
@@ -952,10 +954,16 @@ fn progress_bar(id: ElementId, progress: Option<f32>, width: f32, cx: &App) -> A
         Some(done) => div()
             .w(px(width))
             .h(px(4.))
-            .rounded(px(2.))
+            .rounded(corner::xs(cx))
             .bg(track)
             .overflow_hidden()
-            .child(div().h_full().w(relative(done)).rounded(px(2.)).bg(fill))
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(done))
+                    .rounded(corner::xs(cx))
+                    .bg(fill),
+            )
             .into_any_element(),
         None => {
             use isonomic_ui::{Animation, AnimationExt as _};
@@ -963,7 +971,7 @@ fn progress_bar(id: ElementId, progress: Option<f32>, width: f32, cx: &App) -> A
                 .relative()
                 .w(px(width))
                 .h(px(4.))
-                .rounded(px(2.))
+                .rounded(corner::xs(cx))
                 .bg(track)
                 .overflow_hidden()
                 .child(
@@ -972,7 +980,7 @@ fn progress_bar(id: ElementId, progress: Option<f32>, width: f32, cx: &App) -> A
                         .top_0()
                         .h_full()
                         .w(px(width * 0.4))
-                        .rounded(px(2.))
+                        .rounded(corner::xs(cx))
                         .bg(fill)
                         .with_animation(
                             id,
@@ -1000,7 +1008,7 @@ fn tag(status: FinderStatus, ring: Option<Hsla>, cx: &App) -> Option<impl IntoEl
         div()
             .flex_none()
             .size(px(6.))
-            .rounded_full()
+            .rounded_full_style(cx)
             .bg(color)
             .when_some(ring, |this, ring| this.border_1().border_color(ring)),
     )
@@ -1129,7 +1137,7 @@ impl AgentFinder {
                     .pt(px(4.))
                     .px(px(2.))
                     .pb(px(6.))
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .opacity(entered)
                     .group("finder-icon")
                     .pressable(true)
@@ -1138,7 +1146,7 @@ impl AgentFinder {
                         div()
                             .id(ElementId::Name(format!("finder-art-{key}").into()))
                             .size(px(76.))
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .when(selected, |this| this.bg(look::ink::wash_strong(cx)))
                             .when(!selected, |this| {
                                 this.group_hover("finder-icon", |this| this.bg(wash))
@@ -1161,7 +1169,7 @@ impl AgentFinder {
                             .max_w_full()
                             .py(px(1.))
                             .px(px(5.))
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .text_size(px(12.))
                             .line_height(px(15.))
                             .text_color(if failed { theme.danger } else { ink })
@@ -1329,7 +1337,7 @@ impl AgentFinder {
                     .when(folder, |this| this.aria_expanded(open))
                     .h(px(24.))
                     .mx(px(10.))
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .text_caption()
                     .when(ix % 2 == 1, |this| this.bg(zebra))
                     .when(selected, |this| this.bg(on))
@@ -1471,7 +1479,7 @@ impl AgentFinder {
                     div()
                         .py(px(10.))
                         .px(px(12.))
-                        .rounded(px(8.))
+                        .rounded(corner::lg(cx))
                         .bg(if bad { theme.danger.opacity(0.1) } else { code })
                         .text_color(if bad { theme.danger } else { theme.foreground })
                         .font_family(mono.clone())
@@ -1515,7 +1523,7 @@ impl AgentFinder {
                         .max_w_full()
                         .max_h_full()
                         .overflow_hidden()
-                        .rounded(px(12.))
+                        .rounded(corner::xl(cx))
                         .bg(theme.popover)
                         .shadow(look::surface::floating(cx))
                         .mt(px(12. * (1. - shown.progress)))
@@ -1559,7 +1567,7 @@ impl AgentFinder {
                                         .items_center()
                                         .justify_center()
                                         .size(px(28.))
-                                        .rounded(px(6.))
+                                        .rounded(corner::md(cx))
                                         .text_color(look::ink::muted(cx))
                                         .hover(|this| this.bg(look::ink::wash(cx)))
                                         .pressable(true)
@@ -1616,7 +1624,7 @@ impl AgentFinder {
                                         .ml_auto()
                                         .gap(px(5.))
                                         .when(file.failed, |this| this.text_color(theme.danger))
-                                        .child(div().size(px(6.)).rounded_full().bg(
+                                        .child(div().size(px(6.)).rounded_full_style(cx).bg(
                                             if file.failed {
                                                 theme.danger
                                             } else {
@@ -1650,7 +1658,13 @@ impl AgentFinder {
                 .child(div().flex_1())
                 // A failed count carries a dot of its colour before it.
                 .when_some(color, |this, color| {
-                    this.child(div().flex_none().size(px(6.)).rounded_full().bg(color))
+                    this.child(
+                        div()
+                            .flex_none()
+                            .size(px(6.))
+                            .rounded_full_style(cx)
+                            .bg(color),
+                    )
                 })
                 .child(
                     div()
@@ -1829,7 +1843,7 @@ impl Render for AgentFinder {
                 .items_center()
                 .justify_center()
                 .size(px(28.))
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .text_color(if enabled {
                     text
                 } else {
@@ -1866,7 +1880,7 @@ impl Render for AgentFinder {
                     .justify_center()
                     .w(px(30.))
                     .h(px(24.))
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .text_color(if on { ink } else { text })
                     .when(on, |this| {
                         this.bg(theme.background)
@@ -1942,7 +1956,7 @@ impl Render for AgentFinder {
                     .flex_none()
                     .gap(px(2.))
                     .p(px(2.))
-                    .rounded(px(7.))
+                    .rounded(corner::md(cx))
                     .bg(wash)
                     .child(view_button(
                         "finder-view-icons",
@@ -1963,7 +1977,7 @@ impl Render for AgentFinder {
                 div()
                     .flex_none()
                     .w(px(170.))
-                    .rounded(px(7.))
+                    .rounded(corner::md(cx))
                     .border_1()
                     .border_color(if search_ring {
                         cx.theme().ring
@@ -2014,7 +2028,7 @@ impl Render for AgentFinder {
                     .gap(px(4.))
                     .h(px(20.))
                     .px(px(4.))
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .text_color(if ix == last { ink } else { text })
                     .press_tint(cx)
                     .key_stop_inside(cx)
@@ -2081,7 +2095,7 @@ impl Render for AgentFinder {
             .w_full()
             .h(px(440.))
             .overflow_hidden()
-            .rounded(px(14.))
+            .rounded(cx.theme().radius_2xl())
             .bg(theme.background)
             .shadow(look::surface::resting(cx))
             .text_color(ink)

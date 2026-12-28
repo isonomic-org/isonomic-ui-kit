@@ -15,6 +15,8 @@ use std::{
 };
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -481,7 +483,7 @@ impl Render for IntegrationSettingsCard {
                         .gap_1p5()
                         .text_caption()
                         .text_color(quiet)
-                        .child(div().size(px(6.)).rounded_full().bg(warning))
+                        .child(div().size(px(6.)).rounded_full_style(cx).bg(warning))
                         .child("Unsaved changes"),
                 )
                 .child(
@@ -549,7 +551,7 @@ impl Render for IntegrationSettingsCard {
                                     .children(self.count.map(|count| {
                                         div()
                                             .px_1p5()
-                                            .rounded(px(4.))
+                                            .rounded(corner::sm(cx))
                                             .bg(chip)
                                             .text_caption()
                                             .text_color(quiet)

@@ -9,6 +9,7 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -290,7 +291,7 @@ fn notice_card(
                 .child(div().when_some(notice.badge, |this, badge| {
                     this.px_1p5()
                         .py(px(2.))
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .bg(look.pill)
                         .text_color(look.quiet)
                         .text_eyebrow()

@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IndexPath, Sizable as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -771,7 +772,7 @@ impl Render for FormCard {
                     .map(|line| pending_line(line, writing, 0.6)),
                 submitted.then(|| {
                     Tag::success()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .gap(px(6.))
                         .child(Icon::new(CatalogIcon::CheckmarkFilled).size(px(14.)))
                         .child("Submitted")

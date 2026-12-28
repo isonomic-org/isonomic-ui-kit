@@ -11,6 +11,8 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -1060,7 +1062,7 @@ impl RenderOnce for TokenFlow {
                     .items_center()
                     .justify_center()
                     .size(px(22.))
-                    .rounded(px(7.))
+                    .rounded(corner::md(cx))
                     .bg(isonomic_ui::white())
                     .border_1()
                     .border_color(line)
@@ -1085,7 +1087,7 @@ impl RenderOnce for TokenFlow {
                             .justify_center()
                             .size(px(16.))
                             .when(n > 0, |this| this.ml(px(-5.)))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .border_1()
                             .border_color(theme.background)
                             .bg(info.color.opacity(0.22))
@@ -1294,7 +1296,7 @@ impl RenderOnce for TokenFlow {
                 .v_flex()
                 .gap_2()
                 .p_3()
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(theme.popover)
                 .border_1()
                 .border_color(line)
@@ -1350,7 +1352,7 @@ impl RenderOnce for TokenFlow {
                 .relative()
                 .w_full()
                 .h(px(placement.height))
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let on_card = (0..3).find_map(|col| {
@@ -1472,7 +1474,7 @@ impl RenderOnce for TokenFlow {
                     .px(px(6.))
                     .pt(px(2.))
                     .pb(px(3.))
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .bg(tone.opacity(0.16))
                     .text_caption()
                     .line_height(px(15.))
@@ -1522,7 +1524,7 @@ impl RenderOnce for TokenFlow {
                 div()
                     .flex_none()
                     .size(px(16.))
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(theme.blue),
             )
             .child(
@@ -1575,13 +1577,13 @@ fn share_bar(color: Hsla, fraction: f32, cx: &App) -> impl IntoElement {
         .flex_none()
         .w(px(63.))
         .h(px(4.))
-        .rounded(px(2.))
+        .rounded_full_style(cx)
         .bg(isonomic_ui::component::look::ink::wash_strong(cx))
         .child(
             div()
                 .h_full()
                 .w(px(63. * fraction.clamp(0., 1.)))
-                .rounded(px(2.))
+                .rounded(corner::xs(cx))
                 .bg(color.opacity(0.75)),
         )
 }

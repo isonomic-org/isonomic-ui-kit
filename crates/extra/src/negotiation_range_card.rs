@@ -16,6 +16,7 @@ use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look, tag::Tag,
     v_flex,
@@ -330,6 +331,10 @@ fn paint_dot(window: &mut Window, x: Pixels, y: Pixels, r: f32, color: Hsla) {
 
 impl RenderOnce for NegotiationRangeCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_md = corner::md(cx);
+        let corner_xl = corner::xl(cx);
+        let corner_lg = corner::lg(cx);
+        let corner_full = corner::full(cx);
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let format = self.format.clone();
         let theme = cx.theme();
@@ -479,7 +484,7 @@ impl RenderOnce for NegotiationRangeCard {
                 .id(part(format!("band-{ix}")))
                 .flex_1()
                 .h_full()
-                .rounded(px(6.))
+                .rounded(corner_md)
                 .bg(wash.opacity(wash.a * fades[ix]))
                 .on_hover(move |over, window, cx| {
                     let next = (*over && n > 0).then_some(ix);
@@ -518,7 +523,7 @@ impl RenderOnce for NegotiationRangeCard {
                     .gap_1()
                     .px_2()
                     .h(px(22.))
-                    .rounded_full()
+                    .rounded(corner_full)
                     .bg(ink)
                     .text_color(surface)
                     .text_label_small()
@@ -562,7 +567,9 @@ impl RenderOnce for NegotiationRangeCard {
                                     .gap_1()
                                     .text_caption()
                                     .text_color(quiet)
-                                    .child(div().w(px(8.)).h(px(2.)).rounded_full().bg(*color))
+                                    .child(
+                                        div().w(px(8.)).h(px(2.)).rounded(corner_full).bg(*color),
+                                    )
                                     .child(*name),
                             )
                             .child(
@@ -610,7 +617,7 @@ impl RenderOnce for NegotiationRangeCard {
             .relative()
             .mt_2()
             .h(px(8.))
-            .rounded_full()
+            .rounded(corner_full)
             .overflow_hidden()
             .bg(wash)
             .children(segments);
@@ -620,7 +627,7 @@ impl RenderOnce for NegotiationRangeCard {
             .left(relative(offer_at))
             .ml(px(-7.))
             .size(px(14.))
-            .rounded_full()
+            .rounded(corner_full)
             .bg(surface)
             .border_2()
             .border_color(ink);
@@ -657,7 +664,7 @@ impl RenderOnce for NegotiationRangeCard {
                 .ml(px(10.))
                 .px_3()
                 .py_2()
-                .rounded(px(12.))
+                .rounded(corner_xl)
                 .bg(raised)
                 .shadow_md()
                 .text_caption()
@@ -766,7 +773,7 @@ impl RenderOnce for NegotiationRangeCard {
                         .bottom(px(-4.))
                         .left(px(-4.))
                         .right(px(-4.))
-                        .rounded(px(8.))
+                        .rounded(corner_lg)
                         .border_2()
                         .border_color(ring),
                 )
@@ -779,7 +786,13 @@ impl RenderOnce for NegotiationRangeCard {
             .items_start()
             .border_t_1()
             .border_color(border)
-            .child(div().mt(px(6.)).size(px(10.)).rounded_full().bg(tone_color))
+            .child(
+                div()
+                    .mt(px(6.))
+                    .size(px(10.))
+                    .rounded(corner_full)
+                    .bg(tone_color),
+            )
             .child(
                 v_flex()
                     .flex_1()
@@ -792,7 +805,7 @@ impl RenderOnce for NegotiationRangeCard {
                             .child(div().text_label().child(where_.headline()))
                             .child(
                                 tag.small()
-                                    .rounded_full()
+                                    .rounded(corner_full)
                                     .child(format!("Offer {}", format(self.offer))),
                             ),
                     )

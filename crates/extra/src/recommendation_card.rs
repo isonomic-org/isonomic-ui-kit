@@ -10,6 +10,7 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -309,7 +310,7 @@ impl RenderOnce for RecommendationCard {
                     div()
                         .flex_none()
                         .px_1p5()
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .bg(pill)
                         .text_color(quiet)
                         .text_caption()
@@ -503,11 +504,11 @@ impl RenderOnce for RecommendationCard {
                                 .items_center()
                                 .justify_center()
                                 .size(px(14.))
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .border_1()
                                 .border_color(if picked { accent } else { line })
                                 .when(picked, |this| {
-                                    this.child(div().size(px(6.)).rounded_full().bg(accent))
+                                    this.child(div().size(px(6.)).rounded_full_style(cx).bg(accent))
                                 }),
                         )
                         .child(
@@ -523,7 +524,7 @@ impl RenderOnce for RecommendationCard {
                                 div()
                                     .flex_none()
                                     .px_1p5()
-                                    .rounded(px(5.))
+                                    .rounded(corner::sm(cx))
                                     .bg(pill)
                                     .text_color(quiet)
                                     .text_caption()

@@ -11,6 +11,8 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, StyledExt as _, key_hint::KeyHint, tooltip::Tooltip,
 };
@@ -138,7 +140,7 @@ impl RenderOnce for LabelledIconButton {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(7.))
+            .rounded(corner::md(cx))
             .cursor_pointer()
             .bg(wash)
             .text_color(if on {
@@ -181,7 +183,7 @@ impl RenderOnce for LabelledIconButton {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .border_2()
                     .border_color(fill)
                     .bg(theme_danger(cx))

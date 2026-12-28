@@ -14,6 +14,8 @@ use std::time::Duration;
 
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
     bubble::{Bubble, BubbleContent, BubbleVariant},
@@ -504,7 +506,7 @@ fn divider(id: ElementId, label: String, unread: bool, cx: &App) -> impl IntoEle
         .aria_label(label.clone())
         .child(
             div()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .px(px(10.))
                 .py(px(2.))
                 .bg(fill)
@@ -611,7 +613,13 @@ impl RenderOnce for ChatThread {
                     .debug_selector(|| "chat-turn-header".into())
                     .items_center()
                     .gap_2()
-                    .child(div().flex_none().size(px(16.)).rounded(px(4.)).bg(mark))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(16.))
+                            .rounded(corner::sm(cx))
+                            .bg(mark),
+                    )
                     .child(
                         div()
                             .text_label()
@@ -636,7 +644,7 @@ impl RenderOnce for ChatThread {
                     .ml(px(2.))
                     .w(px(2.))
                     .h(px(15.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(accent);
                 if still {
                     bar.into_any_element()
@@ -693,7 +701,7 @@ impl RenderOnce for ChatThread {
                     .max_w_full()
                     .content(
                         BubbleContent::new()
-                            .rounded(px(16.))
+                            .rounded(corner::xxl(cx))
                             .bg(person_fill(cx))
                             .px(px(14.))
                             .py(px(10.))
@@ -800,7 +808,7 @@ impl RenderOnce for ChatThread {
                         .label(jump_label(fresh))
                         .h(px(32.))
                         .px(px(14.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .text_size(px(13.))
                         .on_click(move |_, window, cx| {
                             jump_handle.scroll_to_bottom();

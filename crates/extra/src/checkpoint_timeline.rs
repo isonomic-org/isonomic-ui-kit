@@ -16,6 +16,7 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -680,7 +681,7 @@ impl RenderOnce for CheckpointTimeline {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .border_1()
                         .border_color(line)
                         .child(Icon::new(icon).xsmall())

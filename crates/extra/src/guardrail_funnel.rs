@@ -10,6 +10,8 @@ use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, TextRole as _,
     button::Button, h_flex, look, v_flex,
@@ -703,7 +705,7 @@ impl RenderOnce for GuardrailFunnel {
                     .h(px(ROW))
                     .gap_3()
                     .px_2()
-                    .rounded(px(10.))
+                    .rounded(corner::container(cx))
                     .when(is_picked, |this| {
                         this.bg(ink.opacity(0.06))
                             .press_tint_on(ink.opacity(0.06), cx)
@@ -811,7 +813,7 @@ impl RenderOnce for GuardrailFunnel {
                     }
                 })
                 .relative()
-                .rounded(px(10.))
+                .rounded(corner::container(cx))
                 .focus_visible(|this| this.bg(ink.opacity(0.02)))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
@@ -891,7 +893,7 @@ impl RenderOnce for GuardrailFunnel {
                                 .h(px(SLOT))
                                 .gap_3()
                                 .px_3()
-                                .rounded(px(10.))
+                                .rounded(corner::container(cx))
                                 .bg(cx.theme().background)
                                 .shadow(look::surface::resting(cx))
                                 .child(
@@ -958,7 +960,7 @@ impl RenderOnce for GuardrailFunnel {
                             .justify_center()
                             .gap_1()
                             .px_3()
-                            .rounded(px(10.))
+                            .rounded(corner::container(cx))
                             .border_1()
                             .border_color(line)
                             .child(
@@ -989,11 +991,11 @@ impl RenderOnce for GuardrailFunnel {
                                     )),
                             )
                             .child(
-                                inset(cx).h(px(6.)).rounded_full().child(
+                                inset(cx).h(px(6.)).rounded_full_style(cx).child(
                                     div()
                                         .h_full()
                                         .w(isonomic_ui::relative(share))
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .bg(tone.opacity(0.8)),
                                 ),
                             )
@@ -1062,7 +1064,7 @@ impl RenderOnce for GuardrailFunnel {
             mark.map(|mark| {
                 mark.h(px(22.))
                     .px_1p5()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .bg(look::ink::wash(cx))
                     .text_caption()
                     .text_color(ink)
@@ -1089,7 +1091,7 @@ impl RenderOnce for GuardrailFunnel {
                         .px_2()
                         .flex()
                         .items_center()
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .text_caption()
                         .when(on, |this| {
                             this.bg(range_on)
@@ -1134,7 +1136,7 @@ impl RenderOnce for GuardrailFunnel {
                                 .gap_1p5()
                                 .text_caption()
                                 .text_color(ink)
-                                .child(div().size(px(6.)).rounded_full().bg(theme.green))
+                                .child(div().size(px(6.)).rounded_full_style(cx).bg(theme.green))
                                 .child("Live"),
                         )
                     })

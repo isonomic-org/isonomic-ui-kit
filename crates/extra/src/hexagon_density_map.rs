@@ -15,6 +15,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, look};
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseMoveEvent,
@@ -628,7 +629,7 @@ impl RenderOnce for HexagonDensityMap {
                             .w_full()
                             .h(px(self.height + BOTTOM))
                             .pl(px(LEFT))
-                            .rounded(px(16.))
+                            .rounded(corner::xxl(cx))
                             .role(Role::Group)
                             .aria_label(spoken)
                             .tab_index(0)

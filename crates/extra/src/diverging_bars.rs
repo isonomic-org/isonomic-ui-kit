@@ -13,6 +13,8 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Toggle, Transition, transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, rolling_number::RollingNumber,
 };
@@ -569,7 +571,7 @@ impl RenderOnce for DivergingBars {
                 .min_w(px(160.))
                 .px_3()
                 .py_2()
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(raised)
                 .shadow_md()
                 .text_caption()
@@ -586,7 +588,13 @@ impl RenderOnce for DivergingBars {
                     h_flex()
                         .gap_2()
                         .text_color(quiet)
-                        .child(div().flex_none().size(px(8.)).rounded(px(2.)).bg(color))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(8.))
+                                .rounded(corner::xs(cx))
+                                .bg(color),
+                        )
                         .child(div().flex_1().child(name))
                         .child(
                             div()
@@ -637,7 +645,7 @@ impl RenderOnce for DivergingBars {
                 let on = !hidden[ix];
                 let state = hidden_state.clone();
                 let now = hidden.clone();
-                let swatch: Div = div().flex_none().size(px(10.)).rounded(px(3.));
+                let swatch: Div = div().flex_none().size(px(10.)).rounded(corner::xs(cx));
                 let (fade, on_hover) = series_hovers
                     .get_mut(ix)
                     .and_then(Option::take)
@@ -660,7 +668,7 @@ impl RenderOnce for DivergingBars {
                     .h(px(28.))
                     .gap(px(6.))
                     .px(px(10.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .cursor_pointer()
                     .text_caption()
                     .map(|this| {
@@ -743,7 +751,7 @@ impl RenderOnce for DivergingBars {
                         .relative()
                         .w_full()
                         .h(px(height))
-                        .rounded(px(16.))
+                        .rounded(corner::xxl(cx))
                         .role(Role::Group)
                         .aria_label(spoken)
                         .tab_index(0)

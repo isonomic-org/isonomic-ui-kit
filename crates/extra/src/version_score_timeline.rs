@@ -16,6 +16,8 @@ use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look, tag::Tag,
 };
@@ -756,7 +758,7 @@ impl RenderOnce for VersionScoreTimeline {
                     _ => Tag::danger(),
                 }
                 .small()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .gap_1()
                 .child(Icon::new(icon).size(px(12.)))
                 .child(div().font_family(mono.clone()).child(signed(change, 1)))
@@ -887,7 +889,7 @@ impl RenderOnce for VersionScoreTimeline {
         let legend_mark = |color: Hsla, hollow: bool| {
             div()
                 .size(px(8.))
-                .rounded_full()
+                .rounded_full_style(cx)
                 .when(hollow, |this| this.border_1().border_color(color))
                 .when(!hollow, |this| this.bg(color))
         };
@@ -979,7 +981,7 @@ impl RenderOnce for VersionScoreTimeline {
                             .w_full()
                             .h(px(PLOT_H + AXIS))
                             .pl(px(GUTTER))
-                            .rounded(px(12.))
+                            .rounded(corner::xl(cx))
                             .role(Role::Group)
                             .aria_label(spoken)
                             .tab_index(0)

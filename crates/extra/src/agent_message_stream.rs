@@ -12,6 +12,8 @@
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -433,7 +435,7 @@ impl Render for AgentMessageStream {
                     .gap_1p5()
                     .h(px(26.))
                     .px_2()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .when(active, |this| this.bg(chip).text_color(ink))
                     .when(!active, |this| this.text_color(quiet))
                     .cursor_pointer()
@@ -510,7 +512,7 @@ impl Render for AgentMessageStream {
                                     .gap_1()
                                     .h(px(22.))
                                     .px_1p5()
-                                    .rounded(px(5.))
+                                    .rounded(corner::sm(cx))
                                     .bg(chip)
                                     .text_caption()
                                     .child(icon.xsmall().text_color(quiet))
@@ -607,7 +609,7 @@ impl Render for AgentMessageStream {
                         .gap_2()
                         .px_2()
                         .py_1()
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .cursor_pointer()
                         .when(ix != picked, |this| this.press_tint(cx))
                         .when(ix == picked, |this| this.bg(chip))
@@ -669,7 +671,7 @@ impl Render for AgentMessageStream {
                                 .pr_1()
                                 .text_caption()
                                 .text_color(theme.info)
-                                .child(div().size(px(6.)).rounded_full().bg(theme.info))
+                                .child(div().size(px(6.)).rounded_full_style(cx).bg(theme.info))
                                 .child("Live"),
                         )
                     }),
@@ -746,7 +748,7 @@ impl Render for AgentMessageStream {
                                 Button::new("stream-send")
                                     .small()
                                     .primary()
-                                    .rounded(px(999.))
+                                    .rounded(corner::full(cx))
                                     .icon(IconName::ArrowUp)
                                     .accessibility_label("Send to the stream")
                                     .on_click(

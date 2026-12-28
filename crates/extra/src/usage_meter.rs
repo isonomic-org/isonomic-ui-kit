@@ -28,6 +28,7 @@ use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -753,14 +754,14 @@ impl RenderOnce for UsageMeter {
         .flex_none()
         .gap_1()
         .px_1p5()
-        .rounded(px(5.))
+        .rounded(corner::sm(cx))
         .text_label_small();
 
         let bar = h_flex()
             .w_full()
             .h(px(6.))
             .gap(px(2.))
-            .rounded(px(3.))
+            .rounded(corner::xs(cx))
             .overflow_hidden()
             .bg(chip)
             .children(self.parts.iter().enumerate().map(|(ix, part)| {
@@ -837,7 +838,13 @@ impl RenderOnce for UsageMeter {
                         })
                     }
                 })
-                .child(div().flex_none().size_2().rounded(px(2.)).bg(colors[ix]))
+                .child(
+                    div()
+                        .flex_none()
+                        .size_2()
+                        .rounded(corner::xs(cx))
+                        .bg(colors[ix]),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -888,15 +895,13 @@ impl RenderOnce for UsageMeter {
                                 Some(amount) if peak > 0. => (amount / peak * 32.).max(2.) as f32,
                                 _ => 2.,
                             };
-                            div()
-                                .flex_1()
-                                .h(px(height))
-                                .rounded(px(1.))
-                                .bg(if day.is_some() {
+                            div().flex_1().h(px(height)).rounded(corner::hair(cx)).bg(
+                                if day.is_some() {
                                     quiet.opacity(0.3)
                                 } else {
                                     line
-                                })
+                                },
+                            )
                         }),
                     ))
             });
@@ -952,7 +957,7 @@ impl RenderOnce for UsageMeter {
                     .flex_col()
                     .justify_end()
                     .when(day == Some(ix), |this| {
-                        this.rounded(px(2.)).bg(look::ink::wash(cx))
+                        this.rounded(corner::xs(cx)).bg(look::ink::wash(cx))
                     })
                     .on_hover(move |over, _, cx| {
                         set_day.update(cx, |state, cx| {
@@ -970,7 +975,7 @@ impl RenderOnce for UsageMeter {
                             .mx(px(1.))
                             .h(relative((total / peak) as f32))
                             .min_h(px(2.))
-                            .rounded_t(px(2.))
+                            .rounded_t(corner::xs(cx))
                             .overflow_hidden()
                             .children(stack.iter().enumerate().rev().map(|(m, v)| {
                                 div()
@@ -983,7 +988,7 @@ impl RenderOnce for UsageMeter {
                         None => div()
                             .mx(px(1.))
                             .h(px(2.))
-                            .rounded(px(1.))
+                            .rounded(corner::hair(cx))
                             .bg(line)
                             .into_any_element(),
                     })
@@ -1074,7 +1079,12 @@ impl RenderOnce for UsageMeter {
                 let total: f64 = stacks.iter().map(|d| d[m]).sum();
                 h_flex()
                     .gap(px(6.))
-                    .child(div().size(px(8.)).rounded(px(2.)).bg(model_colors[m]))
+                    .child(
+                        div()
+                            .size(px(8.))
+                            .rounded(corner::xs(cx))
+                            .bg(model_colors[m]),
+                    )
                     .child(div().text_color(quiet).child(model.label.clone()))
                     .child(
                         div()
@@ -1130,7 +1140,7 @@ impl RenderOnce for UsageMeter {
                         .test_support()
                         .h(px(BARS))
                         .items_end()
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .tab_index(0)
                         .focus_visible(move |s| s.border_1().border_color(ring))
                         .role(Role::Group)
@@ -1242,7 +1252,11 @@ impl RenderOnce for UsageMeter {
                                 .child(div().truncate().child(limit.label.clone()))
                                 .when(near, |this| {
                                     this.child(
-                                        div().flex_none().size(px(6.)).rounded_full().bg(amber),
+                                        div()
+                                            .flex_none()
+                                            .size(px(6.))
+                                            .rounded_full_style(cx)
+                                            .bg(amber),
                                     )
                                 }),
                         )
@@ -1259,13 +1273,18 @@ impl RenderOnce for UsageMeter {
                         )
                         .map(|this| match share {
                             Some(share) => this.child(
-                                div().w_full().h(px(3.)).rounded(px(2.)).bg(chip).child(
-                                    div()
-                                        .h_full()
-                                        .w(relative(share))
-                                        .rounded(px(2.))
-                                        .bg(if near { amber } else { accent }),
-                                ),
+                                div()
+                                    .w_full()
+                                    .h(px(3.))
+                                    .rounded(corner::xs(cx))
+                                    .bg(chip)
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(share))
+                                            .rounded(corner::xs(cx))
+                                            .bg(if near { amber } else { accent }),
+                                    ),
                             ),
                             // No cap: a dashed line where the track would be.
                             None => this.child(

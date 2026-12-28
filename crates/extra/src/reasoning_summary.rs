@@ -9,6 +9,8 @@ use std::{collections::HashMap, rc::Rc, time::Instant};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, StyledExt as _, TextRole as _, h_flex,
     tooltip::Tooltip, v_flex,
@@ -544,7 +546,7 @@ impl RenderOnce for ReasoningSummary {
                     .flex_basis(relative((times[ix] / span) as f32))
                     .min_w(px(3.))
                     .overflow_hidden()
-                    .rounded(px(3.))
+                    .rounded(corner::xs(cx))
                     .bg(color)
                     .opacity(if belongs(s) { 1. } else { 0.2 })
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx));
@@ -577,7 +579,7 @@ impl RenderOnce for ReasoningSummary {
                     div()
                         .h_full()
                         .flex_basis(relative((left / span) as f32))
-                        .rounded(px(3.))
+                        .rounded(corner::xs(cx))
                         .bg(ink.opacity(0.08)),
                 )
             });
@@ -610,7 +612,7 @@ impl RenderOnce for ReasoningSummary {
                 .grid_cols(2)
                 .gap_x_4()
                 .gap_y_1()
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down(move |event: &KeyDownEvent, _, cx| {
                     let key = event.keystroke.key.as_str();
@@ -652,7 +654,7 @@ impl RenderOnce for ReasoningSummary {
                         .gap_1p5()
                         .h(px(22.))
                         .px_1()
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .when(here, |this| this.bg(wash_strong(cx)))
                         .opacity(if faded { 0.4 } else { 1. })
                         .on_hover(move |inside, _, cx| {
@@ -675,7 +677,7 @@ impl RenderOnce for ReasoningSummary {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(color.opacity(0.16))
                                 .text_color(color)
                                 .children(icon.map(|i| Icon::new(i).size(px(10.)))),
@@ -712,7 +714,7 @@ impl RenderOnce for ReasoningSummary {
                 .when_some(model_at.and_then(|m| self.models.get(m)), |this, m| {
                     this.aria_description(m.name.clone())
                 })
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down({
                     let set = set.clone();
@@ -778,7 +780,7 @@ impl RenderOnce for ReasoningSummary {
                         .gap_2()
                         .h(px(28.))
                         .px_1()
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .cursor_pointer()
                         // An open or current chip keeps its fill and takes no tint.
                         .when(here || is_open, |this| this.bg(wash_strong(cx)))
@@ -820,7 +822,7 @@ impl RenderOnce for ReasoningSummary {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(5.))
+                                .rounded(corner::sm(cx))
                                 .bg(ink.opacity(0.07))
                                 .text_eyebrow()
                                 .text_color(ink)
@@ -849,7 +851,7 @@ impl RenderOnce for ReasoningSummary {
                                     div()
                                         .w(px(3.))
                                         .h(px(4. + b as f32 * 2.))
-                                        .rounded(px(1.))
+                                        .rounded(corner::hair(cx))
                                         .bg(if b < model.effort.bars() {
                                             main
                                         } else {
@@ -904,7 +906,7 @@ impl RenderOnce for ReasoningSummary {
                 .gap_1p5()
                 .h(px(26.))
                 .px_1p5()
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .border_1()
                 .border_color(if is_open {
                     theme.blue
@@ -930,7 +932,7 @@ impl RenderOnce for ReasoningSummary {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .border_1()
                 .border_color(theme.background)
                 .bg(palette[n % palette.len()].opacity(0.25))
@@ -1004,7 +1006,7 @@ impl RenderOnce for ReasoningSummary {
                 v_flex()
                     .gap_0p5()
                     .p_2p5()
-                    .rounded(px(10.))
+                    .rounded(corner::container(cx))
                     .bg(ink.opacity(0.04))
                     .child(div().text_label().text_color(ink).child(model.name.clone()))
                     .child(
@@ -1066,7 +1068,7 @@ impl RenderOnce for ReasoningSummary {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(color.opacity(0.16))
                                 .text_color(color)
                                 .children(icon.map(|i| Icon::new(i).size(px(10.)))),

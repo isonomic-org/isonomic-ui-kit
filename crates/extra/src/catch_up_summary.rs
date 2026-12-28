@@ -13,6 +13,8 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -244,7 +246,7 @@ impl RenderOnce for CatchUpSummary {
                 .gap_3()
                 .py_1()
                 .cursor_pointer()
-                .rounded(px(4.))
+                .rounded(corner::sm(cx))
                 .press_tint(cx)
                 .text_caption()
                 .text_color(quiet)
@@ -281,7 +283,7 @@ impl RenderOnce for CatchUpSummary {
         let count = |count: usize, label: &'static str, tone: Tone| {
             h_flex()
                 .gap_1p5()
-                .child(div().size(px(6.)).rounded_full().bg(tone.color(cx)))
+                .child(div().size(px(6.)).rounded_full_style(cx).bg(tone.color(cx)))
                 .child(format!("{count} {label}"))
         };
         let dot = || div().text_color(quiet.opacity(0.6)).child("\u{b7}");

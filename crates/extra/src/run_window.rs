@@ -9,6 +9,8 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, avatar::Avatar,
     button::Button, h_flex, v_flex,
@@ -360,7 +362,7 @@ impl RenderOnce for RunWindow {
                 .bottom_0()
                 .left(isonomic_ui::relative(left))
                 .w(isonomic_ui::relative((right - left).max(0.)))
-                .rounded(px(10.))
+                .rounded(corner::container(cx))
                 .overflow_hidden()
                 // A full-strength pink-to-red bar with a soft glow under it.
                 .bg(linear_gradient(
@@ -505,7 +507,7 @@ impl RenderOnce for RunWindow {
                     .bottom_0()
                     .left(isonomic_ui::relative(left))
                     .w(isonomic_ui::relative((right - left).max(0.)))
-                    .rounded(px(10.))
+                    .rounded(corner::container(cx))
                     .focus_visible(|this| this.border_2().border_color(ink)),
             )
             .children(
@@ -524,7 +526,7 @@ impl RenderOnce for RunWindow {
                     let bar = div()
                         .w(px(3.))
                         .h(px(18.))
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .bg(on_window)
                         .when((!movable || !is_end) && !keyed, |this| this.opacity(0.));
                     let group: SharedString = format!("run-window-grip-{ix}").into();
@@ -536,7 +538,7 @@ impl RenderOnce for RunWindow {
                         .left(isonomic_ui::relative(at))
                         .ml(px(if is_end { -GRIP - 2. } else { 2. }))
                         .w(px(GRIP))
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -554,7 +556,7 @@ impl RenderOnce for RunWindow {
                 .id(part("ruler"))
                 .relative()
                 .h(px(TRACK))
-                .rounded(px(10.))
+                .rounded(corner::container(cx))
                 .bg(track)
                 .child(measure)
                 .children(ticks.iter().map(|at| {

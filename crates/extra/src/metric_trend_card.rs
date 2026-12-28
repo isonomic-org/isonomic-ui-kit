@@ -11,6 +11,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, ThemeStyled as _, h_flex, v_flex};
 use isonomic_ui::{
     App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
@@ -324,7 +325,7 @@ impl RenderOnce for MetricTrendCard {
             h_flex()
                 .flex_none()
                 .px_1p5()
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .bg(color.opacity(0.12))
                 .text_label_small()
                 .text_color(color)
@@ -490,7 +491,7 @@ impl RenderOnce for MetricTrendCard {
             .relative()
             .flex_1()
             .h(px(PLOT_HEIGHT))
-            .rounded(px(3.))
+            .rounded(corner::xs(cx))
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .map(|this| {
                 if is_empty {

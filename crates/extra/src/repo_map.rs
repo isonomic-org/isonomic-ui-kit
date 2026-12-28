@@ -9,6 +9,8 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, v_flex,
 };
@@ -490,7 +492,7 @@ impl RenderOnce for RepoMap {
                     .w(px((*w - GAP).max(1.)))
                     .h(px((*h - GAP).max(1.)))
                     .overflow_hidden()
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(fill)
                     .border_1()
                     .border_color(if here {
@@ -614,7 +616,7 @@ impl RenderOnce for RepoMap {
                     .top(px(*y))
                     .w(px(*w - 1.))
                     .h(px(*h - 1.))
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .bg(ink.opacity(0.025))
                     .child(
                         div()
@@ -658,7 +660,7 @@ impl RenderOnce for RepoMap {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .bg(card_bg)
                     .border_1()
                     .border_color(colors[n].opacity(0.5))
@@ -719,7 +721,7 @@ impl RenderOnce for RepoMap {
                 .relative()
                 .w_full()
                 .h(px(height))
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .focus_visible(|this| this.bg(ink.opacity(0.02)))
                 .on_key_down(move |event: &KeyDownEvent, _, cx| {
                     let key = event.keystroke.key.as_str();
@@ -764,7 +766,7 @@ impl RenderOnce for RepoMap {
                     .gap_1p5()
                     .h(px(24.))
                     .px_1p5()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .border_1()
                     .border_color(if pressed {
                         colors[n]
@@ -831,7 +833,7 @@ impl RenderOnce for RepoMap {
                 rows.push(
                     h_flex()
                         .gap_1p5()
-                        .child(div().size(px(8.)).rounded_full().bg(colors[*n]))
+                        .child(div().size(px(8.)).rounded_full_style(cx).bg(colors[*n]))
                         .child(
                             div()
                                 .text_caption()
@@ -856,7 +858,7 @@ impl RenderOnce for RepoMap {
                         .child(
                             div()
                                 .size(px(8.))
-                                .rounded(px(2.))
+                                .rounded(corner::xs(cx))
                                 .bg(n.map_or(quiet, |n| colors[n])),
                         )
                         .child(
@@ -883,7 +885,7 @@ impl RenderOnce for RepoMap {
             v_flex()
                 .gap_1()
                 .p_3()
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(ink.opacity(0.04))
                 .child(
                     h_flex()
@@ -945,7 +947,7 @@ impl RenderOnce for RepoMap {
                 h_flex()
                     .gap_1()
                     .px_1p5()
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .bg(theme.muted)
                     .text_body()
                     .text_color(quiet)
@@ -981,7 +983,7 @@ impl RenderOnce for RepoMap {
                 div()
                     .w_full()
                     .p(px(5.))
-                    .rounded(px(12.))
+                    .rounded(corner::xl(cx))
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.background)

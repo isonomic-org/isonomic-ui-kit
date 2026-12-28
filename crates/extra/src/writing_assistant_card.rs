@@ -20,6 +20,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -699,7 +700,7 @@ impl Render for WritingAssistantCard {
                 .left(relative(left))
                 .bottom(px(bottom))
                 .size(px(size))
-                .rounded_full()
+                .rounded_full_style(cx)
                 .shadow(vec![BoxShadow {
                     color,
                     offset: point(px(0.), px(0.)),
@@ -788,13 +789,19 @@ impl Render for WritingAssistantCard {
                     .gap_1p5()
                     .text_color(quiet)
                     .child(
-                        div().size(px(6.)).rounded_full().bg(accent).with_animation(
-                            "assistant-thinking",
-                            Animation::new(Duration::from_millis(900))
-                                .repeat()
-                                .with_easing(ease_in_out),
-                            |this, delta| this.opacity(0.3 + 0.7 * (1. - (delta * 2. - 1.).abs())),
-                        ),
+                        div()
+                            .size(px(6.))
+                            .rounded_full_style(cx)
+                            .bg(accent)
+                            .with_animation(
+                                "assistant-thinking",
+                                Animation::new(Duration::from_millis(900))
+                                    .repeat()
+                                    .with_easing(ease_in_out),
+                                |this, delta| {
+                                    this.opacity(0.3 + 0.7 * (1. - (delta * 2. - 1.).abs()))
+                                },
+                            ),
                     )
                     .child("Writing\u{2026}")
                     .into_any_element(),
@@ -820,7 +827,7 @@ impl Render for WritingAssistantCard {
             div()
                 .w(px(2.))
                 .h(px(10.))
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(listen)
                 .with_animation(
                     ("assistant-bar", bar),
@@ -1027,7 +1034,7 @@ impl Render for WritingAssistantCard {
                                         .ml(px(-7.))
                                         .mt(px(-7.))
                                         .size(px(14.))
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .bg(accent)
                                         .border_2()
                                         .border_color(fill),

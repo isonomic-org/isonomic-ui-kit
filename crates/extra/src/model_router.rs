@@ -24,7 +24,9 @@ use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::motion::transition;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::rolling_number::RollingNumber;
 use isonomic_ui::component::spinner::Spinner;
@@ -543,13 +545,13 @@ impl ModelRouter {
                         .h(px(24.))
                         .px(px(8.))
                         .gap(px(6.))
-                        .rounded(px(6.))
+                        .rounded(corner::md(cx))
                         .bg(look::ink::wash(cx))
                         .child(
                             div()
                                 .size(px(6.))
                                 .flex_none()
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .bg(cx.theme().success),
                         )
                         .child(
@@ -682,7 +684,7 @@ impl ModelRouter {
                     .px(px(10.))
                     .flex()
                     .items_center()
-                    .rounded(px(7.))
+                    .rounded(corner::md(cx))
                     .text_body()
                     .when(on, |this| {
                         this.bg(on_fill)
@@ -843,7 +845,7 @@ impl ModelRouter {
                     .role(Role::Row)
                     .aria_label(spoken_route(m, share))
                     .h(px(32.))
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .opacity(self.fade(ix))
                     .on_hover(
                         cx.listener(move |this, on: &bool, _, cx| this.set_hovered(ix, *on, cx)),
@@ -873,12 +875,12 @@ impl ModelRouter {
                                 div()
                                     .w(px(22.))
                                     .h(px(3.))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(look::ink::wash_strong(cx))
                                     .child(
                                         div()
                                             .h_full()
-                                            .rounded_full()
+                                            .rounded_full_style(cx)
                                             .w(isonomic_ui::relative(share.clamp(0., 1.)))
                                             .bg(color),
                                     ),
@@ -988,7 +990,7 @@ impl ModelRouter {
                 .min_h(px(40.))
                 .px(px(10.))
                 .gap(px(8.))
-                .rounded(px(10.))
+                .rounded(corner::container(cx))
                 .bg(look::ink::wash(cx))
                 .child(
                     Switch::new(self.key("fallback-switch"))
@@ -1059,7 +1061,7 @@ impl ModelRouter {
             _ => div()
                 .size(px(6.))
                 .flex_none()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(if standing == Standing::Live {
                     theme.success
                 } else {
@@ -1201,7 +1203,7 @@ impl Render for ModelRouter {
             .px(px(18.))
             .pb(px(14.))
             .gap(px(14.))
-            .rounded(px(14.))
+            .rounded(cx.theme().radius_2xl())
             .bg(Self::card_fill(cx))
             .shadow(look::surface::resting(cx))
             .child(ruler)

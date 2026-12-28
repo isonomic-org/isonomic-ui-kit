@@ -23,6 +23,7 @@ use std::time::Duration;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Presence, Transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::shimmer::ShimmerText;
 use isonomic_ui::component::spinner::Spinner;
 use isonomic_ui::component::{
@@ -602,7 +603,7 @@ fn card(cx: &App) -> isonomic_ui::Div {
     div()
         .relative()
         .min_w_0()
-        .rounded(px(12.))
+        .rounded(corner::xl(cx))
         .bg(cx.theme().background)
         .shadow(look::surface::resting(cx))
         .hover(move |s| s.shadow(hover))
@@ -662,7 +663,7 @@ fn tag(state: ToolState, cx: &App) -> impl IntoElement {
     div()
         .flex_none()
         .px(px(6.))
-        .rounded(px(5.))
+        .rounded(corner::sm(cx))
         .bg(bg)
         .text_color(fg)
         .text_size(px(11.))
@@ -803,9 +804,9 @@ impl AgentWorkbench {
                 well(cx)
                     .py(px(8.))
                     .px(px(10.))
-                    .rounded_tl(px(4.))
-                    .rounded_tr(px(10.))
-                    .rounded_b(px(10.))
+                    .rounded_tl(corner::sm(cx))
+                    .rounded_tr(corner::container(cx))
+                    .rounded_b(corner::container(cx))
                     .child(
                         div()
                             .text_body()
@@ -867,7 +868,7 @@ impl AgentWorkbench {
             .flex_none()
             .h(px(22.))
             .px(px(8.))
-            .rounded(px(6.))
+            .rounded(corner::md(cx))
             .text_size(px(12.))
             .font_weight(FontWeight::MEDIUM)
             .map(|this| match state {
@@ -981,7 +982,7 @@ impl AgentWorkbench {
                     .h(px(24. * ROWS as f32 + 12.))
                     .py(px(6.))
                     .px(px(10.))
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .overflow_hidden()
                     .text_body()
                     .children(rows),
@@ -1010,7 +1011,7 @@ impl AgentWorkbench {
                 .h(px(28.))
                 .px(px(4.))
                 .gap(px(8.))
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .min_w_0()
                 .hover(move |s| s.bg(fill))
                 .when(open, |this| this.bg(fill))
@@ -1321,7 +1322,7 @@ impl AgentWorkbench {
             .opacity(p)
             .gap(px(10.))
             .p(px(12.))
-            .rounded(px(12.))
+            .rounded(corner::xl(cx))
             .bg(theme.popover)
             .text_color(theme.popover_foreground)
             .shadow(look::surface::floating(cx))
@@ -1343,7 +1344,7 @@ impl AgentWorkbench {
                         .flex_col()
                         .py(px(4.))
                         .px(px(10.))
-                        .rounded(px(8.))
+                        .rounded(corner::lg(cx))
                         .text_size(px(12.))
                         .line_height(px(24.))
                         .children(details.into_iter().map(|(label, value)| {

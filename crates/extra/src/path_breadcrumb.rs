@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use crate::common::KeyStopExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -166,7 +167,7 @@ impl RenderOnce for PathBreadcrumb {
                             .min_w_0()
                             .max_w(px(if current { 260. } else { 180. }))
                             .px_1()
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .when(current, |this| this.text_color(ink).font_medium())
                             .when(!current, |this| {
                                 this.text_color(look::mix(quiet, ink, fade))

@@ -17,6 +17,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -309,7 +310,7 @@ impl RenderOnce for ContextTreemap {
                             .py_1p5()
                             .border_1()
                             .border_color(color.opacity(if is_selected { 0.7 } else { 0.3 }))
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .bg(fill.blend(color.opacity(if is_selected {
                                 0.18
                             } else {
@@ -379,7 +380,7 @@ impl RenderOnce for ContextTreemap {
                 ))
                 .px_2()
                 .py_0p5()
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .cursor_pointer()
                 .key_stop(cx)
                 .role(Role::Tab)
@@ -452,7 +453,7 @@ impl RenderOnce for ContextTreemap {
                     .child(
                         div()
                             .px_1()
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .bg(chip)
                             .text_caption()
                             .font_medium()
@@ -491,11 +492,11 @@ impl RenderOnce for ContextTreemap {
                     .gap_2()
                     .flex_wrap()
                     .child(
-                        div().size(px(14.)).rounded(px(3.)).bg(blue).child(
+                        div().size(px(14.)).rounded(corner::xs(cx)).bg(blue).child(
                             div()
                                 .ml(px(7.))
                                 .h_full()
-                                .rounded_r(px(3.))
+                                .rounded_r(corner::xs(cx))
                                 .bg(blue.opacity(0.5)),
                         ),
                     )
@@ -520,7 +521,7 @@ impl RenderOnce for ContextTreemap {
                     .child(
                         div()
                             .px_1p5()
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .bg(chip)
                             .text_caption()
                             .font_medium()
@@ -548,7 +549,7 @@ impl RenderOnce for ContextTreemap {
                                 .flex_grow(free as f32)
                                 .h_full()
                                 .overflow_hidden()
-                                .rounded(px(6.))
+                                .rounded(corner::md(cx))
                                 .border_1()
                                 .border_dashed()
                                 .border_color(line)
@@ -615,7 +616,7 @@ impl RenderOnce for ContextTreemap {
                     .child(
                         h_flex()
                             .p_0p5()
-                            .rounded(px(7.))
+                            .rounded(corner::md(cx))
                             .bg(chip)
                             .child(toggle("Now", false))
                             .child(toggle("After compaction", true)),

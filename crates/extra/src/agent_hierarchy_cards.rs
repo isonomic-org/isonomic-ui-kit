@@ -11,6 +11,8 @@
 //! away. The owner keeps which branches are folded and which card is
 //! selected. A header can name the task, with how many are working.
 
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::spinner::Spinner;
 use std::rc::Rc;
 
@@ -319,7 +321,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
         AgentState::Idle => (
             div()
                 .size(px(4.))
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(paint.quiet)
                 .into_any_element(),
             "Idle",
@@ -331,7 +333,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
         .gap_1()
         .h(px(18.))
         .px_1p5()
-        .rounded(px(4.))
+        .rounded(corner::sm(cx))
         .bg(tint)
         .text_caption()
         .text_color(if idle { paint.quiet } else { tone_color })
@@ -362,12 +364,12 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
                 div()
                     .flex_1()
                     .h(px(3.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(paint.track)
                     .child(
                         div()
                             .h_full()
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(hue)
                             .w(isonomic_ui::relative(share.max(0.02))),
                     ),
@@ -390,7 +392,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
             .gap_0p5()
             .px_1()
             .h(px(18.))
-            .rounded(px(4.))
+            .rounded(corner::sm(cx))
             .text_caption()
             .text_color(paint.quiet)
             // Out of sight until the card is pointed at, picked or folded,
@@ -500,7 +502,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .border_1()
                         .border_color(paint.line)
                         .child(Icon::new(IconName::Bot).xsmall().text_color(hue)),
@@ -605,7 +607,7 @@ fn column(ctx: &Ctx, helpers: &[AgentNode], depth: usize, hue: Hsla, cx: &mut Ap
                         .border_l_1()
                         .border_b_1()
                         .border_color(wire)
-                        .rounded_bl(px(6.)),
+                        .rounded_bl(corner::md(cx)),
                 )
                 .child(branch(ctx, helper, depth + 1, hue, cx))
         }))
@@ -652,7 +654,7 @@ fn branch(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) ->
                                     .w(px(8.))
                                     .border_t_1()
                                     .border_l_1()
-                                    .rounded_tl(px(6.)),
+                                    .rounded_tl(corner::md(cx)),
                             )
                             .child(side(true))
                     } else if last {
@@ -662,7 +664,7 @@ fn branch(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) ->
                                     .w(px(8.))
                                     .border_t_1()
                                     .border_r_1()
-                                    .rounded_tr(px(6.)),
+                                    .rounded_tr(corner::md(cx)),
                             )
                             .child(side(false))
                     } else {

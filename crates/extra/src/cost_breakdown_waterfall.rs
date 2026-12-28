@@ -14,6 +14,8 @@ use std::time::Duration;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
     v_flex,
@@ -524,7 +526,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                                                 step.label
                                             ))
                                             .aria_expanded(is_open)
-                                            .rounded(px(4.))
+                                            .rounded(corner::sm(cx))
                                             .bg(crate::common::faded(line, fold_fade))
                                             .on_hover(fold_on_hover)
                                             .key_stop(cx)
@@ -553,7 +555,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                                     .justify_center()
                                     .size(px(20.))
                                     .mr_1()
-                                    .rounded(px(5.))
+                                    .rounded(corner::sm(cx))
                                     .border_1()
                                     .border_color(line)
                                     .bg(fill)
@@ -580,7 +582,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                                         .flex_none()
                                         .ml_1()
                                         .size(px(6.))
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .bg(Tone::Success.color(cx)),
                                 )
                             }),
@@ -607,7 +609,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                                     .left(relative(row.start as f32 / scale))
                                     .w(relative((row.value as f32 / scale).max(0.004)))
                                     .min_w(px(3.))
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .border_1()
                                     .border_color(accent.opacity(if heavy { 0.9 } else { 0.35 }))
                                     .bg(accent.opacity(if heavy {
@@ -633,7 +635,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                 ))
                 .px_2()
                 .py_0p5()
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .cursor_pointer()
                 .text_caption()
                 .when(active, |this| {
@@ -729,7 +731,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                     .child(
                         h_flex()
                             .p_0p5()
-                            .rounded(px(7.))
+                            .rounded(corner::md(cx))
                             .bg(chip)
                             .id(ElementId::NamedChild(
                                 self.id.clone().into(),
@@ -747,11 +749,11 @@ impl RenderOnce for CostBreakdownWaterfall {
                                 .gap_1p5()
                                 .h(px(22.))
                                 .px_2()
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .bg(live.opacity(0.12))
                                 .text_badge()
                                 .text_color(live)
-                                .child(div().size(px(6.)).rounded_full().bg(live))
+                                .child(div().size(px(6.)).rounded_full_style(cx).bg(live))
                                 .child("Live"),
                         )
                     }),

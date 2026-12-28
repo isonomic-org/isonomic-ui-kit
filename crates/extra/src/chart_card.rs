@@ -18,6 +18,8 @@ use std::{
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -734,7 +736,7 @@ impl RenderOnce for ChartCard {
                     .pressable(true)
                     .h(px(28.))
                     .px(px(10.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .when(shown, |this| this.bg(look::ink::wash_strong(cx)))
                     .when(!shown, |this| this.opacity(0.6))
                     .accessibility_label(format!(
@@ -749,7 +751,7 @@ impl RenderOnce for ChartCard {
                                 div()
                                     .flex_none()
                                     .size(px(10.))
-                                    .rounded(px(3.))
+                                    .rounded(corner::xs(cx))
                                     .when(shown, |this| this.bg(color))
                                     .when(!shown, |this| this.border(px(1.5)).border_color(color)),
                             )
@@ -831,7 +833,7 @@ impl RenderOnce for ChartCard {
                             .test_support()
                             .w_full()
                             .h(self.height)
-                            .rounded(px(16.))
+                            .rounded(corner::xxl(cx))
                             .role(Role::Group)
                             .aria_label(spoken)
                             .tab_index(0)
@@ -853,7 +855,7 @@ impl RenderOnce for ChartCard {
                             .child(if writing {
                                 Skeleton::new()
                                     .size_full()
-                                    .rounded(px(16.))
+                                    .rounded(corner::xxl(cx))
                                     .into_any_element()
                             } else {
                                 chart

@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -519,6 +520,9 @@ impl StreamedAnswer {
 
 impl Render for StreamedAnswer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let corner_xs = corner::xs(cx);
+        let corner_sm = corner::sm(cx);
+        let corner_full = corner::full(cx);
         let card_fades: Vec<f32> = (0..self.sources.len())
             .map(|ix| {
                 look::hover_fade(
@@ -559,7 +563,7 @@ impl Render for StreamedAnswer {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(3.))
+                .rounded(corner_xs)
                 .bg(palette[ix % palette.len()])
                 .text_color(isonomic_ui::white())
                 .text_size(px(size * 0.62))
@@ -823,7 +827,7 @@ impl Render for StreamedAnswer {
                                     div()
                                         .id(("answer-cite", this_chip))
                                         .px_1p5()
-                                        .rounded(px(4.))
+                                        .rounded(corner_sm)
                                         .text_caption()
                                         .line_height(relative(1.5))
                                         .bg(if lit { accent.opacity(0.16) } else { chip })
@@ -873,7 +877,7 @@ impl Render for StreamedAnswer {
                                 div()
                                     .ml_1()
                                     .size(px(7.))
-                                    .rounded_full()
+                                    .rounded(corner_full)
                                     .bg(accent)
                                     .with_animation(
                                         "answer-cursor",
@@ -908,7 +912,7 @@ impl Render for StreamedAnswer {
                                     div()
                                         .mt(px(8.))
                                         .size(px(4.))
-                                        .rounded_full()
+                                        .rounded(corner_full)
                                         .bg(quiet)
                                         .flex_none(),
                                 )

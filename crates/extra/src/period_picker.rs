@@ -11,6 +11,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -347,14 +348,14 @@ impl RenderOnce for PeriodPicker {
                         .when(edge, |this| {
                             this.bg(accent)
                                 .text_color(fill)
-                                .rounded(px(8.))
+                                .rounded(corner::lg(cx))
                                 .font_medium()
                         })
                         .when(is_today && !edge, |this| {
-                            this.border_1().border_color(accent).rounded(px(8.))
+                            this.border_1().border_color(accent).rounded(corner::lg(cx))
                         })
                         .when(!inside, |this| {
-                            this.rounded(px(8.))
+                            this.rounded(corner::lg(cx))
                                 .bg(crate::common::faded(chip, cell_fade))
                         })
                         .role(Role::GridCell)

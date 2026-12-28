@@ -16,6 +16,7 @@ use std::{cell::Cell, f32::consts::TAU, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     ThemeStyled as _,
@@ -699,7 +700,7 @@ impl RenderOnce for StageStopwatch {
                             div()
                                 .max_w(relative(0.5))
                                 .px_1()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(surface)
                                 .truncate()
                                 .text_caption()
@@ -720,7 +721,7 @@ impl RenderOnce for StageStopwatch {
                                 .v_flex()
                                 .items_center()
                                 .px_2()
-                                .rounded(px(6.))
+                                .rounded(corner::md(cx))
                                 .bg(surface)
                                 .child(
                                     div()
@@ -819,125 +820,128 @@ impl RenderOnce for StageStopwatch {
             .child(hand_layer)
             .child(readout);
 
-        let splits = Table::new()
-            .small()
-            .accessibility_label(format!("{} splits", self.title))
-            .child(
-                TableHeader::new().child(
-                    TableRow::new()
-                        .child(TableHead::new().flex_1().min_w_0().child("Stage"))
-                        .child(
-                            TableHead::new()
-                                .w(px(72.))
-                                .min_w_0()
-                                .text_right()
-                                .child("Split"),
-                        )
-                        .child(
-                            TableHead::new()
-                                .w(px(72.))
-                                .min_w_0()
-                                .text_right()
-                                .child("Last"),
-                        )
-                        .child(
-                            TableHead::new()
-                                .w(px(72.))
-                                .min_w_0()
-                                .text_right()
-                                .child("Change"),
-                        ),
-                ),
-            )
-            .child(
-                TableBody::new().children(self.stages.iter().enumerate().map(|(ix, stage)| {
-                    let is_current = current == Some(ix) && !self.elapsed.is_zero();
-                    let (split, split_color) = match stage.split {
-                        Some(split) => (format_clock(split), ink),
-                        None if is_current => (format_clock(used), quiet),
-                        None => ("\u{2014}".to_string(), quiet),
-                    };
-                    let change = match (stage.split, stage.previous) {
-                        (Some(split), Some(previous)) => {
-                            Some(split.as_millis() as i64 - previous.as_millis() as i64)
-                        }
-                        (None, Some(previous)) if is_current && used > previous => {
-                            Some((used - previous).as_millis() as i64)
-                        }
-                        _ => None,
-                    };
-                    let change_color = match change {
-                        Some(ms) if ms > 50 => lost,
-                        Some(ms) if ms < -50 => gained,
-                        _ => quiet,
-                    };
-                    let marker = match stage.split {
-                        Some(_) => fill,
-                        None if is_current => {
-                            if change.is_some() {
-                                over
-                            } else {
-                                fill.opacity(0.5)
-                            }
-                        }
-                        None => ink.opacity(0.15),
-                    };
-                    let figure = |text: String, color: Hsla| {
-                        div()
-                            .font_family(mono.clone())
-                            .text_caption()
-                            .text_color(color)
-                            .child(text)
-                    };
-                    TableRow::new()
-                        .id(("stage", ix))
-                        .when(picked == Some(ix), |this| this.bg(picked_fill))
-                        .child(
-                            TableCell::new().flex_1().min_w_0().child(
-                                h_flex()
+        let splits =
+            Table::new()
+                .small()
+                .accessibility_label(format!("{} splits", self.title))
+                .child(
+                    TableHeader::new().child(
+                        TableRow::new()
+                            .child(TableHead::new().flex_1().min_w_0().child("Stage"))
+                            .child(
+                                TableHead::new()
+                                    .w(px(72.))
                                     .min_w_0()
-                                    .gap_2()
-                                    .child(div().flex_none().size(px(8.)).rounded_full().bg(marker))
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_caption()
-                                            .when(is_current, |this| this.font_medium())
-                                            .child(stage.name.clone()),
-                                    ),
+                                    .text_right()
+                                    .child("Split"),
+                            )
+                            .child(
+                                TableHead::new()
+                                    .w(px(72.))
+                                    .min_w_0()
+                                    .text_right()
+                                    .child("Last"),
+                            )
+                            .child(
+                                TableHead::new()
+                                    .w(px(72.))
+                                    .min_w_0()
+                                    .text_right()
+                                    .child("Change"),
                             ),
-                        )
-                        .child(
-                            TableCell::new()
-                                .w(px(72.))
-                                .min_w_0()
-                                .text_right()
-                                .child(figure(split, split_color)),
-                        )
-                        .child(
-                            TableCell::new()
-                                .w(px(72.))
-                                .min_w_0()
-                                .text_right()
-                                .child(figure(
-                                    stage
-                                        .previous
-                                        .map_or_else(|| "\u{2014}".to_string(), format_clock),
-                                    quiet,
-                                )),
-                        )
-                        .child(
-                            TableCell::new()
-                                .w(px(72.))
-                                .min_w_0()
-                                .text_right()
-                                .child(figure(
+                    ),
+                )
+                .child(
+                    TableBody::new().children(self.stages.iter().enumerate().map(|(ix, stage)| {
+                        let is_current = current == Some(ix) && !self.elapsed.is_zero();
+                        let (split, split_color) = match stage.split {
+                            Some(split) => (format_clock(split), ink),
+                            None if is_current => (format_clock(used), quiet),
+                            None => ("\u{2014}".to_string(), quiet),
+                        };
+                        let change = match (stage.split, stage.previous) {
+                            (Some(split), Some(previous)) => {
+                                Some(split.as_millis() as i64 - previous.as_millis() as i64)
+                            }
+                            (None, Some(previous)) if is_current && used > previous => {
+                                Some((used - previous).as_millis() as i64)
+                            }
+                            _ => None,
+                        };
+                        let change_color = match change {
+                            Some(ms) if ms > 50 => lost,
+                            Some(ms) if ms < -50 => gained,
+                            _ => quiet,
+                        };
+                        let marker = match stage.split {
+                            Some(_) => fill,
+                            None if is_current => {
+                                if change.is_some() {
+                                    over
+                                } else {
+                                    fill.opacity(0.5)
+                                }
+                            }
+                            None => ink.opacity(0.15),
+                        };
+                        let figure = |text: String, color: Hsla| {
+                            div()
+                                .font_family(mono.clone())
+                                .text_caption()
+                                .text_color(color)
+                                .child(text)
+                        };
+                        TableRow::new()
+                            .id(("stage", ix))
+                            .when(picked == Some(ix), |this| this.bg(picked_fill))
+                            .child(
+                                TableCell::new().flex_1().min_w_0().child(
+                                    h_flex()
+                                        .min_w_0()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .size(px(8.))
+                                                .rounded_full_style(cx)
+                                                .bg(marker),
+                                        )
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .text_caption()
+                                                .when(is_current, |this| this.font_medium())
+                                                .child(stage.name.clone()),
+                                        ),
+                                ),
+                            )
+                            .child(
+                                TableCell::new()
+                                    .w(px(72.))
+                                    .min_w_0()
+                                    .text_right()
+                                    .child(figure(split, split_color)),
+                            )
+                            .child(
+                                TableCell::new()
+                                    .w(px(72.))
+                                    .min_w_0()
+                                    .text_right()
+                                    .child(figure(
+                                        stage
+                                            .previous
+                                            .map_or_else(|| "\u{2014}".to_string(), format_clock),
+                                        quiet,
+                                    )),
+                            )
+                            .child(TableCell::new().w(px(72.)).min_w_0().text_right().child(
+                                figure(
                                     change.map_or_else(|| "\u{2014}".to_string(), format_delta),
                                     change_color,
-                                )),
-                        )
-                })),
-            );
+                                ),
+                            ))
+                    })),
+                );
 
         let (start_label, start_icon) = match status {
             StopwatchStatus::Running => ("Stop", CatalogIcon::PauseFilled),

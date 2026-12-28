@@ -23,6 +23,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -524,7 +525,7 @@ impl Ctx<'_> {
             .flex_col()
             .gap_2()
             .p_2p5()
-            .rounded(px(10.))
+            .rounded(corner::container(cx))
             .border_1()
             .border_color(if is_selected {
                 paint.accent
@@ -556,7 +557,7 @@ impl Ctx<'_> {
                             .items_center()
                             .justify_center()
                             .size(px(26.))
-                            .rounded(px(7.))
+                            .rounded(corner::md(cx))
                             .map(|this| {
                                 if step.kind == FlowStepKind::Trigger {
                                     // The trigger's mark is a solid ink tile.
@@ -598,7 +599,7 @@ impl Ctx<'_> {
                         div()
                             .flex_none()
                             .px_1p5()
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .bg(paint.chip)
                             .text_caption()
                             .line_height(px(18.))
@@ -617,7 +618,7 @@ impl Ctx<'_> {
                 div()
                     .px_1p5()
                     .py_0p5()
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .bg(paint.chip)
                     .text_caption()
                     .text_color(color)
@@ -632,13 +633,13 @@ impl Ctx<'_> {
                         div()
                             .flex_1()
                             .h(px(3.))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(paint.chip)
                             .child(
                                 div()
                                     .h_full()
                                     .w(relative(meter))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(meter_color),
                             ),
                     )
@@ -691,7 +692,7 @@ impl Ctx<'_> {
                             .child(
                                 div()
                                     .px_2()
-                                    .rounded(px(5.))
+                                    .rounded(corner::sm(cx))
                                     .bg(if yes {
                                         paint.success.opacity(0.14)
                                     } else {

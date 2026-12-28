@@ -12,6 +12,8 @@ use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
@@ -179,7 +181,7 @@ impl RenderOnce for ContrastColorPicker {
                 })
                 .relative()
                 .size(px(size))
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .bg(color)
                 .border_1()
                 .border_color(line)
@@ -221,7 +223,7 @@ impl RenderOnce for ContrastColorPicker {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
+                        .rounded_full_style(cx)
                         .bg(fill)
                         .border_1()
                         .border_color(line)

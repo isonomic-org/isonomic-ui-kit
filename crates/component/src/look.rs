@@ -489,6 +489,96 @@ pub mod surface {
     }
 }
 
+/// Corner radii. One scale, derived from [`crate::Theme::radius`], so an app
+/// that changes its radius rounds every part in step, and one that squares
+/// its corners squares them all.
+///
+/// | Step | Of `radius` | Default |
+/// |---|---|---|
+/// | [`hair`] | 1/6 | 1px |
+/// | [`xs`] | 1/3 | 2px |
+/// | [`sm`] | 2/3 | 4px |
+/// | [`md`] | 1 | 6px |
+/// | [`lg`] | 4/3 | 8px |
+/// | [`xl`] | 2 | 12px |
+/// | [`xxl`] | 8/3 | 16px |
+/// | [`full`] | a circle or a pill | |
+/// | [`container`] | [`crate::Theme::radius_lg`], or 0 | 10px |
+///
+/// Containers (cards, popovers, panels) take [`container`]: the theme's own
+/// large radius, which a theme sets on its own and so does not scale with
+/// `radius`, but which is squared with the rest when `radius` is 0. The larger
+/// surface tiers are [`crate::Theme::radius_2xl`] and up. A corner that must
+/// match a size, such as half a bar's height, is computed from that size
+/// instead.
+///
+/// These steps are not the theme's `RadiusTokens`, which share some names:
+/// the token `sm` is half the radius (3px) and the token `lg` is
+/// `radius_lg` (10px), where [`sm`] here is 4px and [`lg`] 8px. The tokens
+/// describe a theme file; this scale is for drawing parts. The token `lg`'s
+/// counterpart here is [`container`].
+pub mod corner {
+    use gpui::{App, Pixels};
+
+    use crate::ActiveTheme as _;
+
+    fn base(cx: &App) -> Pixels {
+        cx.theme().radius
+    }
+
+    /// The corner of a tick, a meter segment or a tiny dot: 1px.
+    pub fn hair(cx: &App) -> Pixels {
+        base(cx) / 6.
+    }
+
+    /// A small mark, a thin bar, a swatch: 2px.
+    pub fn xs(cx: &App) -> Pixels {
+        base(cx) / 3.
+    }
+
+    /// A chip, a tag, a cell, a compact control: 4px.
+    pub fn sm(cx: &App) -> Pixels {
+        base(cx) * 2. / 3.
+    }
+
+    /// A control: the theme radius itself, 6px.
+    pub fn md(cx: &App) -> Pixels {
+        base(cx)
+    }
+
+    /// A row, a tile, a small card: 8px.
+    pub fn lg(cx: &App) -> Pixels {
+        base(cx) * 4. / 3.
+    }
+
+    /// A card or a panel: 12px.
+    pub fn xl(cx: &App) -> Pixels {
+        base(cx) * 2.
+    }
+
+    /// A large card or a sheet: 16px.
+    pub fn xxl(cx: &App) -> Pixels {
+        base(cx) * 8. / 3.
+    }
+
+    /// A container: a card, a popover, a panel. The theme's
+    /// [`crate::Theme::radius_lg`] (10px by default), or square when the
+    /// theme's radius is 0.
+    pub fn container(cx: &App) -> Pixels {
+        if base(cx) == gpui::px(0.) {
+            gpui::px(0.)
+        } else {
+            cx.theme().radius_lg
+        }
+    }
+
+    /// As round as the shape allows: a circle or a pill. Square when the
+    /// theme is. See [`crate::Theme::radius_full`].
+    pub fn full(cx: &App) -> Pixels {
+        cx.theme().radius_full()
+    }
+}
+
 /// Eases `id`'s hover from 0 (at rest) to 1 (under the pointer) over the
 /// theme's fast duration, so fills, rings and ink fade instead of snapping.
 ///
@@ -867,6 +957,43 @@ mod tests {
             assert_eq!(ink::tray(cx), gpui::hsla(0., 0., 0., 0.02));
             crate::Theme::change(crate::ThemeMode::Dark, None, cx);
             assert_eq!(ink::tray(cx), gpui::hsla(0., 0., 1., 0.03));
+        });
+    }
+
+    #[gpui::test]
+    fn corners_follow_the_theme_radius(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            let steps = |cx: &App| {
+                [
+                    corner::hair(cx),
+                    corner::xs(cx),
+                    corner::sm(cx),
+                    corner::md(cx),
+                    corner::lg(cx),
+                    corner::xl(cx),
+                    corner::xxl(cx),
+                ]
+            };
+            assert_eq!(cx.theme().radius, px(6.));
+            assert_eq!(corner::container(cx), cx.theme().radius_lg);
+            assert_eq!(
+                steps(cx),
+                [1., 2., 4., 6., 8., 12., 16.].map(px),
+                "the default theme keeps the common corners exact"
+            );
+
+            crate::Theme::global_mut(cx).radius = px(9.);
+            assert_eq!(steps(cx), [1.5, 3., 6., 9., 12., 18., 24.].map(px));
+
+            crate::Theme::global_mut(cx).radius = px(0.);
+            assert!(steps(cx).iter().all(|r| *r == px(0.)));
+            assert_eq!(corner::full(cx), px(0.), "a square theme squares pills too");
+            assert_eq!(
+                corner::container(cx),
+                px(0.),
+                "a square theme squares containers too"
+            );
         });
     }
 }

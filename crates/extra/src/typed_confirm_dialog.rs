@@ -9,6 +9,7 @@
 //! owner shows and hides it.
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -137,7 +138,7 @@ impl Render for TypedConfirmDialog {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(danger.opacity(0.12))
                             .child(
                                 Icon::new(IconName::TriangleAlert)
@@ -166,7 +167,7 @@ impl Render for TypedConfirmDialog {
                                         .mt(px(7.))
                                         .size(px(4.))
                                         .flex_none()
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .bg(quiet),
                                 )
                                 .child(div().line_height(relative(1.4)).child(c.clone()))

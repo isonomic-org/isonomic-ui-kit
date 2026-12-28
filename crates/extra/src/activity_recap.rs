@@ -15,6 +15,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -330,7 +331,7 @@ impl RenderOnce for ActivityRecap {
                                 .children(self.span.clone().map(|span| {
                                     div()
                                         .px_1p5()
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .bg(chip)
                                         .text_caption()
                                         .text_color(ink)
@@ -482,7 +483,7 @@ impl RenderOnce for ActivityRecap {
                         ))
                         .relative()
                         .h(px(96.))
-                        .rounded(px(4.))
+                        .rounded(corner::sm(cx))
                         .when(ring, |this| this.focus_ring_style(window, cx))
                         .on_key_down(move |event, window, cx| {
                             if !key_focus.is_focused(window) {
@@ -539,7 +540,7 @@ impl RenderOnce for ActivityRecap {
                         .child(
                             div()
                                 .px_1p5()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(fill_color)
                                 .text_caption()
                                 .child(items.len().to_string()),
@@ -635,7 +636,7 @@ impl RenderOnce for ActivityRecap {
                                     div()
                                         .flex_none()
                                         .px_1()
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .bg(chip)
                                         .child(n.to_string())
                                 }))
@@ -653,7 +654,7 @@ impl RenderOnce for ActivityRecap {
                                     this.child(
                                         div()
                                             .px_1p5()
-                                            .rounded(px(4.))
+                                            .rounded(corner::sm(cx))
                                             .bg(success.opacity(0.12))
                                             .text_caption()
                                             .text_color(success)

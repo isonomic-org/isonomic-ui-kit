@@ -14,6 +14,7 @@
 use std::collections::HashSet;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, look, press_fills,
     v_flex,
@@ -343,7 +344,7 @@ impl Render for FolderTree {
                 .h(px(28.))
                 .pl_1()
                 .pr_2()
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .text_body_large()
                 .text_color(ink)
                 .cursor_pointer()
@@ -466,7 +467,7 @@ impl Render for FolderTree {
             // Until a row is picked the ring is the tree's own.
             .when(self.picked.is_none(), |this| {
                 let ring = focus_ring_shadow(true, cx);
-                this.rounded(px(6.))
+                this.rounded(corner::md(cx))
                     .focus_visible(move |style| style.shadow(vec![ring]))
             })
             .gap_px()

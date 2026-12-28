@@ -11,6 +11,7 @@ use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::Button, h_flex, v_flex,
@@ -420,6 +421,10 @@ struct Ui {
 
 impl RenderOnce for CriticalPath {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_sm = corner::sm(cx);
+        let corner_lg = corner::lg(cx);
+        let corner_full = corner::full(cx);
+        let corner_container = corner::container(cx);
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let spans = Rc::new(self.spans.clone());
         let base: Vec<f64> = spans.iter().map(|span| span.duration.max(0.)).collect();
@@ -732,7 +737,7 @@ impl RenderOnce for CriticalPath {
                                         .left(isonomic_ui::relative(left))
                                         .w(isonomic_ui::relative(width * own))
                                         .min_w(px(3.))
-                                        .rounded(px(4.))
+                                        .rounded(corner_sm)
                                         .bg(fill)
                                         .border_1()
                                         .border_color(edge)
@@ -817,7 +822,7 @@ impl RenderOnce for CriticalPath {
                                 .top(px(-3.))
                                 .left(px(-2.25))
                                 .size(px(6.))
-                                .rounded_full()
+                                .rounded(corner_full)
                                 .bg(ink),
                         ),
                 )
@@ -898,7 +903,7 @@ impl RenderOnce for CriticalPath {
             v_flex()
                 .gap_1()
                 .p_3()
-                .rounded(px(10.))
+                .rounded(corner_container)
                 .bg(line)
                 .child(div().text_label().text_color(ink).child(span.name.clone()))
                 .child(div().text_caption().text_color(quiet).child(describe(ix)))
@@ -925,7 +930,7 @@ impl RenderOnce for CriticalPath {
                 })
                 .items_start()
                 .pr_4()
-                .rounded(px(8.))
+                .rounded(corner_lg)
                 .focus_visible(|this| this.bg(line))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();

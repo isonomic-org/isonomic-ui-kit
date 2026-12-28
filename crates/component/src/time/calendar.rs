@@ -8,6 +8,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use crate::ThemeStyled as _;
 use crate::{ActiveTheme, Icon, IconName, Sizable, Size, StyledExt as _, TextRole as _};
 
 use isonomic_ui_base::{Calendar as BaseCalendar, CalendarItemKind, LayoutDirection};
@@ -207,7 +208,7 @@ impl RenderOnce for Calendar {
                             .absolute()
                             .bottom(px(2.))
                             .size_1()
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(blue),
                     )
                 })

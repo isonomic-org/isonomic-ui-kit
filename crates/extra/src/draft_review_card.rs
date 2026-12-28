@@ -12,6 +12,7 @@ use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::key_hint::KeyHint;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     StyledExt as _,
@@ -458,7 +459,7 @@ impl Render for DraftReviewCard {
                                     .flex_none()
                                     .px_1p5()
                                     .py_0p5()
-                                    .rounded(px(6.))
+                                    .rounded(corner::md(cx))
                                     .bg(warning.opacity(0.14))
                                     .text_color(warning)
                                     .text_label()
@@ -669,7 +670,7 @@ impl Render for DraftReviewCard {
                 .px(px(8.))
                 .my(px(-4.))
                 .py(px(4.))
-                .rounded(px(8.))
+                .rounded(corner::lg(cx))
                 .cursor_text()
                 .text_size(px(15.))
                 .line_height(px(22.))
@@ -792,7 +793,7 @@ impl Render for DraftReviewCard {
                             .gap_1p5()
                             .px_1p5()
                             .py_0p5()
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .bg(if sending { chip } else { success.opacity(0.12) })
                             .text_color(if sending { quiet } else { success })
                             .text_label()

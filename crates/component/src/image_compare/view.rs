@@ -16,6 +16,7 @@ use isonomic_ui_base::{
 };
 use rust_i18n::t;
 
+use crate::ThemeStyled as _;
 use crate::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, look,
     overlay_caption::OverlayCaption,
@@ -435,7 +436,7 @@ fn line(position: f32, rtl: bool, cx: &App) -> gpui::Div {
                 .items_center()
                 .justify_center()
                 .size(KNOB)
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(fill)
                 .text_color(ink.opacity(0.7))
                 .shadow(look::surface::knob(cx))

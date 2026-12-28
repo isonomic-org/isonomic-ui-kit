@@ -8,6 +8,7 @@
 //! can be locked with a reason, such as a plan that doesn't include it.
 
 use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::component::look::corner;
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
@@ -18,7 +19,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    prelude::FluentBuilder as _,
 };
 
 /// What a screen reader hears for the row, such as "Email receipts, on".
@@ -146,7 +147,7 @@ impl RenderOnce for SettingToggleRow {
             .gap_1()
             .px_3()
             .py_2p5()
-            .rounded(px(6.))
+            .rounded(corner::md(cx))
             .relative()
             .role(Role::Group)
             .aria_label(spoken)

@@ -12,6 +12,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -565,13 +566,14 @@ impl Render for PromptTemplateLibrary {
                 palette[at % palette.len()]
             })
         };
+        let corner_sm = corner::sm(cx);
         let tag = |template: &PromptTemplate| {
             let tone = tone_of(template);
             template.category.clone().map(|category| {
                 div()
                     .flex_none()
                     .px_1p5()
-                    .rounded(px(4.))
+                    .rounded(corner_sm)
                     .bg(tone.opacity(0.13))
                     .text_color(tone)
                     .text_caption()
@@ -761,7 +763,7 @@ impl Render for PromptTemplateLibrary {
                                         .h(px(26.))
                                         .flex()
                                         .items_center()
-                                        .rounded(px(5.))
+                                        .rounded(corner::sm(cx))
                                         .bg(fill)
                                         .cursor_text()
                                         .press_tint_on(fill, cx)
@@ -818,7 +820,7 @@ impl Render for PromptTemplateLibrary {
                                 div()
                                     .w(px(7.))
                                     .h(px(5.))
-                                    .rounded(px(2.))
+                                    .rounded(corner::xs(cx))
                                     .bg(if dot < filled { accent } else { line })
                             })))
                             .child(

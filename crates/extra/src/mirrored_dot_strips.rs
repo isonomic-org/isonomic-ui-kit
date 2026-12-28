@@ -13,6 +13,7 @@ use std::{cell::Cell, f32::consts::TAU, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, rolling_number::group_thousands,
 };
@@ -550,7 +551,7 @@ impl RenderOnce for MirroredDotStrips {
                 .min_w(px(160.))
                 .px_3()
                 .py_2()
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(raised)
                 .shadow_md()
                 .text_caption()
@@ -623,7 +624,7 @@ impl RenderOnce for MirroredDotStrips {
                             .relative()
                             .w_full()
                             .h(px(height))
-                            .rounded(px(16.))
+                            .rounded(corner::xxl(cx))
                             .role(Role::Group)
                             .aria_label(spoken)
                             .tab_index(0)

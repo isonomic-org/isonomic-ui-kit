@@ -3,6 +3,7 @@
 
 use std::{rc::Rc, time::Duration};
 
+use crate::ThemeStyled as _;
 use crate::animation::{Lerp, ease_in_out_cubic};
 use crate::{
     ActiveTheme, Icon, IconName, Selectable, Sizable, Size, StyledExt, TextRole as _, h_flex,
@@ -1013,7 +1014,7 @@ impl RenderOnce for Tab {
                 .min_w(px(16.))
                 .px(px(5.))
                 .justify_center()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .bg(tab_style.fg.opacity(0.1))
                 .text_badge()
                 .child(format_tab_count(count))

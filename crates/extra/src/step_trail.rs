@@ -14,6 +14,7 @@
 //! steps a trail can list what it found, each with its sources, and the
 //! files it made.
 
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::spinner::Spinner;
 use std::{
     collections::HashMap,
@@ -437,6 +438,9 @@ fn fold_window(len: usize, running: Option<usize>) -> (usize, usize) {
 
 impl RenderOnce for StepTrail {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_sm = corner::sm(cx);
+        let corner_md = corner::md(cx);
+        let corner_full = corner::full(cx);
         let writing = self.writing;
         if writing {
             self.on_approve = None;
@@ -514,7 +518,7 @@ impl RenderOnce for StepTrail {
                         .flex_none()
                         .gap_1()
                         .px_1p5()
-                        .rounded(px(5.))
+                        .rounded(corner_sm)
                         .bg(chip)
                         .text_caption()
                         .text_color(quiet)
@@ -546,7 +550,7 @@ impl RenderOnce for StepTrail {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full();
+                    .rounded(corner_full);
                 match step.state {
                     // Flat: a solid check with a white tick.
                     TrailState::Done if flat => ring
@@ -567,12 +571,16 @@ impl RenderOnce for StepTrail {
                         .bg(danger)
                         .child(Icon::new(IconName::Close).xsmall().text_color(fill)),
                     TrailState::Declined => {
-                        ring.child(div().w(px(8.)).h(px(1.5)).rounded_full().bg(quiet))
+                        ring.child(div().w(px(8.)).h(px(1.5)).rounded(corner_full).bg(quiet))
                     }
-                    TrailState::Pending if step.gate => ring
-                        .border_1()
-                        .border_color(warning)
-                        .child(div().size(px(6.)).rounded_full().bg(warning.opacity(0.5))),
+                    TrailState::Pending if step.gate => {
+                        ring.border_1().border_color(warning).child(
+                            div()
+                                .size(px(6.))
+                                .rounded(corner_full)
+                                .bg(warning.opacity(0.5)),
+                        )
+                    }
                     TrailState::Pending => ring.border_1().border_color(line),
                 }
             };
@@ -770,7 +778,7 @@ impl RenderOnce for StepTrail {
                                     .child(
                                         div()
                                             .size(px(7.))
-                                            .rounded_full()
+                                            .rounded(corner_full)
                                             .border_1()
                                             .border_color(fill)
                                             .bg(dot),
@@ -924,7 +932,7 @@ impl RenderOnce for StepTrail {
                                 .h(px(20.))
                                 .gap_1()
                                 .px_1p5()
-                                .rounded(px(6.))
+                                .rounded(corner_md)
                                 .bg(if flat { fill } else { chip })
                                 .text_caption()
                                 .text_color(quiet)
@@ -960,7 +968,7 @@ impl RenderOnce for StepTrail {
                     .h(px(30.))
                     .gap_2()
                     .min_w_0()
-                    .rounded(px(6.))
+                    .rounded(corner_md)
                     .child(Icon::new(IconName::File).small().text_color(quiet))
                     .child(div().flex_1().min_w_0().truncate().child(file.name.clone()))
                     .children(file.detail.clone().map(|detail| {

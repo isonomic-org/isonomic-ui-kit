@@ -32,6 +32,7 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::Button, h_flex, v_flex,
@@ -615,6 +616,9 @@ const PLOT: f32 = 132.;
 
 impl RenderOnce for RateLimitScheduler {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_md = corner::md(cx);
+        let corner_sm = corner::sm(cx);
+        let corner_full = corner::full(cx);
         let id = self.id.clone();
         let child_id = |name: &str| ElementId::NamedChild(id.clone().into(), name.into());
         let chart_focus = window
@@ -660,7 +664,7 @@ impl RenderOnce for RateLimitScheduler {
             .gap_1()
             .h(px(26.))
             .px_2()
-            .rounded(px(6.))
+            .rounded(corner_md)
             .bg(if over { danger_tint } else { success_tint })
             .text_color(if over { danger } else { success })
             .child(if over {
@@ -848,7 +852,7 @@ impl RenderOnce for RateLimitScheduler {
                 div()
                     .px_1p5()
                     .py_0p5()
-                    .rounded(px(4.))
+                    .rounded(corner_sm)
                     .bg(fill_color)
                     .border_1()
                     .border_color(line)
@@ -911,7 +915,7 @@ impl RenderOnce for RateLimitScheduler {
                     .relative()
                     .flex_1()
                     .h(px(PLOT))
-                    .rounded(px(4.))
+                    .rounded(corner_sm)
                     .when(ring, |this| this.focus_ring_style(window, cx))
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         if !key_focus.is_focused(window) {
@@ -981,7 +985,7 @@ impl RenderOnce for RateLimitScheduler {
                 let dot = move |strong: bool| {
                     div()
                         .size(px(4.))
-                        .rounded_full()
+                        .rounded(corner_full)
                         .bg(color.opacity(if strong { 1. } else { 0.45 }))
                 };
                 let icon = v_flex()
@@ -992,7 +996,7 @@ impl RenderOnce for RateLimitScheduler {
                 h_flex()
                     .id(child_id(&format!("run-{}", run.id)))
                     .h(px(34.))
-                    .rounded(px(6.))
+                    .rounded(corner_md)
                     .cursor_pointer()
                     .map(|this| {
                         if on {
@@ -1077,7 +1081,7 @@ impl RenderOnce for RateLimitScheduler {
                                 .bottom_0()
                                 .left(relative(bar_left))
                                 .w(relative(bar_width))
-                                .rounded(px(4.))
+                                .rounded(corner_sm)
                                 .border_1()
                                 .border_color(if running { line } else { color.opacity(0.45) })
                                 .bg(if running {
@@ -1134,7 +1138,7 @@ impl RenderOnce for RateLimitScheduler {
                 .gap_2()
                 .h(px(30.))
                 .px_2()
-                .rounded(px(6.))
+                .rounded(corner_md)
                 .cursor_pointer()
                 .press_tint(cx)
                 .key_stop(cx)

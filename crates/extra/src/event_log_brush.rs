@@ -21,6 +21,8 @@ use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _, Toggle, ToggleGroup},
@@ -914,7 +916,7 @@ impl Render for EventLogBrush {
                     .flex_none()
                     .gap_3()
                     .px_3()
-                    .rounded(px(16.))
+                    .rounded(corner::xxl(cx))
                     .bg(look::mix(wash.opacity(0.), wash, lit))
                     .when(is_picked, |this| {
                         this.bg(picked_fill)
@@ -959,7 +961,7 @@ impl Render for EventLogBrush {
                             .child(
                                 div()
                                     .size(px(6.))
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .bg(level_color(event.level, cx)),
                             )
                             .child(event.level.name()),
@@ -1058,12 +1060,12 @@ impl Render for EventLogBrush {
                                         .flex_1()
                                         .min_w(px(40.))
                                         .h(px(4.))
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .bg(hairline)
                                         .child(
                                             div()
                                                 .h_full()
-                                                .rounded_full()
+                                                .rounded_full_style(cx)
                                                 .w(relative((attempt.duration_ms / longest) as f32))
                                                 .bg(tone),
                                         ),
@@ -1166,7 +1168,7 @@ impl Render for EventLogBrush {
                             .relative()
                             .w_full()
                             .h(px(TRACK_H))
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .border_1()
                             .border_color(if track_focused {
                                 ring

@@ -9,6 +9,7 @@
 //! the last row offers to create the typed name.
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, h_flex,
     input::{Input, InputEvent, InputState},
@@ -230,7 +231,7 @@ impl Render for SearchPicker {
                         .gap_0p5()
                         .pl_2()
                         .h(px(22.))
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .bg(chip)
                         .text_caption()
                         .child(p.clone())
@@ -241,7 +242,7 @@ impl Render for SearchPicker {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(line))
                                 .role(Role::Button)
@@ -288,7 +289,7 @@ impl Render for SearchPicker {
                     .gap_2()
                     .px_2()
                     .h(px(30.))
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .cursor_pointer()
                     .when(ix == cursor, |this| this.bg(chip))
                     .aria_selected(ix == cursor)
@@ -310,7 +311,7 @@ impl Render for SearchPicker {
                 .gap_2()
                 .px_2()
                 .h(px(30.))
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .cursor_pointer()
                 .when(at_cursor, |this| this.bg(chip))
                 .text_color(accent)

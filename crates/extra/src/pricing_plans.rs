@@ -23,6 +23,7 @@ use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, h_flex, look,
     rolling_number::RollingNumber, tooltip::Tooltip, v_flex,
@@ -385,7 +386,7 @@ impl PricingPlans {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(corner::sm(cx))
             .bg(fill)
             .shadow(look::surface::resting(cx))
             .text_size(px(9.))
@@ -439,7 +440,7 @@ impl PricingPlans {
                                 .child(
                                     div()
                                         .px(px(5.))
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .bg(theme.info.opacity(0.14))
                                         .text_color(theme.info)
                                         .text_size(px(9.))
@@ -569,7 +570,7 @@ impl PricingPlans {
             .min_w_0()
             .gap(px(12.))
             .p(px(14.))
-            .rounded(px(10.))
+            .rounded(corner::container(cx))
             .bg(Self::card_fill(cx))
             .shadow(shadow)
             .child(
@@ -594,7 +595,7 @@ impl PricingPlans {
                                     div()
                                         .flex_none()
                                         .px(px(5.))
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .bg(theme.info.opacity(0.14))
                                         .text_color(theme.info)
                                         .text_size(px(9.))
@@ -758,7 +759,7 @@ impl Render for PricingPlans {
             div()
                 .ml(px(6.))
                 .px(px(5.))
-                .rounded(px(4.))
+                .rounded(corner::sm(cx))
                 .bg(theme.info.opacity(0.14))
                 .text_color(theme.info)
                 .text_size(px(9.))
@@ -780,7 +781,7 @@ impl Render for PricingPlans {
                 .items_center()
                 .h(px(20.))
                 .px(px(8.))
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .text_size(px(10.))
                 .cursor_pointer()
                 .map(|d| {
@@ -882,7 +883,7 @@ impl Render for PricingPlans {
                             .items_center()
                             .gap(px(2.))
                             .p(px(2.))
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .bg(look::ink::wash(cx))
                             .child(monthly)
                             .child(yearly),

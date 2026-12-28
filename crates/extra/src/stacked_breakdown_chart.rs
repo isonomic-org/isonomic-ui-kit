@@ -14,6 +14,7 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{self, Toggle};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::Button,
@@ -353,6 +354,8 @@ type Pick = Rc<dyn Fn(usize, &mut App)>;
 
 impl RenderOnce for StackedBreakdownChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_xs = corner::xs(cx);
+        let corner_sm = corner::sm(cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -702,7 +705,7 @@ impl RenderOnce for StackedBreakdownChart {
                 })
             }
         };
-        let swatch = |color: Hsla| div().flex_none().size_2().rounded(px(2.)).bg(color);
+        let swatch = |color: Hsla| div().flex_none().size_2().rounded(corner_xs).bg(color);
 
         let bars =
             h_flex()
@@ -758,7 +761,7 @@ impl RenderOnce for StackedBreakdownChart {
                         .role(Role::Group)
                         .aria_label(words)
                         .on_key_down(keys)
-                        .rounded(px(4.))
+                        .rounded(corner_sm)
                         .when(focused_bar == Some(ix), |this| {
                             this.focus_ring_style(window, cx)
                         })
@@ -775,7 +778,7 @@ impl RenderOnce for StackedBreakdownChart {
                             v_flex()
                                 .flex_col_reverse()
                                 .w(px(14.))
-                                .rounded(px(2.))
+                                .rounded(corner_xs)
                                 .overflow_hidden()
                                 .children(row.iter().enumerate().filter_map(|(column, value)| {
                                     if hidden.contains(&column) || *value <= 0. {
@@ -865,7 +868,7 @@ impl RenderOnce for StackedBreakdownChart {
                             .gap_2()
                             .mx(px(-4.))
                             .px_1()
-                            .rounded(px(4.))
+                            .rounded(corner_sm)
                             .when(pointed == Some(column), |this| this.bg(chip))
                             .child(swatch(colors[column]))
                             .child(

@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex, look,
     v_flex,
@@ -519,7 +520,7 @@ impl RenderOnce for AgentNetworkGraph {
                                         .top(px(-3.))
                                         .right(px(-3.))
                                         .size(px(10.))
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .border_2()
                                         .border_color(fill)
                                         .bg(node.tone.color(cx)),
@@ -530,7 +531,7 @@ impl RenderOnce for AgentNetworkGraph {
                         div()
                             .max_w_full()
                             .px_1()
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .bg(fill.opacity(0.85))
                             .truncate()
                             .text_label_small()
@@ -745,7 +746,7 @@ impl RenderOnce for AgentNetworkGraph {
                                         .top(relative(y))
                                         .size(px(8.))
                                         .m(px(-4.))
-                                        .rounded_full()
+                                        .rounded_full_style(cx)
                                         .shadow(vec![BoxShadow {
                                             color: Tone::Info.color(cx).opacity(0.22),
                                             offset: point(px(0.), px(0.)),
@@ -794,7 +795,7 @@ impl RenderOnce for AgentNetworkGraph {
                                             div()
                                                 .w(px(12.))
                                                 .h(px(2.))
-                                                .rounded(px(1.))
+                                                .rounded_full_style(cx)
                                                 .bg(tone.color(cx)),
                                         )
                                         .child(words)

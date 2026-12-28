@@ -13,6 +13,8 @@ use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -353,7 +355,7 @@ fn node(
                 div()
                     .min_w_0()
                     .px_1p5()
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(color.opacity(0.13))
                     .text_caption()
                     .line_height(px(18.))
@@ -372,7 +374,7 @@ fn node(
         .gap_2p5()
         .px_3()
         .py(px(10.))
-        .rounded(px(10.))
+        .rounded(corner::container(cx))
         .aria_label(describe(branch))
         .children(number.map(|n| {
             div()
@@ -382,7 +384,7 @@ fn node(
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(5.))
+                .rounded(corner::sm(cx))
                 .map(|this| {
                     if chosen {
                         this.bg(paint.accent)
@@ -463,7 +465,7 @@ fn node(
                                 .px_2p5()
                                 .flex()
                                 .items_center()
-                                .rounded(px(8.))
+                                .rounded(corner::lg(cx))
                                 .border_1()
                                 .border_color(look::ink::hairline(cx))
                                 .bg(paint.fill)
@@ -494,7 +496,7 @@ fn node(
 fn key_cap(words: impl Into<SharedString>, cx: &App) -> impl IntoElement {
     div()
         .px_1()
-        .rounded(px(4.))
+        .rounded(corner::sm(cx))
         .bg(look::ink::wash_strong(cx))
         .text_label_small()
         .child(words.into())
@@ -543,7 +545,7 @@ impl RenderOnce for OptionTree {
                 .gap_2p5()
                 .px_3()
                 .py(px(10.))
-                .rounded(px(10.))
+                .rounded(corner::container(cx))
                 .border_1()
                 .border_color(look::ink::hairline(cx))
                 .bg(paint.fill)
@@ -560,7 +562,7 @@ impl RenderOnce for OptionTree {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(5.))
+                        .rounded(corner::sm(cx))
                         .bg(look::ink::wash_strong(cx))
                         .text_label_small()
                         .text_color(paint.quiet)
@@ -627,7 +629,7 @@ impl RenderOnce for OptionTree {
                     div().flex().child(
                         div()
                             .px_1p5()
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .bg(paint.danger.opacity(0.12))
                             .text_caption()
                             .line_height(px(18.))
@@ -661,11 +663,14 @@ impl RenderOnce for OptionTree {
                 .text_caption()
                 .text_color(paint.quiet)
                 .children((1..=of.min(8)).map(|n| {
-                    div().size(px(5.)).rounded_full().bg(if n == at.min(8) {
-                        paint.ink
-                    } else {
-                        paint.ink.opacity(0.2)
-                    })
+                    div()
+                        .size(px(5.))
+                        .rounded_full_style(cx)
+                        .bg(if n == at.min(8) {
+                            paint.ink
+                        } else {
+                            paint.ink.opacity(0.2)
+                        })
                 }))
                 .child(div().px_1().child(format!("{at} of {of}")))
                 .child(step(

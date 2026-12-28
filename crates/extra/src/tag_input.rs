@@ -12,6 +12,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -440,7 +441,7 @@ impl Render for TagInput {
                 .h(px(24.))
                 .pl_1p5()
                 .pr_0p5()
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 // A marked chip shows as held, so a pointer user sees the mark
                 // as well as the keyboard user who gets its focus ring.
                 .bg(if self.flashing == Some(ix) {

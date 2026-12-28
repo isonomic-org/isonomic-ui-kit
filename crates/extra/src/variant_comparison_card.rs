@@ -14,6 +14,7 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -346,6 +347,11 @@ struct CardState {
 
 impl RenderOnce for VariantComparisonCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_sm = corner::sm(cx);
+        let corner_hair = corner::hair(cx);
+        let corner_md = corner::md(cx);
+        let corner_xs = corner::xs(cx);
+        let corner_full = corner::full(cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -440,7 +446,7 @@ impl RenderOnce for VariantComparisonCard {
             div()
                 .flex_none()
                 .px_1p5()
-                .rounded(px(5.))
+                .rounded(corner_sm)
                 .bg(color.opacity(0.12))
                 .text_label_small()
                 .text_color(color)
@@ -465,7 +471,7 @@ impl RenderOnce for VariantComparisonCard {
                 div()
                     .w(px(4.))
                     .h(px(4. + 14. * share.clamp(0., 1.)))
-                    .rounded(px(1.))
+                    .rounded(corner_hair)
                     .bg(colors[ix].opacity(if faded { 0.35 } else { 1. }))
             }));
         let is_focused = focus.is_focused(window);
@@ -511,10 +517,7 @@ impl RenderOnce for VariantComparisonCard {
                                     .gap_1p5()
                                     .text_color(tone.color(cx))
                                     .child(
-                                        div()
-                                            .size(px(6.))
-                                            .rounded_full_style(cx)
-                                            .bg(tone.color(cx)),
+                                        div().size(px(6.)).rounded(corner_full).bg(tone.color(cx)),
                                     )
                                     .child(label)
                             }))
@@ -531,10 +534,10 @@ impl RenderOnce for VariantComparisonCard {
                         .flex_none()
                         .gap_1()
                         .px_1p5()
-                        .rounded(px(5.))
+                        .rounded(corner_sm)
                         .h(px(26.))
                         .px_2()
-                        .rounded(px(6.))
+                        .rounded(corner_md)
                         .bg(success.opacity(0.12))
                         .text_label()
                         .text_color(success)
@@ -694,7 +697,7 @@ impl RenderOnce for VariantComparisonCard {
                         .items_center()
                         .justify_center()
                         .size(px(20.))
-                        .rounded(px(5.))
+                        .rounded(corner_sm)
                         .bg(colors[ix].opacity(0.18))
                         .text_label_small()
                         .map(|this| {
@@ -733,7 +736,7 @@ impl RenderOnce for VariantComparisonCard {
                                             div()
                                                 .flex_none()
                                                 .px_1p5()
-                                                .rounded(px(5.))
+                                                .rounded(corner_sm)
                                                 .bg(chip)
                                                 .text_caption()
                                                 .text_color(quiet)
@@ -745,11 +748,11 @@ impl RenderOnce for VariantComparisonCard {
                                 }),
                         )
                         .child(
-                            div().w_full().h(px(3.)).rounded(px(2.)).bg(chip).child(
+                            div().w_full().h(px(3.)).rounded(corner_xs).bg(chip).child(
                                 div()
                                     .h_full()
                                     .w(relative(share))
-                                    .rounded(px(2.))
+                                    .rounded(corner_xs)
                                     .bg(colors[ix]),
                             ),
                         ),

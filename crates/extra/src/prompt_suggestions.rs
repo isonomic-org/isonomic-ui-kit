@@ -13,6 +13,7 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -315,7 +316,7 @@ impl RenderOnce for PromptSuggestions {
                     };
                     let card = Button::new(child_id(format!("card-{}", suggestion.id)))
                         .ghost()
-                        .rounded(px(18.))
+                        .rounded(cx.theme().radius_3xl())
                         .accessibility_label(spoken)
                         .w_full()
                         .h_auto()
@@ -333,7 +334,7 @@ impl RenderOnce for PromptSuggestions {
                                     .items_center()
                                     .justify_center()
                                     .size(px(36.))
-                                    .rounded(px(16.))
+                                    .rounded(corner::xxl(cx))
                                     .bg(tile)
                                     .text_color(quiet)
                                     .child(icon.size(px(16.))),

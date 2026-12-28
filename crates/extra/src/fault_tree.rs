@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -368,7 +369,7 @@ fn card(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement {
             .child(
                 div()
                     .px_1()
-                    .rounded(px(3.))
+                    .rounded(corner::xs(cx))
                     .bg(paint.danger.opacity(0.12))
                     .text_caption()
                     .text_color(paint.danger)

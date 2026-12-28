@@ -14,6 +14,8 @@ use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -296,7 +298,7 @@ impl RenderOnce for RunMonitorCard {
                     .items_center()
                     .justify_center()
                     .size(px(28.))
-                    .rounded(px(7.))
+                    .rounded(corner::md(cx))
                     .bg(chip)
                     .text_caption()
                     .font_medium()
@@ -324,26 +326,31 @@ impl RenderOnce for RunMonitorCard {
                     .flex_none()
                     .gap_1()
                     .px_1p5()
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(tone.tint(cx))
                     .text_caption()
                     .text_color(tone_color)
-                    .child(div().size(px(6.)).rounded(px(1.5)).bg(tone_color))
+                    .child(div().size(px(6.)).rounded(corner::hair(cx)).bg(tone_color))
                     .child(self.state.word()),
             )
             .child(fold);
 
-        let progress = div().h(px(4.)).w_full().rounded_full().bg(chip).child(
-            div()
-                .h_full()
-                .rounded_full()
-                .w(relative(share.unwrap_or(0.)))
-                .bg(match self.state {
-                    MonitorState::Failed => danger,
-                    MonitorState::Done => tone_color,
-                    _ => ink.opacity(0.35),
-                }),
-        );
+        let progress = div()
+            .h(px(4.))
+            .w_full()
+            .rounded_full_style(cx)
+            .bg(chip)
+            .child(
+                div()
+                    .h_full()
+                    .rounded_full_style(cx)
+                    .w(relative(share.unwrap_or(0.)))
+                    .bg(match self.state {
+                        MonitorState::Failed => danger,
+                        MonitorState::Done => tone_color,
+                        _ => ink.opacity(0.35),
+                    }),
+            );
 
         let body = (!self.folded).then(|| {
             let current_icon = match self.state {
@@ -445,7 +452,7 @@ impl RenderOnce for RunMonitorCard {
                     .gap_1()
                     .h(px(26.))
                     .px_2()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .bg(chip)
                     .cursor_pointer()
                     .press_tint_on(chip, cx)
@@ -473,7 +480,7 @@ impl RenderOnce for RunMonitorCard {
                     .gap_1()
                     .h(px(26.))
                     .px_1p5()
-                    .rounded(px(6.))
+                    .rounded(corner::md(cx))
                     .cursor_pointer()
                     .press_tint(cx)
                     .key_stop(cx)
@@ -540,13 +547,18 @@ impl RenderOnce for RunMonitorCard {
             .child(header)
             .when(self.folded, |this| {
                 this.child(
-                    div().h(px(3.)).w_full().rounded_full().bg(chip).child(
-                        div()
-                            .h_full()
-                            .rounded_full()
-                            .w(relative(share.unwrap_or(0.)))
-                            .bg(ink.opacity(0.35)),
-                    ),
+                    div()
+                        .h(px(3.))
+                        .w_full()
+                        .rounded_full_style(cx)
+                        .bg(chip)
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded_full_style(cx)
+                                .w(relative(share.unwrap_or(0.)))
+                                .bg(ink.opacity(0.35)),
+                        ),
                 )
             })
             .children(body)

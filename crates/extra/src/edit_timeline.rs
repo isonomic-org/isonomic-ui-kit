@@ -17,6 +17,7 @@ use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -309,7 +310,7 @@ impl RenderOnce for EditTimeline {
         let tag = |text: String, color: Hsla| {
             div()
                 .px_1p5()
-                .rounded(px(4.))
+                .rounded(corner::sm(cx))
                 .bg(color.opacity(0.12))
                 .text_color(color)
                 .child(text)
@@ -584,7 +585,7 @@ impl RenderOnce for EditTimeline {
                             .w(px(120.))
                             .flex_none()
                             .h(px(5.))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .overflow_hidden()
                             .child(
                                 div()

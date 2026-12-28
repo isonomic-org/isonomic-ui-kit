@@ -31,6 +31,7 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::button::{Button, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use isonomic_ui::component::key_hint::KeyHint;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::switch::Switch;
 use isonomic_ui::component::tab::{Tab, TabBar};
@@ -678,7 +679,7 @@ impl ClientContext {
                             .justify_center()
                             .flex_none()
                             .size(px(36.))
-                            .rounded(px(10.))
+                            .rounded(corner::container(cx))
                             .bg(self.client.color)
                             .text_size(px(18.))
                             .font_weight(FontWeight::MEDIUM)
@@ -747,7 +748,10 @@ impl ClientContext {
                                 h_flex()
                                     .gap(px(6.))
                                     .child(
-                                        div().size(px(6.)).rounded_full().bg(look::ink::faint(cx)),
+                                        div()
+                                            .size(px(6.))
+                                            .rounded_full_style(cx)
+                                            .bg(look::ink::faint(cx)),
                                     )
                                     .child(
                                         div()
@@ -875,7 +879,7 @@ impl ClientContext {
                     .flex_1()
                     .gap(px(8.))
                     .p(px(16.))
-                    .rounded(px(10.))
+                    .rounded(corner::container(cx))
                     .bg(fill)
                     .shadow(look::mix_shadows(
                         &look::surface::resting(cx),
@@ -1013,7 +1017,7 @@ impl ClientContext {
                                     .pl(px(5.))
                                     .pr(px(6.))
                                     .gap(px(4.))
-                                    .rounded(px(5.))
+                                    .rounded(corner::sm(cx))
                                     .bg(chip)
                                     .text_color(theme.info)
                                     .font_weight(FontWeight::MEDIUM)
@@ -1080,7 +1084,7 @@ impl ClientContext {
                         .child(
                             reference(report.clone())
                                 .id(self.key(format!("ref-{}", entry.id)))
-                                .rounded(px(3.))
+                                .rounded(corner::xs(cx))
                                 .cursor_pointer()
                                 .press_tint(cx)
                                 .role(Role::Link)
@@ -1151,7 +1155,7 @@ impl ClientContext {
                         .items_center()
                         .justify_center()
                         .size(px(28.))
-                        .rounded(px(8.))
+                        .rounded(corner::lg(cx))
                         .bg(Self::card_fill(cx))
                         .shadow(look::surface::resting(cx))
                         .child(
@@ -1312,7 +1316,7 @@ impl ClientContext {
                                     this.add_note(window, cx);
                                 }
                             }))
-                            .rounded(px(10.))
+                            .rounded(corner::container(cx))
                             .bg(Self::card_fill(cx))
                             .shadow(look::surface::resting(cx))
                             .child(
@@ -1381,7 +1385,7 @@ impl ClientContext {
                     && window.last_input_was_keyboard();
                 let id = report.id.clone();
                 v_flex()
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .when(open, |d| d.bg(look::ink::wash(cx)))
                     .child(
                         h_flex()
@@ -1401,7 +1405,7 @@ impl ClientContext {
                             .min_h(px(56.))
                             .p(px(8.))
                             .gap(px(12.))
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .cursor_pointer()
                             .when(!open, |d| d.hover(|s| s.bg(look::ink::wash(cx))))
                             .active(|s| s.bg(look::ink::wash_strong(cx)))
@@ -1420,7 +1424,7 @@ impl ClientContext {
                                     .justify_center()
                                     .flex_none()
                                     .size(px(32.))
-                                    .rounded(px(8.))
+                                    .rounded(corner::lg(cx))
                                     .bg(Self::card_fill(cx))
                                     .shadow(look::surface::resting(cx))
                                     .child(
@@ -1496,7 +1500,7 @@ impl ClientContext {
                     .min_h(px(56.))
                     .p(px(8.))
                     .gap(px(16.))
-                    .rounded(px(8.))
+                    .rounded(corner::lg(cx))
                     .cursor_pointer()
                     .when(picked, |d| d.bg(look::ink::wash(cx)))
                     .hover(|s| s.bg(look::ink::wash(cx)))
@@ -1540,7 +1544,7 @@ impl ClientContext {
                             .child(
                                 div()
                                     .px(px(5.))
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .bg(tone.opacity(0.14))
                                     .text_size(px(11.))
                                     .line_height(px(16.))
@@ -1693,7 +1697,7 @@ impl Render for ClientContext {
             .child(
                 v_flex()
                     .p(px(12.))
-                    .rounded(px(12.))
+                    .rounded(corner::xl(cx))
                     .bg(Self::card_fill(cx))
                     .shadow(look::surface::resting(cx))
                     .child(

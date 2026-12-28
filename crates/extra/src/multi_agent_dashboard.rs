@@ -19,6 +19,7 @@ use std::{rc::Rc, time::Duration};
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
@@ -455,7 +456,7 @@ impl RenderOnce for MultiAgentDashboard {
                 .gap_1p5()
                 .h(px(26.))
                 .px_2p5()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .border_1()
                 .border_color(if active { paint.ink } else { paint.line })
                 .when(active, |this| this.bg(paint.chip))
@@ -470,7 +471,7 @@ impl RenderOnce for MultiAgentDashboard {
                         filter(state, window, cx);
                     }
                 })
-                .children(color.map(|color| div().size(px(7.)).rounded_full().bg(color)))
+                .children(color.map(|color| div().size(px(7.)).rounded_full_style(cx).bg(color)))
                 .child(label)
                 .child(div().text_color(paint.quiet).child(count.to_string()))
         };
@@ -546,7 +547,7 @@ impl RenderOnce for MultiAgentDashboard {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(7.))
+                                    .rounded(corner::md(cx))
                                     .bg(tint)
                                     .child(Icon::new(IconName::Bot).xsmall().text_color(color)),
                             )
@@ -562,7 +563,7 @@ impl RenderOnce for MultiAgentDashboard {
                                 div()
                                     .flex_none()
                                     .px_1p5()
-                                    .rounded(px(4.))
+                                    .rounded(corner::sm(cx))
                                     .bg(tint)
                                     .text_caption()
                                     .text_color(color)
@@ -595,8 +596,8 @@ impl RenderOnce for MultiAgentDashboard {
                                     .child(line)
                             }),
                     )
-                    .child(div().h(px(4.)).rounded_full().bg(paint.chip).child(
-                        div().h_full().rounded_full().bg(color).w(relative(
+                    .child(div().h(px(4.)).rounded_full_style(cx).bg(paint.chip).child(
+                        div().h_full().rounded_full_style(cx).bg(color).w(relative(
                             match (agent.state, agent.progress) {
                                 (FleetState::Done, _) => 1.,
                                 (_, Some(p)) => p,
@@ -805,7 +806,7 @@ impl MultiAgentDashboard {
                             .h(px(28.))
                             .pl_2()
                             .pr_2p5()
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .border_1()
                             .border_color(if is_open { ink } else { ink.opacity(0.) })
                             .bg(look::mix(rest, rest.blend(chip), hover))
@@ -892,7 +893,7 @@ impl MultiAgentDashboard {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(8.))
+                                .rounded(corner::lg(cx))
                                 .bg(tint)
                                 .child(Icon::new(IconName::Bot).small().text_color(color)),
                         )
@@ -913,7 +914,7 @@ impl MultiAgentDashboard {
                                 .flex_none()
                                 .gap_1p5()
                                 .px_1p5()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(tint)
                                 .text_caption()
                                 .text_color(color)
@@ -954,13 +955,18 @@ impl MultiAgentDashboard {
                     h_flex()
                         .gap_2()
                         .child(
-                            div().flex_1().h(px(4.)).rounded_full().bg(chip).child(
-                                div()
-                                    .h_full()
-                                    .rounded_full()
-                                    .bg(color)
-                                    .w(relative(fraction)),
-                            ),
+                            div()
+                                .flex_1()
+                                .h(px(4.))
+                                .rounded_full_style(cx)
+                                .bg(chip)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .rounded_full_style(cx)
+                                        .bg(color)
+                                        .w(relative(fraction)),
+                                ),
                         )
                         .child(div().flex_none().text_caption().text_color(quiet).child(
                             match percent(agent) {
@@ -987,7 +993,7 @@ impl MultiAgentDashboard {
                                 .gap_2()
                                 .px_2p5()
                                 .py_1p5()
-                                .rounded(px(8.))
+                                .rounded(corner::lg(cx))
                                 .bg(look::ink::wash(cx))
                                 .font_family(mono.clone())
                                 .text_caption()
@@ -1063,7 +1069,7 @@ impl MultiAgentDashboard {
                     .flex_wrap()
                     .gap_2()
                     .p_1p5()
-                    .rounded(px(20.))
+                    .rounded(cx.theme().radius_4xl())
                     .bg(chip)
                     .child(
                         h_flex()

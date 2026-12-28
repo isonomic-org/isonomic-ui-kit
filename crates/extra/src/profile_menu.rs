@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     avatar::Avatar, h_flex, look, press_fills, progress::Progress, v_flex,
@@ -273,7 +274,7 @@ impl RenderOnce for ProfileMenu {
                             div()
                                 .flex_none()
                                 .px_1p5()
-                                .rounded(px(5.))
+                                .rounded(corner::sm(cx))
                                 .bg(alert_tint)
                                 .text_color(alert)
                                 .text_badge()

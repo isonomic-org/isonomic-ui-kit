@@ -9,6 +9,8 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, PressTintExt as _, StyledExt as _, TextRole as _, h_flex, v_flex,
 };
@@ -731,7 +733,7 @@ impl RenderOnce for AgentTiming {
                     .h(px(baseline(s.row) - top + 18.))
                     .role(Role::Button)
                     .aria_label(describe(ix))
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .when(here, |this| {
                         let lit = ink.opacity(0.05);
                         this.bg(lit).press_tint_on(lit, cx)
@@ -811,11 +813,11 @@ impl RenderOnce for AgentTiming {
                                 .justify_center()
                                 .gap(px(1.))
                                 .children(row.iter().map(|on| {
-                                    div().flex_none().size(px(3.)).rounded(px(0.75)).bg(if *on {
-                                        color
-                                    } else {
-                                        color.opacity(0.18)
-                                    })
+                                    div()
+                                        .flex_none()
+                                        .size(px(3.))
+                                        .rounded(corner::hair(cx))
+                                        .bg(if *on { color } else { color.opacity(0.18) })
                                 }))
                         }));
                     v_flex()
@@ -883,7 +885,7 @@ impl RenderOnce for AgentTiming {
                         .child(
                             div()
                                 .px_1()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(theme.blue.opacity(0.12))
                                 .text_eyebrow()
                                 .font_medium()
@@ -910,7 +912,7 @@ impl RenderOnce for AgentTiming {
                 .flex_1()
                 .min_w_0()
                 .v_flex()
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down(move |event: &KeyDownEvent, _, cx| {
                     let key = event.keystroke.key.as_str();
@@ -973,9 +975,15 @@ impl RenderOnce for AgentTiming {
                 .gap_2()
                 .px_3()
                 .py_2()
-                .rounded(px(10.))
+                .rounded(corner::container(cx))
                 .bg(ink.opacity(0.04))
-                .child(div().flex_none().size(px(8.)).rounded_full().bg(tint))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(8.))
+                        .rounded_full_style(cx)
+                        .bg(tint),
+                )
                 .child(div().text_caption().text_color(ink).child(describe(ix)))
         });
 

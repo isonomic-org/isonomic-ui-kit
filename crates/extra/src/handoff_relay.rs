@@ -16,6 +16,7 @@ use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -467,7 +468,7 @@ impl RenderOnce for HandoffRelay {
                             .self_start()
                             .px_1()
                             .ml(px(-4.))
-                            .rounded(px(4.))
+                            .rounded(corner::sm(cx))
                             .cursor_pointer()
                             .press_tint(cx)
                             .key_stop(cx)
@@ -528,7 +529,7 @@ impl RenderOnce for HandoffRelay {
                     .items_center()
                     .justify_center()
                     .size(px(38.))
-                    .rounded(px(10.))
+                    .rounded(corner::container(cx))
                     .border_1()
                     .border_color(if current { info.opacity(0.5) } else { line })
                     .bg(if current { fill } else { chip.opacity(0.5) })
@@ -658,7 +659,7 @@ impl RenderOnce for HandoffRelay {
                             .items_center()
                             .justify_center()
                             .size(px(20.))
-                            .rounded(px(5.))
+                            .rounded(corner::sm(cx))
                             .bg(chip)
                             .child(Icon::new(icon).xsmall().text_color(color)),
                     )

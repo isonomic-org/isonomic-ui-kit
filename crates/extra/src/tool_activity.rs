@@ -9,6 +9,7 @@ use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, button::Button, h_flex,
     v_flex,
@@ -226,6 +227,8 @@ fn palette(ix: usize, cx: &App) -> Hsla {
 
 impl RenderOnce for ToolActivity {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_lg = corner::lg(cx);
+        let corner_full = corner::full(cx);
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let rows = self.tools.len();
         let days = self.days.len();
@@ -332,12 +335,12 @@ impl RenderOnce for ToolActivity {
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .rounded_full()
+                                        .rounded(corner_full)
                                         .when(here, |this| this.border_1().border_color(ink))
                                         .child(
                                             div()
                                                 .size(px(size))
-                                                .rounded_full()
+                                                .rounded(corner_full)
                                                 .bg(*color)
                                                 .opacity(*strength),
                                         )
@@ -361,7 +364,7 @@ impl RenderOnce for ToolActivity {
                     div()
                         .flex_none()
                         .size(px(8.))
-                        .rounded_full()
+                        .rounded(corner_full)
                         .bg(colors[row]),
                 )
                 .child(
@@ -435,7 +438,7 @@ impl RenderOnce for ToolActivity {
                 )
                 .items_start()
                 .gap_4()
-                .rounded(px(8.))
+                .rounded(corner_lg)
                 .focus_visible(|this| this.bg(off))
                 .on_key_down(move |event: &KeyDownEvent, _, cx| {
                     let key = event.keystroke.key.as_str();

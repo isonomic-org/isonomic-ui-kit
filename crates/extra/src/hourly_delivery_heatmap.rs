@@ -14,6 +14,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex,
     rolling_number::{RollingNumber, group_thousands},
@@ -350,6 +351,11 @@ fn swatch(height: f32, slot: Hsla, fill: Hsla) -> impl IntoElement {
 
 impl RenderOnce for HourlyDeliveryHeatmap {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let corner_md = corner::md(cx);
+        let corner_sm = corner::sm(cx);
+        let corner_xxl = corner::xxl(cx);
+        let corner_xs = corner::xs(cx);
+        let corner_full = corner::full(cx);
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
         let state = window.use_keyed_state(part("state".into()), cx, |_, cx| MapState {
             active: None,
@@ -488,7 +494,7 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                 div()
                     .flex_1()
                     .h_full()
-                    .rounded(px(6.))
+                    .rounded(corner_md)
                     .when(active.is_some_and(|at| at.1 == column), |this| {
                         this.bg(ink.opacity(0.05))
                     })
@@ -515,7 +521,7 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                                 } else {
                                     fill.opacity(if dim { 0.6 } else { 1. })
                                 };
-                                div().size(px(DOT)).rounded_full().bg(color)
+                                div().size(px(DOT)).rounded(corner_full).bg(color)
                             }))
                         });
                         v_flex()
@@ -570,7 +576,7 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                     .relative()
                     .flex_1()
                     .h_full()
-                    .rounded(px(4.))
+                    .rounded(corner_sm)
                     .bg(back)
                     .overflow_hidden()
                     .when(focused && cursor == (row, column), |this| {
@@ -595,7 +601,7 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                             .left_0()
                             .w_full()
                             .h(relative(LEVELS[level] * shown))
-                            .rounded(px(4.))
+                            .rounded(corner_sm)
                             .bg(if failing { danger } else { fill }),
                     )
             });
@@ -629,14 +635,14 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                         div()
                             .w_full()
                             .h_1()
-                            .rounded_full()
+                            .rounded(corner_full)
                             .bg(ink.opacity(0.07))
                             .overflow_hidden()
                             .child(
                                 div()
                                     .h_full()
                                     .w(relative(share))
-                                    .rounded_full()
+                                    .rounded(corner_full)
                                     .bg(if total.2 { danger } else { fill }),
                             ),
                     ),
@@ -816,7 +822,7 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                                     .gap(px(2.))
                                     .px_3()
                                     .py_2()
-                                    .rounded(px(16.))
+                                    .rounded(corner_xxl)
                                     .bg(raised)
                                     .shadow_md()
                                     .text_caption()
@@ -879,11 +885,14 @@ impl RenderOnce for HourlyDeliveryHeatmap {
                             Mark::Slot => div()
                                 .flex_none()
                                 .size(px(10.))
-                                .rounded(px(3.))
+                                .rounded(corner_xs)
                                 .bg(ink.opacity(0.14)),
-                            Mark::Dash(color) => {
-                                div().flex_none().w_3().h(px(3.)).rounded_full().bg(color)
-                            }
+                            Mark::Dash(color) => div()
+                                .flex_none()
+                                .w_3()
+                                .h(px(3.))
+                                .rounded(corner_full)
+                                .bg(color),
                         })
                         .child(
                             RollingNumber::grouped(part(format!("stat-{name}")), value)

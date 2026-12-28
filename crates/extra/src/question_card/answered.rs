@@ -12,6 +12,7 @@
 
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, Icon, StyledExt as _, h_flex, look, v_flex};
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
@@ -120,7 +121,7 @@ impl RenderOnce for AnsweredQuestion {
                 .items_center()
                 .justify_center()
                 .size(px(22.))
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .when(!on, |this| {
                     this.bg(chip)
                         .text_caption()

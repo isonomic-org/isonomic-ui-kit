@@ -12,6 +12,8 @@ use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
@@ -326,7 +328,7 @@ impl RenderOnce for ResultCarousel {
                     .m(px(6.))
                     .mb_0()
                     .h(px((card - 12.) * 0.75))
-                    .rounded(px(16.))
+                    .rounded(corner::xxl(cx))
                     .bg(linear_gradient(
                         160.,
                         linear_color_stop(tint.opacity(0.45), 0.),
@@ -346,7 +348,7 @@ impl RenderOnce for ResultCarousel {
                                 .top_2()
                                 .px_2()
                                 .py(px(2.))
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .bg(surface.opacity(0.9))
                                 .text_badge()
                                 .child(badge),
@@ -443,7 +445,7 @@ impl RenderOnce for ResultCarousel {
                 .relative()
                 .flex_none()
                 .w(px(card))
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(surface)
                 .role(Role::Group)
                 .aria_label(slide_label(ix, count, item))
@@ -525,7 +527,7 @@ impl RenderOnce for ResultCarousel {
                     .id(part("track".into()))
                     .items_stretch()
                     .gap(px(GAP))
-                    .rounded(px(16.))
+                    .rounded(corner::xxl(cx))
                     .role(Role::Group)
                     .aria_label(format!("{}, use the arrow keys to move", self.title))
                     .tab_index(0)

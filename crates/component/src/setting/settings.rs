@@ -3,6 +3,7 @@
 
 use std::{ops::Range, rc::Rc};
 
+use crate::look::corner;
 use crate::{
     ActiveTheme as _, Icon, IconName, LayoutTokens, ResizableState, Sizable, Size, StyledExt,
     empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle},
@@ -716,7 +717,7 @@ impl RenderOnce for Settings {
                                     this.bg(page_bg)
                                         .border_1()
                                         .border_color(border)
-                                        .rounded(px(12.))
+                                        .rounded(corner::xl(cx))
                                         .overflow_hidden()
                                         .debug_selector(|| "settings-panel".into())
                                 })

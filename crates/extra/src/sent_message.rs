@@ -15,6 +15,7 @@ use std::time::Duration;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _,
     attachment::{
@@ -370,7 +371,7 @@ impl SentMessage {
                 .small()
                 .w_auto()
                 .max_w(px(240.))
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .border_color(clear)
                 .bg(wash)
                 .media(AttachmentMedia::new().child(Icon::new(icon)))
@@ -454,7 +455,7 @@ impl Render for SentMessage {
                 .max_w(relative(0.85))
                 .gap_2()
                 .p(px(6.))
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(surface)
                 .role(Role::Form)
                 .aria_label("Edit message")
@@ -508,8 +509,8 @@ impl Render for SentMessage {
                 .when(status == Delivery::Sending, |this| this.opacity(0.7))
                 .content(
                     BubbleContent::new()
-                        .rounded(px(16.))
-                        .rounded_br(px(10.))
+                        .rounded(corner::xxl(cx))
+                        .rounded_br(corner::container(cx))
                         .px(px(14.))
                         .py_2()
                         .text_message()

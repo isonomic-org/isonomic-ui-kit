@@ -10,6 +10,7 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, StyledExt as _, TextRole as _, ThemeStyled as _,
     h_flex, look, tooltip::Tooltip,
@@ -224,12 +225,12 @@ impl RenderOnce for ToggleButtonSet {
                                     this.px(px(10.))
                                 }
                             })
-                            .rounded(px(6.))
+                            .rounded(corner::md(cx))
                             .when(on, |this| this.shadow(look::surface::raised(cx)))
                     } else {
                         this.h(px(28.))
                             .px(px(10.))
-                            .rounded(px(7.))
+                            .rounded(corner::md(cx))
                             .border_1()
                             .border_color(line)
                     }
@@ -272,7 +273,7 @@ impl RenderOnce for ToggleButtonSet {
             .aria_label(self.label.clone())
             .map(|this| {
                 if segmented {
-                    this.gap_0p5().p_0p5().rounded(px(8.)).bg(tray)
+                    this.gap_0p5().p_0p5().rounded(corner::lg(cx)).bg(tray)
                 } else {
                     this.gap(px(8.))
                 }

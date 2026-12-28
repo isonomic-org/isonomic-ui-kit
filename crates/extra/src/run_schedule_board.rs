@@ -16,6 +16,7 @@ use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex, look, v_flex,
 };
@@ -236,7 +237,7 @@ fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isono
                         .children(last.map(|last| {
                             div()
                                 .px_1()
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(look::ink::wash_strong(cx))
                                 .font_medium()
                                 .child(last)
@@ -708,13 +709,13 @@ impl RenderOnce for RunScheduleBoard {
                                 div()
                                     .debug_selector(move || format!("schedule-usage-{day}"))
                                     .h(px(4.))
-                                    .rounded(px(2.))
+                                    .rounded(corner::xs(cx))
                                     .bg(wash)
                                     .child(
                                         div()
                                             .h_full()
                                             .w(relative(usage(load, self.cap)))
-                                            .rounded(px(2.))
+                                            .rounded(corner::xs(cx))
                                             .bg(if over { danger } else { info }),
                                     ),
                             ),
@@ -866,13 +867,13 @@ impl RenderOnce for RunScheduleBoard {
                                     .mx_1()
                                     .mb_0p5()
                                     .h(px(4.))
-                                    .rounded(px(2.))
+                                    .rounded(corner::xs(cx))
                                     .bg(wash)
                                     .child(
                                         div()
                                             .h_full()
                                             .w(relative((used as f32 / 100.).min(1.)))
-                                            .rounded(px(2.))
+                                            .rounded(corner::xs(cx))
                                             .bg(if over { danger } else { ink.opacity(0.3) }),
                                     ),
                             )

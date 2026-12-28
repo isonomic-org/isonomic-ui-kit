@@ -16,6 +16,8 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     TextRole as _,
@@ -417,7 +419,7 @@ impl RenderOnce for ConfirmationCard {
                         )
                         .child(
                             Tag::success()
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .gap(px(6.))
                                 .child(Icon::new(CatalogIcon::CheckmarkFilled).size(px(14.)))
                                 .child(self.done_label.clone()),
@@ -487,7 +489,7 @@ impl RenderOnce for ConfirmationCard {
                     .id(part(format!("quantity-{}", item.id)))
                     .gap_1()
                     .p(px(2.))
-                    .rounded(px(16.))
+                    .rounded(corner::xxl(cx))
                     .bg(look::ink::wash_strong(cx))
                     .role(Role::Group)
                     .aria_label(format!("{} quantity, {quantity}", item.label))
@@ -496,7 +498,7 @@ impl RenderOnce for ConfirmationCard {
                             .ghost()
                             .small()
                             .icon(Icon::new(CatalogIcon::Subtract))
-                            .rounded(px(14.))
+                            .rounded_full_style(cx)
                             .size(px(28.))
                             .accessibility_label("Decrease")
                             .disabled(quantity <= 1 || !in_review)
@@ -525,7 +527,7 @@ impl RenderOnce for ConfirmationCard {
                             .ghost()
                             .small()
                             .icon(Icon::new(CatalogIcon::Add))
-                            .rounded(px(14.))
+                            .rounded_full_style(cx)
                             .size(px(28.))
                             .accessibility_label("Increase")
                             .disabled(!in_review)

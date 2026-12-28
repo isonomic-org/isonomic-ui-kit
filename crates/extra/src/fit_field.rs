@@ -14,6 +14,8 @@ use std::{cell::Cell, f32::consts::TAU, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, TestSupportExt as _, Transition};
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, look,
     progress::Progress, tag::Tag, v_flex,
@@ -564,7 +566,7 @@ impl RenderOnce for FitField {
                 .mt(px(8.))
                 .px_2()
                 .py_1()
-                .rounded(px(16.))
+                .rounded(corner::xxl(cx))
                 .bg(raised)
                 .shadow_md()
                 .text_caption()
@@ -783,7 +785,7 @@ impl RenderOnce for FitField {
                     .child(
                         h_flex().child(
                             tag.small()
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .child(tier_label(ix).unwrap_or_else(|| "Below threshold".into())),
                         ),
                     )
@@ -803,7 +805,7 @@ impl RenderOnce for FitField {
                         .gap_2()
                         .px_2()
                         .py(px(6.))
-                        .rounded(px(8.))
+                        .rounded(corner::lg(cx))
                         .cursor_pointer()
                         .role(Role::Button)
                         .aria_label(format!(

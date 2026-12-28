@@ -11,6 +11,8 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::ThemeStyled as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -314,7 +316,7 @@ impl RenderOnce for TerminalOutput {
                 RunStatus::Succeeded => Tag::success(),
                 RunStatus::Failed => Tag::danger(),
             };
-            tag.rounded_full()
+            tag.rounded_full_style(cx)
                 .h(px(28.))
                 .px(px(10.))
                 .gap(px(6.))
@@ -409,7 +411,7 @@ impl RenderOnce for TerminalOutput {
         let stop = self.on_stop.clone().filter(|_| running).map(|stop| {
             Button::new(part("stop"))
                 .danger()
-                .rounded_full()
+                .rounded_full_style(cx)
                 .icon(Icon::new(CatalogIcon::StopFilled))
                 .label("Stop")
                 .on_click(move |_, window, cx| stop(window, cx))
@@ -442,7 +444,7 @@ impl RenderOnce for TerminalOutput {
                             .overflow_y_scroll()
                             .track_scroll(&handle)
                             .on_scroll(|_, window, _| window.refresh())
-                            .rounded(px(16.))
+                            .rounded(corner::xxl(cx))
                             .py_3()
                             .font_family(mono.clone())
                             .text_size(px(12.))
@@ -488,7 +490,7 @@ impl RenderOnce for TerminalOutput {
                                 let on_copy = self.on_copy.clone();
                                 Button::new(part("copy"))
                                     .secondary()
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .icon(if shown {
                                         IconName::Check
                                     } else {

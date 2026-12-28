@@ -11,6 +11,7 @@
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, IconNamed, Sizable as _, Size, h_flex,
     input::{Input, InputEvent, InputState},
@@ -41,6 +42,7 @@ fn key_caps(keys: &Keystroke, cx: &App) -> impl IntoElement + use<> {
     let line = cx.theme().border;
     let fill = cx.theme().background;
     let quiet = cx.theme().muted_foreground;
+    let corner = corner::sm(cx);
     h_flex()
         .id(ElementId::Name(format!("key_hint-{spoken}").into()))
         .role(Role::Label)
@@ -50,12 +52,18 @@ fn key_caps(keys: &Keystroke, cx: &App) -> impl IntoElement + use<> {
         .children(
             parts
                 .into_iter()
-                .map(move |part| key_cap(part, line, fill, quiet)),
+                .map(move |part| key_cap(part, line, fill, quiet, corner)),
         )
 }
 
 /// A single outlined cap.
-fn key_cap(text: impl Into<SharedString>, line: Hsla, fill: Hsla, quiet: Hsla) -> impl IntoElement {
+fn key_cap(
+    text: impl Into<SharedString>,
+    line: Hsla,
+    fill: Hsla,
+    quiet: Hsla,
+    corner: Pixels,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_none()
@@ -64,7 +72,7 @@ fn key_cap(text: impl Into<SharedString>, line: Hsla, fill: Hsla, quiet: Hsla) -
         .h(px(20.))
         .min_w(px(20.))
         .px(px(5.))
-        .rounded(px(4.))
+        .rounded(corner)
         .border_1()
         .border_color(line)
         .bg(fill)
@@ -521,7 +529,7 @@ impl Render for CommandPalette {
                             .gap_2p5()
                             .px_2()
                             .h(row_height)
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .when(selected == Some(ix), |this| this.bg(chip))
                             .when(!off, |this| this.cursor_pointer())
                             .when(!off && selected != Some(ix), |this| this.press_tint(cx))
@@ -684,7 +692,7 @@ impl Render for CommandPalette {
                                         .flex_none()
                                         .px_1()
                                         .py_0p5()
-                                        .rounded(px(3.))
+                                        .rounded(corner::xs(cx))
                                         .border_1()
                                         .border_color(line)
                                         .bg(fill)
@@ -703,7 +711,7 @@ impl Render for CommandPalette {
                                         .items_center()
                                         .justify_center()
                                         .size(px(20.))
-                                        .rounded(px(4.))
+                                        .rounded(corner::sm(cx))
                                         .border_1()
                                         .border_color(line)
                                         .bg(fill)

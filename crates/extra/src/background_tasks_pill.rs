@@ -259,7 +259,7 @@ impl RenderOnce for BackgroundTasksPill {
             } else {
                 div()
                     .size(px(7.))
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(state.tone().color(cx))
                     .into_any_element()
             };
@@ -305,7 +305,7 @@ impl RenderOnce for BackgroundTasksPill {
                     this.child(
                         div()
                             .size(px(7.))
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .bg(tone_color)
                             .into_any_element(),
                     )
@@ -365,7 +365,7 @@ impl RenderOnce for BackgroundTasksPill {
                                         BackgroundState::Running => spinner(&task.id),
                                         _ => div()
                                             .size(px(7.))
-                                            .rounded_full()
+                                            .rounded_full_style(cx)
                                             .bg(color)
                                             .into_any_element(),
                                     })
@@ -424,9 +424,18 @@ impl RenderOnce for BackgroundTasksPill {
                                 )
                             })
                             .children(task.progress.map(|share| {
-                                div().ml(px(15.)).h(px(3.)).rounded_full().bg(chip).child(
-                                    div().h_full().rounded_full().bg(color).w(relative(share)),
-                                )
+                                div()
+                                    .ml(px(15.))
+                                    .h(px(3.))
+                                    .rounded_full_style(cx)
+                                    .bg(chip)
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full_style(cx)
+                                            .bg(color)
+                                            .w(relative(share)),
+                                    )
                             }))
                     })
                     .collect();

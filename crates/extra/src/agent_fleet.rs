@@ -21,6 +21,7 @@ use std::time::Duration;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Presence, PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, ThemeStyled as _,
     h_flex, look, v_flex,
@@ -523,7 +524,7 @@ fn status_chip(status: FleetStatus, cx: &App) -> impl IntoElement {
         .h(px(18.))
         .pl(px(4.))
         .pr(px(6.))
-        .rounded(px(4.))
+        .rounded(corner::sm(cx))
         .bg(fill)
         .text_color(ink)
         .text_badge()
@@ -543,7 +544,7 @@ fn tool_tiles(tools: &[AssetIcon], cx: &App) -> impl IntoElement {
                 .justify_center()
                 .size(px(16.))
                 .when(ix > 0, |this| this.ml(px(-4.)))
-                .rounded(px(4.))
+                .rounded(corner::sm(cx))
                 .bg(card)
                 .shadow(look::surface::resting(cx))
                 .text_color(look::ink::icon(cx))
@@ -556,7 +557,7 @@ fn tool_tiles(tools: &[AssetIcon], cx: &App) -> impl IntoElement {
                     .h(px(16.))
                     .min_w(px(16.))
                     .px(px(3.))
-                    .rounded(px(4.))
+                    .rounded(corner::sm(cx))
                     .bg(card)
                     .shadow(look::surface::resting(cx))
                     .text_size(px(9.))
@@ -582,7 +583,7 @@ fn card_top(agent: &FleetAgent, cx: &App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .size(px(22.))
-                .rounded(px(6.))
+                .rounded(corner::md(cx))
                 .bg(theme.background)
                 .shadow(look::surface::resting(cx))
                 .text_color(look::ink::icon(cx))
@@ -690,7 +691,7 @@ fn small_button(
         .items_center()
         .h(px(20.))
         .px(px(8.))
-        .rounded(px(5.))
+        .rounded(corner::sm(cx))
         .text_badge()
         .map(|this| {
             if primary {
@@ -781,7 +782,7 @@ impl AgentFleet {
             .pt(px(10.))
             .px(px(10.))
             .pb(px(8.))
-            .rounded(px(10.))
+            .rounded(corner::container(cx))
             .shadow(if lift > 0.5 {
                 look::surface::resting_hover(cx)
             } else {
@@ -868,7 +869,7 @@ impl AgentFleet {
             .pt(px(10.))
             .px(px(10.))
             .pb(px(8.))
-            .rounded(px(8.))
+            .rounded(corner::lg(cx))
             .bg(cx.theme().background)
             .shadow(if popped {
                 look::surface::resting_hover(cx)
@@ -1068,7 +1069,7 @@ impl AgentFleet {
                     .gap(px(8.))
                     .h(px(28.))
                     .px(px(6.))
-                    .rounded(px(5.))
+                    .rounded(corner::sm(cx))
                     .opacity(appear)
                     .child(
                         div()
@@ -1115,7 +1116,7 @@ impl AgentFleet {
             .mt(px(6. - 4. * (1. - shown)))
             .gap(px(2.))
             .p(px(6.))
-            .rounded(px(10.))
+            .rounded(corner::container(cx))
             .bg(theme.popover)
             .shadow(look::surface::floating(cx))
             .opacity(shown)
@@ -1182,7 +1183,7 @@ impl AgentFleet {
                 .child(
                     v_flex()
                         .p(px(2.))
-                        .rounded(px(7.))
+                        .rounded(corner::md(cx))
                         .bg(theme.foreground.opacity(0.04))
                         .children(steps),
                 )
@@ -1361,7 +1362,7 @@ impl Render for AgentFleet {
                 div()
                     .py(px(28.))
                     .px(px(12.))
-                    .rounded(px(10.))
+                    .rounded(corner::container(cx))
                     .border_1()
                     .border_color(look::ink::hairline(cx))
                     .text_center()

@@ -26,6 +26,7 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::avatar::MakerMark;
 use isonomic_ui::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use isonomic_ui::component::input::{Input, InputEvent, InputState};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::menu::{DropdownMenu as _, PopupMenuItem};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, Size, h_flex, look, v_flex,
@@ -455,7 +456,7 @@ impl AppDirectory {
             ))
             .min_w_0()
             .p(px(12.))
-            .rounded(px(10.))
+            .rounded(corner::container(cx))
             .bg(Self::card_fill(cx))
             .shadow(look::mix_shadows(
                 &look::surface::resting(cx),
@@ -521,7 +522,7 @@ impl AppDirectory {
             .map(|(i, a)| {
                 div()
                     .when(i > 0, |d| d.ml(px(-6.)))
-                    .rounded(px(7.))
+                    .rounded(corner::md(cx))
                     .border_2()
                     .border_color(fill)
                     .child(a.mark.clone().small())
@@ -533,7 +534,7 @@ impl AppDirectory {
             .id(self.key("discover"))
             .flex_1()
             .p(px(12.))
-            .rounded(px(10.))
+            .rounded(corner::container(cx))
             .bg(fill)
             .shadow(look::surface::resting(cx))
             .child(
@@ -723,7 +724,7 @@ impl Render for AppDirectory {
                 .gap(px(12.))
                 .py(px(48.))
                 .px(px(16.))
-                .rounded(px(12.))
+                .rounded(corner::xl(cx))
                 .bg(look::ink::wash(cx))
                 .text_body()
                 .text_color(look::ink::subtle(cx))
@@ -907,7 +908,7 @@ impl Render for AppDirectory {
                             .min_w_0()
                             .h(px(32.))
                             .px(px(4.))
-                            .rounded(px(8.))
+                            .rounded(corner::lg(cx))
                             .border_1()
                             .border_color(if search_focused {
                                 cx.theme().ring

@@ -16,6 +16,7 @@ use std::{f32::consts::PI, rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, ThemeStyled as _, h_flex,
     look,
@@ -485,7 +486,7 @@ impl RenderOnce for EvaluationTrack {
                                 .test_support()
                                 .flex_none()
                                 .size(px(size))
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .flex()
                                 .items_center()
                                 .justify_center()
@@ -556,7 +557,7 @@ impl RenderOnce for EvaluationTrack {
         let key_order = order;
         let track = div()
             .id(part("track"))
-            .rounded(px(16.))
+            .rounded(corner::xxl(cx))
             .when(ring, |this| this.focus_ring_style(window, cx))
             .test_support()
             .track_focus(&focus)
@@ -615,7 +616,7 @@ impl RenderOnce for EvaluationTrack {
                                 .gap_2()
                                 .px_1()
                                 .mx(px(-4.))
-                                .rounded(px(4.))
+                                .rounded(corner::sm(cx))
                                 .bg(wash.opacity(wash.a * name_hover[ix].1))
                                 .cursor_pointer()
                                 .on_hover({
@@ -630,7 +631,13 @@ impl RenderOnce for EvaluationTrack {
                                 .on_click(move |_, window, cx| {
                                     pick((!is_picked).then_some(ix), window, cx)
                                 })
-                                .child(div().flex_none().size(px(8.)).rounded_full().bg(colors[ix]))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(8.))
+                                        .rounded_full_style(cx)
+                                        .bg(colors[ix]),
+                                )
                                 .child(
                                     div()
                                         .truncate()
