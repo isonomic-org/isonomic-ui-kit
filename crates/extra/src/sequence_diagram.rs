@@ -260,6 +260,15 @@ impl RenderOnce for SequenceDiagram {
             })
         };
         let height = HEAD + ROW * self.messages.len() as f32 + 16.;
+        // Only messages between known participants get a row, so the keys
+        // walk those alone.
+        let drawn_focus: Vec<FocusHandle> = self
+            .messages
+            .iter()
+            .zip(&message_focus)
+            .filter(|(m, _)| at(&m.from).is_some() && at(&m.to).is_some())
+            .map(|(_, focus)| focus.clone())
+            .collect();
 
         let arrows: Vec<Arrow> = self
             .messages
@@ -482,13 +491,13 @@ impl RenderOnce for SequenceDiagram {
                     return;
                 }
                 let on_head = head_focus.iter().position(|f| f.is_focused(window));
-                let on_message = message_focus.iter().position(|f| f.is_focused(window));
+                let on_message = drawn_focus.iter().position(|f| f.is_focused(window));
                 let target = match (event.keystroke.key.as_str(), on_head, on_message) {
                     // Down from a participant goes to the first message, then
                     // on through the messages; Up goes back.
-                    ("down", Some(_), _) => message_focus.first(),
-                    ("down", _, Some(row)) => message_focus.get(row + 1),
-                    ("up", _, Some(row)) => row.checked_sub(1).and_then(|r| message_focus.get(r)),
+                    ("down", Some(_), _) => drawn_focus.first(),
+                    ("down", _, Some(row)) => drawn_focus.get(row + 1),
+                    ("up", _, Some(row)) => row.checked_sub(1).and_then(|r| drawn_focus.get(r)),
                     ("right", Some(ix), _) => head_focus.get(ix + 1),
                     ("left", Some(ix), _) => ix.checked_sub(1).and_then(|i| head_focus.get(i)),
                     ("escape", _, _) => {

@@ -30,7 +30,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseUpEvent,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent,
     ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
 };
@@ -458,10 +458,14 @@ impl Render for IntegrationSettingsCard {
                                             this.press_tint(cx)
                                         }
                                     })
-                                    .capture_any_mouse_down(cx.listener(|this, _, _, cx| {
-                                        this.site_held = true;
-                                        cx.notify();
-                                    }))
+                                    .capture_any_mouse_down(cx.listener(
+                                        |this, event: &MouseDownEvent, _, cx| {
+                                            if event.button == MouseButton::Left {
+                                                this.site_held = true;
+                                                cx.notify();
+                                            }
+                                        },
+                                    ))
                                     .capture_any_mouse_up(cx.listener(Self::let_go_of_site))
                                     // Escape leaves the field, as on the web,
                                     // and passes on.
