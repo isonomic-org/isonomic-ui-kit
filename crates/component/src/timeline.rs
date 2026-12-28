@@ -10,6 +10,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 
+use crate::ThemeStyled as _;
 use crate::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
 
 /// What an event in a [`Timeline`] marks, which sets its marker's colour.
@@ -183,7 +184,7 @@ impl RenderOnce for Timeline {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(theme.background)
                     .map(|this| match item.icon {
                         Some(icon) => this
@@ -193,7 +194,7 @@ impl RenderOnce for Timeline {
                         None => this.child(
                             div()
                                 .size(px(if current { 10. } else { 8. }))
-                                .rounded_full()
+                                .rounded_full_style(cx)
                                 .bg(color)
                                 .when(current, |this| {
                                     this.border_2().border_color(color.opacity(0.25))

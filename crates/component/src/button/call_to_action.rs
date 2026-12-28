@@ -8,6 +8,7 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
+use crate::ThemeStyled as _;
 use crate::{
     Disableable, Icon, Sizable as _, Size, StyledExt as _,
     button::{Button, ButtonRounded},
@@ -127,7 +128,7 @@ impl RenderOnce for CallToAction {
             div()
                 .flex_none()
                 .size(px(RING))
-                .rounded_full()
+                .rounded_full_style(cx)
                 .flex()
                 .items_center()
                 .justify_center()

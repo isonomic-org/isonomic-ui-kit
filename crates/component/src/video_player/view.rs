@@ -14,6 +14,7 @@ use super::{
     CONTEXT, SeekBack, SeekForward, SeekLeft, SeekRight, Toggle, VideoError, VideoFrame,
     VideoPlayerState,
 };
+use crate::ThemeStyled as _;
 use crate::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _, TextRole as _,
     audio_player::time::{clock, spoken},
@@ -242,7 +243,7 @@ fn press(
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(cx.theme().popover)
                     .text_color(cx.theme().popover_foreground)
                     .shadow(look::surface::floating(cx))

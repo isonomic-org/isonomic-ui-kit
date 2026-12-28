@@ -10,6 +10,7 @@ use gpui::{
     prelude::FluentBuilder as _, relative,
 };
 
+use crate::ThemeStyled as _;
 use crate::{ActiveTheme as _, Sizable, Size, StyledExt as _, h_flex, v_flex};
 
 /// How a meter's value reads against its thresholds.
@@ -226,10 +227,16 @@ impl RenderOnce for Meter {
                 div()
                     .w_full()
                     .h(height)
-                    .rounded_full()
+                    .rounded_full_style(cx)
                     .bg(theme.progress_bar.opacity(0.15))
                     .overflow_hidden()
-                    .child(div().h_full().w(relative(fraction)).rounded_full().bg(fill)),
+                    .child(
+                        div()
+                            .h_full()
+                            .w(relative(fraction))
+                            .rounded_full_style(cx)
+                            .bg(fill),
+                    ),
             )
     }
 }

@@ -83,7 +83,7 @@ impl Swatch {
             .items_center()
             .justify_center()
             .size(DOT)
-            .rounded_full()
+            .rounded_full_style(cx)
             .map(|this| match self.color {
                 None => this.border_1().border_color(hairline).child(
                     Icon::empty()
@@ -98,7 +98,7 @@ impl Swatch {
                     .child(
                         div()
                             .size_full()
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .border_3()
                             .border_color(color),
                     ),
@@ -265,7 +265,7 @@ impl RenderOnce for ColorSwatches {
                             .items_center()
                             .justify_center()
                             .size(CELL)
-                            .rounded_full()
+                            .rounded_full_style(cx)
                             .when(!disabled, |this| this.hover(|this| this.bg(wash)))
                             .when(disabled, |this| this.opacity(0.4))
                             .when_some(self.on_click.clone(), |this, on_click| {
@@ -277,7 +277,7 @@ impl RenderOnce for ColorSwatches {
                                 // any color.
                                 div()
                                     .p(RING)
-                                    .rounded_full()
+                                    .rounded_full_style(cx)
                                     .border(RING)
                                     .border_color(if on { ring } else { transparent_black() })
                                     .child(swatch.dot(cx)),
