@@ -59,8 +59,14 @@ impl Render for JobQueueViewStory {
             ],
             self.jobs.clone(),
         )
-        .depth(vec![2, 3, 5, 8, 9, 11, 10, 9, 8, 8, 7, 6])
+        .name("close-jobs")
+        .depth(vec![
+            2, 3, 5, 6, 5, 4, 3, 2, 1, 2, 3, 2, 1, 1, 0, 2, 4, 5, 6, 5, 4, 3, 2, 3, 2, 1, 2, 3, 5,
+            7, 8, 7, 6, 5, 4, 4, 3, 2, 2, 1, 1, 0, 1, 2, 2, 1, 6,
+        ])
+        .depth_span(96)
         .typical(90)
+        .counts(134, 3)
         .on_front(move |id, _, cx| {
             front.update(cx, |this, cx| {
                 if let Some(at) = this.jobs.iter().position(|j| &j.id == id) {

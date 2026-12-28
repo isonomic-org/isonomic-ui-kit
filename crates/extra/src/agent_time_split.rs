@@ -8,16 +8,15 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::{Transition, transition};
+use isonomic_ui::base::{PressableExt as _, Transition, transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, TextRole as _,
+    button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, px,
+    StyleRefinement, Styled, Toggled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{panel, shell, shell_header};
@@ -284,8 +283,14 @@ impl RenderOnce for AgentTimeSplit {
                     .clone()
             })
             .collect();
-        let focused = focus.iter().position(|handle| handle.is_focused(window));
-        let picked = focused.or(*active.read(cx));
+        let focused = focus
+            .iter()
+            .position(|handle| handle.is_focused(window))
+            .filter(|_| window.last_input_was_keyboard());
+        // A part pressed stays picked until pressed again.
+        let pinned = window.use_keyed_state(part("pinned".into()), cx, |_, _| None::<usize>);
+        let pin = *pinned.read(cx);
+        let picked = focused.or(*active.read(cx)).or(pin);
         let strengths: Vec<f32> = (0..parts.len())
             .map(|ix| {
                 transition(
@@ -306,7 +311,7 @@ impl RenderOnce for AgentTimeSplit {
         let quiet = theme.muted_foreground;
         let ink = theme.foreground;
         let track = theme.foreground.opacity(0.08);
-        let wash = isonomic_ui::component::look::ink::wash_strong(cx);
+        let ring = crate::common::focus_ring_shadow(false, cx);
 
         // The tick strip: each tick says which part it belongs to.
         let owners: Rc<Vec<usize>> = Rc::new(
@@ -326,14 +331,14 @@ impl RenderOnce for AgentTimeSplit {
         let live = self.live;
         let strip = div()
             .id(part("strip".into()))
-            .h(px(36.))
+            .h(px(22.))
             .w_full()
             .with_animation(
                 part("grow".into()),
                 Animation::new(Duration::from_millis(720)).with_easing(|t| 1. - (1. - t).powi(3)),
                 move |this, wave| {
                     let reach = wave * (tick_count as f32 + 8.);
-                    this.child(h_flex().size_full().items_end().gap(px(2.)).children(
+                    this.child(h_flex().size_full().items_end().gap(px(3.)).children(
                         (0..tick_count).map(|tick| {
                             let grown = ((reach - tick as f32) / 8.).clamp(0., 1.);
                             let fill = owners
@@ -347,7 +352,7 @@ impl RenderOnce for AgentTimeSplit {
                             let bar = div()
                                 .flex_1()
                                 .min_w(px(1.))
-                                .h(px(36. * grown))
+                                .h(px(22. * grown))
                                 .rounded(px(1.))
                                 .bg(fill);
                             if shimmer {
@@ -369,7 +374,33 @@ impl RenderOnce for AgentTimeSplit {
             );
 
         let format = self.format.clone();
-        let legend = v_flex()
+        // The key above the strip: a small square of each part's colour.
+        let key = h_flex()
+            .flex_wrap()
+            .justify_end()
+            .gap_x_3()
+            .gap_y_1()
+            .children(parts.iter().enumerate().map(|(ix, slice)| {
+                h_flex()
+                    .gap_1p5()
+                    .opacity(strengths[ix])
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(8.))
+                            .rounded(px(2.))
+                            .bg(colors[ix]),
+                    )
+                    .child(
+                        div()
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(slice.label.clone()),
+                    )
+            }));
+        // Under the strip, one column per part: a rule of its colour, its
+        // time and its share. Pointing at one, or pressing it, picks it.
+        let columns = h_flex()
             .gap_1()
             .children(parts.iter().enumerate().map(|(ix, slice)| {
                 let strength = strengths[ix];
@@ -377,18 +408,31 @@ impl RenderOnce for AgentTimeSplit {
                 let share = share_text[ix].clone();
                 let label: SharedString = format!("{}, {time}, {share}", slice.label).into();
                 let active = active.clone();
+                let pinned = pinned.clone();
                 h_flex()
                     .id(part(format!("part-{ix}")))
-                    .role(Role::ListItem)
+                    .role(Role::Button)
                     .aria_label(label)
+                    .aria_toggled(if pin == Some(ix) {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
                     .track_focus(&focus[ix])
+                    .flex_1()
+                    .min_w_0()
                     .gap_2()
-                    .px_2()
+                    .px_1()
                     .py_1()
-                    .rounded(px(8.))
+                    .rounded(px(6.))
                     .opacity(strength)
-                    .hover(|this| this.bg(wash))
-                    .focus_visible(|this| this.bg(track))
+                    .press_tint(cx)
+                    .when(pin == Some(ix), |this| this.bg(track))
+                    .focus_visible({
+                        let ring = ring.clone();
+                        move |this| this.shadow(vec![ring])
+                    })
+                    .pressable(true)
                     .on_hover(move |hovered, _, cx| {
                         active.update(cx, |active, cx| {
                             if *hovered {
@@ -399,51 +443,78 @@ impl RenderOnce for AgentTimeSplit {
                             cx.notify();
                         });
                     })
-                    .child(div().flex_none().size(px(8.)).rounded_full().bg(colors[ix]))
+                    .on_click(move |_, _, cx| {
+                        pinned.update(cx, |pinned, cx| {
+                            *pinned = if *pinned == Some(ix) { None } else { Some(ix) };
+                            cx.notify();
+                        });
+                    })
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_body()
-                            .text_color(ink)
-                            .child(slice.label.clone()),
+                            .flex_none()
+                            .w(px(2.))
+                            .h(px(30.))
+                            .rounded_full()
+                            .bg(colors[ix]),
                     )
-                    .child(div().text_body().text_color(ink).child(time))
                     .child(
-                        div()
-                            .w(px(40.))
-                            .text_right()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(share),
+                        v_flex()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_body()
+                                    .font_medium()
+                                    .text_color(ink)
+                                    .child(time),
+                            )
+                            .child(div().text_caption().text_color(quiet).child(share)),
                     )
             }));
 
         let action = self.on_action.clone().map(|handler| {
             Button::new(part("action".into()))
-                .ghost()
+                .outline()
                 .small()
                 .label(self.action_label.clone())
+                .child(Icon::new(CatalogIcon::ArrowRight).xsmall())
                 .on_click(move |_, window, cx| handler(window, cx))
                 .into_any_element()
         });
 
         shell(cx)
             .id(self.id.clone())
-            .max_w(px(420.))
+            .max_w(px(500.))
             .child(shell_header(
                 Some(Icon::new(CatalogIcon::Timer)),
                 self.title.clone(),
-                Some(
-                    div()
-                        .child(format!("{} in all", (self.format)(total.round() as u64)))
-                        .into_any_element(),
-                ),
+                None,
                 action,
                 cx,
             ))
-            .child(panel(cx).p_4().v_flex().gap_4().child(strip).child(legend))
+            .child(
+                panel(cx)
+                    .p_4()
+                    .v_flex()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_4()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(20.))
+                                    .line_height(px(26.))
+                                    .font_medium()
+                                    .text_color(ink)
+                                    .child((self.format)(total.round() as u64)),
+                            )
+                            .child(div().flex_1().min_w_0().child(key)),
+                    )
+                    .child(strip)
+                    .child(columns),
+            )
             .refine_style(&self.style)
     }
 }

@@ -38,9 +38,22 @@ fn documents() -> Vec<TreeNode> {
                                 TreeNode::file("harbor-q2", "Q2 close.xlsx"),
                             ],
                         )
-                        .count(2),
+                        .meta("Today"),
+                        TreeNode::folder(
+                            "harbor-2025",
+                            "2025",
+                            vec![TreeNode::file("harbor-q4", "Q4 close.xlsx")],
+                        )
+                        .meta("Yesterday"),
+                        TreeNode::folder(
+                            "harbor-2022",
+                            "2022",
+                            vec![TreeNode::file("harbor-old", "Year end.xlsx")],
+                        )
+                        .archived(),
                     ],
-                ),
+                )
+                .count(3),
                 TreeNode::folder(
                     "brightline",
                     "Brightline Cafe",
@@ -58,6 +71,7 @@ fn documents() -> Vec<TreeNode> {
             ],
         ),
         TreeNode::file("handbook", "Firm handbook.pdf"),
+        TreeNode::file("readme", "README.md"),
     ]
 }
 
@@ -66,7 +80,9 @@ impl FolderTreeStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             let tree = cx.new(|cx| {
-                FolderTree::new("Client documents", documents(), cx).opened(["clients", "harbor"])
+                FolderTree::new("Client documents", documents(), cx)
+                    .title("Documents", Some("bookkeeping"))
+                    .opened(["clients", "harbor"])
             });
             let events = cx.subscribe(&tree, |this: &mut Self, _, event: &TreeEvent, cx| {
                 if let TreeEvent::Open(id) = event {
@@ -89,7 +105,7 @@ impl Story for FolderTreeStory {
     }
 
     fn description() -> &'static str {
-        "Nested folders and files that open and close, with guide lines for depth, counts, and a full keyboard path."
+        "Nested folders and files that open and close in a card, with counts, dates, archived rows and a full keyboard path."
     }
 
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {
@@ -99,21 +115,12 @@ impl Story for FolderTreeStory {
 
 impl Render for FolderTreeStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let (line, quiet) = (theme.border, theme.muted_foreground);
+        let quiet = cx.theme().muted_foreground;
         let picked = self.tree.read(cx).picked().cloned();
         h_flex()
             .items_start()
             .gap_6()
-            .child(
-                div()
-                    .w(px(300.))
-                    .p_1()
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(line)
-                    .child(self.tree.clone()),
-            )
+            .child(div().w(px(364.)).child(self.tree.clone()))
             .child(
                 v_flex()
                     .gap_1()

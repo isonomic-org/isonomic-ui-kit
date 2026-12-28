@@ -284,7 +284,7 @@ struct ReviewState {
 }
 
 /// How wide the floating choice is.
-const CHOICE: f32 = 208.;
+const CHOICE: f32 = 236.;
 
 /// The paragraph, its highlights and the range each change covers.
 fn paint(
@@ -596,7 +596,6 @@ impl RenderOnce for InlineDiffReview {
                             .child(
                                 Button::new((self.id.clone(), "accept"))
                                     .primary()
-                                    .small()
                                     .icon(IconName::Check)
                                     .label("Accept")
                                     .child(key_letter("Y", theme.primary_foreground))
@@ -611,7 +610,6 @@ impl RenderOnce for InlineDiffReview {
                             .child(
                                 Button::new((self.id.clone(), "reject"))
                                     .ghost()
-                                    .small()
                                     .icon(IconName::Close)
                                     .label("Reject")
                                     .child(key_letter("N", ink))
@@ -704,7 +702,6 @@ impl RenderOnce for InlineDiffReview {
                     .child(
                         Button::new((self.id.clone(), "reject-all"))
                             .outline()
-                            .small()
                             .label("Reject all")
                             .disabled(open == 0)
                             .on_click(move |_, window, cx| reject_all(false, window, cx)),
@@ -712,7 +709,6 @@ impl RenderOnce for InlineDiffReview {
                     .child(
                         Button::new((self.id.clone(), "accept-all"))
                             .primary()
-                            .small()
                             .label("Accept all")
                             .disabled(open == 0)
                             .on_click(move |_, window, cx| accept_all(true, window, cx)),
@@ -734,7 +730,7 @@ impl RenderOnce for InlineDiffReview {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_size(px(15.))
             .line_height(LINE)
             .shadow(resting_shadow(cx))
             .child(
@@ -753,7 +749,7 @@ impl RenderOnce for InlineDiffReview {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_caption()
+                            .text_body_large()
                             .text_color(quiet)
                             .child(title),
                     )

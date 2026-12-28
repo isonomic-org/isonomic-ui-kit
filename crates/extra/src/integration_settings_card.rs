@@ -16,7 +16,8 @@ use std::{
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -26,12 +27,12 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, resting_shadow};
 
 /// The values the card saves.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -263,13 +264,7 @@ impl IntegrationSettingsCard {
 }
 
 impl Render for IntegrationSettingsCard {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (key_fade, key_hover) = isonomic_ui::component::look::tracked_hover(
-            "settings-make-key-hover",
-            true,
-            window,
-            cx,
-        );
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -367,17 +362,16 @@ impl Render for IntegrationSettingsCard {
                 .into_any_element(),
             (None, _) => h_flex()
                 .id("settings-make-key")
+                .role(Role::Button)
+                .aria_label("Make an API key")
                 .gap_2()
                 .px_3()
                 .h(px(34.))
                 .rounded(radius)
-                .bg(isonomic_ui::component::look::mix(
-                    chip,
-                    chip.opacity(0.7),
-                    key_fade,
-                ))
+                .bg(chip)
+                .press_tint_on(chip, cx)
+                .key_stop(cx)
                 .cursor_pointer()
-                .on_hover(key_hover)
                 .on_click(cx.listener(|this, _, _, cx| this.make_key(cx)))
                 .child(div().flex_1().text_color(quiet).child("Make an API key"))
                 .child(Icon::new(IconName::Plus).small().text_color(quiet))
@@ -430,10 +424,13 @@ impl Render for IntegrationSettingsCard {
                             .child(label("Site address"))
                             .child(
                                 h_flex()
+                                    .id("settings-site")
                                     .h(px(34.))
                                     .pl_3()
                                     .pr_2()
                                     .rounded(radius)
+                                    .press_tint(cx)
+                                    .cursor_text()
                                     .border_1()
                                     .border_color(if !site_ok && !site_empty {
                                         danger
@@ -523,7 +520,7 @@ impl Render for IntegrationSettingsCard {
                     .child(
                         div()
                             .flex_none()
-                            .size(px(36.))
+                            .size(px(42.))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -542,7 +539,13 @@ impl Render for IntegrationSettingsCard {
                             .child(
                                 h_flex()
                                     .gap_1p5()
-                                    .child(div().font_medium().truncate().child(self.name.clone()))
+                                    .child(
+                                        div()
+                                            .text_base()
+                                            .font_medium()
+                                            .truncate()
+                                            .child(self.name.clone()),
+                                    )
                                     .children(self.count.map(|count| {
                                         div()
                                             .px_1p5()

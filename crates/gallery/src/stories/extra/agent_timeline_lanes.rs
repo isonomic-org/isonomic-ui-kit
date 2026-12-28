@@ -51,7 +51,7 @@ impl Render for AgentTimelineLanesStory {
                 ("cards".into(), "Card matcher".into()),
                 ("pay".into(), "Payables".into()),
             ],
-            840,
+            1800,
         )
         .title("March close")
         .model("lead", "Large model")
@@ -59,38 +59,44 @@ impl Render for AgentTimelineLanesStory {
         .model("cards", "Small model")
         .model("pay", "Medium model")
         .tasks(vec![
-            LaneTask::new("t1", "lead", 0, 70, "Plan the close"),
-            LaneTask::new("t2", "recon", 80, 300, "Match the bank lines").icon(IconName::Wallet),
-            LaneTask::new("t3", "cards", 120, 610, "Match 214 card payouts")
-                .icon(IconName::Purchase)
+            LaneTask::new("t1", "lead", 0, 480, "Plan the close")
+                .apps([IconName::Document, IconName::Chat]),
+            LaneTask::new("t2", "recon", 540, 1000, "Match the bank lines")
+                .apps([IconName::Wallet, IconName::DataBase]),
+            LaneTask::new("t3", "cards", 520, 1260, "Match 214 card payouts")
+                .apps([IconName::Purchase, IconName::Search])
                 .tone(Tone::Danger),
-            LaneTask::new("t4", "pay", 90, 400, "Build Friday's run").icon(IconName::Calendar),
-            LaneTask::new("t5", "pay", 400, 0, "Wait for approval")
+            LaneTask::new("t4", "pay", 560, 1060, "Build Friday's run")
+                .apps([IconName::Calendar, IconName::Wallet]),
+            LaneTask::new("t5", "pay", 1160, 0, "Ask for approval")
+                .apps([IconName::Email])
                 .running()
                 .tone(Tone::Warning),
-            LaneTask::new("t6", "recon", 620, 0, "Decide where to post").running(),
-            LaneTask::new("t7", "lead", 700, 0, "Draft the close note")
-                .icon(IconName::Document)
+            LaneTask::new("t6", "recon", 1340, 0, "Decide where to post")
+                .apps([IconName::DataBase])
+                .running(),
+            LaneTask::new("t7", "lead", 1240, 0, "Draft the close note")
+                .apps([IconName::Document, IconName::Email])
                 .running(),
         ])
         .handoffs(vec![
             LaneHandoff {
-                at: 75,
+                at: 490,
+                from: "lead".into(),
+                to: "cards".into(),
+            },
+            LaneHandoff {
+                at: 500,
                 from: "lead".into(),
                 to: "recon".into(),
             },
             LaneHandoff {
-                at: 85,
+                at: 510,
                 from: "lead".into(),
                 to: "pay".into(),
             },
             LaneHandoff {
-                at: 115,
-                from: "recon".into(),
-                to: "cards".into(),
-            },
-            LaneHandoff {
-                at: 615,
+                at: 1280,
                 from: "cards".into(),
                 to: "recon".into(),
             },
@@ -99,19 +105,19 @@ impl Render for AgentTimelineLanesStory {
             LaneDecision {
                 id: "d1".into(),
                 lane: "lead".into(),
-                at: 40,
+                at: 240,
                 label: "Cards first, then bank".into(),
             },
             LaneDecision {
                 id: "d2".into(),
                 lane: "cards".into(),
-                at: 330,
+                at: 800,
                 label: "Widen the date window to 3 days".into(),
             },
             LaneDecision {
                 id: "d3".into(),
                 lane: "recon".into(),
-                at: 660,
+                at: 1560,
                 label: "Ask Maya before posting to April".into(),
             },
         ])

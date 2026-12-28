@@ -13,19 +13,19 @@
 use isonomic_ui::component::spinner::Spinner;
 use std::rc::Rc;
 
-use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
+use isonomic_ui::component::{PressTintExt as _, TextRole as _};
 use isonomic_ui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, lifted_shadow};
+use crate::common::{KeyStopExt as _, Tone, lifted_shadow};
 
 /// Where a background task is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,28 +220,6 @@ impl RenderOnce for BackgroundTasksPill {
             .clone();
         let is_focused = focus.is_focused(window);
 
-        let (pill_fade, pill_on_hover) = isonomic_ui::component::look::tracked_hover(
-            ElementId::NamedChild(self.id.clone().into(), "pill-hover".into()),
-            true,
-            window,
-            cx,
-        );
-        let mut task_hovers = self
-            .tasks
-            .iter()
-            .map(|task| {
-                isonomic_ui::component::look::tracked_hover(
-                    ElementId::NamedChild(
-                        self.id.clone().into(),
-                        format!("task-hover-{}", task.id).into(),
-                    ),
-                    true,
-                    window,
-                    cx,
-                )
-            })
-            .collect::<Vec<_>>()
-            .into_iter();
         let spinner = |_: &str| -> AnyElement {
             Spinner::new()
                 .xsmall()
@@ -306,30 +284,20 @@ impl RenderOnce for BackgroundTasksPill {
             .rounded_full()
             .border_1()
             .border_color(line)
-            .bg(if open {
-                chip
-            } else {
-                isonomic_ui::component::look::mix(fill, chip, pill_fade)
-            })
-            .on_hover(pill_on_hover)
+            .bg(if open { chip } else { fill })
+            .press_tint_on(if open { chip } else { fill }, cx)
             .cursor_pointer()
             .text_caption()
             .text_color(ink)
-            .when(is_focused, |this| this.focus_ring_style(window, cx))
+            .when(is_focused && window.last_input_was_keyboard(), |this| {
+                this.focus_ring_style(window, cx)
+            })
             .role(Role::Button)
             .aria_label(format!("Background tasks, {words}"))
             .aria_expanded(open)
             .on_click(move |_, window, cx| {
                 if let Some(toggle) = &toggle {
                     toggle(window, cx);
-                }
-            })
-            .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if open && event.keystroke.key == "escape" {
-                    if let Some(close) = &close {
-                        close(window, cx);
-                    }
-                    cx.stop_propagation();
                 }
             })
             .map(|this| {
@@ -371,9 +339,6 @@ impl RenderOnce for BackgroundTasksPill {
                             task.state,
                             BackgroundState::Running | BackgroundState::Paused
                         );
-                        // `task_hovers` is built from the same tasks, one per task.
-                        let (task_fade, task_on_hover) =
-                            task_hovers.next().expect("one hover per task");
                         v_flex()
                             .id(ElementId::NamedChild(
                                 self.id.clone().into(),
@@ -384,8 +349,8 @@ impl RenderOnce for BackgroundTasksPill {
                             .py_2()
                             .rounded(radius)
                             .cursor_pointer()
-                            .bg(crate::common::faded(chip.opacity(0.6), task_fade))
-                            .on_hover(task_on_hover)
+                            .press_tint(cx)
+                            .key_stop_inside(cx)
                             .role(Role::Button)
                             .aria_label(format!("{}, {}", task.label, task.note))
                             .on_click(move |_, window, cx| {
@@ -502,6 +467,16 @@ impl RenderOnce for BackgroundTasksPill {
             .id(self.id.clone())
             .relative()
             .flex_none()
+            // On the root, so Escape from a task row in the panel closes it too.
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if open
+                    && event.keystroke.key == "escape"
+                    && let Some(close) = &close
+                {
+                    close(window, cx);
+                    cx.stop_propagation();
+                }
+            })
             .child(pill)
             .children(panel)
             .refine_style(&self.style)

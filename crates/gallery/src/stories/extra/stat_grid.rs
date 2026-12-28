@@ -37,6 +37,7 @@ impl StatGridStory {
                     .delta(18.7)
                     .hint("vs last week")
                     .trend([820., 910., 870., 1010., 990., 1110., 1318.])
+                    .bars()
                     .goal(0.88, "Goal 1,500"),
                 Stat::new("wait", "Wait at the till", "3.4 min")
                     .delta(-12.)
@@ -50,7 +51,8 @@ impl StatGridStory {
                     .trend([22., 25., 24., 30., 29., 33., 38.]),
                 Stat::new("stock", "Seedlings in stock", "12.6k")
                     .delta(0.)
-                    .hint("no change"),
+                    .hint("no change")
+                    .trend([12.4, 12.9, 12.7, 12.5, 12.8, 12.6, 12.6]),
             ]
         } else {
             vec![
@@ -58,6 +60,7 @@ impl StatGridStory {
                     .delta(24.6)
                     .hint("vs last week")
                     .trend([910., 870., 1010., 990., 1110., 1318., 1642.])
+                    .bars()
                     .goal(1.09, "Goal 1,500"),
                 Stat::new("wait", "Wait at the till", "4.1 min")
                     .delta(20.6)
@@ -71,7 +74,8 @@ impl StatGridStory {
                     .trend([25., 24., 30., 29., 33., 38., 29.]),
                 Stat::new("stock", "Seedlings in stock", "11.9k")
                     .delta(-5.6)
-                    .hint("spring orders"),
+                    .hint("spring orders")
+                    .trend([12.6, 12.5, 12.4, 12.3, 12.1, 12.0, 11.9]),
             ]
         }
     }
@@ -99,8 +103,17 @@ impl Render for StatGridStory {
             .gap_6()
             .child(
                 StatGrid::new("nursery", Self::stats(self.week))
-                    .title("This week at the nursery")
-                    .subtitle(if self.week == 0 { "Week 14" } else { "Week 15" })
+                    .title("At the nursery")
+                    .periods(["7D", "30D"], self.week)
+                    .on_period({
+                        let this = this.clone();
+                        move |ix, _, cx| {
+                            this.update(cx, |this, cx| {
+                                this.week = ix;
+                                cx.notify();
+                            })
+                        }
+                    })
                     .on_select(move |id, _, cx| {
                         this.update(cx, |this, cx| {
                             this.picked = format!("Picked: {id}").into();

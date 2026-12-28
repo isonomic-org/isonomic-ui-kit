@@ -9,20 +9,19 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
+use isonomic_ui::base::{PressableExt as _, TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TextRole as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, look, v_flex,
+    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, TextRole as _,
+    button::Button, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, BorderStyle, Bounds, ElementId, HighlightStyle,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder,
     Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, StyledText, Window, canvas, div, point, prelude::FluentBuilder as _, px, quad,
+    Styled, StyledText, Toggled, Window, canvas, div, point, prelude::FluentBuilder as _, px, quad,
 };
 
-use crate::common::{inset, panel, shell, shell_header};
+use crate::common::{KeyStopExt as _, inset, panel, shell, shell_header};
 
 type RangeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type StageHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -705,11 +704,11 @@ impl RenderOnce for GuardrailFunnel {
                     .gap_3()
                     .px_2()
                     .rounded(px(10.))
-                    .when(is_picked, |this| this.bg(ink.opacity(0.06)))
-                    .when(!is_picked, |this| {
-                        this.hover(|this| this.bg(ink.opacity(0.04)))
+                    .when(is_picked, |this| {
+                        this.bg(ink.opacity(0.06))
+                            .press_tint_on(ink.opacity(0.06), cx)
                     })
-                    .active(|this| this.bg(ink.opacity(0.1)))
+                    .when(!is_picked, |this| this.press_tint(cx))
                     .when(here, |this| this.border_1().border_color(theme.blue))
                     .cursor_pointer()
                     .role(Role::ListItem)
@@ -806,30 +805,38 @@ impl RenderOnce for GuardrailFunnel {
                 .focus_visible(|this| this.bg(ink.opacity(0.02)))
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
+                    // With no stages there is nothing to move to or pick.
+                    if count == 0 {
+                        return;
+                    }
                     let mut chosen = None;
-                    ui.update(cx, |ui, cx| {
-                        let at = ui
-                            .focused
-                            .or(ui.picked)
-                            .unwrap_or(0)
-                            .min(count.saturating_sub(1));
+                    let handled = ui.update(cx, |ui, cx| {
+                        let at = ui.focused.or(ui.picked).unwrap_or(0).min(count - 1);
                         match key {
                             "up" => ui.focused = Some(at.saturating_sub(1)),
-                            "down" => ui.focused = Some((at + 1).min(count.saturating_sub(1))),
+                            "down" => ui.focused = Some((at + 1).min(count - 1)),
                             "home" => ui.focused = Some(0),
-                            "end" => ui.focused = Some(count.saturating_sub(1)),
+                            "end" => ui.focused = Some(count - 1),
                             "enter" | "space" => {
                                 ui.picked = Some(at);
                                 ui.focused = Some(at);
                                 chosen = Some(at);
                             }
-                            "escape" => ui.focused = None,
-                            _ => return,
+                            // Escape lets go of the focused stage; with none
+                            // focused it is left for whatever holds the funnel.
+                            "escape" if ui.focused.is_some() => ui.focused = None,
+                            _ => return false,
                         }
                         cx.notify();
+                        true
                     });
-                    if let (Some(at), Some(handler)) = (chosen, &handler) {
-                        handler(&ids[at], window, cx);
+                    if !handled {
+                        return;
+                    }
+                    if let (Some(at), Some(handler)) = (chosen, &handler)
+                        && let Some(id) = ids.get(at)
+                    {
+                        handler(id, window, cx);
                     }
                     cx.stop_propagation();
                 })
@@ -1061,6 +1068,7 @@ impl RenderOnce for GuardrailFunnel {
                 )))
                 .into_any_element()
         };
+        let range_on = look::ink::wash_strong(cx);
         let switch = (self.ranges.len() >= 2).then(|| {
             let current = self.range.clone().or_else(|| self.ranges.first().cloned());
             h_flex()
@@ -1071,11 +1079,28 @@ impl RenderOnce for GuardrailFunnel {
                 .children(self.ranges.iter().enumerate().map(|(n, range)| {
                     let handler = self.on_range_change.clone();
                     let range_id = range.clone();
-                    Button::new(part(format!("range-{n}")))
-                        .ghost()
-                        .xsmall()
-                        .selected(current.as_ref() == Some(range))
-                        .label(range.clone())
+                    let on = current.as_ref() == Some(range);
+                    div()
+                        .id(part(format!("range-{n}")))
+                        .role(Role::RadioButton)
+                        .aria_label(range.clone())
+                        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                        .h(px(22.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.))
+                        .text_caption()
+                        .when(on, |this| {
+                            this.bg(range_on)
+                                .text_color(ink)
+                                .font_medium()
+                                .press_tint_on(range_on, cx)
+                        })
+                        .when(!on, |this| this.text_color(quiet).press_tint(cx))
+                        .key_stop(cx)
+                        .pressable(true)
+                        .child(range.clone())
                         .on_click(move |_, window, cx| {
                             if let Some(handler) = &handler {
                                 handler(&range_id, window, cx);
@@ -1087,8 +1112,9 @@ impl RenderOnce for GuardrailFunnel {
 
         shell(cx)
             .id(self.id.clone())
+            .max_w(px(560.))
             .child(shell_header(
-                Some(Icon::new(CatalogIcon::Security)),
+                None,
                 self.title.clone(),
                 Some(head),
                 switch,

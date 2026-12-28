@@ -3,11 +3,12 @@
 
 //! Stat grid: a few headline figures side by side, each with how it moved.
 //!
-//! A card carries a label, a figure that rolls when it changes, a small trend
-//! line with "now" marked, the change against the last period as a toned
-//! pill, a hint, and optional progress toward a goal. Whether a rise is good
-//! is up to each stat, so falling latency reads as good and falling revenue
-//! as bad.
+//! A card carries a label, a figure that rolls when it changes, the change
+//! against the last period as a toned pill with a hint, a full-width trend
+//! (a shaded line, or bars) along its foot, and optional progress toward a
+//! goal. Whether a rise is good is up to each stat, so falling latency reads
+//! as good and falling revenue as bad. A period switch (7D, 30D) can sit at
+//! the header's far end.
 
 use std::{rc::Rc, time::Duration};
 
@@ -15,19 +16,26 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, Transition};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, press_fills,
-    progress::Progress, rolling_number::RollingNumber, tag::Tag, v_flex,
+    progress::Progress,
+    rolling_number::RollingNumber,
+    tab::{Tab, TabBar},
+    tag::Tag,
+    v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas,
-    div, point, prelude::FluentBuilder as _, px,
+    div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{lifted_shadow, panel, pending_line, shell, shell_header};
 
-const SPARK_W: f32 = 72.;
-const SPARK_H: f32 = 28.;
+/// The trend's height; it spans the card's width.
+const SPARK_H: f32 = 48.;
+/// The widest a trend bar grows, and its corner radius.
+const BAR_W: f32 = 18.;
+const BAR_RADIUS: f32 = 3.;
 /// How long a card takes to appear, and the delay between neighbours.
 const APPEAR: Duration = Duration::from_millis(240);
 const STAGGER: Duration = Duration::from_millis(50);
@@ -108,6 +116,7 @@ pub struct Stat {
     delta: Option<f32>,
     higher_is_better: bool,
     trend: Vec<f32>,
+    bars: bool,
     goal: Option<Goal>,
     hint: Option<SharedString>,
 }
@@ -126,6 +135,7 @@ impl Stat {
             delta: None,
             higher_is_better: true,
             trend: Vec::new(),
+            bars: false,
             goal: None,
             hint: None,
         }
@@ -146,6 +156,12 @@ impl Stat {
     /// Recent values, oldest first, for the trend line.
     pub fn trend(mut self, values: impl IntoIterator<Item = f32>) -> Self {
         self.trend = values.into_iter().collect();
+        self
+    }
+
+    /// Draw the trend as bars, one per value, instead of a shaded line.
+    pub fn bars(mut self) -> Self {
+        self.bars = true;
         self
     }
 
@@ -211,7 +227,7 @@ fn paint_trend(
             from.1 + (to.1 - from.1) * part,
         ));
     }
-    let Some(&(last_x, last_y)) = shown.last() else {
+    let Some(&(last_x, _)) = shown.last() else {
         return;
     };
 
@@ -223,7 +239,14 @@ fn paint_trend(
     area.line_to(at((last_x, SPARK_H)));
     area.close();
     if let Ok(area) = area.build() {
-        window.paint_path(area, color.opacity(0.1));
+        window.paint_path(
+            area,
+            linear_gradient(
+                180.,
+                linear_color_stop(color.opacity(0.16), 0.),
+                linear_color_stop(color.opacity(0.), 1.),
+            ),
+        );
     }
 
     if shown.len() > 1 {
@@ -236,22 +259,65 @@ fn paint_trend(
             window.paint_path(line, color);
         }
     }
+}
 
-    // "Now" is marked with a dot.
-    let mut dot = PathBuilder::fill();
-    let ring: Vec<_> = (0..16)
-        .map(|step| {
-            let angle = step as f32 / 16. * std::f32::consts::TAU;
-            at((last_x + 2.5 * angle.cos(), last_y + 2.5 * angle.sin()))
+/// Where each trend bar sits in a `width` by `height` box, as (left, top,
+/// width): spread evenly, the lowest value at a third of the height and the
+/// highest at the full height.
+pub fn trend_bars(values: &[f32], width: f32, height: f32) -> Vec<(f32, f32, f32)> {
+    if values.is_empty() {
+        return Vec::new();
+    }
+    let low = values.iter().copied().fold(f32::MAX, f32::min);
+    let high = values.iter().copied().fold(f32::MIN, f32::max);
+    let span = if high > low { high - low } else { 1. };
+    let slot = width / values.len() as f32;
+    let bar = BAR_W.min(slot * 0.6);
+    values
+        .iter()
+        .enumerate()
+        .map(|(ix, value)| {
+            let share = if high > low { (value - low) / span } else { 1. };
+            let tall = height * (0.55 + 0.45 * share);
+            (ix as f32 * slot + (slot - bar) / 2., height - tall, bar)
         })
-        .collect();
-    dot.add_polygon(&ring, true);
-    if let Ok(dot) = dot.build() {
-        window.paint_path(dot, color);
+        .collect()
+}
+
+fn paint_bars(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    bars: &[(f32, f32, f32)],
+    drawn: f32,
+    color: Hsla,
+) {
+    let foot = bounds.bottom();
+    for &(left, top, width) in bars {
+        let tall = (SPARK_H - top) * drawn;
+        if tall < 1. {
+            continue;
+        }
+        window.paint_quad(
+            isonomic_ui::fill(
+                Bounds::new(
+                    point(bounds.left() + px(left), foot - px(tall)),
+                    isonomic_ui::size(px(width), px(tall)),
+                ),
+                color,
+            )
+            .corner_radii(px(BAR_RADIUS.min(tall / 2.))),
+        );
     }
 }
 
 type SelectHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
+type PeriodHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// The period switch's choice, kept between frames.
+struct PeriodState {
+    given: usize,
+    shown: usize,
+}
 
 /// Headline figures side by side.
 #[derive(IntoElement)]
@@ -264,6 +330,9 @@ pub struct StatGrid {
     columns: u16,
     trends: bool,
     on_select: Option<SelectHandler>,
+    periods: Vec<SharedString>,
+    period: usize,
+    on_period: Option<PeriodHandler>,
     writing: bool,
 }
 
@@ -279,6 +348,9 @@ impl StatGrid {
             columns: 2,
             trends: true,
             on_select: None,
+            periods: Vec::new(),
+            period: 0,
+            on_period: None,
             writing: false,
         }
     }
@@ -316,6 +388,25 @@ impl StatGrid {
         self
     }
 
+    /// A period switch at the header's far end ("7D", "30D"), with the
+    /// one picked first. The grid keeps the choice; swap the stats in
+    /// [`StatGrid::on_period`].
+    pub fn periods(
+        mut self,
+        periods: impl IntoIterator<Item = impl Into<SharedString>>,
+        picked: usize,
+    ) -> Self {
+        self.periods = periods.into_iter().map(Into::into).collect();
+        self.period = picked;
+        self
+    }
+
+    /// Called with the period's index when the switch moves.
+    pub fn on_period(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_period = Some(Rc::new(handler));
+        self
+    }
+
     /// Make each card a button that reports its stat's id.
     pub fn on_select(
         mut self,
@@ -339,7 +430,6 @@ impl RenderOnce for StatGrid {
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
         let good = theme.success;
-        let bad = theme.danger;
         let data = theme.chart_1;
         let ring = theme.ring;
         let (over_card, held_card) = press_fills(theme.background, cx);
@@ -351,22 +441,28 @@ impl RenderOnce for StatGrid {
         let mut cards: Vec<AnyElement> = Vec::with_capacity(count);
         for (ix, stat) in self.stats.iter().enumerate() {
             let moved = movement(stat.delta, stat.higher_is_better);
-            let tone = match moved {
-                Movement::Flat => quiet,
-                Movement::Better => good,
-                Movement::Worse => bad,
-            };
-            let points = trend_points(&stat.trend, SPARK_W, SPARK_H);
             let drawn = Presence::new(part(format!("draw-{}", stat.id)), true)
                 .transition(Transition::new(DRAW))
                 .sample(window, cx)
                 .progress;
-            let trend = (self.trends && !points.is_empty()).then(|| {
+            let values = stat.trend.clone();
+            let as_bars = stat.bars;
+            let trend = (self.trends && values.len() >= 2).then(|| {
                 canvas(
                     |_, _, _| {},
-                    move |bounds, _, window, _| paint_trend(window, bounds, &points, drawn, tone),
+                    move |bounds, _, window, _| {
+                        let width = f32::from(bounds.size.width);
+                        if as_bars {
+                            let bars = trend_bars(&values, width, SPARK_H);
+                            paint_bars(window, bounds, &bars, drawn, data);
+                        } else {
+                            let points = trend_points(&values, width, SPARK_H);
+                            paint_trend(window, bounds, &points, drawn, data);
+                        }
+                    },
                 )
-                .w(px(SPARK_W))
+                .mt_2()
+                .w_full()
                 .h(px(SPARK_H))
                 .flex_none()
             });
@@ -413,34 +509,31 @@ impl RenderOnce for StatGrid {
             });
 
             let lifted = lifted_shadow(cx);
-            let card = panel(cx)
-                .id(part(format!("card-{}", stat.id)))
-                .hover(move |style| style.shadow(lifted).bg(over_card))
-                .h_full()
-                .v_flex()
-                .gap_2()
-                .p_4()
-                .role(if on_select.is_some() {
-                    Role::Button
-                } else {
-                    Role::Group
-                })
-                .aria_label(if writing {
-                    "Loading".to_string()
-                } else {
-                    stat.spoken()
-                })
-                .child(div().text_body().text_color(quiet).child(pending_line(
-                    stat.label.clone(),
-                    writing,
-                    0.5,
-                )))
-                .child(
-                    h_flex()
-                        .items_end()
-                        .justify_between()
-                        .gap_3()
-                        .child(if writing && stat.value.is_empty() {
+            let card =
+                panel(cx)
+                    .id(part(format!("card-{}", stat.id)))
+                    .hover(move |style| style.shadow(lifted).bg(over_card))
+                    .h_full()
+                    .v_flex()
+                    .gap_1()
+                    .p_4()
+                    .role(if on_select.is_some() {
+                        Role::Button
+                    } else {
+                        Role::Group
+                    })
+                    .aria_label(if writing {
+                        "Loading".to_string()
+                    } else {
+                        stat.spoken()
+                    })
+                    .child(div().text_body().text_color(quiet).child(pending_line(
+                        stat.label.clone(),
+                        writing,
+                        0.5,
+                    )))
+                    .child(h_flex().items_end().gap_3().child(
+                        if writing && stat.value.is_empty() {
                             div()
                                 .w(px(96.))
                                 .text_size(px(26.))
@@ -457,34 +550,35 @@ impl RenderOnce for StatGrid {
                             .line_height(px(26.))
                             .font_medium()
                             .into_any_element()
-                        })
-                        .children(trend),
-                )
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .text_caption()
-                        .text_color(quiet)
-                        .children(pill)
-                        .when_some(stat.hint.clone(), |this, hint| {
-                            this.child(
-                                div()
-                                    .min_w_0()
-                                    .when(writing, |this| this.flex_1())
-                                    .truncate()
-                                    .child(pending_line(hint, writing, 0.5)),
-                            )
-                        }),
-                )
-                .children(goal)
-                .when_some(on_select.clone(), |this, pick| {
-                    let id = stat.id.clone();
-                    this.cursor_pointer()
-                        .active(move |style| style.bg(held_card))
-                        .tab_index(0)
-                        .focus_visible(move |style| style.border_2().border_color(ring))
-                        .on_click(move |_, window, cx| pick(&id, window, cx))
-                });
+                        },
+                    ))
+                    .child(
+                        h_flex()
+                            .mt_1()
+                            .gap_2()
+                            .text_caption()
+                            .text_color(quiet)
+                            .children(pill)
+                            .when_some(stat.hint.clone(), |this, hint| {
+                                this.child(
+                                    div()
+                                        .min_w_0()
+                                        .when(writing, |this| this.flex_1())
+                                        .truncate()
+                                        .child(pending_line(hint, writing, 0.5)),
+                                )
+                            }),
+                    )
+                    .children(trend)
+                    .children(goal)
+                    .when_some(on_select.clone(), |this, pick| {
+                        let id = stat.id.clone();
+                        this.cursor_pointer()
+                            .active(move |style| style.bg(held_card))
+                            .tab_index(0)
+                            .focus_visible(move |style| style.border_2().border_color(ring))
+                            .on_click(move |_, window, cx| pick(&id, window, cx))
+                    });
 
             let slot = div().relative().h_full().child(card);
             cards.push(if still {
@@ -505,17 +599,53 @@ impl RenderOnce for StatGrid {
             });
         }
 
+        let switch = (self.periods.len() > 1).then(|| {
+            let given = self.period.min(self.periods.len() - 1);
+            let state = window.use_keyed_state(part("period".into()), cx, |_, _| PeriodState {
+                given,
+                shown: given,
+            });
+            if state.read(cx).given != given {
+                state.update(cx, |state, _| {
+                    state.given = given;
+                    state.shown = given;
+                });
+            }
+            let shown = state.read(cx).shown;
+            let handler = self.on_period.clone();
+            TabBar::new(part("periods".into()))
+                .segmented()
+                .small()
+                .selected_index(shown)
+                .children(self.periods.iter().map(|label| {
+                    Tab::new()
+                        .label(label.clone())
+                        .aria_label(format!("Period {label}"))
+                }))
+                .on_click(move |ix: &usize, window, cx| {
+                    let ix = *ix;
+                    state.update(cx, |state, cx| {
+                        state.shown = ix;
+                        cx.notify();
+                    });
+                    if let Some(handler) = &handler {
+                        handler(ix, window, cx);
+                    }
+                })
+                .into_any_element()
+        });
+
         shell(cx)
             .id(self.id.clone())
             .max_w(px(672.))
-            .when_some(self.title.clone(), |this, title| {
+            .when(self.title.is_some() || switch.is_some(), |this| {
                 this.child(shell_header(
                     None,
-                    pending_line(title, writing, 0.4),
+                    pending_line(self.title.clone().unwrap_or_default(), writing, 0.4),
                     self.subtitle
                         .clone()
                         .map(|line| pending_line(line, writing, 0.6)),
-                    None,
+                    switch,
                     cx,
                 ))
             })
@@ -562,6 +692,18 @@ mod tests {
         // One value is no trend; equal values sit on the bottom line.
         assert!(trend_points(&[5.], 72., 28.).is_empty());
         assert_eq!(trend_points(&[5., 5.], 72., 28.)[1], (70., 25.));
+    }
+
+    #[test]
+    fn trend_bars_share_the_box_and_keep_a_floor() {
+        let bars = trend_bars(&[10., 20.], 100., 48.);
+        assert_eq!(bars.len(), 2);
+        // Each bar is centred in its half; the lower one stands 55% tall.
+        assert_eq!(bars[0].2, 18.);
+        assert_eq!(bars[0].0, 16.);
+        assert!((bars[0].1 - 48. * 0.45).abs() < 1e-4);
+        assert_eq!(bars[1].1, 0.);
+        assert!(trend_bars(&[], 100., 48.).is_empty());
     }
 
     #[test]

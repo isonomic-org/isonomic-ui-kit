@@ -36,7 +36,7 @@ use isonomic_ui::{
     canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::wire_stroke;
+use crate::common::{round_corners, wire_port, wire_stroke};
 
 /// How long the light takes for each leg.
 const LEG: Duration = Duration::from_millis(520);
@@ -770,7 +770,7 @@ impl AgentRouter {
         let fits = room >= 110.;
         let has_people = people > 0 || (self.agents.iter().any(|a| a.human) && fits);
         let tail = if fits { (room - 110.).min(320.) } else { 0. };
-        let branch = look::ink::hairline(cx).blend(theme.info.opacity(0.35));
+        let branch = theme.info.opacity(0.5);
         h_flex()
             .justify_center()
             .child(
@@ -1242,9 +1242,8 @@ impl AgentRouter {
     /// Draw the stub from the request to the router, with the light on its
     /// first leg.
     fn render_link(&self, cx: &App) -> AnyElement {
-        let line = look::ink::hairline(cx)
-            .opacity(1.)
-            .blend(cx.theme().info.opacity(0.35));
+        let line = cx.theme().info.opacity(0.5);
+        let port = cx.theme().background;
         let light = cx.theme().info;
         let t = self
             .flight
@@ -1258,6 +1257,7 @@ impl AgentRouter {
                 let y0 = f32::from(bounds.origin.y);
                 let y1 = y0 + f32::from(bounds.size.height);
                 wire_stroke(&[(x, y0), (x, y1)], 1.5, line, window);
+                wire_port((x, y0), port, line, window);
                 if let Some(t) = t {
                     paint_light(bounds, (x, y0 + (y1 - y0) * t), light, window);
                 }
@@ -1272,7 +1272,8 @@ impl AgentRouter {
     /// its second leg.
     fn render_fork(&self, gap: f32, cx: &App) -> AnyElement {
         let n = self.cards().len();
-        let line = look::ink::hairline(cx).blend(cx.theme().info.opacity(0.35));
+        let line = cx.theme().info.opacity(0.5);
+        let port = cx.theme().background;
         let light = self
             .flight
             .as_ref()
@@ -1295,16 +1296,22 @@ impl AgentRouter {
                 let oy = f32::from(bounds.origin.y);
                 let mid = oy + FORK_H / 2.;
                 let centre = ox + w / 2.;
+                let bottom = oy + FORK_H;
                 wire_stroke(&[(centre, oy), (centre, mid)], 1.5, line, window);
                 if n > 1 {
+                    // The outer branches turn down with soft corners.
                     let a = ox + column_centre(w, n, gap, 0);
                     let b = ox + column_centre(w, n, gap, n - 1);
-                    wire_stroke(&[(a, mid), (b, mid)], 1.5, line, window);
+                    let span = round_corners(&[(a, bottom), (a, mid), (b, mid), (b, bottom)], 8.);
+                    wire_stroke(&span, 1.5, line, window);
+                    for ix in 1..n - 1 {
+                        let x = ox + column_centre(w, n, gap, ix);
+                        wire_stroke(&[(x, mid), (x, bottom)], 1.5, line, window);
+                    }
+                } else {
+                    wire_stroke(&[(centre, mid), (centre, bottom)], 1.5, line, window);
                 }
-                for ix in 0..n {
-                    let x = ox + column_centre(w, n, gap, ix);
-                    wire_stroke(&[(x, mid), (x, oy + FORK_H)], 1.5, line, window);
-                }
+                wire_port((centre, oy), port, line, window);
                 if let Some((to, t)) = light {
                     let x = ox + column_centre(w, n, gap, to);
                     let path = [(centre, oy), (centre, mid), (x, mid), (x, oy + FORK_H)];

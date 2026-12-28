@@ -3,7 +3,8 @@
 A small card that sums a project up in two lines and opens for quick edits.
 Closed, it shows the name, the status, who is on it, when it is due and how
 many subtasks are done. Open, the status becomes a menu, people can be taken
-off and subtasks can be ticked.
+off and subtasks can be ticked, and a footer counts what is left beside an
+Open button that takes people to the whole project.
 
 ## When to use
 
@@ -46,7 +47,8 @@ fn launch_card() -> impl IntoElement {
 ### Saving what people change
 
 Keep the project in your view and update it from `on_edit`. The card reports
-opening and closing too, so the open state lives with you as well.
+opening and closing too, so the open state lives with you as well, and
+`ProjectEdit::Open` when the footer's Open button asks for the full project.
 
 ```rust
 use isonomic_ui::*;
@@ -56,6 +58,7 @@ use isonomic_ui_extra::project_summary_card::{
 
 struct Project {
     open: bool,
+    showing_page: bool,
     status: ProjectStatus,
     people: Vec<SharedString>,
     subtasks: Vec<Subtask>,
@@ -65,6 +68,7 @@ impl Project {
     fn apply(&mut self, edit: ProjectEdit) {
         match edit {
             ProjectEdit::Toggle => self.open = !self.open,
+            ProjectEdit::Open => self.showing_page = true,
             ProjectEdit::Status(status) => self.status = status,
             ProjectEdit::RemovePerson(name) => self.people.retain(|person| *person != name),
             ProjectEdit::Subtask(id, done) => {
@@ -138,6 +142,7 @@ element.
 | `ProjectEdit::Status` | `ProjectStatus` | A new status was picked from the menu. |
 | `ProjectEdit::RemovePerson` | `SharedString` | A person was taken off. |
 | `ProjectEdit::Subtask` | `(SharedString, bool)` | A subtask was ticked (`true`) or unticked. |
+| `ProjectEdit::Open` | none | The footer's Open button was pressed: show the whole project. |
 
 Source: [`project_summary_card.rs`](https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/extra/src/project_summary_card.rs)
 
@@ -146,7 +151,7 @@ Source: [`project_summary_card.rs`](https://github.com/isonomic-org/isonomic-ui-
 | Key | Action |
 | --- | --- |
 | `Enter` / `Space` | On the head, opens or closes the card |
-| `Tab` | Moves through the status menu, the people and the subtasks |
+| `Tab` | Moves through the status menu, the people, the subtasks and the Open button |
 | `Space` | Toggles the focused subtask's checkbox |
 | `Escape` | Closes the status menu |
 
@@ -159,6 +164,8 @@ Source: [`project_summary_card.rs`](https://github.com/isonomic-org/isonomic-ui-
 - Subtasks are checkboxes named after their label
 - Each person's remove button says whom it takes off the project
 - The status menu is a regular menu, walked with the arrow keys
+- The footer's Open button is named after the project, such as "Open Year
+  end audit"
 
 ## Motion
 

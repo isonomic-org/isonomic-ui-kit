@@ -12,6 +12,8 @@ use isonomic_ui_extra::option_tree::{Branch, BranchRisk, OptionTree};
 /// The decision a reconciliation run stopped at. The story keeps the pick.
 pub struct OptionTreeStory {
     chosen: Option<SharedString>,
+    /// Which of the three waiting decisions is shown, from 1.
+    at: usize,
 }
 
 fn options() -> Vec<Branch> {
@@ -76,7 +78,10 @@ fn options() -> Vec<Branch> {
 impl OptionTreeStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self { chosen: None })
+        cx.new(|_| Self {
+            chosen: None,
+            at: 1,
+        })
     }
 }
 
@@ -97,6 +102,7 @@ impl Story for OptionTreeStory {
 impl Render for OptionTreeStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pick = cx.entity();
+        let step = cx.entity();
         OptionTree::new(
             "locked-period",
             "The March ledger is locked. What should happen to 201 card matches?",
@@ -105,6 +111,17 @@ impl Render for OptionTreeStory {
         .asked_by("Reconciler", Some("Medium model"))
         .detail("Posting stopped at 1:55 pm. Card payouts of $18,240 are waiting.")
         .chosen(self.chosen.clone())
+        .place(self.at, 3)
+        .on_step(move |next, _, cx| {
+            step.update(cx, |this, cx| {
+                this.at = if next {
+                    (this.at + 1).min(3)
+                } else {
+                    this.at.saturating_sub(1).max(1)
+                };
+                cx.notify();
+            })
+        })
         .on_pick(move |id, _, cx| {
             pick.update(cx, |this, cx| {
                 this.chosen = Some(id.clone());

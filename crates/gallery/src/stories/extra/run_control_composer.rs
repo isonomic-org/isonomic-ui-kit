@@ -30,7 +30,18 @@ impl RunControlComposerStory {
         cx.new(|cx| {
             let composer = cx.new(|cx| {
                 let mut composer = RunControlComposer::new(window, cx);
-                composer.set_phase(RunPhase::Running, "Matching card payouts, step 3 of 7", cx);
+                composer.set_phase(RunPhase::Running, "step 3 of 7", cx);
+                composer.set_exchange(
+                    "Reconcile March \u{2013} card payouts first, then the bank lines.",
+                    "Close assistant",
+                    "Matched 118 of 201 card payouts. Starting on the",
+                    cx,
+                );
+                composer.set_context(0.36, cx);
+                composer.set_queued(
+                    vec![("q0".into(), "Flag anything over $5,000 for me".into())],
+                    cx,
+                );
                 composer
             });
             let events = cx.subscribe(&composer, |this: &mut Self, composer, event, cx| {
@@ -66,19 +77,23 @@ impl RunControlComposerStory {
                         this.queued.retain(|(q, _)| q != id);
                         (None, None)
                     }
-                    RunControlEvent::Pause => {
-                        (Some(RunPhase::Paused), Some("Held after step 3".into()))
+                    RunControlEvent::Pause => (Some(RunPhase::Paused), Some("after step 3".into())),
+                    RunControlEvent::Resume => {
+                        (Some(RunPhase::Running), Some("step 3 of 7".into()))
                     }
-                    RunControlEvent::Resume => (
-                        Some(RunPhase::Running),
-                        Some("Matching card payouts, step 3 of 7".into()),
-                    ),
-                    RunControlEvent::Stop => (
-                        Some(RunPhase::Failed),
-                        Some("Stopped by you at step 3".into()),
-                    ),
+                    RunControlEvent::Stop => {
+                        (Some(RunPhase::Failed), Some("by you at step 3".into()))
+                    }
                     RunControlEvent::Retry => {
                         (Some(RunPhase::Running), Some("Retrying step 3".into()))
+                    }
+                    RunControlEvent::Mode(mode) => {
+                        this.log.push(format!("Mode: {mode:?}"));
+                        (None, None)
+                    }
+                    RunControlEvent::Ask(level) => {
+                        this.log.push(format!("Asks: {level:?}"));
+                        (None, None)
                     }
                 };
                 let queued = this.queued.clone();
@@ -92,7 +107,7 @@ impl RunControlComposerStory {
             });
             Self {
                 composer,
-                queued: Vec::new(),
+                queued: vec![("q0".into(), "Flag anything over $5,000 for me".into())],
                 log: Vec::new(),
                 next: 0,
                 _events: events,

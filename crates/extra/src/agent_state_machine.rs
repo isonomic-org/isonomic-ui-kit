@@ -1,9 +1,11 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Agent state machine: one agent as a state diagram. Every state is a card,
-//! every transition a line with a count of how often the run took it,
-//! retries are loops and the state the agent is in now glows.
+//! Agent state machine: one agent as a state diagram. Every state is a card
+//! with the apps it uses, every transition a straight routed line (across,
+//! down and back over the top, with rounded corners and a ring where it
+//! leaves) carrying a count chip of how often the run took it, retries are
+//! loops and the state the agent is in now glows.
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 
@@ -21,21 +23,21 @@ use isonomic_ui::{
     Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::{panel, round_corners, shell, stretch, wire_port};
 
 type TimeFormat = Rc<dyn Fn(f64) -> String>;
 type StateHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type SelectHandler = Rc<dyn Fn(Option<&MachineSelection>, &mut Window, &mut App)>;
 
 /// Size of a state card.
-const CARD_W: f32 = 156.;
+const CARD_W: f32 = 152.;
 const CARD_H: f32 = 58.;
 /// Narrowest a card gets before the gaps stop shrinking.
 const CARD_MIN: f32 = 108.;
 /// Gaps between columns and rows.
-const COL_GAP_MIN: f32 = 40.;
-const COL_GAP_MAX: f32 = 120.;
-const ROW_GAP: f32 = 64.;
+const COL_GAP_MIN: f32 = 36.;
+const COL_GAP_MAX: f32 = 64.;
+const ROW_GAP: f32 = 58.;
 /// Room for the start dot, and above and under the cards for the loops.
 const LEAD: f32 = 28.;
 const MARGIN: f32 = 46.;
@@ -64,6 +66,7 @@ pub struct MachineState {
     description: Option<SharedString>,
     color: Option<Hsla>,
     tools: Vec<SharedString>,
+    apps: Vec<CatalogIcon>,
     time: Option<f64>,
     visits: Option<usize>,
     col: Option<usize>,
@@ -79,6 +82,7 @@ impl MachineState {
             description: None,
             color: None,
             tools: Vec::new(),
+            apps: Vec::new(),
             time: None,
             visits: None,
             col: None,
@@ -104,6 +108,13 @@ impl MachineState {
 
     pub fn tools(mut self, tools: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         self.tools = tools.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Icons for the apps its tools reach, drawn in the card in place of
+    /// the tools' initials.
+    pub fn apps(mut self, apps: impl IntoIterator<Item = CatalogIcon>) -> Self {
+        self.apps = apps.into_iter().collect();
         self
     }
 
@@ -329,10 +340,10 @@ pub fn lay_out(cells: &[(usize, usize)], links: &[Link], width: f32) -> Geometry
                 return (
                     [
                         a,
-                        (a.0 + 20., top - 34.),
-                        (b.0 - 20., top - 34.),
+                        (a.0, top - 22.),
+                        (b.0, top - 22.),
                         b,
-                        (loop_x, top - 26.),
+                        (loop_x, top - 22.),
                     ],
                     Route::Retry,
                 );
@@ -380,7 +391,7 @@ pub fn lay_out(cells: &[(usize, usize)], links: &[Link], width: f32) -> Geometry
             if over {
                 let a = (a_x, fy);
                 let b = (b_x, ty);
-                let peak = fy.min(ty) - reach * 4. / 3.;
+                let peak = fy.min(ty) - reach;
                 (
                     [
                         a,
@@ -394,7 +405,7 @@ pub fn lay_out(cells: &[(usize, usize)], links: &[Link], width: f32) -> Geometry
             } else {
                 let a = (a_x, fy + CARD_H);
                 let b = (b_x, ty + CARD_H);
-                let low = (fy.max(ty) + CARD_H) + reach * 4. / 3.;
+                let low = (fy.max(ty) + CARD_H) + reach;
                 deepest_under = deepest_under.max(reach);
                 (
                     [
@@ -514,15 +525,16 @@ fn mark_bits(name: &str) -> [bool; 9] {
     bits
 }
 
-fn bezier(p: &[(f32, f32); 5], t: f32) -> (f32, f32) {
-    let u = 1. - t;
-    let mix = |a: f32, b: f32, c: f32, d: f32| {
-        u * u * u * a + 3. * u * u * t * b + 3. * u * t * t * c + t * t * t * d
+/// The straight routed line a transition takes through its layout points:
+/// out of the start, along the two guides at right angles and into the end,
+/// with the corners rounded.
+pub fn machine_route(p: &[(f32, f32); 5], route: Route) -> Vec<(f32, f32)> {
+    let mut corners = match route {
+        Route::Down | Route::Up => vec![p[0], p[3]],
+        _ => vec![p[0], p[1], p[2], p[3]],
     };
-    (
-        mix(p[0].0, p[1].0, p[2].0, p[3].0),
-        mix(p[0].1, p[1].1, p[2].1, p[3].1),
-    )
+    corners.dedup_by(|a, b| (a.0 - b.0).abs() < 0.5 && (a.1 - b.1).abs() < 0.5);
+    round_corners(&corners, 6.)
 }
 
 /// One agent as a state diagram.
@@ -742,6 +754,7 @@ impl RenderOnce for AgentStateMachine {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let line_color = ink.opacity(0.1);
+        let fill = theme.background;
         let blue = theme.blue;
         let amber = theme.yellow;
         let agent_color = theme.blue;
@@ -890,20 +903,42 @@ impl RenderOnce for AgentStateMachine {
                         window.paint_path(stem, ink.opacity(0.4));
                     }
                 }
-                for (n, (p, _)) in geometry.lines.iter().enumerate() {
+                let polyline =
+                    |points: &[(f32, f32)], width: f32, color: Hsla, window: &mut Window| {
+                        if points.len() < 2 {
+                            return;
+                        }
+                        let mut path = PathBuilder::stroke(px(width));
+                        path.move_to(at(points[0]));
+                        for spot in &points[1..] {
+                            path.line_to(at(*spot));
+                        }
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, color);
+                        }
+                    };
+                for (n, (p, route)) in geometry.lines.iter().enumerate() {
                     let strong = lit.as_ref().is_none_or(|l| l[n]);
                     let color = match (strong, taken[n]) {
                         (false, _) => ink.opacity(0.07),
                         (true, true) => ink.opacity(0.42),
                         (true, false) => ink.opacity(0.22),
                     };
-                    let mut path = PathBuilder::stroke(px(1.25));
-                    path.move_to(at(p[0]));
-                    path.cubic_bezier_to(at(p[3]), at(p[1]), at(p[2]));
-                    if let Ok(path) = path.build() {
-                        window.paint_path(path, color);
+                    let path = machine_route(p, *route);
+                    polyline(&path, 1.25, color, window);
+                    if *route != Route::Retry {
+                        let start = at(p[0]);
+                        wire_port(
+                            (f32::from(start.x), f32::from(start.y)),
+                            fill,
+                            color,
+                            window,
+                        );
                     }
-                    let before = bezier(p, 0.93);
+                    let before = path
+                        .get(path.len().saturating_sub(2))
+                        .copied()
+                        .unwrap_or(p[0]);
                     let (dx, dy) = (p[3].0 - before.0, p[3].1 - before.1);
                     let len = (dx * dx + dy * dy).sqrt().max(0.01);
                     let (ux, uy) = (dx / len, dy / len);
@@ -918,7 +953,8 @@ impl RenderOnce for AgentStateMachine {
                 if let Some((n, t)) = light
                     && t < 1.
                 {
-                    let p = &geometry.lines[n].0;
+                    let (p, route) = &geometry.lines[n];
+                    let path = machine_route(p, *route);
                     let head_at = t * 1.25;
                     for k in 0..10 {
                         let a = (head_at - k as f32 * 0.03).min(1.);
@@ -926,12 +962,12 @@ impl RenderOnce for AgentStateMachine {
                         if b < 0. {
                             break;
                         }
-                        let mut path = PathBuilder::stroke(px(2.5));
-                        path.move_to(at(bezier(p, b)));
-                        path.line_to(at(bezier(p, a)));
-                        if let Ok(path) = path.build() {
-                            window.paint_path(path, blue.opacity(0.95 * (1. - k as f32 / 10.)));
-                        }
+                        polyline(
+                            &stretch(&path, b, a),
+                            2.5,
+                            blue.opacity(0.95 * (1. - k as f32 / 10.)),
+                            window,
+                        );
                     }
                 }
             };
@@ -1022,108 +1058,134 @@ impl RenderOnce for AgentStateMachine {
                 _ if now => agent_color.opacity(0.08),
                 _ => theme.background,
             };
-            let body = div()
-                .id(part(format!("state-{ix}")))
-                .absolute()
-                .left(px(left))
-                .top(px(top))
-                .w(px(geometry.card_w))
-                .h(px(CARD_H))
-                .v_flex()
-                .justify_center()
-                .gap_0p5()
-                .px_3()
-                .rounded(px(12.))
-                .bg(wash)
-                .border_1()
-                .border_color(if here {
-                    blue
-                } else if now && state.kind == StateKind::Waiting {
-                    amber
-                } else if now {
-                    agent_color.opacity(0.6)
-                } else if state.kind == StateKind::Error {
-                    theme.red.opacity(0.5)
-                } else {
-                    line_color
-                })
-                .when(here || now, |this| this.border_2())
-                .opacity(if dim { 0.35 } else { 1. })
-                .cursor_pointer()
-                .hover(|this| this.border_color(ink.opacity(0.3)))
-                .active(|this| this.bg(ink.opacity(0.06)))
-                .track_focus(&stop)
-                .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if key_stop.is_focused(window)
-                        && matches!(event.keystroke.key.as_str(), "enter" | "space")
-                    {
-                        key_toggle(Target::State(ix), window, cx);
-                        cx.stop_propagation();
-                    }
-                })
-                .role(Role::Button)
-                .aria_label(describe_state(ix))
-                .aria_expanded(open == Some(Target::State(ix)))
-                .on_hover(move |inside, _, cx| hover(Target::State(ix), *inside, cx))
-                .on_click(move |_, window, cx| toggle(Target::State(ix), window, cx))
-                .child(
-                    h_flex().gap_1p5().child(icon).child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_label()
-                            .text_color(ink)
-                            .child(state.label.clone()),
-                    ),
-                )
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .child(
+            let body =
+                div()
+                    .id(part(format!("state-{ix}")))
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .w(px(geometry.card_w))
+                    .h(px(CARD_H))
+                    .v_flex()
+                    .justify_center()
+                    .gap_0p5()
+                    .px_3()
+                    .rounded(px(12.))
+                    .bg(wash)
+                    .border_1()
+                    .border_color(if here {
+                        blue
+                    } else if now && state.kind == StateKind::Waiting {
+                        amber
+                    } else if now {
+                        agent_color.opacity(0.6)
+                    } else if state.kind == StateKind::Error {
+                        theme.red.opacity(0.5)
+                    } else {
+                        line_color
+                    })
+                    .when(here || now, |this| this.border_2())
+                    .opacity(if dim { 0.35 } else { 1. })
+                    .cursor_pointer()
+                    .hover(|this| this.border_color(ink.opacity(0.3)))
+                    .active(|this| this.bg(ink.opacity(0.06)))
+                    .track_focus(&stop)
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if key_stop.is_focused(window)
+                            && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                        {
+                            key_toggle(Target::State(ix), window, cx);
+                            cx.stop_propagation();
+                        }
+                    })
+                    .role(Role::Button)
+                    .aria_label(describe_state(ix))
+                    .aria_expanded(open == Some(Target::State(ix)))
+                    .on_hover(move |inside, _, cx| hover(Target::State(ix), *inside, cx))
+                    .on_click(move |_, window, cx| toggle(Target::State(ix), window, cx))
+                    .child(
+                        h_flex().gap_2().child(icon).child(
                             div()
-                                .flex_none()
-                                .text_caption()
-                                .text_color(quiet)
-                                .child(facts.join(" · ")),
-                        )
-                        .child(div().flex_1())
-                        .child(
-                            h_flex()
-                                .flex_none()
-                                .children(state.tools.iter().take(shown).enumerate().map(
-                                    |(n, tool)| {
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .size(px(16.))
-                                            .when(n > 0, |this| this.ml(px(-4.)))
-                                            .rounded(px(5.))
-                                            .border_1()
-                                            .border_color(theme.background)
-                                            .bg(ink.opacity(0.1))
-                                            .text_eyebrow()
-                                            .text_color(ink)
-                                            .child(
-                                                tool.chars()
-                                                    .next()
-                                                    .map(String::from)
-                                                    .unwrap_or_default(),
-                                            )
-                                    },
-                                ))
-                                .when(tools > 3, |this| {
-                                    this.child(
-                                        div()
-                                            .ml_1()
-                                            .text_eyebrow()
-                                            .text_color(quiet)
-                                            .child(format!("+{}", tools - 2)),
-                                    )
-                                }),
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_body_large()
+                                .text_color(if reached(ix) || now {
+                                    ink
+                                } else {
+                                    ink.opacity(0.8)
+                                })
+                                .child(state.label.clone()),
                         ),
-                );
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .pl(px(16.))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_body()
+                                    .text_color(if now { color } else { quiet })
+                                    .child(if facts.is_empty() {
+                                        "Not reached".to_string()
+                                    } else {
+                                        facts.join(" · ")
+                                    }),
+                            )
+                            .child(div().flex_1())
+                            .when(!state.apps.is_empty(), |this| {
+                                this.child(
+                                    h_flex()
+                                        .flex_none()
+                                        .gap_0p5()
+                                        .p_0p5()
+                                        .rounded(px(4.))
+                                        .border_1()
+                                        .border_color(line_color)
+                                        .children(state.apps.iter().take(3).map(|app| {
+                                            Icon::new(*app).size(px(13.)).text_color(ink)
+                                        })),
+                                )
+                            })
+                            .when(state.apps.is_empty(), |this| {
+                                this.child(
+                                    h_flex()
+                                        .flex_none()
+                                        .children(state.tools.iter().take(shown).enumerate().map(
+                                            |(n, tool)| {
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .size(px(16.))
+                                                    .when(n > 0, |this| this.ml(px(-4.)))
+                                                    .rounded(px(5.))
+                                                    .border_1()
+                                                    .border_color(theme.background)
+                                                    .bg(ink.opacity(0.1))
+                                                    .text_eyebrow()
+                                                    .text_color(ink)
+                                                    .child(
+                                                        tool.chars()
+                                                            .next()
+                                                            .map(String::from)
+                                                            .unwrap_or_default(),
+                                                    )
+                                            },
+                                        ))
+                                        .when(tools > 3, |this| {
+                                            this.child(
+                                                div()
+                                                    .ml_1()
+                                                    .text_eyebrow()
+                                                    .text_color(quiet)
+                                                    .child(format!("+{}", tools - 2)),
+                                            )
+                                        }),
+                                )
+                            }),
+                    );
             if now && state.kind == StateKind::Waiting {
                 body.with_animation(
                     part(format!("breathe-{ix}")),
@@ -1181,7 +1243,7 @@ impl RenderOnce for AgentStateMachine {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded(px(4.))
                     .bg(theme.background)
                     .border_1()
                     .border_color(if is_open || ring { blue } else { line_color })
@@ -1197,13 +1259,13 @@ impl RenderOnce for AgentStateMachine {
                     .on_click(move |_, window, cx| toggle(Target::Line(n), window, cx));
                 match text {
                     Some(text) => badge
-                        .left(px(spot.0 - 15.))
-                        .top(px(spot.1 - 10.))
-                        .min_w(px(30.))
-                        .h(px(20.))
-                        .px_1p5()
-                        .text_badge()
-                        .text_color(ink)
+                        .left(px(spot.0 - 13.))
+                        .top(px(spot.1 - 9.))
+                        .min_w(px(26.))
+                        .h(px(18.))
+                        .px_1()
+                        .text_caption()
+                        .text_color(if t.count.unwrap_or(0) > 0 { ink } else { quiet })
                         .child(text),
                     None => badge
                         .left(px(spot.0 - 5.))
@@ -1356,32 +1418,79 @@ impl RenderOnce for AgentStateMachine {
         let where_now = current
             .map(|ix| format!("In {}", states[ix].label))
             .unwrap_or_else(|| "Not started".into());
+        let now_color = current.map_or(quiet, |ix| tones[ix]);
+        let taken_total: usize = self.transitions.iter().filter_map(|t| t.count).sum();
         let head = h_flex()
+            .flex_1()
+            .min_w_0()
             .gap_2()
+            .child(mark)
+            .child(
+                div()
+                    .flex_none()
+                    .text_title()
+                    .font_medium()
+                    .text_color(ink)
+                    .child(self.title.clone().unwrap_or(self.agent.clone())),
+            )
             .when(self.title.is_some(), |this| {
-                this.child(mark)
-                    .child(div().flex_none().child(self.agent.clone()))
+                this.child(
+                    div()
+                        .flex_none()
+                        .text_body()
+                        .text_color(quiet)
+                        .child(self.agent.clone()),
+                )
             })
-            .children(self.model.clone().map(|m| div().truncate().child(m)))
-            .into_any_element();
-        let aside = div()
-            .id(part("now".into()))
-            .role(Role::Status)
-            .aria_label(where_now.clone())
-            .text_caption()
-            .text_color(current.map_or(quiet, |ix| tones[ix]))
-            .child(where_now)
-            .into_any_element();
+            .children(self.model.clone().map(|m| {
+                h_flex()
+                    .min_w_0()
+                    .gap_1()
+                    .text_body()
+                    .text_color(quiet)
+                    .child(
+                        Icon::new(CatalogIcon::AiGenerate)
+                            .size(px(14.))
+                            .text_color(quiet),
+                    )
+                    .child(div().truncate().child(m))
+            }));
+        let aside = h_flex()
+            .flex_none()
+            .gap_3()
+            .child(div().text_body().text_color(quiet).child(format!(
+                "{taken_total} transition{}",
+                if taken_total == 1 { "" } else { "s" }
+            )))
+            .child(
+                h_flex()
+                    .id(part("now".into()))
+                    .role(Role::Status)
+                    .aria_label(where_now.clone())
+                    .gap_1p5()
+                    .h(px(22.))
+                    .px_2()
+                    .rounded(px(6.))
+                    .bg(now_color.opacity(0.1))
+                    .text_body()
+                    .font_medium()
+                    .text_color(now_color)
+                    .child(div().size(px(6.)).rounded_full().bg(now_color))
+                    .child(where_now),
+            );
 
         shell(cx)
             .id(self.id.clone())
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::DataDefinition)),
-                self.title.clone().unwrap_or(self.agent.clone()),
-                Some(head),
-                Some(aside),
-                cx,
-            ))
+            .child(
+                h_flex()
+                    .gap_3()
+                    .pl(px(18.))
+                    .pr(px(14.))
+                    .pt(px(12.))
+                    .pb_3()
+                    .child(head)
+                    .child(aside),
+            )
             .child(
                 panel(cx)
                     .p_4()

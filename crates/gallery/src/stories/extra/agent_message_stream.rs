@@ -57,6 +57,8 @@ fn history() -> Vec<StreamMessage> {
         )
         .to("lead")
         .reply_to("m1")
+        .tool("ledger_lookup \u{00d7}3")
+        .file("march-cards.csv")
         .when("1:03 pm"),
         StreamMessage::status("s3", "Reconciler started CardMatcher"),
         StreamMessage::new(

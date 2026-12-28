@@ -310,10 +310,9 @@ impl RenderOnce for AutonomyLevelControl {
             })
             .w_full()
             .items_stretch()
-            .gap_1()
-            .p_0p5()
+            // Three separate pills rather than one track.
+            .gap_2()
             .rounded(radius)
-            .bg(chip)
             .when(is_focused, |this| this.focus_ring_style(window, cx))
             .children(
                 AutonomyLevel::ALL
@@ -342,7 +341,7 @@ impl RenderOnce for AutonomyLevelControl {
                                         .font_medium()
                                         .shadow(resting_shadow(cx))
                                 } else {
-                                    this.press_tint(cx).text_color(quiet)
+                                    this.press_tint_on(chip, cx).bg(chip).text_color(quiet)
                                 }
                             })
                             .on_click({

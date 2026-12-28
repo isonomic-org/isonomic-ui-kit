@@ -14,6 +14,7 @@ use isonomic_ui_extra::tool_reach_map::{ReachStanding, ReachTool, ToolCall, Tool
 /// What a reconciler can reach during a close. The story keeps the
 /// filter and selection and notes replays.
 pub struct ToolReachMapStory {
+    agent: SharedString,
     filter: Option<ReachStanding>,
     selected: Option<SharedString>,
     replayed: Option<String>,
@@ -60,8 +61,9 @@ impl ToolReachMapStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
+            agent: "rec".into(),
             filter: None,
-            selected: Some("l-post".into()),
+            selected: None,
             replayed: None,
         })
     }
@@ -73,7 +75,7 @@ impl Story for ToolReachMapStory {
     }
 
     fn description() -> &'static str {
-        "Every tool an assistant can reach, grouped by service, with what it used, what failed and each call ready to replay."
+        "An assistant wired to the tools it used, the ones it has not and the ones it may not touch, with each call ready to replay."
     }
 
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {
@@ -86,11 +88,42 @@ impl Render for ToolReachMapStory {
         let select = cx.entity();
         let filter = cx.entity();
         let replay = cx.entity();
+        let agent = cx.entity();
+        let agents: Vec<(SharedString, SharedString)> = vec![
+            ("collect".into(), "Collector".into()),
+            ("rec".into(), "Reconciler".into()),
+            ("writer".into(), "Note writer".into()),
+            ("audit".into(), "Auditor".into()),
+        ];
+        let name = agents
+            .iter()
+            .find(|(id, _)| *id == self.agent)
+            .map(|(_, n)| n.clone())
+            .unwrap_or_default();
+        let tools = if self.agent.as_ref() == "rec" {
+            tools()
+        } else {
+            tools()
+                .into_iter()
+                .filter(|t| t.service.as_ref() != "Ledger")
+                .collect()
+        };
         v_flex()
             .w_full()
             .gap_3()
             .child(
-                ToolReachMap::new("reconciler-reach", "the Reconciler", tools())
+                ToolReachMap::new("reconciler-reach", name, tools)
+                    .model("Close model, large")
+                    .task("Match March's card payouts and bank lines, then post them")
+                    .running(true)
+                    .agents(agents, self.agent.clone())
+                    .on_agent(move |id, _, cx| {
+                        agent.update(cx, |this, cx| {
+                            this.agent = id.clone();
+                            this.selected = None;
+                            cx.notify();
+                        })
+                    })
                     .filter(self.filter)
                     .selected(self.selected.clone())
                     .on_select(move |id, _, cx| {

@@ -21,13 +21,15 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, BoxShadow, ElementId, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, App, BoxShadow, ElementId, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
+    point, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, pixel_mark, resting_shadow, round_corners, wire_light, wire_stroke};
+use crate::common::{
+    KeyStopExt as _, Tone, pixel_mark, resting_shadow, round_corners, wire_light, wire_stroke,
+};
 
 /// What a node stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -336,6 +338,7 @@ impl RenderOnce for AgentNetworkGraph {
         let fill = theme.background;
         let line = look::ink::hairline(cx);
         let chip = fill.blend(look::ink::wash_strong(cx));
+        let held = chip.blend(look::ink::wash_strong(cx));
         let palette = look::data_palette(cx);
         let still = cx.reduce_motion();
         let accent = theme.primary;
@@ -348,6 +351,25 @@ impl RenderOnce for AgentNetworkGraph {
             .read(cx)
             .clone();
         let is_focused = focus.is_focused(window);
+        // Each node's stored Tab stop, so the arrows carry focus along with
+        // the selection when a node holds the keyboard.
+        let node_stops: Vec<FocusHandle> = self
+            .nodes
+            .iter()
+            .map(|node| {
+                window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("node-focus-{}", node.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
 
         let spots = place_nodes(&self.nodes);
         let index = |id: &SharedString| self.nodes.iter().position(|n| &n.id == id);
@@ -448,6 +470,7 @@ impl RenderOnce for AgentNetworkGraph {
                         self.id.clone().into(),
                         format!("node-{}", node.id).into(),
                     ))
+                    .track_focus(&node_stops[ix])
                     .absolute()
                     .left(relative(spot.0))
                     .top(relative(spot.1))
@@ -458,6 +481,7 @@ impl RenderOnce for AgentNetworkGraph {
                     .gap_1()
                     .cursor_pointer()
                     .group("node")
+                    .key_stop(cx)
                     .when(!near, |this| this.opacity(0.35))
                     .role(Role::Button)
                     .aria_label(format!(
@@ -475,6 +499,10 @@ impl RenderOnce for AgentNetworkGraph {
                     })
                     .child(
                         div()
+                            .id(ElementId::NamedChild(
+                                self.id.clone().into(),
+                                format!("tile-{}", node.id).into(),
+                            ))
                             .size(px(NODE))
                             .flex()
                             .items_center()
@@ -489,6 +517,7 @@ impl RenderOnce for AgentNetworkGraph {
                             .shadow(look::surface::resting(cx))
                             .when(is_selected, |this| this.border_2().border_color(accent))
                             .group_hover("node", |this| this.bg(chip))
+                            .group_active("node", |this| this.bg(held))
                             .map(|this| match node.kind {
                                 NetworkNodeKind::Agent => this.child(pixel_mark(
                                     ElementId::NamedChild(
@@ -540,21 +569,31 @@ impl RenderOnce for AgentNetworkGraph {
             let ids: Vec<SharedString> = self.nodes.iter().map(|n| n.id.clone()).collect();
             let selected = selected.clone();
             let select = self.on_select.clone();
+            let node_stops = node_stops;
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 if event.keystroke.modifiers.modified() || ids.is_empty() {
                     return;
                 }
-                let at = selected
-                    .as_ref()
-                    .and_then(|id| ids.iter().position(|i| i == id));
+                // A focused node moves from where it is, and focus goes with it.
+                let focused_node = node_stops.iter().position(|stop| stop.is_focused(window));
+                let at = focused_node.or_else(|| {
+                    selected
+                        .as_ref()
+                        .and_then(|id| ids.iter().position(|i| i == id))
+                });
                 let next = match (event.keystroke.key.as_str(), at) {
                     ("right" | "down", None) => Some(0),
                     ("left" | "up", None) => Some(ids.len() - 1),
                     ("right" | "down", Some(at)) => Some((at + 1) % ids.len()),
                     ("left" | "up", Some(at)) => Some((at + ids.len() - 1) % ids.len()),
-                    ("escape", Some(_)) => None,
+                    ("escape", Some(_)) if selected.is_some() => None,
                     _ => return,
                 };
+                if focused_node.is_some()
+                    && let Some(stop) = next.and_then(|ix| node_stops.get(ix))
+                {
+                    stop.focus(window, cx);
+                }
                 if let Some(select) = &select {
                     select(next.map(|ix| &ids[ix]), window, cx);
                 }
@@ -639,7 +678,9 @@ impl RenderOnce for AgentNetworkGraph {
                     .m_1()
                     .h(px(self.height))
                     .rounded(radius_lg)
-                    .when(is_focused, |this| this.focus_ring_style(window, cx))
+                    .when(is_focused && window.last_input_was_keyboard(), |this| {
+                        this.focus_ring_style(window, cx)
+                    })
                     // A click on empty space clears the selection. It sits on
                     // its own layer, which has no role, so the group is not
                     // announced as something to press.

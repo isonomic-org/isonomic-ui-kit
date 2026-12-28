@@ -18,13 +18,15 @@ use isonomic_ui_extra::handoff_relay::{
 /// How long a pretend worker takes before it hands a task on.
 const WORK_FOR: Duration = Duration::from_secs(3);
 
-/// A month-end relay: one worker collects, one prepares entries, one checks.
+/// A month-end relay: one worker collects, one prepares entries, one
+/// checks and one posts.
 /// Pushing a card on to a later worker starts it there; a moment later it is
 /// handed on with what went along.
 pub struct HandoffRelayStory {
     tasks: Vec<RelayTask>,
     handoffs: Vec<Handoff>,
     restored: Vec<(SharedString, SharedString)>,
+    paused: bool,
     last: SharedString,
     _work: Option<Task<()>>,
 }
@@ -73,6 +75,7 @@ impl HandoffRelayStory {
                     ),
             ],
             restored: Vec::new(),
+            paused: false,
             last: "Nothing yet".into(),
             _work: None,
         })
@@ -96,6 +99,7 @@ impl HandoffRelayStory {
                 let next = match worker.as_ref() {
                     "collect" => Some("prepare"),
                     "prepare" => Some("check"),
+                    "check" => Some("post"),
                     _ => None,
                 };
                 if let Some(slot) = this.tasks.iter_mut().find(|slot| slot.id() == &task) {
@@ -126,7 +130,7 @@ impl Story for HandoffRelayStory {
     }
 
     fn description() -> &'static str {
-        "A task passed from worker to worker."
+        "A task passed from worker to worker, as a stepper over a live log."
     }
 
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {
@@ -137,7 +141,11 @@ impl Story for HandoffRelayStory {
 impl Render for HandoffRelayStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (assign_story, restore_story) = (cx.entity(), cx.entity());
+        let (pause_story, restart_story) = (cx.entity(), cx.entity());
         let mut relay = HandoffRelay::new("close-relay")
+            .title("Month-end relay")
+            .elapsed("4m 12s")
+            .paused(self.paused)
             .worker(
                 RelayWorker::new("collect", "Collector")
                     .model("ledger-small")
@@ -155,6 +163,12 @@ impl Render for HandoffRelayStory {
                     .model("ledger-large")
                     .about("Ties every entry back to its source before it posts.")
                     .cost(0.36),
+            )
+            .worker(
+                RelayWorker::new("post", "Poster")
+                    .model("ledger-small")
+                    .about("Posts what was checked.")
+                    .cost(0.02),
             );
         for task in &self.tasks {
             relay = relay.task(task.clone());
@@ -169,6 +183,20 @@ impl Render for HandoffRelayStory {
             relay = relay.handoff(handoff);
         }
         let relay = relay
+            .on_pause(move |paused, _, cx| {
+                pause_story.update(cx, |this, cx| {
+                    this.paused = paused;
+                    this.last = if paused { "Paused" } else { "Resumed" }.into();
+                    cx.notify();
+                })
+            })
+            .on_restart(move |_, cx| {
+                restart_story.update(cx, |this, cx| {
+                    this.restored.clear();
+                    this.last = "Restarted".into();
+                    cx.notify();
+                })
+            })
             .on_assign(move |task, worker, window, cx| {
                 assign_story.update(cx, |this, cx| this.assign(task, worker, window, cx))
             })

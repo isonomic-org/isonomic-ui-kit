@@ -11,7 +11,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, PressTintExt as _, StyledExt as _, TextRole as _, h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, ElementId, Hsla,
@@ -711,6 +711,7 @@ impl RenderOnce for AgentTiming {
                 let here = shown == Some(ix);
                 let ui_hover = ui.clone();
                 let ui_click = ui.clone();
+                let step_focus = focus.clone();
                 let room = b - a > 44.;
                 div()
                     .id(part(format!("step-{ix}")))
@@ -719,8 +720,14 @@ impl RenderOnce for AgentTiming {
                     .w(px((b - a).max(6.)))
                     .top(px(top - 16.))
                     .h(px(baseline(s.row) - top + 18.))
+                    .role(Role::Button)
+                    .aria_label(describe(ix))
                     .rounded(px(4.))
-                    .when(here, |this| this.bg(ink.opacity(0.05)))
+                    .when(here, |this| {
+                        let lit = ink.opacity(0.05);
+                        this.bg(lit).press_tint_on(lit, cx)
+                    })
+                    .when(!here, |this| this.press_tint(cx))
                     .cursor_pointer()
                     .on_hover(move |inside, _, cx| {
                         ui_hover.update(cx, |ui, cx| {
@@ -732,7 +739,9 @@ impl RenderOnce for AgentTiming {
                             cx.notify();
                         })
                     })
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
+                        // Keys move on from the step clicked.
+                        window.focus(&step_focus, cx);
                         ui_click.update(cx, |ui, cx| {
                             ui.focused = Some(ix);
                             ui.hidden = false;
@@ -896,10 +905,16 @@ impl RenderOnce for AgentTiming {
                 .focus_visible(|this| this.bg(ink.opacity(0.03)))
                 .on_key_down(move |event: &KeyDownEvent, _, cx| {
                     let key = event.keystroke.key.as_str();
-                    ui.update(cx, |ui, cx| {
+                    let changed = ui.update(cx, |ui, cx| {
                         let at = ui.focused.filter(|ix| *ix < steps_keys.len());
+                        // A hovered step keeps its card up, so hiding then
+                        // changes nothing on screen.
+                        let hovered = ui.hovered.filter(|ix| *ix < steps_keys.len());
                         match (key, at) {
-                            ("escape", _) => ui.hidden = true,
+                            ("escape", Some(_)) if !ui.hidden && hovered.is_none() => {
+                                ui.hidden = true
+                            }
+                            ("escape", _) => return false,
                             (_, None)
                                 if !steps_keys.is_empty()
                                     && matches!(
@@ -915,13 +930,16 @@ impl RenderOnce for AgentTiming {
                                     ui.focused = Some(next);
                                     ui.hidden = false;
                                 }
-                                None => return,
+                                None => return false,
                             },
-                            _ => return,
+                            _ => return false,
                         }
                         cx.notify();
+                        true
                     });
-                    cx.stop_propagation();
+                    if changed {
+                        cx.stop_propagation();
+                    }
                 })
                 .child(
                     div()

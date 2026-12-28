@@ -658,15 +658,6 @@ impl RenderOnce for ReviewQueueWorkspace {
                     None => None,
                 };
                 let decided = proposal.decision.is_some();
-                let (hover_fade, hover_on_hover) = isonomic_ui::component::look::tracked_hover(
-                    ElementId::NamedChild(
-                        self.id.clone().into(),
-                        format!("row-hover-{}", proposal.id).into(),
-                    ),
-                    !is_current,
-                    window,
-                    cx,
-                );
                 h_flex()
                     .id(ElementId::NamedChild(
                         self.id.clone().into(),
@@ -677,12 +668,12 @@ impl RenderOnce for ReviewQueueWorkspace {
                     .py(px(7.))
                     .rounded(radius)
                     .cursor_pointer()
-                    .when(is_current, |this| this.bg(fill).shadow(resting_shadow(cx)))
-                    .when(!is_current, |this| {
-                        this.bg(crate::common::faded(chip, hover_fade))
-                            .on_hover(hover_on_hover)
+                    .when(is_current, |this| {
+                        this.bg(fill)
+                            .shadow(resting_shadow(cx))
+                            .press_tint_on(fill, cx)
                     })
-                    .active(|this| this.bg(chip))
+                    .when(!is_current, |this| this.press_tint(cx))
                     .role(Role::ListItem)
                     .aria_label(format!(
                         "{}, {}{}",
@@ -763,6 +754,7 @@ impl RenderOnce for ReviewQueueWorkspace {
         let detail = detail.map(|proposal| {
             let decide = self.on_decide.clone();
             let button = |label: &'static str,
+                          icon: Option<IconName>,
                           hint: &'static str,
                           decision: Option<ReviewDecision>,
                           primary: bool| {
@@ -783,6 +775,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                 .child(
                     h_flex()
                         .gap_1p5()
+                        .children(icon.map(|icon| Icon::new(icon).xsmall()))
                         .child(label)
                         .children(key(hint).map(|key_hint| key_hint.appearance(false))),
                 )
@@ -825,12 +818,30 @@ impl RenderOnce for ReviewQueueWorkspace {
                     Some((word, color)) => this
                         .child(div().text_color(color).font_medium().child(word))
                         .child(div().flex_1())
-                        .child(button("Reopen", "u", None, false)),
+                        .child(button("Reopen", None, "u", None, false)),
                     None => this
-                        .child(button("Approve", "a", Some(ReviewDecision::Approve), true))
+                        .child(button(
+                            "Approve",
+                            Some(IconName::Check),
+                            "a",
+                            Some(ReviewDecision::Approve),
+                            true,
+                        ))
                         .children(edit)
-                        .child(button("Reject", "r", Some(ReviewDecision::Reject), false))
-                        .child(button("Skip", "s", Some(ReviewDecision::Skip), false)),
+                        .child(button(
+                            "Reject",
+                            Some(IconName::Close),
+                            "r",
+                            Some(ReviewDecision::Reject),
+                            false,
+                        ))
+                        .child(button(
+                            "Skip",
+                            Some(IconName::ChevronRight),
+                            "s",
+                            Some(ReviewDecision::Skip),
+                            false,
+                        )),
                 });
             let body = v_flex()
                 .flex_1()
@@ -986,7 +997,11 @@ impl RenderOnce for ReviewQueueWorkspace {
                 .rounded(radius)
                 .cursor_pointer()
                 .text_label_small()
-                .when(on, |this| this.bg(fill).shadow(resting_shadow(cx)))
+                .when(on, |this| {
+                    this.bg(fill)
+                        .shadow(resting_shadow(cx))
+                        .press_tint_on(fill, cx)
+                })
                 .when(!on, |this| this.press_tint(cx).text_color(quiet))
                 .key_stop(cx)
                 .child(words)

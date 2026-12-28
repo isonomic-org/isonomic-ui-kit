@@ -1,17 +1,19 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Fault tree: the possible causes of a failure, joined by and/or gates, each with a verdict and its evidence.
+//! Fault tree: the possible causes of a failure, drawn top-down and joined by and/or gates.
 //!
-//! The failure sits at the top. Under it, causes branch down through gates:
-//! an "any of" gate fails if one cause holds, an "all of" gate only if they
-//! all do. Each cause carries a verdict (confirmed, ruled out, or still
-//! open) and the evidence behind it. The tree works out which branches
-//! still explain the failure and fades the ones ruled out, so the search
-//! narrows as evidence comes in. Folding and verdicts go to the owner.
+//! The failure sits at the top as a card with the files it touched and how
+//! badly it failed. Under it, causes branch down through gates drawn on the
+//! connectors: an OR gate fails if one cause holds, an AND gate only if they
+//! all do. Each cause is a card with its files and what's known about it.
+//! Pressing a card opens it in the panel under the tree, with its evidence
+//! and the buttons that set its verdict; ruled-out branches fade, so the
+//! search narrows as evidence comes in. Verdicts go to the owner.
 
 use std::rc::Rc;
 
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -24,7 +26,7 @@ use isonomic_ui::{
     Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, resting_shadow};
 
 /// What's known about a cause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +63,12 @@ pub struct FaultNode {
     pub gate: Gate,
     /// The causes under it.
     pub causes: Vec<FaultNode>,
+    /// The files it points at; the first shows on its card.
+    pub files: Vec<SharedString>,
+    /// The icon in front of its label, such as the service it blames.
+    pub icon: Option<IconName>,
+    /// A short note beside the failure tag on the top card, such as "4 of 12".
+    pub note: Option<SharedString>,
 }
 
 impl FaultNode {
@@ -73,6 +81,9 @@ impl FaultNode {
             evidence: None,
             gate: Gate::Any,
             causes: Vec::new(),
+            files: Vec::new(),
+            icon: None,
+            note: None,
         }
     }
 
@@ -87,6 +98,24 @@ impl FaultNode {
     pub fn gate(mut self, gate: Gate, causes: Vec<FaultNode>) -> Self {
         self.gate = gate;
         self.causes = causes;
+        self
+    }
+
+    /// Set the files it points at.
+    pub fn files(mut self, files: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
+        self.files = files.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Set the icon in front of its label.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Set the note beside the failure tag, for the top card.
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
         self
     }
 
@@ -117,6 +146,23 @@ impl FaultNode {
             self.causes.iter().map(FaultNode::open_leaves).sum()
         }
     }
+
+    /// Every cause under it, at any depth.
+    fn descendants(&self) -> Vec<&FaultNode> {
+        let mut out = Vec::new();
+        for cause in &self.causes {
+            out.push(cause);
+            out.extend(cause.descendants());
+        }
+        out
+    }
+
+    fn find(&self, id: &str) -> Option<&FaultNode> {
+        if self.id.as_ref() == id {
+            return Some(self);
+        }
+        self.causes.iter().find_map(|cause| cause.find(id))
+    }
 }
 
 type VerdictHandler = Rc<dyn Fn(&SharedString, Verdict, &mut Window, &mut App)>;
@@ -126,6 +172,7 @@ type VerdictHandler = Rc<dyn Fn(&SharedString, Verdict, &mut Window, &mut App)>;
 pub struct FaultTree {
     id: ElementId,
     style: StyleRefinement,
+    title: SharedString,
     root: FaultNode,
     on_verdict: Option<VerdictHandler>,
 }
@@ -136,12 +183,19 @@ impl FaultTree {
         Self {
             id: id.into(),
             style: StyleRefinement::default(),
+            title: "Root cause".into(),
             root,
             on_verdict: None,
         }
     }
 
-    /// Run when a leaf's verdict is set from its buttons.
+    /// Set the heading over the tree.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Run when a cause's verdict is set from the panel under the tree.
     pub fn on_verdict(
         mut self,
         handler: impl Fn(&SharedString, Verdict, &mut Window, &mut App) + 'static,
@@ -157,163 +211,271 @@ impl Styled for FaultTree {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Paint {
     ink: Hsla,
     quiet: Hsla,
     fill: Hsla,
     line: Hsla,
     chip: Hsla,
+    danger: Hsla,
+    radius: isonomic_ui::Pixels,
 }
 
-fn verdict_look(verdict: Verdict, cx: &App) -> (Hsla, &'static str, IconName) {
+fn verdict_look(verdict: Verdict, cx: &App) -> (Hsla, &'static str) {
     match verdict {
-        Verdict::Open => (Tone::Neutral.color(cx), "Open", IconName::CircleAlert),
-        Verdict::Confirmed => (Tone::Danger.color(cx), "Confirmed", IconName::CircleCheck),
-        Verdict::RuledOut => (Tone::Success.color(cx), "Ruled out", IconName::CircleX),
+        Verdict::Open => (cx.theme().muted_foreground, "Not checked"),
+        Verdict::Confirmed => (Tone::Danger.color(cx), "Confirmed"),
+        Verdict::RuledOut => (Tone::Success.color(cx), "Ruled out"),
     }
 }
 
-fn draw(
-    tree: &FaultTree,
-    paint: &Paint,
-    node: &FaultNode,
-    depth: usize,
-    cx: &mut App,
-) -> AnyElement {
-    let standing = node.standing();
-    let (color, word, icon) = verdict_look(standing, cx);
-    let faded = standing == Verdict::RuledOut && depth > 0;
-    let leaf = node.causes.is_empty();
-    let buttons = (leaf && depth > 0).then(|| {
-        let make = |label: &'static str, verdict: Verdict| {
-            let on_verdict = tree.on_verdict.clone();
-            let id = node.id.clone();
-            Button::new(ElementId::NamedChild(
-                tree.id.clone().into(),
-                format!("{label}-{}", node.id).into(),
-            ))
+/// The mark in front of a verdict word: a hollow ring while open.
+fn verdict_mark(verdict: Verdict, color: Hsla) -> AnyElement {
+    match verdict {
+        Verdict::Open => div()
+            .size(px(8.))
+            .mx(px(2.))
+            .rounded_full()
+            .border_1()
+            .border_color(color)
+            .into_any_element(),
+        Verdict::Confirmed => Icon::new(IconName::CircleCheck)
             .xsmall()
-            .map(|b| {
-                if node.verdict == verdict {
-                    b.primary()
-                } else {
-                    b.ghost()
-                }
-            })
-            .label(label)
-            .accessibility_label(format!("{label}: {}", node.label))
-            .on_click(move |_, window, cx| {
-                if let Some(on_verdict) = &on_verdict {
-                    on_verdict(&id, verdict, window, cx);
-                }
-            })
-        };
+            .text_color(color)
+            .into_any_element(),
+        Verdict::RuledOut => Icon::new(IconName::CircleX)
+            .xsmall()
+            .text_color(color)
+            .into_any_element(),
+    }
+}
+
+fn file_chip(name: SharedString, paint: Paint) -> impl IntoElement {
+    h_flex()
+        .min_w_0()
+        .gap_1()
+        .px_1p5()
+        .rounded(px(4.))
+        .bg(paint.chip)
+        .text_caption()
+        .child(
+            Icon::new(IconName::File)
+                .xsmall()
+                .flex_none()
+                .text_color(paint.quiet),
+        )
+        .child(div().truncate().child(name))
+}
+
+/// The line from a card down to the row of its causes, with the gate's word
+/// sitting on it.
+fn gate_stem(gate: Gate, paint: Paint) -> impl IntoElement {
+    v_flex()
+        .items_center()
+        .child(div().w(px(1.)).h(px(6.)).bg(paint.line))
+        .child(
+            div()
+                .px_1()
+                .rounded(px(3.))
+                .bg(paint.fill)
+                .text_label_small()
+                .text_color(paint.quiet)
+                .child(match gate {
+                    Gate::Any => "OR",
+                    Gate::All => "AND",
+                }),
+        )
+        .child(div().w(px(1.)).h(px(4.)).bg(paint.line))
+}
+
+/// The elbow over one cause in a row: the shared rail, rounded at the ends,
+/// and the drop into the cause's card.
+fn rail(ix: usize, count: usize, paint: Paint) -> impl IntoElement {
+    let first = ix == 0;
+    let last = ix + 1 == count;
+    let corner = px(6.);
+    div()
+        .relative()
+        .w_full()
+        .h(px(12.))
+        .when(count == 1, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .left_1_2()
+                    .top_0()
+                    .w(px(1.))
+                    .h_full()
+                    .bg(paint.line),
+            )
+        })
+        .when(count > 1, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w_1_2()
+                    .h_full()
+                    .when(!first, |this| this.border_t_1().border_color(paint.line))
+                    .when(last, |this| {
+                        this.border_r_1()
+                            .border_color(paint.line)
+                            .rounded_tr(corner)
+                    }),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .right_0()
+                    .w_1_2()
+                    .h_full()
+                    .when(!last, |this| this.border_t_1().border_color(paint.line))
+                    .when(first, |this| {
+                        this.border_l_1()
+                            .border_color(paint.line)
+                            .rounded_tl(corner)
+                    })
+                    .when(!first && !last, |this| this.border_l_1()),
+            )
+        })
+}
+
+struct Ctx<'a> {
+    tree: &'a FaultTree,
+    paint: Paint,
+    selected: &'a SharedString,
+    pick: Rc<dyn Fn(SharedString, &mut Window, &mut App)>,
+}
+
+fn card(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement {
+    let paint = c.paint;
+    let standing = node.standing();
+    let (color, word) = verdict_look(standing, cx);
+    let faded = depth > 0 && standing == Verdict::RuledOut;
+    let is_selected = *c.selected == node.id;
+    let more = node.files.len().saturating_sub(1);
+    let status: AnyElement = if depth == 0 {
         h_flex()
-            .gap_0p5()
-            .child(make("Confirm", Verdict::Confirmed))
-            .child(make("Rule out", Verdict::RuledOut))
-            .child(make("Reopen", Verdict::Open))
-    });
-    let card = v_flex()
+            .gap_1p5()
+            .child(
+                Icon::new(IconName::TriangleAlert)
+                    .xsmall()
+                    .text_color(paint.danger),
+            )
+            .child(
+                div()
+                    .px_1()
+                    .rounded(px(3.))
+                    .bg(paint.danger.opacity(0.12))
+                    .text_caption()
+                    .text_color(paint.danger)
+                    .child(match standing {
+                        Verdict::RuledOut => "Unexplained",
+                        _ => "Failed",
+                    }),
+            )
+            .children(
+                node.note
+                    .clone()
+                    .map(|note| div().text_caption().text_color(paint.quiet).child(note)),
+            )
+            .into_any_element()
+    } else {
+        h_flex()
+            .gap_1p5()
+            .text_caption()
+            .text_color(color)
+            .child(verdict_mark(standing, color))
+            .child(word)
+            .into_any_element()
+    };
+    let pick = c.pick.clone();
+    let id = node.id.clone();
+    v_flex()
         .id(ElementId::NamedChild(
-            tree.id.clone().into(),
+            c.tree.id.clone().into(),
             format!("node-{}", node.id).into(),
         ))
+        .w(px(if depth == 0 { 220. } else { 150. }))
         .gap_1()
         .p_2p5()
-        .rounded(px(8.))
+        .rounded(paint.radius)
         .border_1()
-        .border_color(if standing == Verdict::Confirmed {
-            color
-        } else {
-            paint.line
-        })
-        .bg(if depth == 0 {
-            color.opacity(0.08)
-        } else {
-            paint.fill
-        })
+        .border_color(if is_selected { paint.quiet } else { paint.line })
+        .bg(paint.fill)
+        .shadow(resting_shadow(cx))
+        .cursor_pointer()
+        .press_tint_on(paint.fill, cx)
+        .key_stop(cx)
         .when(faded, |this| this.opacity(0.5))
         .role(Role::TreeItem)
-        .aria_label(format!(
-            "{}, {word}{}",
-            node.label,
-            node.evidence
-                .as_ref()
-                .map(|e| format!(". {e}"))
-                .unwrap_or_default()
-        ))
+        .aria_label(format!("{}, {word}", node.label))
+        .aria_selected(is_selected)
+        .on_click(move |_, window, cx| pick(id.clone(), window, cx))
         .child(
             h_flex()
                 .gap_2()
-                .child(Icon::new(icon).xsmall().text_color(color))
+                .children(
+                    node.icon
+                        .clone()
+                        .map(|icon| Icon::new(icon).xsmall().flex_none().text_color(paint.ink)),
+                )
                 .child(
                     div()
-                        .flex_1()
                         .min_w_0()
+                        .truncate()
                         .when(depth == 0, |this| this.font_medium())
-                        .when(depth > 0, |this| this.font_medium())
                         .when(faded, |this| this.line_through())
-                        .line_height(relative(1.3))
                         .child(node.label.clone()),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_caption()
-                        .text_color(color)
-                        .child(word),
                 ),
         )
-        .children(node.evidence.clone().map(|e| {
-            div()
-                .pl(px(20.))
-                .text_caption()
-                .text_color(paint.quiet)
-                .line_height(relative(1.4))
-                .child(e)
-        }))
-        .children(buttons.map(|b| div().pl(px(14.)).child(b)));
+        .when_some(node.files.first().cloned(), |this, file| {
+            this.child(
+                h_flex()
+                    .gap_1p5()
+                    .child(file_chip(file, paint))
+                    .when(more > 0, |this| {
+                        this.child(
+                            div()
+                                .flex_none()
+                                .text_caption()
+                                .text_color(paint.quiet)
+                                .child(format!("+{more}")),
+                        )
+                    }),
+            )
+        })
+        .child(status)
+        .into_any_element()
+}
 
-    if leaf {
-        return card.into_any_element();
+fn subtree(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement {
+    let top = card(c, node, depth, cx);
+    if node.causes.is_empty() {
+        return top;
     }
-    let gate_word = match node.gate {
-        Gate::Any => "Any of",
-        Gate::All => "All of",
-    };
-    v_flex()
-        .child(card)
-        .child(
+    let count = node.causes.len();
+    let row = h_flex()
+        .items_start()
+        .children(node.causes.iter().enumerate().map(|(ix, cause)| {
             v_flex()
-                .ml(px(16.))
-                .pl_4()
-                .border_l_1()
-                .border_color(paint.line)
-                .child(
-                    div().py_1().child(
-                        div()
-                            .px_1p5()
-                            .rounded(px(4.))
-                            .bg(paint.chip)
-                            .text_label_small()
-                            .text_color(paint.ink)
-                            .child(gate_word),
-                    ),
-                )
-                .child(
-                    v_flex().gap_2().pb_1().children(
-                        node.causes
-                            .iter()
-                            .map(|child| draw(tree, paint, child, depth + 1, cx)),
-                    ),
-                ),
-        )
+                .items_center()
+                .child(rail(ix, count, c.paint))
+                .child(div().px_1().child(subtree(c, cause, depth + 1, cx)))
+        }));
+    v_flex()
+        .items_center()
+        .child(top)
+        .child(gate_stem(node.gate, c.paint))
+        .child(row)
         .into_any_element()
 }
 
 impl RenderOnce for FaultTree {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let paint = Paint {
             ink: theme.foreground,
@@ -321,38 +483,178 @@ impl RenderOnce for FaultTree {
             fill: theme.background,
             line: theme.border,
             chip: theme.muted,
+            danger: theme.danger,
+            radius: theme.radius_lg,
         };
         let radius_lg = theme.radius_lg;
-        let open = self.root.open_leaves();
-        let standing = self.root.standing();
-        let tree = draw(&self, &paint, &self.root, 0, cx);
+        let root_id = self.root.id.clone();
+        let picked = window.use_keyed_state((self.id.clone(), "picked"), cx, |_, _| {
+            Option::<SharedString>::None
+        });
+        let selected = picked
+            .read(cx)
+            .clone()
+            .filter(|id| self.root.find(id).is_some())
+            .unwrap_or_else(|| root_id.clone());
 
+        let causes = self.root.descendants();
+        let hypotheses = causes.len();
+        let ruled_out = causes
+            .iter()
+            .filter(|n| n.standing() == Verdict::RuledOut)
+            .count();
+
+        let pick: Rc<dyn Fn(SharedString, &mut Window, &mut App)> = {
+            let picked = picked.clone();
+            Rc::new(move |id, _, cx| {
+                picked.update(cx, |picked, cx| {
+                    *picked = Some(id);
+                    cx.notify();
+                })
+            })
+        };
+        let ctx = Ctx {
+            tree: &self,
+            paint,
+            selected: &selected,
+            pick,
+        };
+        let drawn = subtree(&ctx, &self.root, 0, cx);
+
+        // The panel under the tree: the picked card, its evidence and files,
+        // and for a cause, the buttons that settle it.
+        let node = self.root.find(&selected).unwrap_or(&self.root);
+        let is_root = node.id == self.root.id;
+        let standing = node.standing();
+        let summary: SharedString = if is_root {
+            match standing {
+                Verdict::Confirmed => "A cause is confirmed.".into(),
+                Verdict::RuledOut => "Every cause is ruled out: look wider.".into(),
+                Verdict::Open => {
+                    let open = self.root.open_leaves();
+                    format!(
+                        "{open} hypothes{} to check.",
+                        if open == 1 { "is" } else { "es" }
+                    )
+                    .into()
+                }
+            }
+        } else {
+            node.evidence
+                .clone()
+                .unwrap_or_else(|| verdict_look(standing, cx).1.into())
+        };
+        let buttons = (!is_root && node.causes.is_empty()).then(|| {
+            let make = |label: &'static str, verdict: Verdict| {
+                let on_verdict = self.on_verdict.clone();
+                let id = node.id.clone();
+                Button::new(ElementId::NamedChild(
+                    self.id.clone().into(),
+                    format!("{label}-{}", node.id).into(),
+                ))
+                .small()
+                .map(|b| {
+                    if node.verdict == verdict {
+                        b.primary()
+                    } else {
+                        b.outline()
+                    }
+                })
+                .label(label)
+                .accessibility_label(format!("{label}: {}", node.label))
+                .on_click(move |_, window, cx| {
+                    if let Some(on_verdict) = &on_verdict {
+                        on_verdict(&id, verdict, window, cx);
+                    }
+                })
+            };
+            h_flex()
+                .gap_1p5()
+                .child(make("Confirm", Verdict::Confirmed))
+                .child(make("Rule out", Verdict::RuledOut))
+                .when(node.verdict != Verdict::Open, |this| {
+                    this.child(make("Reopen", Verdict::Open))
+                })
+        });
+        let panel = v_flex()
+            .w_full()
+            .gap_2()
+            .p_4()
+            .rounded(radius_lg)
+            .border_1()
+            .border_color(paint.line)
+            .bg(paint.fill)
+            .child(
+                h_flex()
+                    .gap_2()
+                    .children(
+                        node.icon
+                            .clone()
+                            .map(|icon| Icon::new(icon).small().text_color(paint.ink)),
+                    )
+                    .child(div().font_medium().child(node.label.clone())),
+            )
+            .child(
+                div()
+                    .text_color(paint.quiet)
+                    .line_height(relative(1.45))
+                    .child(summary),
+            )
+            .when(!node.files.is_empty(), |this| {
+                this.child(
+                    h_flex()
+                        .flex_wrap()
+                        .gap_1p5()
+                        .children(node.files.iter().map(|file| file_chip(file.clone(), paint))),
+                )
+            })
+            .children(buttons);
+
+        let reset = picked.clone();
+        let has_pick = picked.read(cx).is_some();
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .max_w(px(680.))
+            .max_w(px(720.))
+            .gap_4()
+            .p_6()
             .rounded(radius_lg)
             .bg(paint.fill)
             .text_color(paint.ink)
             .text_body()
             .shadow(resting_shadow(cx))
+            .role(Role::Tree)
+            .aria_label(self.title.clone())
+            .on_key_down(move |event, _, cx| {
+                if event.keystroke.key == "escape" && has_pick {
+                    reset.update(cx, |picked, cx| {
+                        *picked = None;
+                        cx.notify();
+                    });
+                    cx.stop_propagation();
+                }
+            })
             .child(
                 h_flex()
                     .gap_2()
-                    .px_4()
-                    .py_2p5()
-                    .border_b_1()
-                    .border_color(paint.line)
-                    .text_caption()
-                    .text_color(paint.quiet)
-                    .child(Icon::new(IconName::Search).xsmall())
-                    .child(div().flex_1().child(match standing {
-                        Verdict::Confirmed => "A cause is confirmed".to_string(),
-                        Verdict::RuledOut => "Every cause is ruled out: look wider".to_string(),
-                        Verdict::Open => format!("{open} causes still open"),
-                    })),
+                    .child(Icon::new(IconName::Network).small().text_color(paint.ink))
+                    .child(div().flex_1().font_medium().child(self.title.clone()))
+                    .child(div().text_caption().text_color(paint.quiet).child(format!(
+                        "{hypotheses} hypothes{} · {ruled_out} ruled out",
+                        if hypotheses == 1 { "is" } else { "es" }
+                    ))),
             )
-            .child(div().p_4().child(tree))
+            .child(
+                div()
+                    .id(ElementId::NamedChild(
+                        self.id.clone().into(),
+                        "scroll".into(),
+                    ))
+                    .w_full()
+                    .overflow_x_scroll()
+                    .child(h_flex().child(div().flex_none().mx_auto().child(drawn))),
+            )
+            .child(panel)
             .refine_style(&self.style)
     }
 }

@@ -1,13 +1,14 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tool reach map: every tool an assistant can reach, grouped by service, showing what it used, what failed and what it's not allowed to touch, with each call ready to replay.
+//! Tool reach map: an assistant in the middle of a graph, wired to the tools it used on one side and the tools it has not used or may not touch on the other.
 //!
-//! Each service is a group of tool chips. A chip is quiet when the tool was
-//! never called, green with a count when it was, red when a call failed,
-//! and dashed when the assistant isn't allowed to use it. Selecting a chip
-//! lists its calls underneath, newest first, each with a Replay button.
-//! Filters narrow the map to used, failed or blocked tools.
+//! Tabs along the top switch between assistants. The assistant's card sits
+//! in the middle with its model, state and task. On the left, the tools it
+//! called, each with how many times and how long the last call took, or a
+//! Failed tag; on the right, the tools it has not used yet and, faded on
+//! dashed wires, the ones it has no access to. Pressing a tool lists its
+//! calls under the graph, newest first, each with a Replay button.
 
 use std::rc::Rc;
 
@@ -19,12 +20,14 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{
+    KeyStopExt as _, Tone, dashed_line, resting_shadow, round_corners, wire_stroke,
+};
 
 /// One call to a tool.
 #[derive(Debug, Clone, PartialEq)]
@@ -151,6 +154,7 @@ pub fn services(tools: &[ReachTool]) -> Vec<SharedString> {
 type ToolHandler = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
 type FilterHandler = Rc<dyn Fn(Option<ReachStanding>, &mut Window, &mut App)>;
 type ReplayHandler = Rc<dyn Fn(&SharedString, &SharedString, &mut Window, &mut App)>;
+type AgentHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// Every tool an assistant can reach.
 #[derive(IntoElement)]
@@ -158,12 +162,18 @@ pub struct ToolReachMap {
     id: ElementId,
     style: StyleRefinement,
     worker: SharedString,
+    model: Option<SharedString>,
+    task: Option<SharedString>,
+    running: bool,
+    agents: Vec<(SharedString, SharedString)>,
+    agent: Option<SharedString>,
     tools: Vec<ReachTool>,
     filter: Option<ReachStanding>,
     selected: Option<SharedString>,
     on_select: Option<ToolHandler>,
     on_filter: Option<FilterHandler>,
     on_replay: Option<ReplayHandler>,
+    on_agent: Option<AgentHandler>,
 }
 
 impl ToolReachMap {
@@ -177,13 +187,48 @@ impl ToolReachMap {
             id: id.into(),
             style: StyleRefinement::default(),
             worker: worker.into(),
+            model: None,
+            task: None,
+            running: false,
+            agents: Vec::new(),
+            agent: None,
             tools,
             filter: None,
             selected: None,
             on_select: None,
             on_filter: None,
             on_replay: None,
+            on_agent: None,
         }
+    }
+
+    /// The model under the assistant's name.
+    pub fn model(mut self, model: impl Into<SharedString>) -> Self {
+        self.model = Some(model.into());
+        self
+    }
+
+    /// What the assistant is working on, on its card.
+    pub fn task(mut self, task: impl Into<SharedString>) -> Self {
+        self.task = Some(task.into());
+        self
+    }
+
+    /// Whether the assistant is running now.
+    pub fn running(mut self, running: bool) -> Self {
+        self.running = running;
+        self
+    }
+
+    /// The assistants to switch between, as id and name, and the one shown.
+    pub fn agents(
+        mut self,
+        agents: Vec<(SharedString, SharedString)>,
+        shown: impl Into<SharedString>,
+    ) -> Self {
+        self.agents = agents;
+        self.agent = Some(shown.into());
+        self
     }
 
     /// Show only tools in this standing.
@@ -198,7 +243,8 @@ impl ToolReachMap {
         self
     }
 
-    /// Run when a chip is clicked; `None` when the selected one is clicked again.
+    /// Run when a tool is pressed; `None` when the selected one is pressed
+    /// again or Escape lets it go.
     pub fn on_select(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -207,7 +253,7 @@ impl ToolReachMap {
         self
     }
 
-    /// Run when a filter is picked.
+    /// Run when the filter is cleared with Escape.
     pub fn on_filter(
         mut self,
         handler: impl Fn(Option<ReachStanding>, &mut Window, &mut App) + 'static,
@@ -224,12 +270,43 @@ impl ToolReachMap {
         self.on_replay = Some(Rc::new(handler));
         self
     }
+
+    /// Run when another assistant's tab is pressed.
+    pub fn on_agent(
+        mut self,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_agent = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl Styled for ToolReachMap {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
     }
+}
+
+const SIDE_W: f32 = 150.;
+const CARD_H: f32 = 48.;
+const GAP: f32 = 10.;
+const CENTER_W: f32 = 210.;
+const WIRE: f32 = 96.;
+
+/// The top of each of `n` cards in a column centred on a height `total`.
+fn column_tops(n: usize, total: f32) -> Vec<f32> {
+    let height = n as f32 * CARD_H + n.saturating_sub(1) as f32 * GAP;
+    let start = (total - height) / 2.;
+    (0..n).map(|i| start + i as f32 * (CARD_H + GAP)).collect()
+}
+
+/// The tile's letters for a service name.
+fn service_mark(service: &str) -> String {
+    service
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default()
 }
 
 impl RenderOnce for ToolReachMap {
@@ -240,313 +317,431 @@ impl RenderOnce for ToolReachMap {
         let fill = theme.background;
         let line = theme.border;
         let chip = theme.muted;
+        let radius = theme.radius;
         let radius_lg = theme.radius_lg;
-        let mono = theme.mono_font_family.clone();
-        let ok_c = Tone::Success.color(cx);
-        let bad_c = Tone::Danger.color(cx);
-        let count = |s: ReachStanding| self.tools.iter().filter(|t| t.standing() == s).count();
+        let wire_color = ink.opacity(0.28);
+        let danger = Tone::Danger.color(cx);
+        let info = Tone::Info.color(cx);
+        let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
 
-        let filter_chip = |label: &'static str, want: Option<ReachStanding>, n: usize| {
-            let on_filter = self.on_filter.clone();
-            let active = self.filter == want;
+        let shown: Vec<&ReachTool> = self
+            .tools
+            .iter()
+            .filter(|t| self.filter.is_none_or(|f| t.standing() == f))
+            .collect();
+        let (left, right): (Vec<&ReachTool>, Vec<&ReachTool>) = shown
+            .iter()
+            .partition(|t| matches!(t.standing(), ReachStanding::Used | ReachStanding::Failed));
+        let mut right = right;
+        right.sort_by_key(|t| t.standing() == ReachStanding::Blocked);
+        let used = self.tools.iter().filter(|t| !t.calls.is_empty()).count();
+        let calls: usize = self.tools.iter().map(|t| t.calls.len()).sum();
+
+        // Agent tabs.
+        let tabs = (!self.agents.is_empty()).then(|| {
             h_flex()
-                .id(ElementId::NamedChild(
-                    self.id.clone().into(),
-                    format!("filter-{label}").into(),
-                ))
-                .gap_1()
-                .h(px(24.))
-                .px_2()
-                .rounded_full()
+                .id(child_id("agents".into()))
+                .role(Role::TabList)
+                .aria_label("Assistants")
+                .gap_1p5()
+                .children(self.agents.iter().map(|(aid, name)| {
+                    let on = self.agent.as_ref() == Some(aid);
+                    let on_agent = self.on_agent.clone();
+                    let aid = aid.clone();
+                    h_flex()
+                        .id(child_id(format!("agent-{aid}")))
+                        .gap_1p5()
+                        .h(px(28.))
+                        .px_2p5()
+                        .rounded(radius)
+                        .cursor_pointer()
+                        .key_stop(cx)
+                        .role(Role::Tab)
+                        .aria_label(name.clone())
+                        .aria_selected(on)
+                        .map(|this| {
+                            if on {
+                                this.bg(fill)
+                                    .border_1()
+                                    .border_color(line)
+                                    .shadow(resting_shadow(cx))
+                                    .press_tint_on(fill, cx)
+                            } else {
+                                this.bg(chip).text_color(quiet).press_tint_on(chip, cx)
+                            }
+                        })
+                        .on_click(move |_, window, cx| {
+                            if let Some(handler) = &on_agent {
+                                handler(&aid, window, cx);
+                            }
+                        })
+                        .child(Icon::new(IconName::Bot).xsmall())
+                        .child(name.clone())
+                }))
+        });
+
+        // The graph, laid out by hand so the wires meet the cards.
+        let rows = left.len().max(right.len()).max(2);
+        let height = rows as f32 * CARD_H + (rows - 1) as f32 * GAP;
+        let left_tops = column_tops(left.len(), height);
+        let right_tops = column_tops(right.len(), height);
+        let center_h = 104.;
+        let center_top = (height - center_h) / 2.;
+        let center_x = SIDE_W + WIRE;
+        let right_x = center_x + CENTER_W + WIRE;
+        let width = right_x + SIDE_W;
+        let mid_y = height / 2.;
+        let right_kinds: Vec<bool> = right
+            .iter()
+            .map(|t| t.standing() == ReachStanding::Blocked)
+            .collect();
+        let wires = {
+            let left_tops = left_tops.clone();
+            let right_tops = right_tops.clone();
+            canvas(
+                |_, _, _| {},
+                move |bounds: Bounds<Pixels>, _, window, _| {
+                    let o = bounds.origin;
+                    let shift = |pts: Vec<(f32, f32)>| -> Vec<(f32, f32)> {
+                        let (ox, oy) = (f32::from(o.x), f32::from(o.y));
+                        pts.into_iter().map(|(x, y)| (x + ox, y + oy)).collect()
+                    };
+                    let bend_l = SIDE_W + WIRE / 2.;
+                    for top in &left_tops {
+                        let y = top + CARD_H / 2.;
+                        let pts = round_corners(
+                            &[(SIDE_W, y), (bend_l, y), (bend_l, mid_y), (center_x, mid_y)],
+                            8.,
+                        );
+                        wire_stroke(&shift(pts), 1.25, wire_color, window);
+                    }
+                    let bend_r = center_x + CENTER_W + WIRE / 2.;
+                    for (top, blocked) in right_tops.iter().zip(&right_kinds) {
+                        let y = top + CARD_H / 2.;
+                        let pts = [
+                            (center_x + CENTER_W, mid_y),
+                            (bend_r, mid_y),
+                            (bend_r, y),
+                            (right_x, y),
+                        ];
+                        if *blocked {
+                            for pair in pts.windows(2) {
+                                dashed_line(o, pair[0], pair[1], wire_color.opacity(0.6), window);
+                            }
+                        } else {
+                            wire_stroke(&shift(round_corners(&pts, 8.)), 1.25, wire_color, window);
+                        }
+                    }
+                },
+            )
+            .absolute()
+            .inset_0()
+        };
+        let tool_card = |tool: &ReachTool, x: f32, y: f32, cx: &App| {
+            let standing = tool.standing();
+            let blocked = standing == ReachStanding::Blocked;
+            let is_selected = self.selected.as_ref() == Some(&tool.id);
+            let last = tool.calls.last();
+            let (note, note_color): (SharedString, Hsla) = match standing {
+                ReachStanding::Failed => ("Failed".into(), danger),
+                ReachStanding::Used => (
+                    last.map(|c| format!("Last call {}", c.when).into())
+                        .unwrap_or_default(),
+                    quiet,
+                ),
+                ReachStanding::Unused => ("Not used yet".into(), quiet),
+                ReachStanding::Blocked => ("No access".into(), quiet),
+            };
+            let on_select = self.on_select.clone();
+            let tid = tool.id.clone();
+            v_flex()
+                .id(child_id(format!("tool-{}", tool.id)))
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .w(px(SIDE_W))
+                .h(px(CARD_H))
+                .justify_center()
+                .px_2p5()
+                .rounded(radius)
                 .border_1()
-                .border_color(if active { ink } else { line })
-                .when(active, |this| this.bg(chip))
+                .border_color(if is_selected { ink } else { line })
+                .bg(fill)
+                .when(!blocked, |this| this.shadow(resting_shadow(cx)))
+                .when(blocked, |this| this.opacity(0.55))
                 .cursor_pointer()
-                .when(!active, |this| this.press_tint(cx))
-                .text_caption()
-                .aria_selected(active)
+                .press_tint_on(fill, cx)
+                .key_stop(cx)
+                .role(Role::Button)
+                .aria_label(format!(
+                    "{} in {}: {note}{}",
+                    tool.name,
+                    tool.service,
+                    if tool.calls.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {} calls", tool.calls.len())
+                    }
+                ))
+                .aria_selected(is_selected)
                 .on_click(move |_, window, cx| {
-                    if let Some(on_filter) = &on_filter {
-                        on_filter(want, window, cx);
+                    if let Some(handler) = &on_select {
+                        handler((!is_selected).then_some(&tid), window, cx);
                     }
                 })
-                .child(label)
-                .child(div().text_color(quiet).child(n.to_string()))
-        };
-
-        let groups: Vec<_> = services(&self.tools)
-            .into_iter()
-            .filter_map(|service| {
-                let tools: Vec<&ReachTool> = self
-                    .tools
-                    .iter()
-                    .filter(|t| {
-                        t.service == service && self.filter.is_none_or(|f| t.standing() == f)
-                    })
-                    .collect();
-                if tools.is_empty() {
-                    return None;
-                }
-                let chips: Vec<_> = tools
-                    .iter()
-                    .map(|tool| {
-                        let standing = tool.standing();
-                        let is_selected = self.selected.as_ref() == Some(&tool.id);
-                        let fails = tool.calls.iter().filter(|c| !c.ok).count();
-                        let (border, tint): (Hsla, Hsla) = match standing {
-                            ReachStanding::Unused => (line, fill),
-                            ReachStanding::Used => (ok_c.opacity(0.6), ok_c.opacity(0.1)),
-                            ReachStanding::Failed => (bad_c.opacity(0.7), bad_c.opacity(0.1)),
-                            ReachStanding::Blocked => (line, chip.opacity(0.4)),
-                        };
-                        let select = self.on_select.clone();
-                        let id = tool.id.clone();
-                        h_flex()
-                            .id(ElementId::NamedChild(
-                                self.id.clone().into(),
-                                format!("tool-{}", tool.id).into(),
-                            ))
-                            .gap_1p5()
-                            .h(px(28.))
-                            .px_2()
-                            .rounded(px(6.))
-                            .border_1()
-                            .border_color(if is_selected { ink } else { border })
-                            .when(standing == ReachStanding::Blocked, |this| {
-                                this.border_dashed()
-                            })
-                            .bg(tint)
-                            .cursor_pointer()
-                            .press_tint_on(tint, cx)
-                            .role(Role::Button)
-                            .aria_label(format!(
-                                "{}, {}",
-                                tool.name,
-                                match standing {
-                                    ReachStanding::Unused => "never called".to_string(),
-                                    ReachStanding::Used =>
-                                        format!("called {} times", tool.calls.len()),
-                                    ReachStanding::Failed =>
-                                        format!("{fails} of {} calls failed", tool.calls.len()),
-                                    ReachStanding::Blocked => "not allowed".to_string(),
-                                }
-                            ))
-                            .aria_selected(is_selected)
-                            .on_click(move |_, window, cx| {
-                                if let Some(select) = &select {
-                                    select(if is_selected { None } else { Some(&id) }, window, cx);
-                                }
-                            })
-                            .when(standing == ReachStanding::Blocked, |this| {
-                                this.child(Icon::new(IconName::Ban).xsmall().text_color(quiet))
-                            })
-                            .child(
-                                div()
-                                    .text_caption()
-                                    .font_family(mono.clone())
-                                    .text_color(
-                                        if standing == ReachStanding::Unused
-                                            || standing == ReachStanding::Blocked
-                                        {
-                                            quiet
-                                        } else {
-                                            ink
-                                        },
-                                    )
-                                    .child(tool.name.clone()),
-                            )
-                            .when(!tool.calls.is_empty(), |this| {
-                                this.child(
-                                    div()
-                                        .text_label_small()
-                                        .text_color(if fails > 0 { bad_c } else { ok_c })
-                                        .child(if fails > 0 {
-                                            format!("{fails}/{}", tool.calls.len())
-                                        } else {
-                                            tool.calls.len().to_string()
-                                        }),
-                                )
-                            })
-                    })
-                    .collect();
-                Some(
-                    v_flex()
+                .child(
+                    h_flex()
                         .gap_1p5()
-                        .child(div().text_label_small().text_color(quiet).child(service))
-                        .child(h_flex().flex_wrap().gap_1p5().children(chips)),
-                )
-            })
-            .collect();
-
-        let calls = self
-            .selected
-            .as_ref()
-            .and_then(|id| self.tools.iter().find(|t| &t.id == id))
-            .map(|tool| {
-                let rows: Vec<_> =
-                    tool.calls
-                        .iter()
-                        .rev()
-                        .map(|call| {
-                            let replay = self.on_replay.clone();
-                            let (tool_id, call_id) = (tool.id.clone(), call.id.clone());
-                            h_flex()
-                                .gap_2()
-                                .py_1p5()
-                                .border_t_1()
-                                .border_color(line)
-                                .child(
-                                    Icon::new(if call.ok {
-                                        IconName::Check
-                                    } else {
-                                        IconName::Close
-                                    })
-                                    .xsmall()
-                                    .text_color(if call.ok { ok_c } else { bad_c }),
-                                )
-                                .child(
-                                    div()
-                                        .w(px(64.))
-                                        .flex_none()
-                                        .text_caption()
-                                        .text_color(quiet)
-                                        .child(call.when.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_caption()
-                                        .font_family(mono.clone())
-                                        .child(call.summary.clone()),
-                                )
-                                .child(
-                                    Button::new(ElementId::NamedChild(
-                                        self.id.clone().into(),
-                                        format!("replay-{}", call.id).into(),
-                                    ))
-                                    .xsmall()
-                                    .ghost()
-                                    .icon(IconName::RotateCw)
-                                    .label("Replay")
-                                    .accessibility_label(format!(
-                                        "Replay the {} call to {}",
-                                        call.when, tool.name
-                                    ))
-                                    .on_click(
-                                        move |_, window, cx| {
-                                            if let Some(replay) = &replay {
-                                                replay(&tool_id, &call_id, window, cx);
-                                            }
-                                        },
-                                    ),
-                                )
-                        })
-                        .collect();
-                v_flex()
-                    .gap_1()
-                    .px_4()
-                    .py_3()
-                    .border_t_1()
-                    .border_color(line)
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(
+                        .child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .size(px(14.))
+                                .rounded(px(3.))
+                                .bg(chip)
+                                .text_size(px(9.))
+                                .font_medium()
+                                .child(service_mark(&tool.service)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .font_medium()
+                                .child(tool.name.clone()),
+                        )
+                        .when(!tool.calls.is_empty(), |this| {
+                            this.child(
                                 div()
-                                    .font_medium()
-                                    .font_family(mono.clone())
-                                    .child(tool.name.clone()),
-                            )
-                            .child(
-                                div()
+                                    .flex_none()
                                     .text_caption()
                                     .text_color(quiet)
-                                    .child(tool.service.clone()),
-                            ),
+                                    .child(format!("{}\u{d7}", tool.calls.len())),
+                            )
+                        }),
+                )
+                .child(
+                    h_flex()
+                        .pl(px(20.))
+                        .min_w_0()
+                        .text_caption()
+                        .text_color(note_color)
+                        .when(standing == ReachStanding::Failed, |this| {
+                            this.child(
+                                div()
+                                    .px_1()
+                                    .rounded(px(3.))
+                                    .bg(danger.opacity(0.12))
+                                    .child(note.clone()),
+                            )
+                        })
+                        .when(standing != ReachStanding::Failed, |this| {
+                            this.child(note.clone())
+                        }),
+                )
+        };
+        let center = v_flex()
+            .absolute()
+            .left(px(center_x))
+            .top(px(center_top))
+            .w(px(CENTER_W))
+            .h(px(center_h))
+            .gap_1()
+            .p_3()
+            .rounded(radius_lg)
+            .border_1()
+            .border_color(line)
+            .bg(fill)
+            .shadow(resting_shadow(cx))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(Icon::new(IconName::Bot).small().text_color(ink))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().truncate().font_medium().child(self.worker.clone()))
+                            .children(self.model.clone().map(|m| {
+                                div().truncate().text_caption().text_color(quiet).child(m)
+                            })),
                     )
-                    .when(!tool.allowed, |this| {
+                    .when(self.running, |this| {
                         this.child(
-                            div()
+                            h_flex()
+                                .flex_none()
+                                .gap_1()
+                                .px_1p5()
+                                .rounded(px(4.))
+                                .bg(info.opacity(0.12))
                                 .text_caption()
-                                .text_color(quiet)
-                                .child("This assistant isn't allowed to use this tool."),
+                                .text_color(info)
+                                .child(Icon::new(IconName::LoaderCircle).xsmall())
+                                .child("Running"),
                         )
-                    })
-                    .when(tool.allowed && tool.calls.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .text_caption()
-                                .text_color(quiet)
-                                .child("Never called."),
-                        )
-                    })
-                    .children(rows)
-            });
+                    }),
+            )
+            .children(self.task.clone().map(|t| {
+                div()
+                    .text_caption()
+                    .text_color(quiet)
+                    .line_clamp(2)
+                    .child(t)
+            }));
+        let graph = div()
+            .relative()
+            .flex_none()
+            .w(px(width))
+            .h(px(height))
+            .child(wires)
+            .child(center)
+            .children(
+                left.iter()
+                    .zip(&left_tops)
+                    .map(|(t, y)| tool_card(t, 0., *y, cx)),
+            )
+            .children(
+                right
+                    .iter()
+                    .zip(&right_tops)
+                    .map(|(t, y)| tool_card(t, right_x, *y, cx)),
+            );
 
+        // The selected tool's calls.
+        let picked = self
+            .selected
+            .as_ref()
+            .and_then(|id| self.tools.iter().find(|t| &t.id == id));
+        let detail = picked.map(|tool| {
+            v_flex()
+                .gap_1()
+                .pt_3()
+                .border_t_1()
+                .border_color(line)
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(div().font_medium().child(tool.name.clone()))
+                        .child(
+                            div()
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(tool.service.clone()),
+                        ),
+                )
+                .when(tool.calls.is_empty(), |this| {
+                    this.child(
+                        div()
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(if tool.allowed {
+                                "Never called"
+                            } else {
+                                "No access: it cannot be called"
+                            }),
+                    )
+                })
+                .children(tool.calls.iter().rev().map(|call| {
+                    let on_replay = self.on_replay.clone();
+                    let (tid, cid) = (tool.id.clone(), call.id.clone());
+                    h_flex()
+                        .gap_3()
+                        .py_1()
+                        .child(
+                            Icon::new(if call.ok {
+                                IconName::Check
+                            } else {
+                                IconName::Close
+                            })
+                            .xsmall()
+                            .text_color(if call.ok {
+                                quiet
+                            } else {
+                                danger
+                            }),
+                        )
+                        .child(
+                            div()
+                                .w(px(60.))
+                                .text_caption()
+                                .text_color(quiet)
+                                .child(call.when.clone()),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(call.summary.clone()),
+                        )
+                        .child(
+                            Button::new(child_id(format!("replay-{}-{}", tool.id, call.id)))
+                                .xsmall()
+                                .ghost()
+                                .icon(IconName::RefreshCw)
+                                .label("Replay")
+                                .accessibility_label(format!("Replay the {} call", call.when))
+                                .on_click(move |_, window, cx| {
+                                    if let Some(handler) = &on_replay {
+                                        handler(&tid, &cid, window, cx);
+                                    }
+                                }),
+                        )
+                }))
+        });
+
+        let has_pick = self.selected.is_some();
+        let has_filter = self.filter.is_some();
+        let on_select = self.on_select.clone();
+        let on_filter = self.on_filter.clone();
         v_flex()
             .id(self.id.clone())
             .w_full()
             .max_w(px(760.))
+            .gap_4()
+            .p_5()
             .rounded(radius_lg)
+            .border_1()
+            .border_color(line)
             .bg(fill)
             .text_color(ink)
             .text_body()
             .shadow(resting_shadow(cx))
+            .on_key_down(move |event, window, cx| {
+                if event.keystroke.key != "escape" {
+                    return;
+                }
+                match (&on_select, &on_filter) {
+                    (Some(handler), _) if has_pick => handler(None, window, cx),
+                    (_, Some(handler)) if has_filter => handler(None, window, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            })
             .child(
-                v_flex()
+                h_flex()
                     .gap_2()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(line)
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(Icon::new(IconName::Bot).small().text_color(quiet))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .font_medium()
-                                    .child(format!("What {} can reach", self.worker)),
-                            )
-                            .child(
-                                div()
-                                    .text_caption()
-                                    .text_color(quiet)
-                                    .child(format!("{} tools", self.tools.len())),
-                            ),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .gap_1p5()
-                            .child(filter_chip("All", None, self.tools.len()))
-                            .child(filter_chip(
-                                "Used",
-                                Some(ReachStanding::Used),
-                                count(ReachStanding::Used),
-                            ))
-                            .child(filter_chip(
-                                "Failed",
-                                Some(ReachStanding::Failed),
-                                count(ReachStanding::Failed),
-                            ))
-                            .child(filter_chip(
-                                "Never called",
-                                Some(ReachStanding::Unused),
-                                count(ReachStanding::Unused),
-                            ))
-                            .child(filter_chip(
-                                "Not allowed",
-                                Some(ReachStanding::Blocked),
-                                count(ReachStanding::Blocked),
-                            )),
-                    ),
+                    .child(Icon::new(IconName::Network).small().text_color(ink))
+                    .child(div().flex_1().font_medium().child("Tool access"))
+                    .child(div().text_color(quiet).child(format!(
+                        "{used}/{} tools \u{b7} {calls} call{}",
+                        self.tools.len(),
+                        if calls == 1 { "" } else { "s" }
+                    ))),
             )
-            .child(v_flex().gap_3().p_4().children(groups))
-            .children(calls)
+            .children(tabs)
+            .child(
+                div()
+                    .id(child_id("graph".into()))
+                    .w_full()
+                    .overflow_x_scroll()
+                    .pb_1()
+                    .child(h_flex().child(div().flex_none().mx_auto().child(graph))),
+            )
+            .children(detail)
             .refine_style(&self.style)
     }
 }
@@ -573,5 +768,14 @@ mod tests {
             ReachStanding::Unused
         );
         assert_eq!(services(&[used, failed]), ["Ledger"]);
+    }
+
+    #[test]
+    fn columns_centre_on_the_graph() {
+        let tops = column_tops(2, 200.);
+        assert_eq!(tops.len(), 2);
+        let bottom = tops[1] + CARD_H;
+        assert!((tops[0] - (200. - bottom)).abs() < 0.01);
+        assert_eq!(service_mark("ledger"), "L");
     }
 }

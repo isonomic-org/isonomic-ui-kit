@@ -27,12 +27,12 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{KeyStopExt as _, resting_shadow};
 
 type Check = Rc<dyn Fn(&str) -> Option<String>>;
 
@@ -642,6 +642,22 @@ impl StepFormWizard {
         cx.notify();
     }
 
+    /// Go to a step from its tab: back to any step reached, or forward one
+    /// step at a time while each step's fields check out.
+    fn jump(&mut self, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if to <= self.reached {
+            self.go(to, window, cx);
+            return;
+        }
+        while self.at < to.min(self.review_at()) {
+            let before = self.at;
+            self.next(window, cx);
+            if self.at == before {
+                break;
+            }
+        }
+    }
+
     fn focus_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(step) = self.steps.get(self.at) else {
             window.focus(&self.focus, cx);
@@ -855,6 +871,7 @@ impl Render for StepFormWizard {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
+        let body = ink.opacity(0.8);
         let fill = theme.background;
         let line = theme.border;
         let chip = theme.muted;
@@ -926,17 +943,19 @@ impl Render for StepFormWizard {
                 .children((0..total).map(|ix| {
                     let done = ix < self.at || (ix < self.reached && ix != self.at);
                     let current = ix == self.at;
-                    let reached = ix <= self.reached;
                     v_flex()
                         .id(("wizard-step", ix))
                         .flex_1()
                         .min_w_0()
                         .gap_1p5()
-                        .when(reached && !current, |this| {
-                            this.cursor_pointer().press_tint(cx).on_click(
-                                cx.listener(move |this, _, window, cx| this.go(ix, window, cx)),
-                            )
-                        })
+                        .role(Role::Tab)
+                        .aria_label(format!("Step {} of {total}: {}", ix + 1, titles[ix]))
+                        .aria_selected(current)
+                        .rounded(px(4.))
+                        .key_stop(cx)
+                        .when(!current, |this| this.cursor_pointer())
+                        .press_tint(cx)
+                        .on_click(cx.listener(move |this, _, window, cx| this.jump(ix, window, cx)))
                         .child(div().h(px(2.)).rounded_full().bg(
                             if ix <= self.at.max(self.reached) {
                                 accent
@@ -967,7 +986,7 @@ impl Render for StepFormWizard {
         let label_row = |field: &WizardField| {
             h_flex()
                 .justify_between()
-                .child(div().font_medium().child(field.label.clone()))
+                .child(div().text_color(body).child(field.label.clone()))
                 .when(field.optional, |this| {
                     this.child(div().text_caption().text_color(quiet).child("Optional"))
                 })
@@ -1067,6 +1086,17 @@ impl Render for StepFormWizard {
                             // The row draws the field's edge, so it shows the focus too.
                             let focused = input.read(cx).focus_handle(cx).is_focused(window);
                             h_flex()
+                                .id(SharedString::from(format!("wizard-field-{}", field.name)))
+                                .cursor_text()
+                                .press_tint(cx)
+                                .role(Role::Group)
+                                .aria_label(field.label.clone())
+                                .on_click({
+                                    let input = input.clone();
+                                    move |_, window, cx| {
+                                        input.update(cx, |input, cx| input.focus(window, cx));
+                                    }
+                                })
                                 .h(px(34.))
                                 .px_3()
                                 .rounded(radius)
@@ -1095,6 +1125,17 @@ impl Render for StepFormWizard {
                             let list = self.tags.get(&field.name).cloned().unwrap_or_default();
                             let focused = input.read(cx).focus_handle(cx).is_focused(window);
                             h_flex()
+                                .id(SharedString::from(format!("wizard-field-{}", field.name)))
+                                .cursor_text()
+                                .press_tint(cx)
+                                .role(Role::Group)
+                                .aria_label(field.label.clone())
+                                .on_click({
+                                    let input = input.clone();
+                                    move |_, window, cx| {
+                                        input.update(cx, |input, cx| input.focus(window, cx));
+                                    }
+                                })
                                 .flex_wrap()
                                 .gap_1()
                                 .min_h(px(34.))

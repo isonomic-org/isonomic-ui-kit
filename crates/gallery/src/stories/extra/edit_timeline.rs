@@ -98,9 +98,9 @@ impl Render for EditTimelineStory {
         EditTimeline::new(
             "close-edits",
             vec![
-                ("rules".into(), "matching-rules.toml".into()),
-                ("ledger".into(), "march-ledger.csv".into()),
-                ("note".into(), "close-note.md".into()),
+                ("rules".into(), "rules/matching.toml".into()),
+                ("ledger".into(), "ledger/march.csv".into()),
+                ("note".into(), "notes/close.md".into()),
             ],
             vec![
                 ("lead".into(), "Coordinator".into()),
@@ -110,6 +110,9 @@ impl Render for EditTimelineStory {
             ],
             edits(),
         )
+        .title("Close assistant")
+        .context("March close")
+        .length(240)
         .playhead(self.playhead)
         .playing(self.playing)
         .selected(self.selected.clone())
@@ -132,7 +135,11 @@ impl Render for EditTimelineStory {
         })
         .on_select(move |id, _, cx| {
             select.update(cx, |this, cx| {
-                this.selected = Some(id.clone());
+                this.selected = if this.selected.as_ref() == Some(id) {
+                    None
+                } else {
+                    Some(id.clone())
+                };
                 cx.notify();
             })
         })

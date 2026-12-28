@@ -450,3 +450,24 @@ fn v_stack(children: Vec<AnyElement>) -> AnyElement {
         .children(children)
         .into_any_element()
 }
+
+#[isonomic_ui::test]
+fn asking_again_under_a_new_id_starts_a_fresh_countdown(cx: &mut TestAppContext) {
+    let round = Rc::new(std::cell::Cell::new(0_usize));
+    let drawn = round.clone();
+    let window = show(cx, move || {
+        ApprovalCard::new(("ask", drawn.get()), "Send reminders")
+            .expires_in(std::time::Duration::from_secs(45))
+            .into_any_element()
+    });
+    assert!(shows(window, cx, "Expires in 0:45"));
+    act(window, cx, |window, cx| {
+        window.dispatch_keystroke(isonomic_ui::Keystroke::parse("escape").unwrap(), cx);
+    });
+    round.set(1);
+    act(window, cx, |window, _| window.refresh());
+    assert!(
+        shows(window, cx, "Expires in 0:45"),
+        "a new request counts down from the start"
+    );
+}

@@ -7,17 +7,24 @@
 //! sets half. Clicking the current score again clears it when clearing is
 //! on. Read-only ratings draw the same stars without handlers, and a screen
 //! reader hears the score as "3.5 out of 5".
+//!
+//! [`RatingCard`] puts the stars where they are usually asked for: under an
+//! agent's answer, with a "Was this helpful?" vote, a "Rate this run" row
+//! whose word follows the score ("Great"), and a footer with the average of
+//! every rating so far.
 
 use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex,
+    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _,
+    button::{Button, ButtonVariants as _},
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    RenderOnce, Role, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 
 /// How much of one star a score fills.
@@ -64,6 +71,32 @@ pub fn spoken_score(score: f32, max: u8) -> String {
         format!("{score:.1}")
     };
     format!("{shown} out of {max}")
+}
+
+/// The word a "Rate this run" row shows for a score: "Poor" to "Excellent",
+/// or nothing before a star is picked.
+pub fn score_word(score: f32) -> &'static str {
+    match score.round() as i32 {
+        i32::MIN..=0 => "",
+        1 => "Poor",
+        2 => "Fair",
+        3 => "Good",
+        4 => "Great",
+        _ => "Excellent",
+    }
+}
+
+/// A count with thousands marked: "2,184".
+pub fn grouped(count: usize) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (ix, digit) in digits.chars().enumerate() {
+        if ix > 0 && (digits.len() - ix) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 /// The score a key sets from `score`: arrows step by a half or a whole star,
@@ -173,7 +206,8 @@ impl RenderOnce for ScoreRating {
                 .read(cx)
                 .clone()
         });
-        let focused = focus.as_ref().is_some_and(|f| f.is_focused(window));
+        let focused = focus.as_ref().is_some_and(|f| f.is_focused(window))
+            && window.last_input_was_keyboard();
         // The score under the pointer, shown in place of the real one.
         let preview = window.use_keyed_state(
             ElementId::NamedChild(self.id.clone().into(), "preview".into()),
@@ -183,8 +217,8 @@ impl RenderOnce for ScoreRating {
         let pointed = preview.read(cx).filter(|_| self.on_change.is_some());
         let theme = cx.theme();
         let ring = theme.ring;
-        let lit = theme.warning;
-        let unlit = theme.muted_foreground.opacity(0.5);
+        let lit = theme.yellow;
+        let unlit = theme.muted_foreground.opacity(0.22);
         let quiet = theme.muted_foreground;
         let score = snap_score(self.score, self.max, self.half_steps);
         let size = if self.large { px(24.) } else { px(16.) };
@@ -238,7 +272,11 @@ impl RenderOnce for ScoreRating {
                 .relative()
                 .size(size)
                 .flex_none()
-                .child(Icon::new(IconName::Star).with_size(size).text_color(unlit))
+                .child(
+                    Icon::new(IconName::StarFill)
+                        .with_size(size)
+                        .text_color(unlit),
+                )
                 .when(fill != StarFill::Empty, |this| {
                     this.child(
                         div()
@@ -273,7 +311,8 @@ impl RenderOnce for ScoreRating {
 
         h_flex()
             .id(self.id.clone())
-            .gap_0p5()
+            .when(self.large, |this| this.gap(px(6.)))
+            .when(!self.large, |this| this.gap_0p5())
             .role(if interactive {
                 Role::Slider
             } else {
@@ -318,6 +357,249 @@ impl RenderOnce for ScoreRating {
     }
 }
 
+type VoteHandler = Rc<dyn Fn(Option<bool>, &mut Window, &mut App)>;
+
+/// An agent's answer with the stars under it: a header with the agent and
+/// when it answered, the answer, a "Was this helpful?" vote, a "Rate this
+/// run" row and the average of every rating so far.
+#[derive(IntoElement)]
+pub struct RatingCard {
+    id: ElementId,
+    style: StyleRefinement,
+    agent: SharedString,
+    when: Option<SharedString>,
+    body: Option<SharedString>,
+    vote: Option<bool>,
+    on_vote: Option<VoteHandler>,
+    score: f32,
+    on_change: Option<ScoreHandler>,
+    average: Option<(f32, usize)>,
+    noun: (SharedString, SharedString),
+}
+
+impl RatingCard {
+    /// A card for the answer of `agent`.
+    pub fn new(id: impl Into<ElementId>, agent: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            style: StyleRefinement::default(),
+            agent: agent.into(),
+            when: None,
+            body: None,
+            vote: None,
+            on_vote: None,
+            score: 0.0,
+            on_change: None,
+            average: None,
+            noun: ("run".into(), "runs".into()),
+        }
+    }
+
+    /// How long ago the agent answered ("2m").
+    pub fn when(mut self, when: impl Into<SharedString>) -> Self {
+        self.when = Some(when.into());
+        self
+    }
+
+    /// The answer being rated.
+    pub fn body(mut self, body: impl Into<SharedString>) -> Self {
+        self.body = Some(body.into());
+        self
+    }
+
+    /// The "Was this helpful?" vote: yes, no, or not cast.
+    pub fn vote(mut self, vote: Option<bool>) -> Self {
+        self.vote = vote;
+        self
+    }
+
+    /// Called with the new vote; pressing the cast one again takes it back.
+    pub fn on_vote(
+        mut self,
+        handler: impl Fn(Option<bool>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_vote = Some(Rc::new(handler));
+        self
+    }
+
+    /// The score given to this run, 0 for none yet.
+    pub fn score(mut self, score: f32) -> Self {
+        self.score = score;
+        self
+    }
+
+    /// Called with the new score when a star is picked.
+    pub fn on_change(mut self, handler: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// The average of every rating so far and how many there are.
+    pub fn average(mut self, average: f32, count: usize) -> Self {
+        self.average = Some((average, count));
+        self
+    }
+
+    /// What is rated, one and many: "run", "runs" by default.
+    pub fn noun(mut self, one: impl Into<SharedString>, many: impl Into<SharedString>) -> Self {
+        self.noun = (one.into(), many.into());
+        self
+    }
+}
+
+impl Styled for RatingCard {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for RatingCard {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let quiet = theme.muted_foreground;
+        let ink = theme.foreground;
+        let brand = theme.chart_1;
+        let hairline = look::ink::hairline(cx);
+        let part = |name: &str| ElementId::NamedChild(self.id.clone().into(), name.into());
+        let vote = self.vote;
+        let thumb = |up: bool| {
+            let handler = self.on_vote.clone();
+            let cast = vote == Some(up);
+            Button::new(part(if up { "helpful-yes" } else { "helpful-no" }))
+                .ghost()
+                .xsmall()
+                .icon(if up {
+                    IconName::ThumbsUp
+                } else {
+                    IconName::ThumbsDown
+                })
+                .selected(cast)
+                .accessibility_label(if up { "Helpful" } else { "Not helpful" })
+                .when(!cast, |this| this.text_color(quiet))
+                .on_click(move |_, window, cx| {
+                    if let Some(handler) = &handler {
+                        handler(if cast { None } else { Some(up) }, window, cx);
+                    }
+                })
+        };
+        let score = snap_score(self.score, 5, false);
+        let mut stars = ScoreRating::new(part("rate"), score).large();
+        if let Some(change) = self.on_change.clone() {
+            stars = stars.on_change(move |score, window, cx| change(score, window, cx));
+        }
+
+        v_flex()
+            .id(self.id.clone())
+            .w(px(404.))
+            .rounded(theme.radius_lg)
+            .border_1()
+            .border_color(hairline)
+            .bg(theme.background)
+            .shadow(look::surface::resting(cx))
+            .role(Role::Group)
+            .aria_label(format!("Rate the answer of {}", self.agent))
+            .child(
+                v_flex()
+                    .gap_2()
+                    .px_4()
+                    .pt_4()
+                    .pb_3()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                Icon::new(IconName::LayoutDashboard)
+                                    .with_size(px(14.))
+                                    .text_color(brand),
+                            )
+                            .child(
+                                div()
+                                    .text_body()
+                                    .font_medium()
+                                    .text_color(ink)
+                                    .child(self.agent.clone()),
+                            )
+                            .when_some(self.when.clone(), |this, when| {
+                                this.child(div().text_caption().text_color(quiet).child(when))
+                            }),
+                    )
+                    .when_some(self.body.clone(), |this, body| {
+                        this.child(
+                            div()
+                                .text_body()
+                                .line_height(px(20.))
+                                .text_color(quiet)
+                                .child(body),
+                        )
+                    })
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_caption()
+                                    .text_color(quiet)
+                                    .child("Was this helpful?"),
+                            )
+                            .child(h_flex().gap_0p5().child(thumb(true)).child(thumb(false))),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(hairline)
+                    .child(
+                        div()
+                            .w(px(150.))
+                            .text_body()
+                            .font_medium()
+                            .text_color(ink)
+                            .child(format!("Rate this {}", self.noun.0)),
+                    )
+                    .child(stars)
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_right()
+                            .text_body()
+                            .text_color(quiet)
+                            .child(score_word(score)),
+                    ),
+            )
+            .when_some(self.average, |this, (average, count)| {
+                this.child(
+                    h_flex()
+                        .gap_2()
+                        .px_4()
+                        .py_3()
+                        .border_t_1()
+                        .border_color(hairline)
+                        .child(ScoreRating::new(part("average"), average).half_steps(true))
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .text_caption()
+                                .child(
+                                    div()
+                                        .font_medium()
+                                        .text_color(ink)
+                                        .child(format!("{average:.1}")),
+                                )
+                                .child(div().text_color(quiet).child(format!(
+                                    "\u{00b7} {} {} rated",
+                                    grouped(count),
+                                    self.noun.1
+                                ))),
+                        ),
+                )
+            })
+            .refine_style(&self.style)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,5 +623,15 @@ mod tests {
         assert_eq!(keyed_score(2.0, 5, false, "4"), Some(4.0));
         assert_eq!(keyed_score(2.0, 5, false, "7"), None);
         assert_eq!(keyed_score(2.0, 5, false, "x"), None);
+    }
+
+    #[test]
+    fn words_and_counts_read_well() {
+        assert_eq!(score_word(0.0), "");
+        assert_eq!(score_word(4.0), "Great");
+        assert_eq!(score_word(5.0), "Excellent");
+        assert_eq!(grouped(2184), "2,184");
+        assert_eq!(grouped(999), "999");
+        assert_eq!(grouped(1_000_000), "1,000,000");
     }
 }
