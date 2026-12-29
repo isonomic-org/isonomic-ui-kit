@@ -158,7 +158,6 @@ impl AgentWorkbench {
             .pt(px(12.))
             .px(px(14.))
             .pb(px(14.))
-            .shadow(look::surface::floating(cx))
             .child(note(&self.spots, Slot::Agent))
             .child(
                 h_flex()

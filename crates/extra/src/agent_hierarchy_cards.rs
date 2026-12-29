@@ -27,7 +27,7 @@ use isonomic_ui::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{KeyStopExt as _, Tone, focus_ring_shadow, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, focus_ring_shadow, pixel_mark, resting_shadow};
 
 /// What an assistant is doing.
 #[derive(Debug, Clone, PartialEq)]
@@ -509,7 +509,17 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
                         .rounded(corner::sm(cx))
                         .border_1()
                         .border_color(paint.line)
-                        .child(Icon::new(IconName::Bot).xsmall().text_color(hue)),
+                        .child(pixel_mark(
+                            ElementId::NamedChild(
+                                tree.id.clone().into(),
+                                format!("mark-{}", node.id).into(),
+                            ),
+                            &node.name,
+                            hue,
+                            matches!(node.state, AgentState::Working(_)),
+                            cx.reduce_motion(),
+                            3.,
+                        )),
                 )
                 .child(
                     v_flex()
@@ -785,7 +795,8 @@ impl RenderOnce for AgentHierarchyCards {
                             h_flex()
                                 .gap_2()
                                 .child(Icon::new(IconName::Folder).small().text_color(quiet))
-                                .child(div().text_body_large().font_medium().child(title)),
+                                .child(div().text_body_large().font_medium().child(title))
+                                .child(Icon::new(IconName::ChevronDown).xsmall().text_color(quiet)),
                         )
                     })
                     .child(div().flex_1())

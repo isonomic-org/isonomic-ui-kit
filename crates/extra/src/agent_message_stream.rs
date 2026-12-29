@@ -403,7 +403,6 @@ impl Render for AgentMessageStream {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = look::ink::hairline(cx);
         let chip = fill.blend(look::ink::wash_strong(cx));
         let accent = theme.primary;
         let radius = theme.radius;
@@ -561,6 +560,11 @@ impl Render for AgentMessageStream {
                                             .child(div().line_clamp(2).child(quoted.text.clone())),
                                     )
                                 }
+                                (None, Some(to)) if mine => {
+                                    this.child(h_flex().child(
+                                        addressed(to).px_2().py_0p5().rounded(radius).bg(fill),
+                                    ))
+                                }
                                 (None, Some(to)) => this.child(addressed(to)),
                                 (None, None) => this,
                             })
@@ -697,8 +701,6 @@ impl Render for AgentMessageStream {
                     .pt_1()
                     .pb_1p5()
                     .rounded(radius_lg)
-                    .border_1()
-                    .border_color(line)
                     .bg(fill)
                     .shadow(resting_shadow(cx))
                     .capture_key_down(cx.listener(
@@ -722,7 +724,7 @@ impl Render for AgentMessageStream {
                         },
                     ))
                     .child(
-                        div().w_full().min_w_0().child(
+                        div().w_full().min_w_0().min_h(px(52.)).child(
                             Textarea::new(&self.field)
                                 .appearance(false)
                                 .aria_label("Message to the stream"),

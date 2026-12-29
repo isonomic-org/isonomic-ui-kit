@@ -77,9 +77,13 @@ impl AgentOrgChart {
                 })
                 .when(node.kind == OrgKind::Agent && asks.is_empty(), |this| {
                     let color = node.color.unwrap_or(theme.info);
-                    this.bg(look::mix(surface, color, 0.05))
-                        .border_1()
-                        .border_color(color.opacity(0.26))
+                    // A soft wash of the agent's colour that fades out
+                    // across the card.
+                    this.bg(linear_gradient(
+                        90.,
+                        linear_color_stop(surface.blend(color.opacity(0.12)), 0.),
+                        linear_color_stop(surface, 1.),
+                    ))
                 })
                 .child(
                     div()
