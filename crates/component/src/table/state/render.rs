@@ -30,7 +30,6 @@ where
                             cx,
                         )
                         .relative()
-                        .child(self.measure_render_td(row_ix, col_ix, window, cx))
                         .when(is_cell_selected, |this| {
                             this.child(
                                 div()
@@ -82,7 +81,7 @@ where
         col_ix: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::AnyElement {
         if !crate::measure_enable() {
             return self
                 .delegate

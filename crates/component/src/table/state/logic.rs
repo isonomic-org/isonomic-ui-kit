@@ -257,15 +257,15 @@ where
     /// In cell selection mode the cell is a `GridCell` that reports whether it
     /// is selected; otherwise it is a plain `Cell`.
     pub(super) fn a11y_cell<E>(
-        &self,
+        &mut self,
         cell: E,
         row_ix: usize,
         col_ix: usize,
-        window: &Window,
-        cx: &App,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> E
     where
-        E: gpui::StatefulInteractiveElement + FluentBuilder,
+        E: gpui::StatefulInteractiveElement + FluentBuilder + ParentElement,
     {
         let cell = if self.cell_selectable {
             let is_selected = self.selected_cell() == Some((row_ix, col_ix));
@@ -280,15 +280,19 @@ where
         } else {
             cell.role(gpui::Role::Cell)
         };
+        let mut content = self.measure_render_td(row_ix, col_ix, window, cx);
         // Labels are only read through the accessibility tree, so skip
         // building them when no assistive technology is connected (tests
         // read them through test support).
         let label = if window.is_a11y_active() || cfg!(feature = "test-support") {
-            self.delegate.cell_label(row_ix, col_ix, cx)
+            self.delegate
+                .cell_label(row_ix, col_ix, cx)
+                .or_else(|| isonomic_ui_base::plain_text(&mut content))
         } else {
             None
         };
         cell.aria_column_index(col_ix)
             .when_some(label, |this, label| this.aria_label(label))
+            .child(content)
     }
 }

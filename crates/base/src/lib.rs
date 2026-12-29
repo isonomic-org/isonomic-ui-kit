@@ -135,6 +135,8 @@ pub use dialog::{
 };
 pub use drawer::Drawer;
 pub use element_ext::ElementExt;
+#[doc(hidden)]
+pub use element_ext::plain_text;
 pub use event::{InteractiveElementExt, OngoingScrollExt};
 pub use focus_trap::FocusTrapElement;
 #[doc(hidden)]

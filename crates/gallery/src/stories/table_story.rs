@@ -115,7 +115,11 @@ impl Render for TableStory {
                                 TableRow::new()
                                     .hover(|this| this.bg(hover))
                                     .child(TableCell::new().w(px(150.)).child(invoice.to_string()))
-                                    .child(TableCell::new().child(status_tag(status)))
+                                    .child(
+                                        TableCell::new()
+                                            .accessibility_label(*status)
+                                            .child(status_tag(status)),
+                                    )
                                     .child(TableCell::new().child(method.to_string()))
                                     .child(TableCell::new().text_right().child(amount.to_string()))
                                     .child(TableCell::new().text_right().child(date.to_string()))

@@ -146,9 +146,8 @@ pub trait TableDelegate: Sized + 'static {
     /// Return the text a screen reader should read for the cell at the given
     /// row and column, usually the text [`render_td`](Self::render_td) draws.
     ///
-    /// Plain text drawn by a cell is not exposed to assistive technology, so
-    /// without this a cell is announced with no content. Returns `None` by
-    /// default.
+    /// Defaults to `None`. A cell rendered as a single string uses that text
+    /// when no label is supplied. Provide a label for custom content.
     fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
         None
     }
