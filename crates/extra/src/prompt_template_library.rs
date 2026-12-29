@@ -641,7 +641,12 @@ impl Render for PromptTemplateLibrary {
                     .gap_1p5()
                     .px_1()
                     .pb_1()
-                    .child(div().text_body_large().font_medium().child(self.title.clone()))
+                    .child(
+                        div()
+                            .text_body_large()
+                            .font_medium()
+                            .child(self.title.clone()),
+                    )
                     .child(
                         div()
                             .text_body()
@@ -921,13 +926,7 @@ impl Render for PromptTemplateLibrary {
                     .py_2p5()
                     .border_t_1()
                     .border_color(line)
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_body()
-                            .text_color(quiet)
-                            .child(estimate),
-                    )
+                    .child(div().flex_1().text_body().text_color(quiet).child(estimate))
                     .child(
                         Button::new("prompt-copy")
                             .outline()

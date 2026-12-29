@@ -1029,9 +1029,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                         div()
                             .relative()
                             .child(files_view(&proposal, cx))
-                            .children(note.map(|note| {
-                                note.absolute().top(px(top)).left(px(12.))
-                            })),
+                            .children(note.map(|note| note.absolute().top(px(top)).left(px(12.)))),
                     )
                 })
                 .when(!proposal.sources.is_empty(), |this| {

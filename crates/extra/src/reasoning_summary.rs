@@ -1008,7 +1008,13 @@ impl RenderOnce for ReasoningSummary {
                     .p_2p5()
                     .rounded(corner::container(cx))
                     .bg(ink.opacity(0.04))
-                    .child(div().text_body_large().font_medium().text_color(ink).child(model.name.clone()))
+                    .child(
+                        div()
+                            .text_body_large()
+                            .font_medium()
+                            .text_color(ink)
+                            .child(model.name.clone()),
+                    )
                     .child(
                         div()
                             .text_caption()

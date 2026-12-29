@@ -22,9 +22,9 @@ use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
-    h_flex, look,
+    h_flex,
     input::{InputEvent, Textarea, TextareaState},
-    v_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,

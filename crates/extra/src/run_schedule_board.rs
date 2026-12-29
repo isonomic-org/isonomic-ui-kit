@@ -755,11 +755,13 @@ impl RenderOnce for RunScheduleBoard {
                         .border(px(0.5))
                         .border_color(hairline)
                         .child(div().text_badge().text_color(subtle).child(short))
-                        .children(
-                            rest.map(|rest| {
-                                div().text_body_large().font_medium().text_color(strong).child(rest)
-                            }),
-                        )
+                        .children(rest.map(|rest| {
+                            div()
+                                .text_body_large()
+                                .font_medium()
+                                .text_color(strong)
+                                .child(rest)
+                        }))
                 }));
             let mut rows = Vec::new();
             for &start in starts.iter() {
@@ -997,12 +999,16 @@ impl RenderOnce for RunScheduleBoard {
                         .children(agents),
                 )
             })
-            .child(div().flex_none().text_body_large().text_color(subtle).child(
-                match self.sessions.len() {
-                    1 => "1 task".to_string(),
-                    n => format!("{n} tasks"),
-                },
-            ))
+            .child(
+                div()
+                    .flex_none()
+                    .text_body_large()
+                    .text_color(subtle)
+                    .child(match self.sessions.len() {
+                        1 => "1 task".to_string(),
+                        n => format!("{n} tasks"),
+                    }),
+            )
             .child(switch);
 
         v_flex()

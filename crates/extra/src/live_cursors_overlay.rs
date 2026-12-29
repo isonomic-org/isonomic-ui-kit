@@ -661,12 +661,8 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
     let arrow = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let at = |x: f32, y: f32| {
-                point(
-                    bounds.left() + px(x * 1.45),
-                    bounds.top() + px(y * 1.45),
-                )
-            };
+            let at =
+                |x: f32, y: f32| point(bounds.left() + px(x * 1.45), bounds.top() + px(y * 1.45));
             let shape = |grow: f32| {
                 let mut path = PathBuilder::fill();
                 path.move_to(at(1. - grow, 1. - grow));

@@ -328,11 +328,7 @@ fn node(
         .flex_1()
         .min_w_0()
         .gap_0p5()
-        .child(
-            div()
-                .text_body_large()
-                .child(branch.label.clone()),
-        )
+        .child(div().text_body_large().child(branch.label.clone()))
         .when(top && branch.recommended, |this| {
             this.child(
                 div()
