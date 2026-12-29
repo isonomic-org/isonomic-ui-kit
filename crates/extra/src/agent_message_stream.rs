@@ -23,12 +23,12 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, Subscription,
-    Window, div, prelude::FluentBuilder as _, px, relative,
+    Focusable, HighlightStyle, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledText, Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, KeyStopExt as _, pixel_mark, resting_shadow};
 
 /// Who a participant is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -449,6 +449,18 @@ impl Render for AgentMessageStream {
                         cx.emit(MessageStreamEvent::Filter(id.clone()));
                         cx.notify();
                     }))
+                    // Escape on a filter goes back to everyone.
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if event.keystroke.key == "escape"
+                            && !event.keystroke.modifiers.modified()
+                            && this.filter.is_some()
+                        {
+                            this.filter = None;
+                            cx.emit(MessageStreamEvent::Filter(None));
+                            cx.notify();
+                            cx.stop_propagation();
+                        }
+                    }))
                     .children(person.map(|p| self.mark("filter", &p.id, 3., cx)))
                     .child(label)
             })
@@ -650,6 +662,7 @@ impl Render for AgentMessageStream {
         // Flat on the page, as the original sits: no card around the stream
         // and no rule under the tabs. Only the composer is a raised card.
         v_flex()
+            .escape_lets_go()
             .w_full()
             .max_w(px(720.))
             .text_color(ink)

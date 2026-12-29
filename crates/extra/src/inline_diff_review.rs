@@ -32,7 +32,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{lifted_shadow, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, lifted_shadow, resting_shadow};
 
 /// One piece of a word-level diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -282,6 +282,9 @@ struct ReviewState {
     /// Where the current change starts in the paragraph, once laid out, and
     /// how wide the paragraph is.
     anchor: Option<(Point<Pixels>, Pixels)>,
+    /// Escape put the floating choice away; moving or deciding brings it
+    /// back.
+    dismissed: bool,
 }
 
 /// How wide the floating choice is.
@@ -385,10 +388,13 @@ fn paint(
 /// The paragraph's line height.
 const LINE: Pixels = px(26.);
 
-/// A button whose label reads at the paragraph's size, a step above the
-/// usual control text, in a large button's box.
+/// The height of a roomy button, which also sets its label's size.
+const ROOMY: Pixels = px(32.);
+
+/// A button whose label reads near the paragraph's size, a step above the
+/// usual control text, in a box as tall as a large button's.
 fn roomy(button: Button) -> Button {
-    button.with_size(Size::Size(px(34.))).h_8().px_3()
+    button.with_size(Size::Size(ROOMY)).h(ROOMY).px_3()
 }
 
 /// The key that does what a button does, in the button.
@@ -421,6 +427,7 @@ impl RenderOnce for InlineDiffReview {
             decisions: vec![None; count],
             focus: cx.focus_handle().tab_stop(true),
             anchor: None,
+            dismissed: false,
         });
         if let Some(given) = &self.decisions {
             state.update(cx, |state, _| state.decisions = given.clone());
@@ -445,6 +452,7 @@ impl RenderOnce for InlineDiffReview {
             let on_decide = self.on_decide.clone();
             Rc::new(move |ix, decision, window, cx| {
                 state.update(cx, |state, cx| {
+                    state.dismissed = false;
                     if let Some(slot) = state.decisions.get_mut(ix) {
                         *slot = decision;
                     }
@@ -563,10 +571,26 @@ impl RenderOnce for InlineDiffReview {
                     });
                     state.update(cx, |state, cx| {
                         state.current = next;
+                        state.dismissed = false;
                         cx.notify();
                     });
                 };
                 match event.keystroke.key.as_str() {
+                    // Escape puts the floating choice away; with it away
+                    // already, the key goes on.
+                    "escape" => {
+                        let put_away = state.update(cx, |state, cx| {
+                            let was = !state.dismissed && state.anchor.is_some();
+                            state.dismissed = true;
+                            if was {
+                                cx.notify();
+                            }
+                            was
+                        });
+                        if !put_away {
+                            return;
+                        }
+                    }
                     "right" | "down" | "j" => step(true, cx),
                     "left" | "up" | "k" => step(false, cx),
                     "enter" if !own => return,
@@ -579,7 +603,7 @@ impl RenderOnce for InlineDiffReview {
             }
         };
 
-        let anchor = state.read(cx).anchor;
+        let anchor = state.read(cx).anchor.filter(|_| !state.read(cx).dismissed);
         let choice = anchor
             .filter(|_| count > 0 && !read_only)
             .map(|(at, width)| {
@@ -738,6 +762,7 @@ impl RenderOnce for InlineDiffReview {
         };
         v_flex()
             .id(self.id.clone())
+            .escape_lets_go()
             .w_full()
             .max_w(px(560.))
             .rounded(radius_lg)

@@ -209,6 +209,7 @@ The source is in [`agent_message_stream.rs`].
 | `Up` / `Down` | Moves through the picker while it is open |
 | `Enter` | Completes the highlighted mention while the picker is open, otherwise sends |
 | `Shift+Enter` | Starts a new line in the composer |
+| `Escape` | On a filter chip, goes back to everyone; otherwise lets go of focus |
 
 ## Accessibility
 

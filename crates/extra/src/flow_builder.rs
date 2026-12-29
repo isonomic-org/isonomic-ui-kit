@@ -39,7 +39,7 @@ use isonomic_ui::{
     percentage, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{EscapeLetsGoExt as _, resting_shadow};
 
 /// What a step does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -949,6 +949,7 @@ impl RenderOnce for FlowBuilder {
 
         v_flex()
             .id(self.id.clone())
+            .escape_lets_go()
             .w_full()
             .max_w(px(640.))
             .text_color(paint.ink)

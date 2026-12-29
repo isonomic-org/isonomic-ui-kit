@@ -183,6 +183,7 @@ impl Render for Picked {
 | `on_select` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the id of a clicked row. |
 | `on_toggle` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the id of a step folded or unfolded. |
 | `on_measure` | `Fn(bool, &mut Window, &mut App)` | none | Runs when the switch is used, with `true` for tokens. |
+| `on_clear_selection` | `Fn(&mut Window, &mut App)` | none | Runs when Escape clears the selected row; set `selected(None)` in it. |
 | `CostStep::new` | `(id, label, u32, u32)` | none | A step with its own cost in hundredths of a cent and its own tokens. |
 | `CostStep::child` | `CostStep` | none | Adds a step inside this one. |
 | `CostStep::split` | `(u32, u32)` | none | The tokens read and the tokens written, each in a column. |
@@ -202,6 +203,7 @@ as cents or dollars and tokens in short form, such as "12.4k".
 | --- | --- |
 | `Tab` | Moves through the measure switch, the rows and their folds |
 | `Enter` / `Space` | Selects the focused row, or folds and unfolds |
+| `Escape` | Clears the selected row (with `on_clear_selection`); with none selected, lets go of focus |
 
 ## Accessibility
 

@@ -188,6 +188,9 @@ removed up to a time.
 | --- | --- |
 | `Tab` | Moves to the play button. |
 | `Enter` or `Space` | On the play button: plays or pauses the replay. |
+| `Left` / `Right` | On the chart: moves the playhead back or on. |
+| `Home` / `End` | On the chart: moves the playhead to the start or the end. |
+| `Escape` | On the chart: goes back to the latest edit, at the end. |
 
 ## Accessibility
 

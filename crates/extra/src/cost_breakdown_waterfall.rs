@@ -21,12 +21,12 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{KeyStopExt as _, Tone, panel, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, KeyStopExt as _, Tone, panel, resting_shadow};
 
 /// One step's cost, and the steps inside it.
 #[derive(Debug, Clone, PartialEq)]
@@ -281,6 +281,7 @@ fn find<'a>(steps: &'a [CostStep], id: &str) -> Option<&'a CostStep> {
 
 type IdHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type MeasureHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type ClearHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A run's cost as a waterfall of steps.
 #[derive(IntoElement)]
@@ -296,6 +297,7 @@ pub struct CostBreakdownWaterfall {
     on_select: Option<IdHandler>,
     on_toggle: Option<IdHandler>,
     on_measure: Option<MeasureHandler>,
+    on_clear: Option<ClearHandler>,
 }
 
 impl CostBreakdownWaterfall {
@@ -313,6 +315,7 @@ impl CostBreakdownWaterfall {
             on_select: None,
             on_toggle: None,
             on_measure: None,
+            on_clear: None,
         }
     }
 
@@ -352,6 +355,13 @@ impl CostBreakdownWaterfall {
         handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    /// Run when Escape clears the selected row, so the owner can set
+    /// `selected(None)`.
+    pub fn on_clear_selection(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_clear = Some(Rc::new(handler));
         self
     }
 
@@ -701,8 +711,21 @@ impl RenderOnce for CostBreakdownWaterfall {
             div().w(px(width)).flex_none().text_right().child(words)
         };
 
+        // Escape anywhere inside clears the selected row; with none
+        // selected it lets go of focus.
+        let clear = self.on_clear.clone().filter(|_| self.selected.is_some());
         panel(cx)
             .id(self.id.clone())
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape"
+                    && !event.keystroke.modifiers.modified()
+                    && let Some(clear) = &clear
+                {
+                    clear(window, cx);
+                    cx.stop_propagation();
+                }
+            })
+            .escape_lets_go()
             // The selected row's share is read out rather than written in a
             // footer, which the original has none of.
             .role(Role::Group)

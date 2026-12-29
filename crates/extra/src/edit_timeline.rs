@@ -505,11 +505,16 @@ impl RenderOnce for EditTimeline {
                                     if !key_focus.is_focused(window) {
                                         return;
                                     }
+                                    if event.keystroke.modifiers.modified() {
+                                        return;
+                                    }
+                                    // Escape leaves the replay and goes back
+                                    // to the latest edit, as End does.
                                     let next = match event.keystroke.key.as_str() {
                                         "left" => playhead.saturating_sub(nudge),
                                         "right" => (playhead + nudge).min(length),
                                         "home" => 0,
-                                        "end" => length,
+                                        "end" | "escape" => length,
                                         _ => return,
                                     };
                                     if next != playhead {
