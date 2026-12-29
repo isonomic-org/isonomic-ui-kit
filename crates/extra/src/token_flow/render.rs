@@ -442,8 +442,8 @@ impl RenderOnce for TokenFlow {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_body()
-                                        .line_height(px(16.))
+                                        .text_body_large()
+                                        .line_height(px(18.))
                                         .text_color(ink)
                                         .child(info.label.clone()),
                                 )
@@ -777,13 +777,7 @@ impl RenderOnce for TokenFlow {
         let title_bar = h_flex()
             .items_center()
             .gap_2()
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(16.))
-                    .rounded(corner::sm(cx))
-                    .bg(theme.blue),
-            )
+            .child(dot_grid_mark(theme.blue, 3., cx))
             .child(
                 div()
                     .flex_1()

@@ -30,7 +30,7 @@ use isonomic_ui::{
     div, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{KeyStopExt as _, pixel_mark, resting_shadow};
+use crate::common::{KeyStopExt as _, resting_shadow};
 
 /// How often the running clocks redraw.
 const TICK: Duration = Duration::from_secs(1);
@@ -471,7 +471,7 @@ impl RenderOnce for TaskInboxBoard {
                     .into_any_element(),
             };
             let usage = h_flex()
-                .gap_2()
+                .gap_2p5()
                 .text_color(quiet)
                 .children(task.sources.map(|sources| {
                     h_flex()
@@ -479,10 +479,13 @@ impl RenderOnce for TaskInboxBoard {
                         .child(Icon::new(IconName::Search).xsmall())
                         .child(sources.to_string())
                 }))
+                .when(task.sources.is_some() && task.tools.is_some(), |this| {
+                    this.child(div().w_px().h(px(14.)).bg(line))
+                })
                 .children(task.tools.map(|tools| {
                     h_flex()
                         .gap_0p5()
-                        .child(Icon::new(IconName::Settings2).xsmall())
+                        .child(Icon::new(CatalogIcon::Tools).xsmall())
                         .child(tools.to_string())
                 }));
             let details =
@@ -622,22 +625,18 @@ impl RenderOnce for TaskInboxBoard {
                 .child(
                     h_flex()
                         .gap_2()
-                        .child(pixel_mark(
-                            ElementId::NamedChild(
-                                self.id.clone().into(),
-                                format!("mark-{}", task.id).into(),
-                            ),
-                            task.agent.as_ref().unwrap_or(&task.title),
-                            color,
-                            task.status == InboxStatus::Running,
-                            cx.reduce_motion(),
-                            4.,
-                        ))
+                        .child(
+                            Icon::new(CatalogIcon::Sparkles)
+                                .xsmall()
+                                .flex_none()
+                                .text_color(color),
+                        )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
+                                .text_body_large()
                                 .font_medium()
                                 .child(task.title.clone()),
                         )
@@ -653,9 +652,8 @@ impl RenderOnce for TaskInboxBoard {
                 )
                 .children(task.description.clone().map(|description| {
                     div()
-                        .text_caption()
+                        .text_body()
                         .text_color(quiet)
-                        .line_height(relative(1.45))
                         .line_clamp(if compact { 1 } else { 2 })
                         .text_ellipsis()
                         .child(description)
@@ -665,7 +663,7 @@ impl RenderOnce for TaskInboxBoard {
                         h_flex()
                             .gap_2()
                             .pt_1()
-                            .text_caption()
+                            .text_body()
                             .child(div().flex_1().child(state))
                             .child(usage),
                     )

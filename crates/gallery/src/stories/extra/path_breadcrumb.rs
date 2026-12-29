@@ -4,7 +4,9 @@
 //! Gallery story for the path breadcrumb.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, Icon, IconName, TextRole as _, h_flex, v_flex};
+use isonomic_ui::component::{
+    ActiveTheme as _, Icon, IconName, TextRole as _, h_flex, look, v_flex,
+};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div, px,
@@ -65,16 +67,14 @@ impl Render for PathBreadcrumbStory {
                     .w_full()
                     .max_w(px(464.))
                     .rounded(theme.radius_lg)
-                    .border_1()
-                    .border_color(theme.border)
                     .bg(theme.background)
-                    .shadow_sm()
+                    .shadow(look::surface::resting(cx))
                     .child(
                         div()
                             .px_4()
                             .py_3()
                             .border_b_1()
-                            .border_color(theme.border)
+                            .border_color(look::ink::hairline(cx))
                             .child(
                                 PathBreadcrumb::new("receipts-path", self.path.clone())
                                     .icon(IconName::LayoutDashboard)

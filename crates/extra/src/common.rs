@@ -8,7 +8,7 @@ use std::time::Duration;
 use isonomic_ui::base::{Easing, Transition};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, TextRole as _, h_flex, look, skeleton::Skeleton,
+    ActiveTheme as _, Icon, TextRole as _, ThemeStyled as _, h_flex, look, skeleton::Skeleton,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity,
@@ -53,6 +53,17 @@ impl Tone {
             _ => self.color(cx).opacity(0.12),
         }
     }
+}
+
+/// The colours of a caution badge such as "Risky" or "Your call": a pale
+/// yellow fill and words in the theme's warning lifted toward yellow, so the
+/// badge reads amber rather than brown. Returns `(fill, ink)`.
+pub fn caution_badge(cx: &App) -> (Hsla, Hsla) {
+    let theme = cx.theme();
+    (
+        theme.yellow.opacity(0.2),
+        isonomic_ui::component::look::mix(theme.warning, theme.yellow, 0.3),
+    )
 }
 
 /// Shadow of a surface resting on the page: the library's raised surface,
@@ -191,6 +202,14 @@ pub fn icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
         .child(icon.size(px(16.)))
 }
 
+/// An [`icon_tile`] raised on the card colour, for a header that sits on a
+/// tray, so the mark stands up off it.
+pub fn raised_icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
+    icon_tile(icon, cx)
+        .bg(cx.theme().background)
+        .shadow(look::surface::resting(cx))
+}
+
 /// Header row of a [`shell`]: an optional icon tile, a title over a quieter
 /// line, and whatever belongs at the far end.
 pub fn shell_header(
@@ -200,15 +219,33 @@ pub fn shell_header(
     aside: Option<AnyElement>,
     cx: &App,
 ) -> Div {
+    shell_header_with_tile(
+        icon.map(|icon| icon_tile(icon, cx)),
+        title,
+        subtitle,
+        aside,
+        cx,
+    )
+}
+
+/// A [`shell_header`] that leads with a tile of its own, such as a
+/// [`raised_icon_tile`].
+pub fn shell_header_with_tile(
+    tile: Option<Div>,
+    title: impl IntoElement,
+    subtitle: Option<AnyElement>,
+    aside: Option<AnyElement>,
+    cx: &App,
+) -> Div {
     let quiet = cx.theme().muted_foreground;
-    let no_icon = icon.is_none();
+    let no_icon = tile.is_none();
     h_flex()
         .gap_3()
         .pl(px(10.))
         .pr(px(18.))
         .pt(px(10.))
         .pb_3()
-        .when_some(icon, |this, icon| this.child(icon_tile(icon, cx)))
+        .when_some(tile, |this, tile| this.child(tile))
         .child(
             div()
                 .flex_1()
@@ -459,8 +496,7 @@ pub fn pixel_mark(
     cell: f32,
 ) -> AnyElement {
     let pattern = pixel_pattern(name);
-    let gap = cell / 2.;
-    let mut cells = pattern
+    let cells = pattern
         .iter()
         .enumerate()
         .map(|(i, on)| {
@@ -490,8 +526,29 @@ pub fn pixel_mark(
                 dot.into_any_element()
             }
         })
-        .collect::<Vec<_>>()
-        .into_iter();
+        .collect::<Vec<_>>();
+    nine_cells(cells, cell)
+}
+
+/// A plain mark of nine round dots in `color`, every one lit: the badge a
+/// product or a run shows before its name. `cell` is one dot's size.
+pub fn dot_grid_mark(color: Hsla, cell: f32, cx: &App) -> AnyElement {
+    let cells = (0..9)
+        .map(|_| {
+            div()
+                .size(px(cell))
+                .rounded_full_style(cx)
+                .bg(color)
+                .into_any_element()
+        })
+        .collect();
+    nine_cells(cells, cell)
+}
+
+/// Lay nine cells out three by three, half a cell apart.
+fn nine_cells(cells: Vec<AnyElement>, cell: f32) -> AnyElement {
+    let gap = cell / 2.;
+    let mut cells = cells.into_iter();
     let side = cell * 3. + gap * 2.;
     div()
         .flex()
@@ -863,5 +920,74 @@ mod tests {
         let middle = stretch(&[(0., 0.), (20., 0.)], 0.25, 0.75);
         assert_eq!(middle, vec![(5., 0.), (15., 0.)]);
         assert!(stretch(&[(0., 0.), (20., 0.)], -0.4, 0.).is_empty());
+    }
+}
+
+/// Escape that nothing inside a component took lets go of focus, so the
+/// focus ring goes and the next Tab starts again from the top. Put it on the
+/// component's outer element, after any Escape handler of its own there: a
+/// part that closes, clears or reverts something on Escape stops the key
+/// first. It does not stop the key itself,
+/// so a dialog or popover around the component still closes.
+pub trait EscapeLetsGoExt: InteractiveElement + Sized {
+    /// Let go of focus on an Escape that reaches this element.
+    fn escape_lets_go(self) -> Self {
+        self.on_key_down(|event: &isonomic_ui::KeyDownEvent, window, cx| {
+            if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                window.blur(cx);
+            }
+        })
+    }
+}
+
+impl<T: InteractiveElement> EscapeLetsGoExt for T {}
+
+/// The fill of a text field's well. A field shows its hover only as a ring
+/// outside its edge, so a field set into a row, a toolbar or a form tints its
+/// well as a pressable surface does: the hover tint under the pointer, and
+/// the held fill while it has the caret, since pressing a field gives it the
+/// caret. `rest` is the well's own fill, clear for a bare field.
+pub trait FieldWellExt: StatefulInteractiveElement + Styled + Sized {
+    fn field_well(self, rest: Hsla, focused: bool, cx: &App) -> Self {
+        use isonomic_ui::component::PressTintExt as _;
+        let fill = if focused {
+            isonomic_ui::component::press_fills(rest, cx).1
+        } else {
+            rest
+        };
+        self.bg(fill).press_tint_on(fill, cx)
+    }
+}
+
+impl<T: StatefulInteractiveElement + Styled> FieldWellExt for T {}
+
+/// Whether the pointer is held down on an element, kept between frames. Use
+/// it where `.active()` cannot show: a focusable control or container takes
+/// the press for itself, so the press style of a part inside it never fires.
+/// Feed it with [`TrackPressExt::track_press`].
+pub fn press_state(id: ElementId, window: &mut Window, cx: &mut App) -> Entity<bool> {
+    window.use_keyed_state(id, cx, |_, _| false)
+}
+
+/// Keeps a [`press_state`] up to date.
+pub trait TrackPressExt: InteractiveElement + Sized {
+    fn track_press(self, state: Entity<bool>) -> Self {
+        use isonomic_ui::MouseButton::Left;
+        self.on_mouse_down(Left, set_press(state.clone(), true))
+            .on_mouse_up(Left, set_press(state.clone(), false))
+            .on_mouse_up_out(Left, set_press(state, false))
+    }
+}
+
+impl<T: InteractiveElement> TrackPressExt for T {}
+
+fn set_press<E>(state: Entity<bool>, held: bool) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+    move |_, _, cx| {
+        state.update(cx, |state, cx| {
+            if *state != held {
+                *state = held;
+                cx.notify();
+            }
+        })
     }
 }

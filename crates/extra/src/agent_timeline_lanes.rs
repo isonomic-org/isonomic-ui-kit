@@ -654,6 +654,8 @@ impl RenderOnce for AgentTimelineLanes {
                             .flex_1()
                             .h_full()
                             .mr_4()
+                            .border_b_1()
+                            .border_color(line)
                             .children(blocks)
                             .children(diamonds),
                     )

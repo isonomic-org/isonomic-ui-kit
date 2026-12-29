@@ -546,7 +546,8 @@ impl RenderOnce for ActivityRecap {
                             div()
                                 .px_1p5()
                                 .rounded(corner::sm(cx))
-                                .bg(fill_color)
+                                .bg(cx.theme().chart_5.opacity(0.12))
+                                .text_color(ink)
                                 .text_caption()
                                 .child(items.len().to_string()),
                         ),
@@ -680,8 +681,6 @@ impl RenderOnce for ActivityRecap {
             .gap_4()
             .p_4()
             .rounded(radius_lg)
-            .border_1()
-            .border_color(line)
             .bg(fill_color)
             .text_color(ink)
             .text_body()

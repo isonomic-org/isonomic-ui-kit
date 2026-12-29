@@ -53,7 +53,7 @@ impl Render for TipsGridStory {
 
         div().w_full().max_w(px(720.)).child(
             TipsGrid::new("tips")
-                .max_height(px(332.))
+                .max_height(px(338.))
                 .tip(Tip::new("find", "Find in ledger").description(sentence))
                 .tip(
                     Tip::new("rules", "Matching rules")

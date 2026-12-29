@@ -577,7 +577,8 @@ impl RenderOnce for AgentStateMachine {
                 let dim = lit_lines.as_ref().is_some_and(|l| !l[n]);
                 let toggle = toggle.clone();
                 let hover = hover.clone();
-                let text = t.count.map(format_count);
+                // A transition not taken yet still names its count, 0×.
+                let text = format_count(t.count.unwrap_or(0));
                 let is_open = open == Some(Target::Line(n));
                 let stop = line_stops[n].clone();
                 let ring = stop.is_focused(window) && keyboard;
@@ -598,7 +599,7 @@ impl RenderOnce for AgentStateMachine {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(corner::sm(cx))
+                    .rounded(corner::full(cx))
                     .bg(theme.background)
                     .border_1()
                     .border_color(if is_open || ring { blue } else { line_color })
@@ -612,22 +613,16 @@ impl RenderOnce for AgentStateMachine {
                     .aria_expanded(is_open)
                     .on_hover(move |inside, _, cx| hover(Target::Line(n), *inside, cx))
                     .on_click(move |_, window, cx| toggle(Target::Line(n), window, cx));
-                match text {
-                    Some(text) => badge
-                        .left(px(spot.0 - 13.))
-                        .top(px(spot.1 - 9.))
-                        .min_w(px(26.))
-                        .h(px(18.))
-                        .px_1()
-                        .text_caption()
-                        .text_color(if t.count.unwrap_or(0) > 0 { ink } else { quiet })
-                        .child(text),
-                    None => badge
-                        .left(px(spot.0 - 5.))
-                        .top(px(spot.1 - 5.))
-                        .size(px(10.)),
-                }
-                .into_any_element()
+                badge
+                    .left(px(spot.0 - 13.))
+                    .top(px(spot.1 - 9.))
+                    .min_w(px(26.))
+                    .h(px(18.))
+                    .px_1()
+                    .text_caption()
+                    .text_color(if t.count.unwrap_or(0) > 0 { ink } else { quiet })
+                    .child(text)
+                    .into_any_element()
             })
             .collect();
 

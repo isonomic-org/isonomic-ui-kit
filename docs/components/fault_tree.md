@@ -169,9 +169,12 @@ would say.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the **Confirm**, **Rule out** and **Reopen** buttons of each leaf, top to bottom |
+| `Tab` | Moves through the cards, then the **Confirm**, **Rule out** and **Reopen** buttons in the panel |
 | `Shift` + `Tab` | Moves back through those buttons |
-| `Enter` or `Space` | Presses the focused button and reports the verdict |
+| `Enter` or `Space` | Presses the focused button and reports the verdict, or opens the focused card |
+| `Down` / `Up` | On a card: moves to the next or the previous card, the root first and then each branch in turn, and opens it |
+| `Home` / `End` | On a card: moves to the root or the last card and opens it |
+| `Escape` | Goes back to the root's panel |
 
 ## Accessibility
 

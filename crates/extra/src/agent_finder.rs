@@ -15,6 +15,7 @@
 
 use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
 
+use isonomic_ui::a11y::A11yDisabledExt as _;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Presence, PressableExt as _, transition};
 use isonomic_ui::component::PressTintExt as _;
@@ -34,7 +35,10 @@ use isonomic_ui::{
     linear_color_stop, linear_gradient, percentage, prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{KeyStopExt as _, ease, ease_out, focus_ring_shadow, over, pixel_mark};
+use crate::common::{
+    FieldWellExt as _, KeyStopExt as _, TrackPressExt as _, ease, ease_out, focus_ring_shadow,
+    over, pixel_mark, press_state,
+};
 
 /// Width of one icon in the icon view, gap included.
 const CELL: f32 = 104.;

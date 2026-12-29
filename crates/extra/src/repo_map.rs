@@ -478,8 +478,8 @@ impl RenderOnce for RepoMap {
                 let name = file.path.rsplit('/').next().unwrap_or("").to_string();
                 let roomy = *w > 64. && *h > 28.;
                 let fill = match (tint, eds.is_empty()) {
-                    (Some(c), false) => c.opacity(0.32),
-                    (Some(c), true) => c.opacity(0.16),
+                    (Some(c), false) => c.opacity(0.16),
+                    (Some(c), true) => c.opacity(0.08),
                     (None, _) => ink.opacity(0.04),
                 };
                 let ui_hover = ui.clone();
@@ -498,7 +498,7 @@ impl RenderOnce for RepoMap {
                     .border_color(if here {
                         blue
                     } else if !rds.is_empty() {
-                        colors[rds[0]]
+                        colors[rds[0]].opacity(0.45)
                     } else {
                         ink.opacity(0.08)
                     })
@@ -583,7 +583,7 @@ impl RenderOnce for RepoMap {
                                         this.left(px(-w * 0.6 + p * w * 1.6)).bg(linear_gradient(
                                             90.,
                                             linear_color_stop(color.opacity(0.), 0.),
-                                            linear_color_stop(color.opacity(0.3), 1.),
+                                            linear_color_stop(color.opacity(0.16), 1.),
                                         ))
                                     },
                                 ),
@@ -596,11 +596,12 @@ impl RenderOnce for RepoMap {
                             Animation::new(Duration::from_millis(900)).repeat(),
                             move |this, p| {
                                 let on = 0.5 + 0.5 * (p * std::f32::consts::TAU).cos();
-                                this.bg(orange.opacity(0.2 + 0.4 * on)).border_color(orange)
+                                this.bg(orange.opacity(0.12 + 0.24 * on))
+                                    .border_color(orange.opacity(0.6))
                             },
                         )
                         .into_any_element(),
-                    _ if conflict => tile.bg(orange.opacity(0.45)).into_any_element(),
+                    _ if conflict => tile.bg(orange.opacity(0.28)).into_any_element(),
                     _ => tile.into_any_element(),
                 };
                 tile

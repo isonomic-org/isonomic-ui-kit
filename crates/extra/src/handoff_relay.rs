@@ -16,19 +16,24 @@ use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{self, corner};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, div, prelude::FluentBuilder as _, px,
+    App, AppContext as _, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{KeyStopExt as _, Tone, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, KeyStopExt as _, Tone, resting_shadow};
+
+/// A step's tile.
+const TILE: f32 = 38.;
+/// The width a step's column takes, for its name under the tile.
+const STEP_W: f32 = 84.;
 
 /// One worker of the relay.
 #[derive(Debug, Clone)]
@@ -479,11 +484,34 @@ impl RenderOnce for HandoffRelay {
                                 task.title
                             ))
                             .text_color(quiet)
-                            .on_click(move |_, _, cx| {
-                                shown.update(cx, |shown, cx| {
-                                    *shown = (at + 1) % count + 1;
-                                    cx.notify();
-                                })
+                            .on_click({
+                                let shown = shown.clone();
+                                move |_, _, cx| {
+                                    shown.update(cx, |shown, cx| {
+                                        *shown = (at + 1) % count + 1;
+                                        cx.notify();
+                                    })
+                                }
+                            })
+                            // Down and Up step through the tasks; Escape goes
+                            // back to the one a worker is on.
+                            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                                if event.keystroke.modifiers.modified() {
+                                    return;
+                                }
+                                let next = match event.keystroke.key.as_str() {
+                                    "down" | "right" => Some((at + 1) % count + 1),
+                                    "up" | "left" => Some((at + count - 1) % count + 1),
+                                    "escape" if *shown.read(cx) != 0 => Some(0),
+                                    _ => None,
+                                };
+                                if let Some(next) = next {
+                                    shown.update(cx, |shown, cx| {
+                                        *shown = next;
+                                        cx.notify();
+                                    });
+                                    cx.stop_propagation();
+                                }
                             })
                             .child(div().truncate().child(task.title.clone()))
                             .when(count > 1, |this| {
@@ -528,7 +556,7 @@ impl RenderOnce for HandoffRelay {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(38.))
+                    .size(px(TILE))
                     .rounded(corner::container(cx))
                     .border_1()
                     .border_color(if current { info.opacity(0.5) } else { line })
@@ -541,7 +569,9 @@ impl RenderOnce for HandoffRelay {
                     } else {
                         quiet.opacity(0.5)
                     })
-                    .role(Role::ListItem)
+                    // A step of the relay; it is a button only where the
+                    // task can be handed on to it.
+                    .role(Role::Group)
                     .aria_label(format!(
                         "{}{}",
                         worker.name,
@@ -589,7 +619,7 @@ impl RenderOnce for HandoffRelay {
                     })
                     .child(Icon::new(if done { IconName::Check } else { IconName::Bot }).small());
                 let column = v_flex()
-                    .w(px(84.))
+                    .w(px(STEP_W))
                     .flex_none()
                     .items_center()
                     .gap_1()
@@ -620,14 +650,20 @@ impl RenderOnce for HandoffRelay {
         let mut steps = h_flex().items_start().justify_center();
         for (ix, (column, done)) in columns.into_iter().enumerate() {
             if ix > 0 {
+                // The line runs from tile to tile, a hair short of each, over
+                // the room the names leave around them.
                 steps = steps.child(
                     div()
                         .flex_1()
                         .min_w(px(12.))
-                        .mx_1()
-                        .mt(px(19.))
+                        .mx(px(-(STEP_W - TILE) / 2. + 4.))
+                        .mt(px(TILE / 2.))
                         .h(px(1.))
-                        .bg(if done { success.opacity(0.5) } else { line }),
+                        .bg(if done {
+                            success.opacity(0.5)
+                        } else {
+                            look::ink::faint_mark(cx).opacity(0.6)
+                        }),
                 );
             }
             steps = steps.child(column);
@@ -805,11 +841,10 @@ impl RenderOnce for HandoffRelay {
 
         v_flex()
             .id(self.id.clone())
+            .escape_lets_go()
             .w_full()
             .max_w(px(460.))
             .rounded(radius_lg)
-            .border_1()
-            .border_color(line)
             .bg(fill)
             .text_color(ink)
             .text_body()

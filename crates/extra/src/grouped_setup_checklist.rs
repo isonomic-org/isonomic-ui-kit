@@ -17,7 +17,7 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
+    h_flex, look,
     progress::Progress,
     v_flex,
 };
@@ -341,10 +341,12 @@ impl RenderOnce for GroupedSetupChecklist {
                 let group_id = group_id.clone();
                 let task_id = task.id.clone();
 
-                // A task waiting on the one before it still answers the
-                // pointer and the keyboard, but pressing it changes nothing.
+                // A task waiting on the one before it is disabled: it does
+                // not look pressable, takes no Tab stop, is read out as
+                // disabled, and pressing it changes nothing.
                 Toggle::new(row_id)
                     .pressed(is_done)
+                    .disabled(!unlocked)
                     .accessibility_label(task.label.clone())
                     .track_focus(&focus)
                     .on_change(move |_, _, window, cx| {
@@ -366,8 +368,8 @@ impl RenderOnce for GroupedSetupChecklist {
                     .h(px(32.))
                     .px_3()
                     .rounded(radius)
-                    .pressable(true)
-                    .press_tint(cx)
+                    .pressable(unlocked)
+                    .when(unlocked, |this| this.press_tint(cx))
                     .when(is_focused && window.last_input_was_keyboard(), |this| {
                         this.focus_ring_style(window, cx)
                     })
@@ -377,7 +379,7 @@ impl RenderOnce for GroupedSetupChecklist {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(18.))
+                            .size(px(14.))
                             .rounded_full_style(cx)
                             .border_1()
                             .map(|this| {
@@ -385,11 +387,14 @@ impl RenderOnce for GroupedSetupChecklist {
                                     this.border_color(accent)
                                         .bg(accent)
                                         .text_color(on_accent)
-                                        .child(Icon::new(IconName::Check).size_3())
+                                        .child(Icon::new(IconName::Check).size(px(10.)))
                                 } else if unlocked {
-                                    this.border_color(quiet)
+                                    // The lightest ink that still reads at
+                                    // 3:1, as a control's ring must.
+                                    this.border_color(look::ink::icon(cx))
                                 } else {
-                                    this.border_color(quiet.opacity(0.7)).border_dashed()
+                                    this.border_color(look::ink::faint_mark(cx).opacity(0.7))
+                                        .border_dashed()
                                 }
                             }),
                     )
@@ -440,8 +445,7 @@ impl RenderOnce for GroupedSetupChecklist {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_base()
-                                    .font_medium()
+                                    .text_sheet_title()
                                     .child(self.title.clone()),
                             )
                             .when_some(self.on_edit, |this, on_edit| {

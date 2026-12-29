@@ -94,6 +94,8 @@ impl MemoryManagerPanel {
             drawn: Vec::new(),
             row_heights: Rc::default(),
             cascade: None,
+            list_scroll: ScrollHandle::new(),
+            revealed: None,
         }
     }
 

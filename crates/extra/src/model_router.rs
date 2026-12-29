@@ -531,7 +531,7 @@ impl ModelRouter {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_body()
+                    .text_body_large()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(look::ink::strong(cx))
                     .child(self.title.clone()),
@@ -558,7 +558,7 @@ impl ModelRouter {
                             div()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(12.))
+                                .text_size(px(13.))
                                 .line_height(px(20.))
                                 .text_color(look::ink::muted(cx))
                                 .child(env.clone()),
@@ -587,7 +587,7 @@ impl ModelRouter {
             .min_w_0()
             .child(
                 div()
-                    .text_caption()
+                    .text_body()
                     .text_color(look::ink::subtle(cx))
                     .child(caption),
             )
@@ -607,7 +607,7 @@ impl ModelRouter {
                     )
                     .child(
                         div()
-                            .text_caption()
+                            .text_body()
                             .text_color(look::ink::subtle(cx))
                             .child("/ 1K tokens"),
                     ),
@@ -680,12 +680,12 @@ impl ModelRouter {
                     .role(Role::Tab)
                     .aria_label(s.label.clone())
                     .aria_selected(on)
-                    .h(px(28.))
+                    .h(px(30.))
                     .px(px(10.))
                     .flex()
                     .items_center()
                     .rounded(corner::md(cx))
-                    .text_body()
+                    .text_body_large()
                     .when(on, |this| {
                         this.bg(on_fill)
                             .text_color(look::ink::strong(cx))
@@ -771,7 +771,7 @@ impl ModelRouter {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_caption()
+                            .text_body()
                             .text_color(look::ink::muted(cx))
                             .child(m.name.clone()),
                     )
@@ -798,7 +798,7 @@ impl ModelRouter {
                 .w(px(w))
                 .pl(px(12.))
                 .when(right, |d| d.text_right())
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .line_height(px(20.))
                 .text_color(look::ink::subtle(cx))
                 .child(text)
@@ -809,7 +809,7 @@ impl ModelRouter {
                 .w(px(w))
                 .pl(px(12.))
                 .text_right()
-                .text_size(px(12.))
+                .text_size(px(13.))
                 .line_height(px(20.))
                 .text_color(look::ink::muted(cx))
                 .child(text)
@@ -827,7 +827,7 @@ impl ModelRouter {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_body()
+                            .text_body_large()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(look::ink::strong(cx))
                             .child("Routes"),
@@ -860,7 +860,7 @@ impl ModelRouter {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_body()
+                                    .text_body_large()
                                     .text_color(look::ink::strong(cx))
                                     .child(m.name.clone()),
                             ),
@@ -887,7 +887,7 @@ impl ModelRouter {
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(px(13.))
                                     .line_height(px(20.))
                                     .text_color(look::ink::muted(cx))
                                     .child(
@@ -935,7 +935,6 @@ impl ModelRouter {
             let entity = entity.clone();
             Button::new(self.key(format!("fallback-{side}")))
                 .outline()
-                .xsmall()
                 .label(label)
                 .dropdown_caret(true)
                 .disabled(self.deploying)
@@ -987,7 +986,7 @@ impl ModelRouter {
                 } else {
                     "Fallback off".to_string()
                 })
-                .min_h(px(40.))
+                .min_h(px(44.))
                 .px(px(10.))
                 .gap(px(8.))
                 .rounded(corner::container(cx))
@@ -1018,7 +1017,7 @@ impl ModelRouter {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_body()
+                        .text_body_large()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(look::ink::strong(cx))
                         .child("Fallback"),
@@ -1085,7 +1084,7 @@ impl ModelRouter {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(px(13.))
                             .line_height(px(20.))
                             .text_color(look::ink::subtle(cx))
                             .child(text),
@@ -1099,7 +1098,6 @@ impl ModelRouter {
                         this.child(
                             Button::new(self.key("revert"))
                                 .ghost()
-                                .small()
                                 .label("Revert")
                                 .on_click(cx.listener(|this, _, _, cx| this.revert(cx))),
                         )
@@ -1107,7 +1105,6 @@ impl ModelRouter {
                     .child(
                         Button::new(self.key("deploy"))
                             .primary()
-                            .small()
                             .label(if self.deploying {
                                 "Deploying"
                             } else {

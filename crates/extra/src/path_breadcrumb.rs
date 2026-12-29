@@ -230,7 +230,7 @@ impl RenderOnce for PathBreadcrumb {
             .id(self.id.clone())
             .gap_1()
             .min_w_0()
-            .text_body()
+            .text_body_large()
             .role(Role::Navigation)
             .aria_label(format!("Path: {joined}"))
             .children(items)

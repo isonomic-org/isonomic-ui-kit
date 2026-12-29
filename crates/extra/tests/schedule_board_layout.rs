@@ -50,19 +50,19 @@ fn waiting_sessions_sit_left_of_the_week(cx: &mut TestAppContext) {
     let placed = bounds("schedule-tile-a");
     assert!(waiting.left() < pending.left() && pending.right() < waiting.right());
     assert!(column.left() < placed.left() && placed.right() < column.right());
-    assert_eq!(placed.size.height, px(26. * 2. - 4.));
+    assert_eq!(placed.size.height, px(30. * 2. - 4.));
 
     // Day pill, then 6px, then the hours.
     assert_eq!(monday.size.height, px(44.));
     assert_eq!(column.top() - monday.bottom(), px(6.));
-    assert_eq!(column.size.height, px(26. * 6. + 1.));
+    assert_eq!(column.size.height, px(30. * 6. + 1.));
     assert_eq!(bounds("schedule-usage-0").size.height, px(4.));
 
     // Half past ten is a hour and a half down.
     let now = bounds("schedule-now");
     let middle = now.top() + now.size.height / 2.;
     assert!(
-        (middle - (column.top() + px(0.5) + px(26. * 1.5))).abs() < px(1.),
+        (middle - (column.top() + px(0.5) + px(30. * 1.5))).abs() < px(1.),
         "{now:?}"
     );
 }

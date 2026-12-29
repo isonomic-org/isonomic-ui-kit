@@ -120,6 +120,9 @@ straight to the search field.
 - The connection switch is the kit's `Switch`, named "Connect" and the
   service's name
 - The back button is named "Back"
+- The list of services is a list box; each row is an option read as its
+  name, category and whether it is connected, and marked selected when it is
+  the one shown. Up and Down move between them, so they are not Tab stops
 - The last row lists the keys and says how many services are connected
 
 ## Motion

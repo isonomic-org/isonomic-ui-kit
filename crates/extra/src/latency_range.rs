@@ -11,8 +11,8 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Colorize as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
-    button::Button, h_flex, v_flex,
+    ActiveTheme as _, Colorize as _, Icon, StyledExt as _, TextRole as _, button::Button, h_flex,
+    v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
@@ -21,7 +21,7 @@ use isonomic_ui::{
     linear_gradient, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{figure_beside, shell, shell_header};
+use crate::common::{figure_beside, raised_icon_tile, shell, shell_header_with_tile};
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 type MsFormat = Rc<dyn Fn(f64) -> String>;
@@ -476,7 +476,6 @@ impl RenderOnce for LatencyRange {
         let action = self.on_action.clone().map(|handler| {
             Button::new(part("action".into()))
                 .outline()
-                .small()
                 .label(self.action_label.clone())
                 .child(Icon::new(CatalogIcon::ArrowRight).size(px(14.)))
                 .on_click(move |_, window, cx| handler(window, cx))
@@ -486,9 +485,12 @@ impl RenderOnce for LatencyRange {
         shell(cx)
             .id(self.id.clone())
             .max_w(px(520.))
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::Activity).text_color(pink)),
-                self.title.clone(),
+            .child(shell_header_with_tile(
+                Some(raised_icon_tile(
+                    Icon::new(CatalogIcon::Activity).text_color(pink),
+                    cx,
+                )),
+                div().text_sheet_title().child(self.title.clone()),
                 None,
                 action,
                 cx,

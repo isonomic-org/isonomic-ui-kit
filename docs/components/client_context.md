@@ -162,7 +162,7 @@ impl Render for Accounts {
 | `ClientInfo::new` | `(id, name, detail, Hsla)` | none | A client, the line under its name and the colour of its mark. |
 | `ClientFigure::new` | `(id, label, value, previous)` | none | A formatted figure and last month's. |
 | `ClientFigure::change` | `f32` | `0.0` | The change against last month, in percent. |
-| `ClientFigure::up_is_good` | `bool` | `true` | `false` for costs, so a rise is toned as bad news. |
+| `ClientFigure::up_is_good` | `bool` | `true` | `false` for costs, so a rise is toned as bad news in the financials list under Reports. The header's trend lines are drawn in one colour either way. |
 | `ClientFigure::points` | `&[f32]` | empty | Recent values, oldest first, for the trend line. |
 | `ContextEntry::note` / `report` / `files` / `source` | constructors | none | A written note, a generated report, added files or a connected source. |
 | `ClientReport::new` | `(id, name, meta, summary)` | none | A report row and the summary it opens to. |

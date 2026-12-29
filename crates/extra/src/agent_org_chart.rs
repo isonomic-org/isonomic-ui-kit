@@ -35,8 +35,8 @@ use isonomic_ui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, EventEmitter, FocusHandle, Focusable,
     FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
     ParentElement as _, PathBuilder, Pixels, Point, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, canvas, div,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{ease, over, pixel_mark, round_corners};

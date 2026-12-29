@@ -84,6 +84,24 @@ impl RenderOnce for ApprovalStack {
                         }
                         return;
                     }
+                    // Escape closes the full context or an opened decided
+                    // row; with nothing open it lets go of the deck.
+                    "escape" => {
+                        let closed = ui.update(cx, |ui, cx| {
+                            let open = ui.context || ui.decided_open.is_some();
+                            ui.context = false;
+                            ui.decided_open = None;
+                            if open {
+                                cx.notify();
+                            }
+                            open
+                        });
+                        if !closed {
+                            window.blur(cx);
+                        }
+                        cx.stop_propagation();
+                        return;
+                    }
                     _ => return,
                 };
                 if let (Some(id), Some(decide)) = (&front, &decide) {
@@ -107,7 +125,11 @@ impl RenderOnce for ApprovalStack {
                     .py_2p5()
                     .border_b_1()
                     .border_color(line)
-                    .child(Icon::new(IconName::Inbox).small().text_color(quiet))
+                    .child(
+                        Icon::new(isonomic_ui::assets::IconName::Layers)
+                            .small()
+                            .text_color(quiet),
+                    )
                     .child(div().flex_none().font_medium().child("Approvals"))
                     .children(self.goal.clone().map(|goal| {
                         div()
@@ -559,6 +581,12 @@ impl RenderOnce for ApprovalStack {
                 .into_any_element()
         };
         let can_undo = self.on_undo.is_some();
+        let decided_len = self.history.len();
+        let decided_open = ui
+            .read(cx)
+            .decided_open
+            .filter(|(_, len)| *len == decided_len)
+            .map(|(ix, _)| ix);
         let decided_list = (!self.history.is_empty()).then(|| {
             v_flex()
                 .gap_1p5()
@@ -575,14 +603,33 @@ impl RenderOnce for ApprovalStack {
                         StackDecision::Reject => (IconName::Close, danger),
                         StackDecision::Edit => (IconName::Undo, quiet),
                     };
-                    h_flex()
+                    let open = decided_open == Some(ix);
+                    let row = h_flex()
+                        .id(child_id(format!("decided-{ix}")))
                         .gap_2()
                         .px_3()
                         .h(px(36.))
                         .rounded(radius_lg)
-                        .border_1()
-                        .border_color(line)
-                        .bg(fill)
+                        .pressable(true)
+                        .press_tint(cx)
+                        .key_stop_inside(cx)
+                        .role(Role::Button)
+                        .aria_label(format!(
+                            "{}: {}",
+                            decision_words(done.decision),
+                            done.action
+                        ))
+                        .aria_expanded(open)
+                        .on_click({
+                            let ui = ui.clone();
+                            move |_, _, cx| {
+                                ui.update(cx, |ui, cx| {
+                                    ui.decided_open =
+                                        if open { None } else { Some((ix, decided_len)) };
+                                    cx.notify();
+                                })
+                            }
+                        })
                         .child(Icon::new(icon).xsmall().text_color(color))
                         .child(
                             div()
@@ -613,7 +660,50 @@ impl RenderOnce for ApprovalStack {
                                     .child(format!("\u{b7} {}", done.when)),
                             )
                         })
-                        .when(ix == 0 && can_undo, |this| this.child(undo_button()))
+                        .child(
+                            Icon::new(if open {
+                                IconName::ChevronUp
+                            } else {
+                                IconName::ChevronDown
+                            })
+                            .xsmall()
+                            .text_color(quiet),
+                        );
+                    // The newest decision keeps its Undo beside the row,
+                    // open or not; opened, a row also says who asked.
+                    let undoable = ix == 0 && can_undo;
+                    v_flex()
+                        .rounded(radius_lg)
+                        .border_1()
+                        .border_color(line)
+                        .bg(fill)
+                        .child(
+                            h_flex()
+                                .child(row.flex_1().min_w_0())
+                                .when(undoable, |this| {
+                                    this.child(div().flex_none().pr_1p5().child(undo_button()))
+                                }),
+                        )
+                        .when(open, |this| {
+                            this.child(
+                                h_flex()
+                                    .gap_2()
+                                    .px_3()
+                                    .pb_2()
+                                    .text_caption()
+                                    .text_color(quiet)
+                                    .child(div().flex_1().min_w_0().child(format!(
+                                        "Asked by {}. {}{}.",
+                                        done.from,
+                                        decision_words(done.decision),
+                                        if done.when.is_empty() {
+                                            String::new()
+                                        } else {
+                                            format!(" {}", done.when)
+                                        }
+                                    ))),
+                            )
+                        })
                 }))
         });
         let undo_line = if self.history.is_empty() {

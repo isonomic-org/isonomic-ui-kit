@@ -68,6 +68,8 @@ pub struct AssigneeLane {
     pub availability: Availability,
     /// A quiet line under the name, such as the model and its rate.
     pub detail: Option<SharedString>,
+    /// What a minute of their work costs, in dollars, if it costs anything.
+    pub rate: Option<f64>,
 }
 
 impl AssigneeLane {
@@ -84,12 +86,20 @@ impl AssigneeLane {
             capacity: None,
             availability: Availability::Free,
             detail: None,
+            rate: None,
         }
     }
 
     /// Set the quiet line under the name.
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// Say what a minute of their work costs, in dollars. The board adds
+    /// up what the work queued with them will cost.
+    pub fn rate(mut self, dollars_per_minute: f64) -> Self {
+        self.rate = Some(dollars_per_minute);
         self
     }
 
@@ -136,6 +146,8 @@ pub struct WorkItem {
     pub blocked_by: Option<SharedString>,
     /// A rough time it takes, as written, such as "~12 min".
     pub estimate: Option<SharedString>,
+    /// About how many minutes it takes, for costing it.
+    pub minutes: Option<u32>,
     /// The marks of the apps it touches, shown small on its card.
     pub apps: Vec<isonomic_ui::assets::IconName>,
 }
@@ -156,6 +168,7 @@ impl WorkItem {
             tag: None,
             blocked_by: None,
             estimate: None,
+            minutes: None,
             apps: Vec::new(),
         }
     }
@@ -169,6 +182,16 @@ impl WorkItem {
     /// Say roughly how long it takes, such as "~12 min".
     pub fn estimate(mut self, estimate: impl Into<SharedString>) -> Self {
         self.estimate = Some(estimate.into());
+        self
+    }
+
+    /// Say about how many minutes it takes, so a column with a rate can
+    /// cost it. Writes "~N min" on the card unless an estimate says otherwise.
+    pub fn minutes(mut self, minutes: u32) -> Self {
+        self.minutes = Some(minutes);
+        if self.estimate.is_none() {
+            self.estimate = Some(format!("~{minutes} min").into());
+        }
         self
     }
 
@@ -204,6 +227,24 @@ pub fn lane_load(items: &[WorkItem], lane: &str) -> u32 {
         .filter(|item| item.lane.as_ref() == lane)
         .map(|item| item.points)
         .sum()
+}
+
+/// What the work queued with the columns that have a rate will cost, in
+/// dollars; `None` when no column has a rate.
+pub fn queued_cost(lanes: &[AssigneeLane], items: &[WorkItem]) -> Option<f64> {
+    let mut any = false;
+    let mut total = 0.;
+    for lane in lanes {
+        let Some(rate) = lane.rate else { continue };
+        any = true;
+        total += items
+            .iter()
+            .filter(|item| item.lane == lane.id)
+            .filter_map(|item| item.minutes)
+            .map(|m| f64::from(m) * rate)
+            .sum::<f64>();
+    }
+    any.then_some(total)
 }
 
 /// Whether handing `item` to `lane` would take it over its limit.
@@ -386,6 +427,7 @@ impl RenderOnce for AssignmentBoard {
 
         let lanes = Rc::new(self.lanes);
         let items = Rc::new(self.items);
+        let cost = queued_cost(&lanes, &items);
         let open_lanes: Vec<&AssigneeLane> = lanes
             .iter()
             .filter(|l| l.kind == AssigneeKind::Unassigned)
@@ -519,7 +561,7 @@ impl RenderOnce for AssignmentBoard {
                     .pr_2p5()
                     .rounded(radius)
                     .border_1()
-                    .border_color(if is_selected { ink } else { line })
+                    .border_color(if is_selected { ink } else { fill })
                     .bg(if is_selected { chip } else { fill })
                     .shadow(resting_shadow(cx))
                     .press_tint_on(if is_selected { chip } else { fill }, cx)
@@ -825,8 +867,6 @@ impl RenderOnce for AssignmentBoard {
             .w_full()
             .max_w(px(780.))
             .rounded(radius_lg)
-            .border_1()
-            .border_color(line)
             .bg(fill)
             .text_color(ink)
             .text_body()
@@ -872,7 +912,12 @@ impl RenderOnce for AssignmentBoard {
                                     .child(div().flex_1().child("Assignees"))
                                     .when(counts_points, |this| {
                                         this.child(format!("{queued} pt held"))
-                                    }),
+                                    })
+                                    .children(
+                                        cost.map(|cost| {
+                                            div().child(format!("${cost:.2} in queues"))
+                                        }),
+                                    ),
                             )
                             .children(rows),
                     ),
@@ -901,6 +946,22 @@ mod tests {
                 WorkItem::new("d", "File receipts", "ana"),
             ],
         )
+    }
+
+    #[test]
+    fn queued_cost_adds_up_the_columns_with_a_rate() {
+        let lanes = vec![
+            AssigneeLane::new("a", "A", AssigneeKind::Agent).rate(0.5),
+            AssigneeLane::new("p", "P", AssigneeKind::Person),
+        ];
+        let items = vec![
+            WorkItem::new("1", "One", "a").minutes(4),
+            WorkItem::new("2", "Two", "a"),
+            WorkItem::new("3", "Three", "p").minutes(10),
+        ];
+        assert_eq!(queued_cost(&lanes, &items), Some(2.));
+        assert_eq!(queued_cost(&lanes[1..], &items), None);
+        assert_eq!(items[0].estimate.as_deref(), Some("~4 min"));
     }
 
     #[test]

@@ -93,6 +93,8 @@ pub struct CriticalSpan {
     pub deps: Vec<SharedString>,
     pub detail: Option<SharedString>,
     pub failed: bool,
+    /// The marks of the tools or apps it used, shown small at its start.
+    pub icons: Vec<isonomic_ui::assets::IconName>,
 }
 
 impl CriticalSpan {
@@ -113,6 +115,7 @@ impl CriticalSpan {
             deps: Vec::new(),
             detail: None,
             failed: false,
+            icons: Vec::new(),
         }
     }
 
@@ -128,6 +131,12 @@ impl CriticalSpan {
 
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// Add the mark of a tool or app it used, shown small at its start.
+    pub fn icon(mut self, icon: isonomic_ui::assets::IconName) -> Self {
+        self.icons.push(icon);
         self
     }
 
@@ -767,9 +776,14 @@ impl RenderOnce for CriticalPath {
                                         .px_1()
                                         .flex()
                                         .items_center()
+                                        .gap_1()
                                         .overflow_hidden()
+                                        .children(spans[ix].icons.iter().map(|icon| {
+                                            Icon::new(*icon).xsmall().flex_none().text_color(ink)
+                                        }))
                                         .child(
                                             div()
+                                                .min_w_0()
                                                 .truncate()
                                                 .text_caption()
                                                 .text_color(ink)
@@ -1083,8 +1097,16 @@ impl RenderOnce for CriticalPath {
                     .child(timeline)
                     .children(card.map(|card| div().px_4().child(card)))
                     .when(!edited, |this| {
+                        // Under the timeline, quieter than the result.
                         this.when_some(self.hint.clone(), |this, hint| {
-                            this.child(div().px_4().text_caption().text_color(quiet).child(hint))
+                            this.child(
+                                div()
+                                    .pl(px(NAMES))
+                                    .pr_4()
+                                    .text_caption()
+                                    .text_color(isonomic_ui::component::look::ink::faint(cx))
+                                    .child(hint),
+                            )
                         })
                     })
                     .when(edited, |this| {

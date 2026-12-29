@@ -240,6 +240,8 @@ impl RenderOnce for ProjectSummaryCard {
         let tone = self.status.tone();
         let tone_color = tone.color(cx);
         let tint = tone.tint(cx);
+        // Progress is drawn in blue whatever the status says.
+        let progress = theme.info;
         let done = self.subtasks.iter().filter(|s| s.done).count();
         let total = self.subtasks.len();
         let share = if total == 0 {
@@ -333,7 +335,7 @@ impl RenderOnce for ProjectSummaryCard {
                                 (total, done),
                                 2.5,
                                 ink.opacity(0.1),
-                                tone_color,
+                                progress,
                                 window,
                             );
                         } else {
@@ -342,7 +344,7 @@ impl RenderOnce for ProjectSummaryCard {
                                 share,
                                 2.5,
                                 ink.opacity(0.1),
-                                tone_color,
+                                progress,
                                 window,
                             );
                         }
@@ -353,7 +355,7 @@ impl RenderOnce for ProjectSummaryCard {
             )
             .map(|this| {
                 if total > 0 && left == 0 {
-                    this.child(Icon::new(IconName::Check).xsmall().text_color(tone_color))
+                    this.child(Icon::new(IconName::Check).xsmall().text_color(progress))
                 } else {
                     this.child(left.to_string())
                 }
@@ -487,8 +489,8 @@ impl RenderOnce for ProjectSummaryCard {
                                 .justify_center()
                                 .rounded_full_style(cx)
                                 .border_1()
-                                .border_color(if done { tone_color } else { ink.opacity(0.3) })
-                                .when(done, |this| this.bg(tone_color))
+                                .border_color(if done { progress } else { ink.opacity(0.3) })
+                                .when(done, |this| this.bg(progress))
                                 .when(done, |this| {
                                     this.child(
                                         Icon::new(IconName::Check)

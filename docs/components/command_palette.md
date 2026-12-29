@@ -94,7 +94,8 @@ impl Render for Workspace {
 | `set_keep_groups` | `(bool, cx)` | `false` | Keep matches under their group headings while typing. |
 | `set_select_first` | `(bool, cx)` | `true` | Select the first row as soon as the palette shows. |
 | `set_escape_hint` | `(bool, cx)` | `false` | Show an Esc key at the end of the field. |
-| `set_footer_hints` | `(impl IntoIterator<Item = impl Into<SharedString>>, cx)` | move, run, close | The hints in the footer; an empty list hides it. |
+| `set_footer_hints` | `(impl IntoIterator<Item = impl Into<SharedString>>, cx)` | move, run, close | The hints in the footer, such as "Enter to run": the keys before "to" show as key caps when every word before it names a key ("Type to search" stays words). An empty list hides the hints; the footer still shows when `set_open_keys` is set. |
+| `set_open_keys` | `(&'static str, cx)` | none | The keys that open the palette, such as `"ctrl-k"`, as key caps at the footer's end. It must parse as a keystroke; debug builds stop on one that does not. |
 | `set_hold_focus` | `(bool, cx)` | `false` | Keep Tab on the field when the palette floats over other content. |
 | `reset_selection` | `cx` | none | Forget keyboard movement, so the next showing starts fresh. |
 | `PaletteEvent::Run` | `SharedString` | none | Emitted with the id of the command to run. |

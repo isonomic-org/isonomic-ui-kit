@@ -20,7 +20,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::component::{PressTintExt as _, TextRole as _};
 use isonomic_ui::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
@@ -219,6 +219,25 @@ impl RenderOnce for BackgroundTasksPill {
             .read(cx)
             .clone();
         let is_focused = focus.is_focused(window);
+        // Each task row's focus, for Down and Up from the pill and between
+        // the rows.
+        let row_focus: Vec<FocusHandle> = self
+            .tasks
+            .iter()
+            .map(|task| {
+                window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("task-focus-{}", task.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
 
         let spinner = |_: &str| -> AnyElement {
             Spinner::new()
@@ -324,11 +343,48 @@ impl RenderOnce for BackgroundTasksPill {
                 .text_color(quiet),
             );
 
+        let arrows = {
+            let row_focus = row_focus.clone();
+            let toggle = self.on_toggle.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let down = match event.keystroke.key.as_str() {
+                    "down" => true,
+                    "up" => false,
+                    _ => return,
+                };
+                let at = row_focus.iter().position(|h| h.is_focused(window));
+                match (at, down) {
+                    // Down on the pill opens the list, or goes into it.
+                    (None, true) if focus.is_focused(window) => {
+                        if !open {
+                            if let Some(toggle) = &toggle {
+                                toggle(window, cx);
+                            }
+                        } else if let Some(first) = row_focus.first() {
+                            first.focus(window, cx);
+                        }
+                    }
+                    (Some(ix), true) => {
+                        if let Some(next) = row_focus.get(ix + 1) {
+                            next.focus(window, cx);
+                        }
+                    }
+                    (Some(0), false) => focus.focus(window, cx),
+                    (Some(ix), false) => row_focus[ix - 1].focus(window, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }
+        };
         let panel = open.then(|| {
             let rows: Vec<_> =
                 self.tasks
                     .iter()
-                    .map(|task| {
+                    .zip(row_focus.iter())
+                    .map(|(task, row_focus)| {
                         let tone = task.state.tone();
                         let color = tone.color(cx);
                         let pause = self.on_pause.clone();
@@ -350,6 +406,7 @@ impl RenderOnce for BackgroundTasksPill {
                             .rounded(radius)
                             .cursor_pointer()
                             .press_tint(cx)
+                            .track_focus(row_focus)
                             .key_stop_inside(cx)
                             .role(Role::Button)
                             .aria_label(format!("{}, {}", task.label, task.note))
@@ -486,6 +543,7 @@ impl RenderOnce for BackgroundTasksPill {
                     cx.stop_propagation();
                 }
             })
+            .on_key_down(arrows)
             .child(pill)
             .children(panel)
             .refine_style(&self.style)

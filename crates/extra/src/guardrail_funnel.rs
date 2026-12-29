@@ -497,7 +497,8 @@ impl RenderOnce for GuardrailFunnel {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let line = ink.opacity(0.1);
-        let palette = isonomic_ui::component::look::data_palette(cx);
+        // Each check between the ends takes its own colour in turn.
+        let palette = look::vivid_palette(cx);
         let tones: Vec<Hsla> = stages
             .iter()
             .enumerate()
@@ -641,8 +642,8 @@ impl RenderOnce for GuardrailFunnel {
                                         half_through,
                                         top,
                                         bottom,
-                                        paper.blend(body.opacity(0.2 * fade)),
-                                        body.opacity(0.35 * fade),
+                                        paper.blend(body.opacity(0.1 * fade)),
+                                        body.opacity(0.18 * fade),
                                     );
                                     if changed > 0. {
                                         band(

@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime};
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, Size, StyledExt as _,
     ThemeStyled as _,
     avatar::Avatar,
     button::{Button, ButtonCustomVariant, ButtonVariants as _},
@@ -29,12 +29,14 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    AppContext as _, Context, Entity, EventEmitter, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, ScrollHandle, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Task, Window, div, prelude::FluentBuilder as _, px, relative,
+    AppContext as _, Context, Entity, EventEmitter, Focusable as _, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::resting_shadow;
+use crate::common::{FieldWellExt as _, resting_shadow};
+use isonomic_ui::assets::IconName as CatalogIcon;
 
 /// How often the relative times are refreshed.
 const REFRESH: Duration = Duration::from_secs(30);
@@ -297,6 +299,7 @@ impl Render for CommentThread {
         let line = theme.border;
         let chip = theme.muted;
         let well = fill.blend(look::ink::wash_strong(cx));
+        let reply_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let success = theme.success;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
@@ -367,7 +370,7 @@ impl Render for CommentThread {
                             .when(has_details, |this| this.press_tint(cx))
                             .when(is_focused, |this| this.focus_ring_style(window, cx))
                             .child(
-                                Icon::new(IconName::CircleCheck)
+                                Icon::new(CatalogIcon::CheckmarkFilled)
                                     .small()
                                     .flex_none()
                                     .text_color(success),
@@ -450,12 +453,12 @@ impl Render for CommentThread {
 
         v_flex()
             .w_full()
-            .max_w(px(420.))
+            .max_w(px(448.))
             .overflow_hidden()
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.5))
             .shadow(resting_shadow(cx))
             .child(
@@ -481,8 +484,9 @@ impl Render for CommentThread {
                         this.child(
                             Button::new("close")
                                 .ghost()
-                                .xsmall()
+                                .small()
                                 .icon(IconName::Close)
+                                .icon_size(Size::Medium)
                                 .accessibility_label("Close comment")
                                 .on_click(
                                     cx.listener(|_, _, _, cx| cx.emit(CommentThreadEvent::Close)),
@@ -515,7 +519,7 @@ impl Render for CommentThread {
                             .flex_1()
                             .min_w_0()
                             .rounded(radius)
-                            .press_tint(cx)
+                            .field_well(cx.theme().transparent, reply_focused, cx)
                             .cursor_text()
                             .child(Input::new(&self.input).appearance(false)),
                     )
@@ -529,7 +533,10 @@ impl Render for CommentThread {
                                     .solid(true)
                                     .foreground(quiet)
                                     .hover(well.blend(look::ink::wash_strong(cx)))
-                                    .active(well.blend(look::ink::wash_strong(cx))),
+                                    .active(
+                                        well.blend(look::ink::wash_strong(cx))
+                                            .blend(look::ink::wash_strong(cx)),
+                                    ),
                             )
                             .icon(IconName::ArrowUp)
                             .accessibility_label("Send reply")

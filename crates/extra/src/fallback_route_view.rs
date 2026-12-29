@@ -12,6 +12,8 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
@@ -19,13 +21,13 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, Bounds, BoxShadow, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    App, Bounds, BoxShadow, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, PathBuilder, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{pixel_mark, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, dashed_wire, pixel_mark, resting_shadow};
 
 /// What happened to one target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,14 +275,34 @@ fn paint_dots(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     }
 }
 
-/// Paint an S-shaped link from one point to another, level at both ends.
+/// Paint an S-shaped link from one point to another, level at both ends;
+/// dashed when the link has not been tried.
 fn paint_link(
     from: isonomic_ui::Point<Pixels>,
     to: isonomic_ui::Point<Pixels>,
     color: Hsla,
+    dashed: bool,
     window: &mut Window,
 ) {
     let mid = point((from.x + to.x) / 2., (from.y + to.y) / 2.);
+    if dashed {
+        let f = |p: isonomic_ui::Point<Pixels>| (f32::from(p.x), f32::from(p.y));
+        let (a, m, b) = (f(from), f(mid), f(to));
+        let quad = |p0: (f32, f32), c: (f32, f32), p1: (f32, f32), t: f32| {
+            let u = 1. - t;
+            (
+                u * u * p0.0 + 2. * u * t * c.0 + t * t * p1.0,
+                u * u * p0.1 + 2. * u * t * c.1 + t * t * p1.1,
+            )
+        };
+        let steps = 16;
+        let mut points: Vec<(f32, f32)> = (0..=steps)
+            .map(|i| quad(a, (m.0, a.1), m, i as f32 / steps as f32))
+            .collect();
+        points.extend((1..=steps).map(|i| quad(m, (m.0, b.1), b, i as f32 / steps as f32)));
+        dashed_wire(&points, 1.25, (3., 3.), color, window);
+        return;
+    }
     let mut path = PathBuilder::stroke(px(1.25));
     path.move_to(from);
     path.curve_to(mid, point(mid.x, from.y));
@@ -336,20 +358,21 @@ impl RenderOnce for FallbackRouteView {
         };
 
         // Colours of the links into and out of each card.
-        let link_in: Vec<Hsla> = statuses
+        let link_in: Vec<(Hsla, bool)> = statuses
             .iter()
             .map(|status| match status {
-                AttemptStatus::Failed => danger.opacity(0.38),
-                AttemptStatus::Trying => accent.opacity(0.30),
-                AttemptStatus::Answered => success.opacity(0.38),
-                _ => idle_link,
+                AttemptStatus::Failed => (danger.opacity(0.38), false),
+                AttemptStatus::Trying => (accent.opacity(0.30), false),
+                AttemptStatus::Answered => (success.opacity(0.38), false),
+                _ => (idle_link, true),
             })
             .collect();
-        let link_out: Vec<Hsla> = statuses
+        // Only an answer reaches the response; every other way out is dashed.
+        let link_out: Vec<(Hsla, bool)> = statuses
             .iter()
             .map(|status| match status {
-                AttemptStatus::Answered => success.opacity(0.38),
-                _ => idle_link,
+                AttemptStatus::Answered => (success.opacity(0.38), false),
+                _ => (idle_link, true),
             })
             .collect();
         // Where each card's middle sits, from the middle of the column.
@@ -361,9 +384,9 @@ impl RenderOnce for FallbackRouteView {
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, _, window, _| {
                 let from = point(bounds.left(), bounds.center().y);
-                for (ix, color) in link_in.iter().enumerate() {
+                for (ix, (color, dashed)) in link_in.iter().enumerate() {
                     let to = point(bounds.right(), card_mid(bounds, ix));
-                    paint_link(from, to, *color, window);
+                    paint_link(from, to, *color, *dashed, window);
                 }
             },
         )
@@ -374,9 +397,9 @@ impl RenderOnce for FallbackRouteView {
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, _, window, _| {
                 let to = point(bounds.right(), bounds.center().y);
-                for (ix, color) in link_out.iter().enumerate() {
+                for (ix, (color, dashed)) in link_out.iter().enumerate() {
                     let from = point(bounds.left(), card_mid(bounds, ix));
-                    paint_link(from, to, *color, window);
+                    paint_link(from, to, *color, *dashed, window);
                 }
             },
         )
@@ -390,7 +413,8 @@ impl RenderOnce for FallbackRouteView {
                         name: &'static str,
                         detail: SharedString,
                         mono_detail: bool,
-                        icon: CatalogIcon| {
+                        icon: CatalogIcon,
+                        icon_color: Hsla| {
             h_flex()
                 .debug_selector(move || selector.into())
                 .flex_none()
@@ -410,7 +434,7 @@ impl RenderOnce for FallbackRouteView {
                         .size(px(24.))
                         .rounded(corner_md)
                         .bg(wash)
-                        .text_color(subtle)
+                        .text_color(icon_color)
                         .child(Icon::new(icon).size(px(14.))),
                 )
                 .child(
@@ -442,6 +466,14 @@ impl RenderOnce for FallbackRouteView {
                 )
         };
 
+        // A pressed card opens a line under the flow with all it knows,
+        // which the card itself truncates; pressing it again or Escape closes
+        // it.
+        let picked_state = window.use_keyed_state((self.id.clone(), "picked"), cx, |_, _| {
+            Option::<usize>::None
+        });
+        let picked = picked_state.read(cx).filter(|ix| *ix < self.attempts.len());
+        let mut picked_line = None;
         let attempts: Vec<_> = self
             .attempts
             .iter()
@@ -456,6 +488,22 @@ impl RenderOnce for FallbackRouteView {
                     AttemptStatus::Skipped => (subtle, "Not reached"),
                 };
                 let words = attempt.note.clone().unwrap_or_else(|| words.into());
+                let is_picked = picked == Some(ix);
+                if is_picked {
+                    picked_line = Some(
+                        [
+                            Some(format!("{}. {}", ix + 1, attempt.name)),
+                            attempt.provider.as_ref().map(|p| p.to_string()),
+                            Some(words.to_string()),
+                            attempt.elapsed.map(elapsed_words),
+                            attempt.cost.as_ref().map(|c| format!("cost {c}")),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" \u{b7} "),
+                    );
+                }
                 let rests = matches!(
                     attempt.status,
                     AttemptStatus::Waiting | AttemptStatus::Skipped
@@ -541,8 +589,20 @@ impl RenderOnce for FallbackRouteView {
                     ))
                     .debug_selector(move || format!("fallback-card-{ix}"))
                     .track_focus(&focus)
-                    .role(Role::Group)
+                    .role(Role::Button)
                     .aria_label(label)
+                    .aria_expanded(is_picked)
+                    .pressable(true)
+                    .press_tint_on(card_bg, cx)
+                    .on_click({
+                        let picked_state = picked_state.clone();
+                        move |_, _, cx| {
+                            picked_state.update(cx, |picked, cx| {
+                                *picked = if *picked == Some(ix) { None } else { Some(ix) };
+                                cx.notify();
+                            })
+                        }
+                    })
                     .flex()
                     .items_start()
                     .gap(px(10.))
@@ -720,10 +780,24 @@ impl RenderOnce for FallbackRouteView {
             }))
             .children(retry);
 
+        let close_pick = picked_state;
         v_flex()
             .id(self.id.clone())
             .role(Role::Group)
             .aria_label(self.title.clone())
+            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape"
+                    && !event.keystroke.modifiers.modified()
+                    && picked.is_some()
+                {
+                    close_pick.update(cx, |picked, cx| {
+                        *picked = None;
+                        cx.notify();
+                    });
+                    cx.stop_propagation();
+                }
+            })
+            .escape_lets_go()
             .w_full()
             .max_w(px(2. * (END_W + LINK_W) + CARD_W + 32.))
             .gap(px(10.))
@@ -753,7 +827,8 @@ impl RenderOnce for FallbackRouteView {
                         "Request",
                         self.route.clone().unwrap_or_default(),
                         true,
-                        CatalogIcon::Split,
+                        CatalogIcon::Route,
+                        accent,
                     ))
                     .child(links_in)
                     .child(
@@ -771,7 +846,11 @@ impl RenderOnce for FallbackRouteView {
                         answer,
                         false,
                         CatalogIcon::Chat,
+                        subtle,
                     )),
+            )
+            .children(
+                picked_line.map(|line| div().px_1().text_caption().text_color(subtle).child(line)),
             )
             .refine_style(&self.style)
     }

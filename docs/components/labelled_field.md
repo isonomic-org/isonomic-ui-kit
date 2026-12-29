@@ -141,6 +141,9 @@ impl Render for HelperForm {
 ## Motion
 
 - The error swaps in for the hint at once; the lines below do not move
+- Under the pointer the field's edge firms and its fill takes a light tint;
+  while it is pressed both step up once more. A field with an error keeps
+  its own fill
 
 ## Responsive behavior
 

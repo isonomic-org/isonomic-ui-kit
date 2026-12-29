@@ -624,6 +624,7 @@ impl Render for PromptTemplateLibrary {
                         .child(template.title.clone()),
                 )
                 .children(tag(template))
+                .text_body_large()
         });
 
         let list = v_flex()
@@ -640,10 +641,15 @@ impl Render for PromptTemplateLibrary {
                     .gap_1p5()
                     .px_1()
                     .pb_1()
-                    .child(div().font_medium().child(self.title.clone()))
                     .child(
                         div()
-                            .text_caption()
+                            .text_body_large()
+                            .font_medium()
+                            .child(self.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_body()
                             .text_color(quiet)
                             .child(self.templates.len().to_string()),
                     ),
@@ -653,6 +659,7 @@ impl Render for PromptTemplateLibrary {
                     .id("prompt-search")
                     .gap_1()
                     .px_2()
+                    .py_0p5()
                     .mb_1()
                     .rounded(radius)
                     .border_1()
@@ -708,7 +715,8 @@ impl Render for PromptTemplateLibrary {
                 .flex_wrap()
                 .items_center()
                 .gap_y_1()
-                .line_height(relative(1.6))
+                .text_body_large()
+                .line_height(relative(1.8))
                 .children(pieces.iter().enumerate().flat_map(|(ix, piece)| {
                     let parts: Vec<isonomic_ui::AnyElement> = match piece {
                         Piece::Text(text) => words(text)
@@ -841,7 +849,7 @@ impl Render for PromptTemplateLibrary {
                             })))
                             .child(
                                 div()
-                                    .text_caption()
+                                    .text_body()
                                     .text_color(quiet)
                                     .child(format!("{filled} of {total} filled")),
                             )
@@ -901,7 +909,7 @@ impl Render for PromptTemplateLibrary {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .overflow_hidden()
             .shadow(resting_shadow(cx))
             .child(
@@ -915,20 +923,13 @@ impl Render for PromptTemplateLibrary {
                 h_flex()
                     .gap_2()
                     .px_3()
-                    .py_2()
+                    .py_2p5()
                     .border_t_1()
                     .border_color(line)
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_caption()
-                            .text_color(quiet)
-                            .child(estimate),
-                    )
+                    .child(div().flex_1().text_body().text_color(quiet).child(estimate))
                     .child(
                         Button::new("prompt-copy")
                             .outline()
-                            .small()
                             .icon(if self.copied {
                                 IconName::Check
                             } else {
@@ -940,7 +941,6 @@ impl Render for PromptTemplateLibrary {
                     .child(
                         Button::new("prompt-use")
                             .primary()
-                            .small()
                             .accessibility_label(self.use_label.clone())
                             .child(
                                 h_flex()

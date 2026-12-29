@@ -255,7 +255,7 @@ const TOOL_BUTTON: f32 = 28.;
 /// up from a button's own label, to sit with the field's larger text.
 fn comfortable_label(button: Button, text: SharedString, comfortable: bool) -> Button {
     if comfortable {
-        button.child(div().text_body_large().child(text))
+        button.child(div().text_lead().child(text))
     } else {
         button.label(text)
     }

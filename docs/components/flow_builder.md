@@ -199,6 +199,7 @@ walks them.
 | `Alt` + `Up` / `Down` | Move the selected step up or down in its lane. |
 | `Delete` or `Backspace` | Remove the selected step. |
 | `Enter` | Start a test run. |
+| `Escape` | Let go of the selected step; with none selected, let go of focus. |
 
 ## Accessibility
 

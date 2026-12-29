@@ -10,7 +10,7 @@ steps:
     shot: hover-part
   - name: the files part opens on click
     check: C4
-    click: {contains: "Attached files", role: "button"}
+    click: {contains: "Files,", role: "button"}
   - name: opened files
     check: C4
     expect: [{present: {contains: "Remove march-statement"}}]

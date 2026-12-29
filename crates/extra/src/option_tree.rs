@@ -17,10 +17,8 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
-    StyledExt as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, look, v_flex,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
     AnyElement, App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
@@ -196,8 +194,8 @@ impl OptionTree {
         self
     }
 
-    /// Run when the person asks for the next decision (`true`) or the one
-    /// before.
+    /// Run when the person asks for the next decision (`true`, the Right
+    /// arrow) or the one before (`false`, the Left arrow).
     pub fn on_step(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_step = Some(Rc::new(handler));
         self
@@ -330,18 +328,18 @@ fn node(
         .flex_1()
         .min_w_0()
         .gap_0p5()
-        .child(div().text_label().child(branch.label.clone()))
+        .child(div().text_body_large().child(branch.label.clone()))
         .when(top && branch.recommended, |this| {
             this.child(
                 div()
-                    .text_caption()
+                    .text_body()
                     .text_color(paint.accent)
                     .child("Agent\u{2019}s pick"),
             )
         })
         .child(
             div()
-                .text_caption()
+                .text_body()
                 .text_color(paint.quiet)
                 .child(branch.detail.clone()),
         )
@@ -352,7 +350,7 @@ fn node(
                     .px_1p5()
                     .rounded(corner::sm(cx))
                     .bg(color.opacity(0.13))
-                    .text_caption()
+                    .text_body()
                     .text_color(color)
                     .child(note),
             )
@@ -463,7 +461,7 @@ fn node(
                                 .border_1()
                                 .border_color(look::ink::hairline(cx))
                                 .bg(paint.fill)
-                                .text_caption()
+                                .text_body()
                                 .text_color(paint.quiet)
                                 .child(question),
                         ),
@@ -564,7 +562,7 @@ impl RenderOnce for OptionTree {
                 )
                 .child(
                     div()
-                        .text_label()
+                        .text_body_large()
                         .text_color(paint.quiet)
                         .child("Other\u{2026}"),
                 );
@@ -594,11 +592,11 @@ impl RenderOnce for OptionTree {
                     .child(
                         v_flex()
                             .min_w_0()
-                            .child(div().truncate().text_label_small().child(name))
+                            .child(div().truncate().text_label().child(name))
                             .children(model.map(|model| {
                                 div()
                                     .truncate()
-                                    .text_caption()
+                                    .text_body()
                                     .text_color(paint.quiet)
                                     .child(model)
                             })),
@@ -608,44 +606,37 @@ impl RenderOnce for OptionTree {
             .children(
                 self.detail
                     .clone()
-                    .map(|detail| div().text_caption().text_color(paint.quiet).child(detail)),
-            )
+                    .map(|detail| div().text_body().text_color(paint.quiet).child(detail)),
+            );
+        // The flag sits over the card, not in it.
+        let source = div()
+            .relative()
+            .flex_none()
+            .child(source)
             .when(flagged > 0, |this| {
                 this.child(
-                    div().flex().child(
-                        div()
-                            .px_1p5()
-                            .rounded(corner::sm(cx))
-                            .bg(paint.danger.opacity(0.12))
-                            .text_caption()
-                            .text_color(paint.danger)
-                            .child(match flagged {
-                                1 => "High risk on 1 way".to_string(),
-                                n => format!("High risk on {n} ways"),
-                            }),
-                    ),
+                    div()
+                        .absolute()
+                        .top(px(-28.))
+                        .left_0()
+                        .px_1p5()
+                        .rounded(corner::sm(cx))
+                        .bg(paint.danger.opacity(0.12))
+                        .text_body()
+                        .text_color(paint.danger)
+                        .child(match flagged {
+                            1 => "High risk on 1 way".to_string(),
+                            n => format!("High risk on {n} ways"),
+                        }),
                 )
             });
 
         let pager = self.place.map(|(at, of)| {
-            let step = |id: &'static str, icon: IconName, label: &'static str, next: bool| {
-                let handler = self.on_step.clone();
-                Button::new((self.id.clone(), id))
-                    .ghost()
-                    .xsmall()
-                    .icon(icon)
-                    .accessibility_label(label)
-                    .disabled(handler.is_none() || if next { at >= of } else { at <= 1 })
-                    .on_click(move |_, window, cx| {
-                        if let Some(handler) = &handler {
-                            handler(next, window, cx);
-                        }
-                    })
-            };
             h_flex()
                 .flex_none()
                 .gap_1()
-                .text_caption()
+                .pr_2()
+                .text_body()
                 .text_color(paint.quiet)
                 .children((1..=of.min(8)).map(|n| {
                     div()
@@ -658,13 +649,6 @@ impl RenderOnce for OptionTree {
                         })
                 }))
                 .child(div().px_1().child(format!("{at} of {of}")))
-                .child(step(
-                    "before",
-                    IconName::ChevronLeft,
-                    "Previous decision",
-                    false,
-                ))
-                .child(step("after", IconName::ChevronRight, "Next decision", true))
         });
 
         let keys = {
@@ -726,12 +710,12 @@ impl RenderOnce for OptionTree {
                             .small()
                             .text_color(paint.accent),
                     )
-                    .child(div().text_label().child(if self.place.is_some() {
+                    .child(div().text_title().child(if self.place.is_some() {
                         "Decisions"
                     } else {
                         "Decision"
                     }))
-                    .child(div().flex_1().text_caption().text_color(paint.quiet).child(
+                    .child(div().flex_1().text_body().text_color(paint.quiet).child(
                         match self.place {
                             Some((_, of)) => format!("{of} waiting for you"),
                             None => format!("{count} options"),
@@ -750,7 +734,8 @@ impl RenderOnce for OptionTree {
                         h_flex()
                             .items_start()
                             .px_4()
-                            .pt_5()
+                            .when(flagged > 0, |this| this.pt_10())
+                            .when(flagged == 0, |this| this.pt_5())
                             .pb_2()
                             .child(source)
                             .child(fan(options, &paint, false)),
@@ -761,7 +746,7 @@ impl RenderOnce for OptionTree {
                     .gap_1p5()
                     .px_4()
                     .pb_3()
-                    .text_caption()
+                    .text_body()
                     .text_color(paint.quiet)
                     .child("Pick a branch")
                     .child(key_cap("1", cx))

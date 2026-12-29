@@ -673,28 +673,28 @@ impl RenderOnce for ReasoningSummary {
                         .child(
                             div()
                                 .flex_none()
-                                .size(px(14.))
+                                .size(px(18.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .rounded(corner::sm(cx))
                                 .bg(color.opacity(0.16))
                                 .text_color(color)
-                                .children(icon.map(|i| Icon::new(i).size(px(10.)))),
+                                .children(icon.map(|i| Icon::new(i).size(px(12.)))),
                         )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_label()
+                                .text_body_large()
                                 .text_color(ink)
                                 .child(label),
                         )
                         .child(
                             div()
                                 .flex_none()
-                                .text_label()
+                                .text_body_large()
                                 .text_color(quiet)
                                 .child(format_ms(*t)),
                         )
@@ -840,7 +840,7 @@ impl RenderOnce for ReasoningSummary {
                                 .flex_shrink(0.3)
                                 .min_w_0()
                                 .truncate()
-                                .text_label()
+                                .text_body_large()
                                 .font_medium()
                                 .text_color(ink)
                                 .child(model.name.clone()),
@@ -866,14 +866,14 @@ impl RenderOnce for ReasoningSummary {
                                 .min_w_0()
                                 .truncate()
                                 .text_right()
-                                .text_label()
+                                .text_body_large()
                                 .text_color(quiet)
                                 .children(model.role.clone()),
                         )
                         .child(
                             div()
                                 .flex_none()
-                                .text_label()
+                                .text_body_large()
                                 .font_medium()
                                 .text_color(ink)
                                 .child(format_ms(model_time[m])),
@@ -920,7 +920,7 @@ impl RenderOnce for ReasoningSummary {
                 .aria_label(label)
                 .aria_expanded(is_open)
                 .on_click(toggle(what))
-                .text_body()
+                .text_body_large()
                 .text_color(quiet)
                 .child(content)
         };
@@ -1008,7 +1008,13 @@ impl RenderOnce for ReasoningSummary {
                     .p_2p5()
                     .rounded(corner::container(cx))
                     .bg(ink.opacity(0.04))
-                    .child(div().text_label().text_color(ink).child(model.name.clone()))
+                    .child(
+                        div()
+                            .text_body_large()
+                            .font_medium()
+                            .text_color(ink)
+                            .child(model.name.clone()),
+                    )
                     .child(
                         div()
                             .text_caption()
@@ -1124,7 +1130,7 @@ impl RenderOnce for ReasoningSummary {
                 "steps"
             }
         );
-        let title = div().text_label().text_color(ink).child(headline);
+        let title = div().text_body_large().text_color(ink).child(headline);
         let title = if self.running && !still {
             title
                 .with_animation(
@@ -1182,7 +1188,7 @@ impl RenderOnce for ReasoningSummary {
                                     } else {
                                         done_words.into()
                                     })
-                                    .text_label()
+                                    .text_body_large()
                                     .font_medium()
                                     .text_color(ink)
                                     .child(format_ms(total)),

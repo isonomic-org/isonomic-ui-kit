@@ -193,6 +193,7 @@ impl Render for ShippingCopy {
 | `Y` / `A` / `Enter` | Accepts the current change and moves on; on a focused button, `Enter` presses that button |
 | `N` / `R` / `Backspace` | Rejects the current change and moves on |
 | `U` | Reopens the current change |
+| `Escape` | Puts the floating choice away until you move or decide; with it away, lets go of focus |
 
 ## Accessibility
 

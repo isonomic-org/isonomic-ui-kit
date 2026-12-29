@@ -16,6 +16,7 @@ use isonomic_ui_extra::agent_hierarchy_cards::{AgentHierarchyCards, AgentNode, A
 pub struct AgentHierarchyCardsStory {
     folded: Vec<SharedString>,
     selected: Option<SharedString>,
+    menu_open: bool,
 }
 
 fn team() -> AgentNode {
@@ -72,6 +73,7 @@ impl AgentHierarchyCardsStory {
         cx.new(|_| Self {
             folded: Vec::new(),
             selected: None,
+            menu_open: false,
         })
     }
 }
@@ -94,6 +96,7 @@ impl Render for AgentHierarchyCardsStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let select = cx.entity();
         let toggle = cx.entity();
+        let menu = cx.entity();
         let team = team();
         let detail = self
             .selected
@@ -101,12 +104,23 @@ impl Render for AgentHierarchyCardsStory {
             .and_then(|id| team.find(id))
             .map(|node| format!("Selected: {}, {}", node.name, node.role))
             .unwrap_or_else(|| "Click a card to select it.".into());
+        let detail = if self.menu_open {
+            "Other tasks: Pay the suppliers, Chase late invoices".to_string()
+        } else {
+            detail
+        };
         v_flex()
             .w_full()
             .gap_3()
             .child(
                 AgentHierarchyCards::new("close-team", team)
                     .title("Close the March books")
+                    .on_title_click(move |_, cx| {
+                        menu.update(cx, |this, cx| {
+                            this.menu_open = !this.menu_open;
+                            cx.notify();
+                        })
+                    })
                     .folded(self.folded.clone())
                     .selected(self.selected.clone())
                     .on_select(move |id, _, cx| {

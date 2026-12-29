@@ -17,7 +17,8 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, ThemeStyled as _, h_flex, look, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex, look,
+    v_flex,
 };
 use isonomic_ui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
@@ -411,7 +412,7 @@ impl Render for VerificationCodeField {
         v_flex()
             .id("code-card")
             .w_full()
-            .max_w(px(430.))
+            .max_w(px(400.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
@@ -443,16 +444,16 @@ impl Render for VerificationCodeField {
                                             .text_color(look::ink::icon(cx)),
                                     ),
                             )
-                            .child(div().text_heading_small().child(heading))
+                            .child(div().text_title().child(heading))
                             .children(self.sent_to.clone().map(|address| {
                                 h_flex()
                                     .flex_wrap()
                                     .justify_center()
                                     .gap_1()
-                                    .text_body()
+                                    .text_body_large()
                                     .text_color(quiet)
                                     .child("We sent a code to")
-                                    .child(div().text_label().text_color(ink).child(address))
+                                    .child(div().font_medium().text_color(ink).child(address))
                             })),
                     )
                     .child(field),
@@ -465,7 +466,7 @@ impl Render for VerificationCodeField {
                     .py_2p5()
                     .border_t_1()
                     .border_color(look::ink::hairline(cx))
-                    .text_caption()
+                    .text_body()
                     .text_color(quiet)
                     .child(footer)
             }))

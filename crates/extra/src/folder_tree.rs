@@ -12,13 +12,14 @@
 //! Enter opens a file. Clicking a folder's chevron opens or closes it, and
 //! clicking a row picks it. The tree reports what's picked and opened.
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use std::collections::HashSet;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, look, press_fills,
-    v_flex,
+    ActiveTheme as _, Icon, IconName, IconNamed as _, Sizable as _, StyledExt as _, h_flex, look,
+    press_fills, v_flex,
 };
 use isonomic_ui::{
     App, Context, ElementId, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
@@ -392,7 +393,18 @@ impl Render for FolderTree {
                         }
                     }),
                 )
-                .child(div().flex_none().w(px(16. * row.depth as f32)))
+                // A guide line under each open folder this row sits in.
+                .children((0..row.depth).map(|_| {
+                    div().flex_none().relative().w(px(16.)).h_full().child(
+                        div()
+                            .absolute()
+                            .top(px(-1.))
+                            .bottom_0()
+                            .left(px(7.5))
+                            .w(px(1.))
+                            .bg(hairline),
+                    )
+                }))
                 .child(
                     div()
                         .id(ElementId::Name(format!("tree-chevron-{}", row.id).into()))
@@ -426,15 +438,16 @@ impl Render for FolderTree {
                         .gap_2()
                         .when(archived, |this| this.opacity(0.45))
                         .child(
-                            Icon::new(match (row.folder, open) {
-                                (true, true) => IconName::FolderOpen,
-                                (true, false) => IconName::Folder,
-                                _ if lettered => IconName::FileText,
-                                _ => IconName::File,
-                            })
-                            .with_size(px(16.))
-                            .flex_none()
-                            .text_color(quiet),
+                            Icon::default()
+                                .path(match (row.folder, open) {
+                                    (true, true) => CatalogIcon::FolderOpened.path(),
+                                    (true, false) => IconName::Folder.path(),
+                                    _ if lettered => IconName::FileText.path(),
+                                    _ => IconName::File.path(),
+                                })
+                                .with_size(px(16.))
+                                .flex_none()
+                                .text_color(quiet),
                         )
                         .child(div().flex_1().min_w_0().truncate().child(if archived {
                             format!("{label} \u{00b7} archived").into()

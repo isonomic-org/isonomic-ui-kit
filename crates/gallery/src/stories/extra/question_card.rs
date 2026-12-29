@@ -4,13 +4,12 @@
 //! Gallery story for the question card.
 
 use crate::Story;
-use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, button::Button, h_flex, v_flex,
-};
+use isonomic_ui::component::{ActiveTheme as _, button::Button, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Subscription, Window, div, px,
 };
+use isonomic_ui_extra::common::pixel_mark;
 use isonomic_ui_extra::prompt_composer::{ComposerChoice, PromptComposer};
 
 use super::prompt_composer::ApprovalChip;
@@ -203,7 +202,14 @@ impl Render for QuestionCardStory {
                             .gap_2()
                             .text_sm()
                             .text_color(cx.theme().muted_foreground)
-                            .child(Icon::new(IconName::LayoutDashboard).small())
+                            .child(pixel_mark(
+                                "waiting-mark".into(),
+                                "Tasks",
+                                cx.theme().magenta,
+                                false,
+                                true,
+                                4.,
+                            ))
                             .child("Three tasks wait on you, everything else keeps running."),
                     )
                     .child(self.card.clone())

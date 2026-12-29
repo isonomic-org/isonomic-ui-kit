@@ -625,6 +625,7 @@ impl Render for QuestionCard {
         let chip = isonomic_ui::component::look::ink::wash_strong(cx);
         let subtle = isonomic_ui::component::look::ink::subtle(cx);
         let warning = theme.warning;
+        let caution = crate::common::caution_badge(cx);
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
         let accent = theme.info;
@@ -914,8 +915,8 @@ impl Render for QuestionCard {
                             .flex_none()
                             .px_1p5()
                             .rounded(corner_sm)
-                            .bg(warning.opacity(0.16))
-                            .text_color(warning)
+                            .bg(caution.0)
+                            .text_color(caution.1)
                             .text_badge()
                             .line_height(px(18.))
                             .child("Your call"),

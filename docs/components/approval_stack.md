@@ -159,6 +159,22 @@ fn settled_elsewhere(waiting: Vec<PendingRequest>, settled: usize) -> impl IntoE
 | `queue` | `bool` | `false` | Shows the requests as a triage queue instead of a deck. |
 | `on_grant` | `Fn(&[SharedString], GrantScope, &mut Window, &mut App)` | none | Called with the granted ids and the scope. |
 | `on_reject_many` | `Fn(&[SharedString], &mut Window, &mut App)` | none | Called with the ids rejected together in the queue. |
+| `goal` | `impl Into<SharedString>` | none | What the run is for, in the header. |
+| `run_status` | `impl Into<SharedString>` | none | How the run stands, under the header. |
+| `history` | `Vec<DecidedRequest>` | empty | Decided requests, newest first, listed under the deck in place of the undo line. |
+
+### Decided rows
+
+With a `history`, each decided request is a row naming the action, who asked
+and what was decided. Clicking a row, or Enter or Space on it, opens it to say
+who asked and when; clicking it again closes it. Only one row is open at a
+time, and a new decision or an undo closes it. The newest row keeps its Undo
+button beside it whether it is open or not.
+
+### DecidedRequest
+
+`DecidedRequest::new(action, from, decision, when)`: what it did, who asked,
+the `StackDecision` and when, as written.
 
 ### PendingRequest
 
@@ -181,6 +197,7 @@ fn settled_elsewhere(waiting: Vec<PendingRequest>, settled: usize) -> impl IntoE
 | `R` | Rejects the front card. |
 | `E` | Asks to edit the front card. |
 | `U` | Undoes the last decision. |
+| `Escape` | Closes the full context or an open decided row; with nothing open, lets go of the stack. |
 | `Up` / `Down` | In the queue: moves between rows. |
 | `Space` | In the queue: picks or unpicks the row. |
 | `F` | In the queue: steps the risk filter. |

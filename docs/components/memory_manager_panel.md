@@ -227,10 +227,14 @@ fn apply_scope_events(items: &mut Vec<MemoryItem>, event: &MemoryEvent) {
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Search, the scope tabs, then each item's Edit, Pause and Forget, and Undo when it shows |
-| Left or Right | Moves between scope tabs |
+| `Tab` | The Use memory switch, the scope tabs, Search, then each item's Edit, Pause and Forget, New memory, and Undo when it shows |
+| Left or Right | Moves between scope tabs; `Home` and `End` go to the first and last |
+| `Down` | From the scope tabs, moves to the first item's Edit |
 | `Enter` | Saves an edit; with Shift it starts a new line |
-| `Escape` | Cancels the edit; leaving the edit box cancels it too. Closes the field for a new memory |
+| `Escape` | Cancels the edit; leaving the edit box cancels it too. Closes the field for a new memory. On the scope tabs it goes back to All; otherwise it lets go of focus |
+
+An item scrolled out of sight scrolls into view when one of its actions
+takes keyboard focus.
 
 ## Accessibility
 

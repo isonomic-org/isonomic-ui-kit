@@ -15,6 +15,7 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
@@ -221,7 +222,7 @@ impl RenderOnce for ScoreRating {
         let unlit = theme.muted_foreground.opacity(0.22);
         let quiet = theme.muted_foreground;
         let score = snap_score(self.score, self.max, self.half_steps);
-        let size = if self.large { px(24.) } else { px(16.) };
+        let size = if self.large { px(20.) } else { px(14.) };
         let interactive = self.on_change.is_some();
         let shown = pointed.unwrap_or(score);
 
@@ -273,7 +274,7 @@ impl RenderOnce for ScoreRating {
                 .size(size)
                 .flex_none()
                 .child(
-                    Icon::new(IconName::StarFill)
+                    Icon::new(AssetIcon::StarRounded)
                         .with_size(size)
                         .text_color(unlit),
                 )
@@ -291,7 +292,7 @@ impl RenderOnce for ScoreRating {
                             })
                             .overflow_hidden()
                             .child(
-                                Icon::new(IconName::StarFill)
+                                Icon::new(AssetIcon::StarRounded)
                                     .with_size(size)
                                     .text_color(lit),
                             ),
@@ -312,7 +313,7 @@ impl RenderOnce for ScoreRating {
         h_flex()
             .id(self.id.clone())
             .when(self.large, |this| this.gap(px(6.)))
-            .when(!self.large, |this| this.gap_0p5())
+            .when(!self.large, |this| this.gap(px(1.)))
             .role(if interactive {
                 Role::Slider
             } else {

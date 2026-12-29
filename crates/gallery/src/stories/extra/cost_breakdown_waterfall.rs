@@ -101,6 +101,7 @@ impl Render for CostBreakdownWaterfallStory {
         let select = cx.entity();
         let toggle = cx.entity();
         let measure = cx.entity();
+        let clear = cx.entity();
         CostBreakdownWaterfall::new("march-cost", run())
             .title("March close")
             .subtitle("Bookkeeping agent, started 09:12")
@@ -110,6 +111,12 @@ impl Render for CostBreakdownWaterfallStory {
             .on_select(move |id, _, cx| {
                 select.update(cx, |this, cx| {
                     this.selected = Some(id.clone());
+                    cx.notify();
+                })
+            })
+            .on_clear_selection(move |_, cx| {
+                clear.update(cx, |this, cx| {
+                    this.selected = None;
                     cx.notify();
                 })
             })

@@ -188,14 +188,8 @@ impl ClientContext {
                 let (hover, on_hover) = look::tracked_hover(key.clone(), true, window, cx);
                 let picked = self.picked.as_ref() == Some(&figure.id);
                 let dim = self.picked.is_some() && !picked;
-                let good = (figure.change >= 0.) == figure.up_is_good;
-                let line = if figure.change.abs() < 0.05 {
-                    look::ink::faint_mark(cx)
-                } else if good {
-                    theme.info
-                } else {
-                    theme.danger
-                };
+                // Every trend draws in the same blue.
+                let line = theme.info;
                 let points = figure.points.clone();
                 let fill = Self::card_fill(cx);
                 let spark = canvas(
@@ -223,7 +217,7 @@ impl ClientContext {
                 let focused = ix == cursor
                     && self.fig_focus.is_focused(window)
                     && window.last_input_was_keyboard();
-                let (_, held) = isonomic_ui::component::press_fills(fill, cx);
+                let (lit, held) = isonomic_ui::component::press_fills(fill, cx);
                 v_flex()
                     .id(key)
                     .test_support()
@@ -250,6 +244,7 @@ impl ClientContext {
                     ))
                     .opacity(if dim { 0.5 + 0.3 * hover } else { 1. })
                     .cursor_pointer()
+                    .hover(move |s| s.bg(lit))
                     .active(move |s| s.bg(held))
                     .on_hover(on_hover)
                     .on_click(cx.listener(move |this, _, window, cx| {

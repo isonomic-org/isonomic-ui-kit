@@ -24,7 +24,7 @@ use isonomic_ui::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{InputEvent, Textarea, TextareaState},
-    v_flex,
+    look, v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
@@ -418,7 +418,7 @@ impl Render for RunControlComposer {
                             .pl(px(24.))
                             .pt_6()
                             .gap_1p5()
-                            .text_caption()
+                            .text_body()
                             .text_color(quiet)
                             .child(
                                 div()
@@ -445,7 +445,7 @@ impl Render for RunControlComposer {
                         .when(ix > 0, |this| this.border_t_1().border_color(line))
                         .child(Icon::new(IconName::Menu).xsmall().text_color(quiet))
                         .child(div().flex_1().min_w_0().truncate().child(text.clone()))
-                        .child(div().text_caption().text_color(quiet).child(if ix == 0 {
+                        .child(div().text_body().text_color(quiet).child(if ix == 0 {
                             "Next"
                         } else {
                             "Later"
@@ -637,13 +637,14 @@ impl Render for RunControlComposer {
             .mb_1()
             .rounded(radius_lg)
             .border_1()
-            .border_color(line)
+            .border_color(look::ink::hairline(cx))
             .bg(fill)
             .when(queue.is_none(), |this| this.mt_1())
             .child(
                 div().px_3().pt_2p5().child(
                     Textarea::new(&self.field)
                         .appearance(false)
+                        .text_body_large()
                         .aria_label("Message for the run"),
                 ),
             )
@@ -665,11 +666,9 @@ impl Render for RunControlComposer {
             .w_full()
             .max_w(px(560.))
             .rounded(radius_lg)
-            .border_1()
-            .border_color(line)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .shadow(resting_shadow(cx))
             .on_key_down(
                 cx.listener(move |this, event: &isonomic_ui::KeyDownEvent, _, cx| {

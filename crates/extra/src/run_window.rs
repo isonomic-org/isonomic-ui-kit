@@ -22,7 +22,7 @@ use isonomic_ui::{
     linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{panel, shell, shell_header};
+use crate::common::{panel, raised_icon_tile, shell, shell_header_with_tile};
 
 type ChangeHandler = Rc<dyn Fn(u32, u32, &mut Window, &mut App)>;
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -432,7 +432,8 @@ impl RenderOnce for RunWindow {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_label()
+                                    .text_body_large()
+                                    .font_medium()
                                     .text_color(on_window)
                                     .child(name),
                             )
@@ -645,7 +646,7 @@ impl RenderOnce for RunWindow {
         let times = div()
             .relative()
             .h(px(24.))
-            .text_caption()
+            .text_body()
             .text_color(quiet)
             .when(!near(low, start), |this| {
                 this.child(div().absolute().left_0().child(clock(low)))
@@ -668,8 +669,8 @@ impl RenderOnce for RunWindow {
                     div()
                         .absolute()
                         .left(isonomic_ui::relative(fraction))
-                        .ml(px(lean * 36.))
-                        .w(px(if text.len() > 5 { 76. } else { 36. }))
+                        .ml(px(lean * 40.))
+                        .w(px(if text.len() > 5 { 84. } else { 40. }))
                         .text_color(ink)
                         .child(text)
                 };
@@ -688,7 +689,7 @@ impl RenderOnce for RunWindow {
         let footer = h_flex()
             .justify_between()
             .gap_3()
-            .text_caption()
+            .text_body()
             .text_color(quiet)
             .child(
                 h_flex()
@@ -708,9 +709,12 @@ impl RenderOnce for RunWindow {
 
         shell(cx)
             .id(self.id.clone())
-            .max_w(px(500.))
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::Calendar).text_color(to)),
+            .max_w(px(520.))
+            .child(shell_header_with_tile(
+                Some(raised_icon_tile(
+                    Icon::new(CatalogIcon::Calendar).text_color(to),
+                    cx,
+                )),
                 self.title.clone(),
                 None,
                 action,

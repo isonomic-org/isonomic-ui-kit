@@ -168,6 +168,17 @@ the order they appear, and `tokens_words` writes a count short, such as
 
 [`ContextTreemap`]: https://github.com/isonomic-org/isonomic-ui-kit/blob/main/crates/extra/src/context_treemap.rs
 
+## Keyboard interactions
+
+| Key | Action |
+| --- | --- |
+| `Tab` | Moves through the agent picker, the boxes, free space and the view switch |
+| `Enter` / `Space` | Selects the focused box |
+| `Down` / `Right` | On a box: moves to the next box and selects it |
+| `Up` / `Left` | On a box: moves to the box before and selects it |
+| `Home` / `End` | On a box: moves to the first or the last box and selects it |
+| `Escape` | On a box: clears the selection, through `on_select(None)`; with nothing selected, lets go of focus |
+
 ## Accessibility
 
 - Every box is a button named after its label and token count, and says

@@ -17,7 +17,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
-    div, prelude::FluentBuilder as _, px, relative,
+    div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::resting_shadow;
@@ -183,6 +183,8 @@ impl RenderOnce for TipsGrid {
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let line = theme.border;
+        // Tiles sit on a fainter edge than the panel's rules.
+        let tile_line = isonomic_ui::component::look::ink::hairline(cx);
         let success = theme.success;
         let radius = theme.radius;
         let radius_lg = theme.radius_lg;
@@ -233,12 +235,12 @@ impl RenderOnce for TipsGrid {
             };
 
             v_flex()
-                .gap_1()
+                .gap_0p5()
                 .p_3()
                 .min_w_0()
                 .rounded(radius)
                 .border_1()
-                .border_color(line)
+                .border_color(tile_line)
                 .child(div().font_medium().child(tip.title))
                 .child(div().flex_1().text_color(quiet).children(tip.description))
                 .child(h_flex().mt_3().child(action))
@@ -253,7 +255,6 @@ impl RenderOnce for TipsGrid {
             .bg(fill)
             .text_color(ink)
             .text_body_large()
-            .line_height(relative(1.45))
             .shadow(resting_shadow(cx))
             .child(
                 h_flex()
@@ -264,14 +265,7 @@ impl RenderOnce for TipsGrid {
                     .px_4()
                     .border_b_1()
                     .border_color(line)
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(17.))
-                            .font_medium()
-                            .child(self.title),
-                    )
+                    .child(div().min_w_0().truncate().text_title().child(self.title))
                     .child(
                         div()
                             .flex_none()
@@ -286,13 +280,7 @@ impl RenderOnce for TipsGrid {
                     .p_3()
                     .max_h(self.max_height)
                     .overflow_y_scroll()
-                    .child(
-                        div()
-                            .grid()
-                            .grid_cols(self.columns)
-                            .gap_2p5()
-                            .children(cells),
-                    ),
+                    .child(div().grid().grid_cols(self.columns).gap_2().children(cells)),
             )
             .when_some(self.on_close, |this, on_close| {
                 this.child(

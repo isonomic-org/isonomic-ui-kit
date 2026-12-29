@@ -13,7 +13,7 @@ impl Repeats {
 }
 
 impl Render for BillingPhaseEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(phase) = self.phases.get(self.shown).cloned() else {
             return div().id("billing-phase-editor").into_any_element();
         };
@@ -181,10 +181,24 @@ impl Render for BillingPhaseEditor {
                     .gap_1p5()
                     .child(field_label("Start date"))
                     .children(self.input(&Field::Start(pid.clone())).map(|input| {
-                        input
-                            .accessibility_label("Start date")
-                            .h(px(36.))
-                            .suffix(Icon::new(Glyph::Calendar).small().text_color(quiet))
+                        let start = Field::Start(pid.clone());
+                        // The box's own fill is laid on the well around it, so
+                        // the well's tint shows through.
+                        div()
+                            .id(ElementId::Name(format!("start-{pid}").into()))
+                            .rounded(cx.theme().radius)
+                            .field_well(
+                                cx.theme().background,
+                                self.has_caret(&start, window, cx),
+                                cx,
+                            )
+                            .child(
+                                input
+                                    .bg(cx.theme().transparent)
+                                    .accessibility_label("Start date")
+                                    .h(px(36.))
+                                    .suffix(Icon::new(Glyph::Calendar).small().text_color(quiet)),
+                            )
                     })),
             )
             .child(
@@ -213,7 +227,10 @@ impl Render for BillingPhaseEditor {
         let rows: Vec<_> = phase
             .items
             .iter()
-            .map(|item| self.product_row(&phase, item, cx).into_any_element())
+            .map(|item| {
+                self.product_row(&phase, item, window, cx)
+                    .into_any_element()
+            })
             .collect();
         let empty = phase.items.is_empty().then(|| {
             div()
@@ -390,8 +407,6 @@ impl Render for BillingPhaseEditor {
             .w_full()
             .max_w(px(600.))
             .rounded(radius)
-            .border_1()
-            .border_color(line)
             .bg(fill)
             .shadow(resting_shadow(cx))
             .text_body()
@@ -406,6 +421,7 @@ impl Render for BillingPhaseEditor {
                     }
                 }),
             )
+            .escape_lets_go()
             .child(header)
             .child(fields)
             .child(table_head)

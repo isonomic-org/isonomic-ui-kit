@@ -51,12 +51,13 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable as _, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, canvas,
-    div, prelude::FluentBuilder as _, px,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{
-    KeyStopExt as _, Tone, ease_out, hover_state, icon_tile, over, resting_shadow, track_hover,
+    EscapeLetsGoExt as _, KeyStopExt as _, ease_out, hover_state, icon_tile, over, resting_shadow,
+    track_hover,
 };
 
 /// How long Undo stays in the footer after something is forgotten.
@@ -294,6 +295,12 @@ pub struct MemoryManagerPanel {
     row_heights: Rc<RefCell<HashMap<SharedString, f32>>>,
     /// Rows on the panel's first paint and their place, which cascade in.
     cascade: Option<HashMap<SharedString, usize>>,
+    /// The list's scroll, so a row whose action takes keyboard focus scrolls
+    /// into view.
+    list_scroll: ScrollHandle,
+    /// The row last scrolled to for its focused action, so it is scrolled to
+    /// once and the list then scrolls freely.
+    revealed: Option<SharedString>,
 }
 
 /// A small tag in a tone.

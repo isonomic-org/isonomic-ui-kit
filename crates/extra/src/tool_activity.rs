@@ -21,12 +21,14 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{figure_beside, shell, shell_header};
+use crate::common::{figure_beside, raised_icon_tile, shell, shell_header_with_tile};
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A dot's side.
-const DOT: f32 = 10.;
+const DOT: f32 = 7.;
+/// The square each dot sits in, and so the rows' pitch.
+const CELL: f32 = 16.;
 /// Faintest a used day reads, so a quiet day still shows.
 const FLOOR: f32 = 0.22;
 
@@ -277,7 +279,7 @@ impl RenderOnce for ToolActivity {
         let every = if days > 8 { 4 } else { 2 };
         let labelled = |day: usize| (days - 1 - day).is_multiple_of(every);
         // The oldest days fade out at the left edge.
-        let edge = |day: usize| [0.35_f32, 0.7].get(day).copied().unwrap_or(1.);
+        let edge = |day: usize| [0.25_f32, 0.5, 0.75].get(day).copied().unwrap_or(1.);
         // Picking a dot steps back everything off its day and its tool.
         let lit = move |row: usize, day: usize| match picked {
             Some((at_row, at_day)) if at_row != row && at_day != day => 1. - 0.7 * fade,
@@ -309,7 +311,7 @@ impl RenderOnce for ToolActivity {
                 this.child(
                     v_flex().children(field_rows.iter().enumerate().map(|(row, dots)| {
                         h_flex()
-                            .h(px(DOT + 6.))
+                            .h(px(CELL))
                             .items_center()
                             .justify_between()
                             .children(dots.iter().enumerate().map(
@@ -331,7 +333,7 @@ impl RenderOnce for ToolActivity {
                                             })
                                         })
                                         .flex_none()
-                                        .size(px(DOT + 6.))
+                                        .size(px(CELL))
                                         .flex()
                                         .items_center()
                                         .justify_center()
@@ -354,7 +356,7 @@ impl RenderOnce for ToolActivity {
         let names = v_flex().children(self.tools.iter().enumerate().map(|(row, tool)| {
             let tool_total: u64 = calls[row].iter().sum();
             h_flex()
-                .h(px(DOT + 6.))
+                .h(px(CELL))
                 .gap_2()
                 .opacity(match picked {
                     Some((at, _)) if at != row => 1. - 0.7 * fade,
@@ -387,7 +389,7 @@ impl RenderOnce for ToolActivity {
         let day_labels = h_flex().justify_between().children((0..days).map(|day| {
             div()
                 .flex_none()
-                .w(px(DOT + 6.))
+                .w(px(CELL))
                 .flex()
                 .justify_center()
                 .text_caption()
@@ -478,9 +480,14 @@ impl RenderOnce for ToolActivity {
 
         shell(cx)
             .id(self.id.clone())
-            .max_w(px(520.))
-            .child(shell_header(
-                Some(Icon::new(CatalogIcon::Flash)),
+            .max_w(px(500.))
+            .child(shell_header_with_tile(
+                // The bolt in the palette's orange, on a tile raised off the tray.
+                Some(raised_icon_tile(
+                    Icon::new(CatalogIcon::FlashFilled)
+                        .text_color(isonomic_ui::component::look::data_palette(cx)[3]),
+                    cx,
+                )),
                 self.title.clone(),
                 None,
                 action,

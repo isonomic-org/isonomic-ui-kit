@@ -139,6 +139,7 @@ fn tidy_amount(typed: &str) -> Option<String> {
 | --- | --- |
 | `Tab` | Moves through the start dates, the item fields, the steppers and the buttons. |
 | `Enter` / `Space` | Presses the focused button: add or remove an item or phase, step a quantity, the months or the discount. |
+| `Escape` | Closes an open menu; with none open, lets go of focus. |
 
 ## Accessibility
 
@@ -153,6 +154,8 @@ fn tidy_amount(typed: &str) -> Option<String> {
 
 - New items and phases appear in place, and the totals change as soon as a
   value is valid; nothing animates
+- Every field tints under the pointer and holds a deeper tint while it is
+  typed in
 
 ## Responsive behavior
 

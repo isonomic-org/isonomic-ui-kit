@@ -16,6 +16,7 @@ use isonomic_ui::component::look::corner;
 use isonomic_ui::component::spinner::Spinner;
 use std::rc::Rc;
 
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _, h_flex,
@@ -27,7 +28,7 @@ use isonomic_ui::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{KeyStopExt as _, Tone, focus_ring_shadow, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, focus_ring_shadow, pixel_mark, resting_shadow};
 
 /// What an assistant is doing.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,6 +185,7 @@ pub fn tokens_short(tokens: u32) -> String {
 }
 
 type NodeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
+type TitleHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A lead assistant and its helpers as a tree of cards.
 #[derive(IntoElement)]
@@ -196,6 +198,7 @@ pub struct AgentHierarchyCards {
     on_select: Option<NodeHandler>,
     on_toggle: Option<NodeHandler>,
     title: Option<SharedString>,
+    on_title_click: Option<TitleHandler>,
 }
 
 impl AgentHierarchyCards {
@@ -210,12 +213,20 @@ impl AgentHierarchyCards {
             on_select: None,
             on_toggle: None,
             title: None,
+            on_title_click: None,
         }
     }
 
     /// Name the task in a header above the tree.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
+        self
+    }
+
+    /// Make the title a menu button, with a chevron after it, that runs this
+    /// when clicked or pressed with Enter or Space: for a menu of other tasks.
+    pub fn on_title_click(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_title_click = Some(Rc::new(handler));
         self
     }
 
@@ -509,7 +520,17 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
                         .rounded(corner::sm(cx))
                         .border_1()
                         .border_color(paint.line)
-                        .child(Icon::new(IconName::Bot).xsmall().text_color(hue)),
+                        .child(pixel_mark(
+                            ElementId::NamedChild(
+                                tree.id.clone().into(),
+                                format!("mark-{}", node.id).into(),
+                            ),
+                            &node.name,
+                            hue,
+                            matches!(node.state, AgentState::Working(_)),
+                            cx.reduce_motion(),
+                            3.,
+                        )),
                 )
                 .child(
                     v_flex()
@@ -781,12 +802,32 @@ impl RenderOnce for AgentHierarchyCards {
                     .gap_3()
                     .px_2()
                     .when_some(self.title.clone(), |this, title| {
-                        this.child(
-                            h_flex()
-                                .gap_2()
-                                .child(Icon::new(IconName::Folder).small().text_color(quiet))
-                                .child(div().text_body_large().font_medium().child(title)),
-                        )
+                        let heading = h_flex()
+                            .gap_2()
+                            .child(Icon::new(IconName::Folder).small().text_color(quiet))
+                            .child(div().text_body_large().font_medium().child(title.clone()));
+                        // With a handler the title is a menu button and the
+                        // chevron says so; without one it is plain text.
+                        match self.on_title_click.clone() {
+                            Some(handler) => this.child(
+                                heading
+                                    .id(ElementId::NamedChild(id.clone().into(), "title".into()))
+                                    .px_1()
+                                    .mx_neg_1()
+                                    .rounded(corner::sm(cx))
+                                    .pressable(true)
+                                    .press_tint(cx)
+                                    .key_stop(cx)
+                                    .role(Role::Button)
+                                    .aria_label(title)
+                                    .aria_description("Opens the task menu")
+                                    .on_click(move |_, window, cx| handler(window, cx))
+                                    .child(
+                                        Icon::new(IconName::ChevronDown).xsmall().text_color(quiet),
+                                    ),
+                            ),
+                            None => this.child(heading),
+                        }
                     })
                     .child(div().flex_1())
                     .child(

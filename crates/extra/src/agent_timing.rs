@@ -1008,13 +1008,47 @@ impl RenderOnce for AgentTiming {
             steps.len(),
             handoffs.len()
         );
-        let aside = div()
+        // The tool calls so far and the time on the clock, as the header's
+        // figures; the state is written out only while it waits on you.
+        let calls = steps
+            .iter()
+            .filter(|s| s.state == SignalState::Tool)
+            .count();
+        let elapsed = match self.now.filter(|_| steps.iter().any(|s| s.running)) {
+            Some(now) => now,
+            None => steps.iter().map(|s| s.end).fold(0., f64::max),
+        };
+        let clock = format_clock(elapsed, total.max(60.));
+        let calls_words = if calls == 1 {
+            "tool call"
+        } else {
+            "tool calls"
+        };
+        // Read out everything the aside shows, not only the state.
+        let aside_label = format!(
+            "{}{state}, {calls} {calls_words}, {clock}",
+            if waiting_on_person {
+                "Waiting on you. "
+            } else {
+                ""
+            }
+        );
+        let aside = h_flex()
             .id(part("state".into()))
             .role(Role::Status)
-            .aria_label(state.clone())
-            .text_caption()
-            .text_color(if waiting_on_person { amber } else { quiet })
-            .child(state)
+            .aria_label(aside_label)
+            .gap_4()
+            .text_body()
+            .when(waiting_on_person, |this| {
+                this.child(div().text_color(amber).child("Waiting on you"))
+            })
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(div().font_medium().text_color(ink).child(calls.to_string()))
+                    .child(div().text_color(quiet).child(calls_words)),
+            )
+            .child(div().font_medium().text_color(ink).child(clock))
             .into_any_element();
 
         // One flat white card with a plain title row, as the original has;

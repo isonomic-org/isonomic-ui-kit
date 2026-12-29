@@ -534,10 +534,10 @@ impl PricingPlans {
         let mut shadow = look::surface::resting(cx);
         if featured {
             shadow.push(BoxShadow {
-                color: theme.info.opacity(0.45),
+                color: theme.info.opacity(0.22),
                 offset: point(px(0.), px(0.)),
                 blur_radius: px(0.),
-                spread_radius: px(0.5),
+                spread_radius: px(1.),
                 inset: false,
             });
         }
@@ -552,7 +552,8 @@ impl PricingPlans {
         let action = if featured {
             action.primary()
         } else {
-            action.outline()
+            // A faint edge, so the one filled button leads.
+            action.outline().border_color(look::ink::hairline(cx))
         };
         v_flex()
             .id(self.key(format!("{}-card", plan.id)))

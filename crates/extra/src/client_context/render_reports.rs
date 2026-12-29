@@ -133,8 +133,7 @@ impl ClientContext {
                             .gap(px(12.))
                             .rounded(corner::lg(cx))
                             .cursor_pointer()
-                            .when(!open, |d| d.hover(|s| s.bg(look::ink::wash(cx))))
-                            .active(|s| s.bg(look::ink::wash_strong(cx)))
+                            .press_tint(cx)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.open_report = if this.open_report.as_ref() == Some(&id) {
                                     None
@@ -229,7 +228,14 @@ impl ClientContext {
                     .rounded(corner::lg(cx))
                     .cursor_pointer()
                     .when(picked, |d| d.bg(look::ink::wash(cx)))
-                    .hover(|s| s.bg(look::ink::wash(cx)))
+                    .press_tint_on(
+                        if picked {
+                            look::ink::wash(cx)
+                        } else {
+                            cx.theme().transparent
+                        },
+                        cx,
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.picked = if this.picked.as_ref() == Some(&id) {
                             None
