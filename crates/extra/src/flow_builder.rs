@@ -689,6 +689,7 @@ impl Ctx<'_> {
                         v_flex()
                             .flex_1()
                             .min_w_0()
+                            .px_2()
                             .items_center()
                             .child(div().w(px(2.)).h(px(10.)).bg(paint.link))
                             .child(
@@ -713,14 +714,31 @@ impl Ctx<'_> {
                                 window,
                                 cx,
                             ))
+                            // The lane runs on down to where the two meet.
+                            .child(div().flex_1().min_h(px(10.)).w(px(2.)).bg(paint.link))
                     };
-                column = column.child(
-                    h_flex()
-                        .items_start()
-                        .gap_4()
-                        .child(lane_box("Yes", true, cx, window))
-                        .child(lane_box("No", false, cx, window)),
-                );
+                // A bar over the two lanes joins them to the branch step, and
+                // one under them joins them again. Each lane is half the row,
+                // so its line stands at a quarter and three quarters across.
+                let bar = || {
+                    div()
+                        .absolute()
+                        .left(relative(0.25))
+                        .right(relative(0.25))
+                        .h(px(2.))
+                        .bg(paint.link)
+                };
+                column = column
+                    .child(div().w(px(2.)).h(px(10.)).bg(paint.link))
+                    .child(
+                        h_flex()
+                            .relative()
+                            .items_stretch()
+                            .child(bar().top_0())
+                            .child(bar().bottom_0())
+                            .child(lane_box("Yes", true, cx, window))
+                            .child(lane_box("No", false, cx, window)),
+                    );
             }
         }
         if let Some(last) = steps.last().filter(|_| top_level) {
@@ -943,13 +961,13 @@ impl RenderOnce for FlowBuilder {
                     .gap_2()
                     .px_4()
                     .py_2p5()
-                    .child(div().min_w_0().truncate().font_medium().child(self.title))
+                    .child(div().min_w_0().truncate().text_title().child(self.title))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_caption()
+                            .text_body()
                             .text_color(if failed > 0 {
                                 paint.danger
                             } else {
@@ -959,7 +977,6 @@ impl RenderOnce for FlowBuilder {
                     )
                     .child(
                         Button::new(ctx.child_id("test".into()))
-                            .small()
                             .primary()
                             .icon(IconName::Play)
                             .label(if self.testing { "Testing" } else { "Test" })

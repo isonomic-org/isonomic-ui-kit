@@ -30,18 +30,21 @@ fn requests() -> Vec<DecisionRequest> {
     vec![
         DecisionRequest::new("w-311", "Ines Duarte")
             .from("Web form", "Claim #311")
+            .source_icon(CatalogIcon::Globe)
             .value("price", 640., "$640")
             .value("plan", "Plus", "Plus")
             .value("cause", "Defect", "Defect")
             .value("age", 9., "9 months"),
         DecisionRequest::new("w-312", "Kofi Mensah")
             .from("Phone", "Claim #312")
+            .source_icon(CatalogIcon::Phone)
             .value("price", 85., "$85")
             .value("plan", "Basic", "Basic")
             .value("cause", "Wear", "Wear")
             .value("age", 30., "30 months"),
         DecisionRequest::new("w-313", "Ruth Lindqvist")
             .from("In store", "Claim #313")
+            .source_icon(CatalogIcon::Store)
             .value("price", 2400., "$2,400")
             .value("plan", "Plus", "Plus")
             .value("cause", "Crash", "Crash")

@@ -25,7 +25,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{pixel_mark, resting_shadow};
+use crate::common::{dashed_wire, pixel_mark, resting_shadow};
 
 /// What happened to one target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,14 +273,34 @@ fn paint_dots(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     }
 }
 
-/// Paint an S-shaped link from one point to another, level at both ends.
+/// Paint an S-shaped link from one point to another, level at both ends;
+/// dashed when the link has not been tried.
 fn paint_link(
     from: isonomic_ui::Point<Pixels>,
     to: isonomic_ui::Point<Pixels>,
     color: Hsla,
+    dashed: bool,
     window: &mut Window,
 ) {
     let mid = point((from.x + to.x) / 2., (from.y + to.y) / 2.);
+    if dashed {
+        let f = |p: isonomic_ui::Point<Pixels>| (f32::from(p.x), f32::from(p.y));
+        let (a, m, b) = (f(from), f(mid), f(to));
+        let quad = |p0: (f32, f32), c: (f32, f32), p1: (f32, f32), t: f32| {
+            let u = 1. - t;
+            (
+                u * u * p0.0 + 2. * u * t * c.0 + t * t * p1.0,
+                u * u * p0.1 + 2. * u * t * c.1 + t * t * p1.1,
+            )
+        };
+        let steps = 16;
+        let mut points: Vec<(f32, f32)> = (0..=steps)
+            .map(|i| quad(a, (m.0, a.1), m, i as f32 / steps as f32))
+            .collect();
+        points.extend((1..=steps).map(|i| quad(m, (m.0, b.1), b, i as f32 / steps as f32)));
+        dashed_wire(&points, 1.25, (3., 3.), color, window);
+        return;
+    }
     let mut path = PathBuilder::stroke(px(1.25));
     path.move_to(from);
     path.curve_to(mid, point(mid.x, from.y));
@@ -336,20 +356,21 @@ impl RenderOnce for FallbackRouteView {
         };
 
         // Colours of the links into and out of each card.
-        let link_in: Vec<Hsla> = statuses
+        let link_in: Vec<(Hsla, bool)> = statuses
             .iter()
             .map(|status| match status {
-                AttemptStatus::Failed => danger.opacity(0.38),
-                AttemptStatus::Trying => accent.opacity(0.30),
-                AttemptStatus::Answered => success.opacity(0.38),
-                _ => idle_link,
+                AttemptStatus::Failed => (danger.opacity(0.38), false),
+                AttemptStatus::Trying => (accent.opacity(0.30), false),
+                AttemptStatus::Answered => (success.opacity(0.38), false),
+                _ => (idle_link, true),
             })
             .collect();
-        let link_out: Vec<Hsla> = statuses
+        // Only an answer reaches the response; every other way out is dashed.
+        let link_out: Vec<(Hsla, bool)> = statuses
             .iter()
             .map(|status| match status {
-                AttemptStatus::Answered => success.opacity(0.38),
-                _ => idle_link,
+                AttemptStatus::Answered => (success.opacity(0.38), false),
+                _ => (idle_link, true),
             })
             .collect();
         // Where each card's middle sits, from the middle of the column.
@@ -361,9 +382,9 @@ impl RenderOnce for FallbackRouteView {
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, _, window, _| {
                 let from = point(bounds.left(), bounds.center().y);
-                for (ix, color) in link_in.iter().enumerate() {
+                for (ix, (color, dashed)) in link_in.iter().enumerate() {
                     let to = point(bounds.right(), card_mid(bounds, ix));
-                    paint_link(from, to, *color, window);
+                    paint_link(from, to, *color, *dashed, window);
                 }
             },
         )
@@ -374,9 +395,9 @@ impl RenderOnce for FallbackRouteView {
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, _, window, _| {
                 let to = point(bounds.right(), bounds.center().y);
-                for (ix, color) in link_out.iter().enumerate() {
+                for (ix, (color, dashed)) in link_out.iter().enumerate() {
                     let from = point(bounds.left(), card_mid(bounds, ix));
-                    paint_link(from, to, *color, window);
+                    paint_link(from, to, *color, *dashed, window);
                 }
             },
         )
@@ -390,7 +411,8 @@ impl RenderOnce for FallbackRouteView {
                         name: &'static str,
                         detail: SharedString,
                         mono_detail: bool,
-                        icon: CatalogIcon| {
+                        icon: CatalogIcon,
+                        icon_color: Hsla| {
             h_flex()
                 .debug_selector(move || selector.into())
                 .flex_none()
@@ -410,7 +432,7 @@ impl RenderOnce for FallbackRouteView {
                         .size(px(24.))
                         .rounded(corner_md)
                         .bg(wash)
-                        .text_color(subtle)
+                        .text_color(icon_color)
                         .child(Icon::new(icon).size(px(14.))),
                 )
                 .child(
@@ -753,7 +775,8 @@ impl RenderOnce for FallbackRouteView {
                         "Request",
                         self.route.clone().unwrap_or_default(),
                         true,
-                        CatalogIcon::Split,
+                        CatalogIcon::Route,
+                        accent,
                     ))
                     .child(links_in)
                     .child(
@@ -771,6 +794,7 @@ impl RenderOnce for FallbackRouteView {
                         answer,
                         false,
                         CatalogIcon::Chat,
+                        subtle,
                     )),
             )
             .refine_style(&self.style)
