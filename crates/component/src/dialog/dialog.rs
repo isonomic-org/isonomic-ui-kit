@@ -4,7 +4,7 @@
 use super::entrance::{DialogEntrance, EntranceSurface};
 use crate::root::WindowState;
 use crate::styled::FOCUS_RING_WIDTH;
-use isonomic_ui_base::TestSupportExt as _;
+use isonomic_ui_base::{TestSupportExt as _, plain_text};
 use std::{rc::Rc, sync::LazyLock, time::Duration};
 
 use gpui::{
@@ -181,15 +181,6 @@ pub(crate) fn dialog_shadow(delta: f32) -> Vec<BoxShadow> {
             inset: false,
         },
     ]
-}
-
-/// The words of an element that is nothing but a string.
-fn plain_text(element: &mut AnyElement) -> Option<SharedString> {
-    let text = match element.downcast_mut::<SharedString>() {
-        Some(text) => text.clone(),
-        None => SharedString::from(*element.downcast_mut::<&'static str>()?),
-    };
-    (!text.trim().is_empty()).then_some(text)
 }
 
 mod events;

@@ -216,6 +216,36 @@ impl RenderOnce for TableRow {
     }
 }
 
+// Only a lone string is safe to promote. A custom child may have its own
+// semantics, including an intentional omission of masked text.
+fn expose_text(
+    base: crate::ObservedElement<Stateful<Div>>,
+    children: &mut [AnyElement],
+    caption: bool,
+) -> crate::ObservedElement<Stateful<Div>> {
+    use gpui::Element as _;
+
+    let [child] = children else {
+        return base;
+    };
+    let Some(text) = crate::plain_text(child) else {
+        return base;
+    };
+    let mut node = gpui::accesskit::Node::new(Role::GenericContainer);
+    base.write_a11y_info(&mut node);
+    if node.label().is_some() || node.value().is_some() {
+        return base;
+    }
+    if caption && base.a11y_role().is_some() {
+        return base;
+    }
+    if caption {
+        base.role(Role::Label).aria_value(text)
+    } else {
+        base.aria_label(text)
+    }
+}
+
 macro_rules! table_cell {
     ($name:ident, $role:expr, $docs:literal) => {
         #[doc = $docs]
@@ -265,8 +295,8 @@ macro_rules! table_cell {
         impl StatefulInteractiveElement for $name {}
 
         impl RenderOnce for $name {
-            fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-                self.base
+            fn render(mut self, _: &mut Window, _: &mut App) -> impl IntoElement {
+                expose_text(self.base, &mut self.children, false)
                     .role($role)
                     .aria_column_index(self.column_index)
                     .children(self.children)
@@ -328,8 +358,10 @@ impl InteractiveElement for TableCaption {
 impl StatefulInteractiveElement for TableCaption {}
 
 impl RenderOnce for TableCaption {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        self.base.children(self.children).refine_style(&self.style)
+    fn render(mut self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        expose_text(self.base, &mut self.children, true)
+            .children(self.children)
+            .refine_style(&self.style)
     }
 }
 
@@ -351,6 +383,52 @@ mod tests {
                 .write_a11y_info(&mut node);
 
             assert_eq!(node.label(), Some("Open positions"));
+        });
+    }
+
+    #[gpui::test]
+    fn only_lone_strings_supply_missing_table_names(cx: &mut TestAppContext) {
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            let mut head = accesskit::Node::new(Role::ColumnHeader);
+            TableHead::new("head", 1)
+                .child("Invoice")
+                .render(window, cx)
+                .into_element()
+                .write_a11y_info(&mut head);
+            assert_eq!(head.label(), Some("Invoice"));
+
+            for (cell, expected) in [
+                (
+                    TableCell::new("a", 1).child(String::from("INV001")),
+                    Some("INV001"),
+                ),
+                (
+                    TableCell::new("b", 2)
+                        .aria_label("Paid in full")
+                        .child("Paid"),
+                    Some("Paid in full"),
+                ),
+                (TableCell::new("c", 3).child("  "), None),
+                (TableCell::new("d", 4).child(div().child("Custom")), None),
+                (TableCell::new("e", 5).child("A").child("B"), None),
+            ] {
+                let mut node = accesskit::Node::new(Role::Cell);
+                cell.render(window, cx)
+                    .into_element()
+                    .write_a11y_info(&mut node);
+                assert_eq!(node.label(), expected);
+            }
+
+            let caption = TableCaption::new("caption")
+                .child("Recent invoices")
+                .render(window, cx)
+                .into_element();
+            assert_eq!(caption.a11y_role(), Some(Role::Label));
+            let mut node = accesskit::Node::new(Role::Label);
+            caption.write_a11y_info(&mut node);
+            assert_eq!(node.value(), Some("Recent invoices"));
+            assert_eq!(node.label(), None);
         });
     }
 

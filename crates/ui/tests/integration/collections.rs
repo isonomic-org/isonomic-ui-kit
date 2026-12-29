@@ -205,7 +205,54 @@ impl Render for LabelledRecords {
     }
 }
 
-/// Plain text in a cell is invisible to a screen reader, so the table exposes
+struct TextRows;
+impl TableDelegate for TextRows {
+    fn columns_count(&self, _: &App) -> usize {
+        3
+    }
+    fn rows_count(&self, _: &App) -> usize {
+        10
+    }
+    fn column(&self, ix: usize, _: &App) -> Column {
+        let column = Column::new(format!("column-{ix}"), format!("Column {ix}")).width(px(110.));
+        if ix == 0 { column.fixed_left() } else { column }
+    }
+    fn render_td(
+        &mut self,
+        row: usize,
+        col: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        format!("{row}:{col}")
+    }
+    fn cell_label(&self, _: usize, col: usize, _: &App) -> Option<isonomic_ui::SharedString> {
+        (col == 2).then(|| "Authored".into())
+    }
+}
+struct TextRecords(Entity<TableState<TextRows>>);
+impl Render for TextRecords {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(DataTable::new(&self.0))
+    }
+}
+
+#[isonomic_ui::test]
+fn fixed_and_scrolling_cells_use_text_only_as_a_fallback(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let (handle, _) = common::open_window(cx, Some(size(px(640.), px(320.))), |window, cx| {
+        cx.new(|cx| TextRecords(cx.new(|cx| TableState::new(TextRows, window, cx))))
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("table-cell:3:0").label(), Some("3:0"));
+        assert_eq!(window.find("table-cell-3:1").label(), Some("3:1"));
+        assert_eq!(window.find("table-cell-3:2").label(), Some("Authored"));
+    })
+    .unwrap();
+}
+
+/// When a cell contains a custom element, the table exposes
 /// its own structure: a grid, column headers named after their columns, and
 /// cells named by the delegate.
 #[isonomic_ui::test]

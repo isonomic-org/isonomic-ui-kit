@@ -7,6 +7,15 @@ use gpui::{
 
 use crate::TextSelectionScopeId;
 
+/// The words of an element that is nothing but a string.
+pub fn plain_text(element: &mut gpui::AnyElement) -> Option<gpui::SharedString> {
+    let text = match element.downcast_mut::<gpui::SharedString>() {
+        Some(text) => text.clone(),
+        None => gpui::SharedString::from(*element.downcast_mut::<&'static str>()?),
+    };
+    (!text.trim().is_empty()).then_some(text)
+}
+
 /// Extends a GPUI parent element with post-layout prepaint observation.
 pub trait ElementExt: ParentElement + Sized {
     /// Marks this element subtree as belonging to a text-selection scope.
