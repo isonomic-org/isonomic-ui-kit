@@ -23,7 +23,7 @@
 use std::{rc::Rc, time::Instant};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::Button as Pressable;
+use isonomic_ui::base::{Button as Pressable, TestSupportExt as _, TestTextExt as _};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable, Size, StyledExt as _,
@@ -531,22 +531,24 @@ impl RenderOnce for ThinkingIndicator {
                     (0, 1.)
                 };
                 let up = if still { 1. } else { up };
+                let word = SharedString::from(format!("{}\u{2026}", rolling[ix]));
                 this.h(px(line)).overflow_hidden().child(
                     div()
                         .relative()
                         .top(px((1. - up) * line))
                         .opacity(up)
                         .whitespace_nowrap()
-                        .child(format!("{}\u{2026}", rolling[ix])),
+                        .child(word.clone().test_text(word)),
                 )
             } else if shimmer {
                 this.child(
                     ShimmerText::new(label.clone())
                         .id(part("shine"))
-                        .highlight_color(shine),
+                        .highlight_color(shine)
+                        .test_text(label),
                 )
             } else {
-                this.child(label.clone())
+                this.child(label.clone().test_text(label))
             }
         });
         let time_el = elapsed.map(|elapsed| {
@@ -562,10 +564,12 @@ impl RenderOnce for ThinkingIndicator {
                 .gap(px(m.gap))
                 .role(Role::Status)
                 .aria_label(words)
+                .test_support()
                 .child(mark)
                 .child(words_el)
                 .children(time_el)
-                .refine_style(&self.style);
+                .refine_style(&self.style)
+                .into_any_element();
         };
 
         let default_expanded = self.default_expanded;
@@ -633,6 +637,7 @@ impl RenderOnce for ThinkingIndicator {
                 )
             })
             .refine_style(&self.style)
+            .into_any_element()
     }
 }
 

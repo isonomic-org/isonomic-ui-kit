@@ -258,3 +258,52 @@ fn arrow_keys_keep_the_selected_command_in_view(cx: &mut TestAppContext) {
     press("down", 1, cx);
     assert!(in_view("command-c0", cx));
 }
+
+struct StatusRows(Entity<isonomic_ui_extra::model_router::ModelRouter>);
+
+impl Render for StatusRows {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        use isonomic_ui_extra::thinking_indicator::{OrbState, ThinkingIndicator};
+
+        div()
+            .size_full()
+            .child(ThinkingIndicator::new("thinking", OrbState::Reasoning).elapsed("2s"))
+            .child(ThinkingIndicator::new("waiting", OrbState::Waiting))
+            .child(ThinkingIndicator::new("rolling", OrbState::Searching).words(["Reading"], 500))
+            .child(self.0.clone())
+    }
+}
+
+#[isonomic_ui::test]
+fn live_status_rows_expose_their_names_and_displayed_words(cx: &mut TestAppContext) {
+    use isonomic_ui::base::test_support::texts;
+    use isonomic_ui_extra::model_router::ModelRouter;
+
+    cx.update(isonomic_ui::init);
+    let window = cx.update(|cx| {
+        isonomic_ui::open_window(WindowOptions::default(), cx, |window, cx| {
+            let router = cx.new(|cx| ModelRouter::new("empty", "Gateway", window, cx));
+            cx.new(|_| StatusRows(router))
+        })
+        .expect("open test window")
+        .0
+    });
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        for (id, name) in [
+            ("thinking", "Thinking…, 2s"),
+            ("waiting", "Waiting for you"),
+            ("mr-empty-cost", "Blended cost $0.0000 per 1K tokens"),
+        ] {
+            let row = window.find(id);
+            assert_eq!(row.role(), Some(Role::Status));
+            assert_eq!(row.label(), Some(name));
+        }
+        let painted = texts(window);
+        for word in ["Thinking…", "Waiting for you", "Reading…"] {
+            assert!(painted.iter().any(|text| text.text() == word), "{word}");
+        }
+    })
+    .unwrap();
+}
