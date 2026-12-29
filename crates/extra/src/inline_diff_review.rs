@@ -19,7 +19,7 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size, StyledExt as _,
     ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, look, v_flex,
@@ -385,6 +385,12 @@ fn paint(
 /// The paragraph's line height.
 const LINE: Pixels = px(26.);
 
+/// A button whose label reads at the paragraph's size, a step above the
+/// usual control text, in a large button's box.
+fn roomy(button: Button) -> Button {
+    button.with_size(Size::Size(px(34.))).h_8().px_3()
+}
+
 /// The key that does what a button does, in the button.
 fn key_letter(letter: &'static str, ink: Hsla) -> impl IntoElement {
     div()
@@ -597,7 +603,8 @@ impl RenderOnce for InlineDiffReview {
                             .child(
                                 Button::new((self.id.clone(), "accept"))
                                     .primary()
-                                    .large()
+                                    .map(roomy)
+                                    .icon_size(Size::Size(px(14.)))
                                     .icon(IconName::Check)
                                     .label("Accept")
                                     .child(key_letter("Y", theme.primary_foreground))
@@ -612,7 +619,8 @@ impl RenderOnce for InlineDiffReview {
                             .child(
                                 Button::new((self.id.clone(), "reject"))
                                     .ghost()
-                                    .large()
+                                    .map(roomy)
+                                    .icon_size(Size::Size(px(14.)))
                                     .icon(IconName::Close)
                                     .label("Reject")
                                     .child(key_letter("N", ink))
@@ -705,7 +713,7 @@ impl RenderOnce for InlineDiffReview {
                     .child(
                         Button::new((self.id.clone(), "reject-all"))
                             .outline()
-                            .large()
+                            .map(roomy)
                             .label("Reject all")
                             .disabled(open == 0)
                             .on_click(move |_, window, cx| reject_all(false, window, cx)),
@@ -713,7 +721,7 @@ impl RenderOnce for InlineDiffReview {
                     .child(
                         Button::new((self.id.clone(), "accept-all"))
                             .primary()
-                            .large()
+                            .map(roomy)
                             .label("Accept all")
                             .disabled(open == 0)
                             .on_click(move |_, window, cx| accept_all(true, window, cx)),

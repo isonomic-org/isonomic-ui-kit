@@ -14,6 +14,7 @@ use std::{
     rc::Rc,
 };
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::{self, corner};
@@ -30,12 +31,15 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent,
-    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
+    FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseUpEvent, ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{KeyStopExt as _, resting_shadow};
+
+/// A field's height.
+const FIELD_H: f32 = 38.;
 
 /// The values the card saves.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -326,7 +330,7 @@ impl Render for IntegrationSettingsCard {
                         h_flex()
                             .gap_2()
                             .px_3()
-                            .h(px(34.))
+                            .h(px(FIELD_H))
                             .rounded(radius)
                             .border_1()
                             .border_color(line)
@@ -363,7 +367,7 @@ impl Render for IntegrationSettingsCard {
             (Some(key), false) => h_flex()
                 .gap_2()
                 .px_3()
-                .h(px(34.))
+                .h(px(FIELD_H))
                 .rounded(radius)
                 .border_1()
                 .border_color(line)
@@ -389,7 +393,7 @@ impl Render for IntegrationSettingsCard {
                 .aria_label("Make an API key")
                 .gap_2()
                 .px_3()
-                .h(px(34.))
+                .h(px(FIELD_H))
                 .rounded(radius)
                 .bg(chip)
                 .press_tint_on(chip, cx)
@@ -397,7 +401,7 @@ impl Render for IntegrationSettingsCard {
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| this.make_key(cx)))
                 .child(div().flex_1().text_color(quiet).child("Make an API key"))
-                .child(Icon::new(IconName::Plus).small().text_color(quiet))
+                .child(Icon::new(CatalogIcon::Password).small().text_color(quiet))
                 .into_any_element(),
         };
 
@@ -411,14 +415,17 @@ impl Render for IntegrationSettingsCard {
         let zone_picker = Button::new("settings-zone")
             .outline()
             .w_full()
+            .h(px(FIELD_H))
             .accessibility_label(zone_words.clone())
             .child(
                 h_flex()
                     .w_full()
                     .justify_between()
                     .gap_2()
+                    .text_body_large()
+                    .font_weight(FontWeight::NORMAL)
                     .child(div().truncate().child(zone_words))
-                    .child(Icon::new(IconName::ChevronDown).small().text_color(quiet)),
+                    .child(Icon::new(CatalogIcon::Time).small().text_color(quiet)),
             )
             .dropdown_menu(move |mut menu, _, _| {
                 for zone in &zones {
@@ -448,7 +455,7 @@ impl Render for IntegrationSettingsCard {
                             .child(
                                 h_flex()
                                     .id("settings-site")
-                                    .h(px(34.))
+                                    .h(px(FIELD_H))
                                     .pl_3()
                                     .pr_2()
                                     .rounded(radius)
@@ -569,7 +576,7 @@ impl Render for IntegrationSettingsCard {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.35))
             .overflow_hidden()
             .shadow(resting_shadow(cx))

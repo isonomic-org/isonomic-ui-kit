@@ -48,10 +48,6 @@ const MARK_COL: f32 = 28.;
 const LABEL_GAP: f32 = 2.;
 /// The height of an approval's name tag: a caption line in a hairline border.
 const GATE_LABEL_H: f32 = 18.;
-/// The height of a start's or an end's name: one caption line.
-const MARK_LABEL_H: f32 = 16.;
-/// The widest a start's or an end's name may run before it is cut short.
-const MARK_LABEL_W: f32 = 96.;
 const PAD: f32 = 16.;
 
 /// Who a lane is.
@@ -253,17 +249,14 @@ pub fn columns(cols: usize, room: f32) -> (Vec<f32>, f32) {
     ((0..cols).map(|c| start + c as f32 * (w + gap)).collect(), w)
 }
 
-/// How tall a marker stands with its name under it; a box is not a marker.
+/// How tall a marker stands, an approval with its name under it; a box is
+/// not a marker. A start or an end is a bare ring: its name is only spoken.
 fn marker_stack(kind: TaskKind, labeled: bool) -> f32 {
-    let (size, label) = match kind {
-        TaskKind::Task => return 0.,
-        TaskKind::Gate => (DIAMOND, GATE_LABEL_H),
-        TaskKind::Start | TaskKind::End => (CIRCLE, MARK_LABEL_H),
-    };
-    if labeled {
-        size + LABEL_GAP + label
-    } else {
-        size
+    match kind {
+        TaskKind::Task => 0.,
+        TaskKind::Gate if labeled => DIAMOND + LABEL_GAP + GATE_LABEL_H,
+        TaskKind::Gate => DIAMOND,
+        TaskKind::Start | TaskKind::End => CIRCLE,
     }
 }
 

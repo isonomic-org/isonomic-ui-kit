@@ -17,7 +17,7 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
+    h_flex, look,
     progress::Progress,
     v_flex,
 };
@@ -377,7 +377,7 @@ impl RenderOnce for GroupedSetupChecklist {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(18.))
+                            .size(px(14.))
                             .rounded_full_style(cx)
                             .border_1()
                             .map(|this| {
@@ -385,11 +385,12 @@ impl RenderOnce for GroupedSetupChecklist {
                                     this.border_color(accent)
                                         .bg(accent)
                                         .text_color(on_accent)
-                                        .child(Icon::new(IconName::Check).size_3())
+                                        .child(Icon::new(IconName::Check).size(px(10.)))
                                 } else if unlocked {
-                                    this.border_color(quiet)
+                                    this.border_color(look::ink::faint_mark(cx))
                                 } else {
-                                    this.border_color(quiet.opacity(0.7)).border_dashed()
+                                    this.border_color(look::ink::faint_mark(cx).opacity(0.7))
+                                        .border_dashed()
                                 }
                             }),
                     )
@@ -440,8 +441,7 @@ impl RenderOnce for GroupedSetupChecklist {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_base()
-                                    .font_medium()
+                                    .text_sheet_title()
                                     .child(self.title.clone()),
                             )
                             .when_some(self.on_edit, |this, on_edit| {

@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{self, corner};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -29,6 +29,11 @@ use isonomic_ui::{
 };
 
 use crate::common::{KeyStopExt as _, Tone, resting_shadow};
+
+/// A step's tile.
+const TILE: f32 = 38.;
+/// The width a step's column takes, for its name under the tile.
+const STEP_W: f32 = 84.;
 
 /// One worker of the relay.
 #[derive(Debug, Clone)]
@@ -528,7 +533,7 @@ impl RenderOnce for HandoffRelay {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(38.))
+                    .size(px(TILE))
                     .rounded(corner::container(cx))
                     .border_1()
                     .border_color(if current { info.opacity(0.5) } else { line })
@@ -589,7 +594,7 @@ impl RenderOnce for HandoffRelay {
                     })
                     .child(Icon::new(if done { IconName::Check } else { IconName::Bot }).small());
                 let column = v_flex()
-                    .w(px(84.))
+                    .w(px(STEP_W))
                     .flex_none()
                     .items_center()
                     .gap_1()
@@ -620,14 +625,20 @@ impl RenderOnce for HandoffRelay {
         let mut steps = h_flex().items_start().justify_center();
         for (ix, (column, done)) in columns.into_iter().enumerate() {
             if ix > 0 {
+                // The line runs from tile to tile, a hair short of each, over
+                // the room the names leave around them.
                 steps = steps.child(
                     div()
                         .flex_1()
                         .min_w(px(12.))
-                        .mx_1()
-                        .mt(px(19.))
+                        .mx(px(-(STEP_W - TILE) / 2. + 4.))
+                        .mt(px(TILE / 2.))
                         .h(px(1.))
-                        .bg(if done { success.opacity(0.5) } else { line }),
+                        .bg(if done {
+                            success.opacity(0.5)
+                        } else {
+                            look::ink::faint_mark(cx).opacity(0.6)
+                        }),
                 );
             }
             steps = steps.child(column);
@@ -808,8 +819,6 @@ impl RenderOnce for HandoffRelay {
             .w_full()
             .max_w(px(460.))
             .rounded(radius_lg)
-            .border_1()
-            .border_color(line)
             .bg(fill)
             .text_color(ink)
             .text_body()

@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use crate::common::KeyStopExt as _;
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::base::TestSupportExt as _;
+use isonomic_ui::base::{PressableExt as _, TestSupportExt as _};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
@@ -252,6 +252,7 @@ pub struct DecisionRequest {
     id: SharedString,
     name: SharedString,
     source: SharedString,
+    source_icon: Option<SharedString>,
     detail: SharedString,
     values: Vec<(SharedString, DecisionValue, SharedString)>,
 }
@@ -263,6 +264,7 @@ impl DecisionRequest {
             id: id.into(),
             name: name.into(),
             source: SharedString::default(),
+            source_icon: None,
             detail: SharedString::default(),
             values: Vec::new(),
         }
@@ -276,6 +278,12 @@ impl DecisionRequest {
     ) -> Self {
         self.source = source.into();
         self.detail = detail.into();
+        self
+    }
+
+    /// A small mark before where it came from, such as the channel's icon.
+    pub fn source_icon(mut self, icon: impl IconNamed) -> Self {
+        self.source_icon = Some(icon.path());
         self
     }
 
@@ -989,16 +997,28 @@ impl DecisionTable {
                                     .child(req.name.clone()),
                             )
                             .child(
-                                div()
-                                    .truncate()
+                                h_flex()
+                                    .gap(px(4.))
+                                    .min_w_0()
                                     .text_caption()
                                     .text_color(look::ink::subtle(cx))
+                                    .when_some(req.source_icon.clone(), |d, path| {
+                                        d.child(
+                                            Icon::default()
+                                                .path(path)
+                                                .size(px(12.))
+                                                .flex_none()
+                                                .text_color(cx.theme().info),
+                                        )
+                                    })
                                     .child(
-                                        [req.source.as_ref(), req.detail.as_ref()]
-                                            .into_iter()
-                                            .filter(|s| !s.is_empty())
-                                            .collect::<Vec<_>>()
-                                            .join("  ·  "),
+                                        div().truncate().child(
+                                            [req.source.as_ref(), req.detail.as_ref()]
+                                                .into_iter()
+                                                .filter(|s| !s.is_empty())
+                                                .collect::<Vec<_>>()
+                                                .join("  ·  "),
+                                        ),
                                     ),
                             ),
                     ),
@@ -1115,13 +1135,22 @@ impl DecisionTable {
                         )
                         .children(self.history.iter().map(|req| {
                             let id = req.id.clone();
+                            let current = self.request.as_ref().is_some_and(|r| r.id == req.id);
                             div()
                                 .id(self.key(format!("face-{}", req.id)))
                                 .role(Role::Button)
                                 .aria_label(format!("Check {} again", req.name))
+                                .aria_selected(current)
                                 .key_stop(cx)
                                 .rounded_full_style(cx)
-                                .cursor_pointer()
+                                .p(px(1.))
+                                .border_2()
+                                .border_color(if current {
+                                    cx.theme().primary
+                                } else {
+                                    cx.theme().primary.opacity(0.)
+                                })
+                                .pressable(true)
                                 .hover(|s| s.opacity(0.8))
                                 .active(|s| s.opacity(0.6))
                                 .on_click(cx.listener(move |_, _, _, cx| {

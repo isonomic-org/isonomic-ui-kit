@@ -13,6 +13,7 @@
 
 use std::rc::Rc;
 
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::{self, corner};
@@ -274,14 +275,16 @@ fn file_chip(name: SharedString, paint: Paint) -> impl IntoElement {
 
 /// The line from a card down to the row of its causes, with the gate's word
 /// sitting on it.
-fn gate_stem(gate: Gate, paint: Paint) -> impl IntoElement {
+fn gate_stem(gate: Gate, paint: Paint, cx: &App) -> impl IntoElement {
     v_flex()
         .items_center()
         .child(div().w(px(1.)).h(px(6.)).bg(paint.wire))
         .child(
             div()
                 .px_1()
-                .rounded(px(3.))
+                .rounded(corner::sm(cx))
+                .border_1()
+                .border_color(paint.wire)
                 .bg(paint.fill)
                 .text_label_small()
                 .text_color(paint.quiet)
@@ -408,10 +411,14 @@ fn card(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement {
         .p_2p5()
         .rounded(paint.radius)
         .border_1()
-        .border_color(if is_selected { paint.quiet } else { paint.wire })
+        .border_color(if is_selected {
+            paint.wire
+        } else {
+            look::ink::hairline(cx)
+        })
         .bg(paint.fill)
         .shadow(resting_shadow(cx))
-        .cursor_pointer()
+        .pressable(true)
         .press_tint_on(paint.fill, cx)
         .key_stop(cx)
         .when(faded, |this| this.opacity(0.5))
@@ -473,7 +480,7 @@ fn subtree(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement 
     v_flex()
         .items_center()
         .child(top)
-        .child(gate_stem(node.gate, c.paint))
+        .child(gate_stem(node.gate, c.paint, cx))
         .child(row)
         .into_any_element()
 }
@@ -486,7 +493,7 @@ impl RenderOnce for FaultTree {
             quiet: theme.muted_foreground,
             fill: theme.background,
             line: theme.border,
-            wire: look::mix(theme.border, theme.muted_foreground, 0.4),
+            wire: theme.border,
             chip: theme.muted,
             danger: theme.danger,
             radius: theme.radius_lg,

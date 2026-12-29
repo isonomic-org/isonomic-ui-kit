@@ -219,7 +219,7 @@ impl RenderOnce for LabelledField {
             .id(self.id.clone())
             .w_full()
             .gap_1p5()
-            .text_body()
+            .text_body_large()
             .role(Role::Group)
             .aria_label(name)
             .child(
@@ -227,7 +227,7 @@ impl RenderOnce for LabelledField {
                     .gap_1p5()
                     .child(div().font_medium().child(self.label.clone()))
                     .children(self.required.map(|required| {
-                        div().text_caption().text_color(quiet).child(if required {
+                        div().text_body().text_color(quiet).child(if required {
                             "*"
                         } else {
                             "Optional"
@@ -237,7 +237,7 @@ impl RenderOnce for LabelledField {
             .children(self.description.clone().map(|description| {
                 div()
                     .mt(-px(2.))
-                    .text_caption()
+                    .text_body()
                     .text_color(look::ink::subtle(cx))
                     .child(description)
             }))
@@ -258,7 +258,7 @@ impl RenderOnce for LabelledField {
                     this.child(
                         h_flex()
                             .gap_2()
-                            .text_caption()
+                            .text_body()
                             .child(match &self.error {
                                 Some(error) => div()
                                     .debug_selector(|| "labelled-field-note".into())

@@ -414,7 +414,7 @@ impl RenderOnce for JobQueueView {
             .py_3()
             .border_b_1()
             .border_color(line)
-            .child(Icon::new(IconName::Menu).small().text_color(quiet))
+            .child(Icon::new(IconName::Menu).small().text_color(info))
             .child(div().font_medium().child("Queue"))
             .children(
                 self.name
@@ -426,13 +426,13 @@ impl RenderOnce for JobQueueView {
                     .gap_1()
                     .px_1p5()
                     .rounded(corner::sm(cx))
-                    .bg(if paused { chip } else { success.opacity(0.12) })
+                    .bg(if paused { chip } else { info.opacity(0.12) })
                     .text_caption()
-                    .text_color(if paused { quiet } else { success })
+                    .text_color(if paused { quiet } else { info })
                     .child(div().size(px(6.)).rounded_full_style(cx).bg(if paused {
                         quiet
                     } else {
-                        success
+                        info
                     }))
                     .child(if paused { "Paused" } else { "Live" }),
             )
@@ -614,7 +614,7 @@ impl RenderOnce for JobQueueView {
                 h_flex()
                     .id(child_id(format!("worker-{}", worker.id)))
                     .gap_2()
-                    .h(px(38.))
+                    .h(px(44.))
                     .px_2()
                     .rounded(radius)
                     .border_1()
@@ -648,7 +648,7 @@ impl RenderOnce for JobQueueView {
                             .relative()
                             .flex_1()
                             .min_w_0()
-                            .h(px(26.))
+                            .h(px(30.))
                             .px_2()
                             .gap_1p5()
                             .rounded(corner::sm(cx))
@@ -680,7 +680,7 @@ impl RenderOnce for JobQueueView {
                             .into_any_element(),
                         None => div()
                             .flex_1()
-                            .h(px(26.))
+                            .h(px(30.))
                             .px_2()
                             .flex()
                             .items_center()
@@ -872,7 +872,7 @@ impl RenderOnce for JobQueueView {
             .border_color(line)
             .bg(fill_color)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .shadow(resting_shadow(cx))
             .child(header)
             .child(stats)

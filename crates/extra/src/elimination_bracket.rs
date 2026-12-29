@@ -421,7 +421,9 @@ impl RenderOnce for EliminationBracket {
                 .bg(fill)
                 .when(contender.is_some(), |this| this.shadow(shadow.clone()))
                 .when(contender.is_none(), |this| {
-                    this.border_dashed().bg(fill.opacity(0.))
+                    this.border_dashed()
+                        .border_color(look::ink::faint_mark(cx))
+                        .bg(look::ink::wash(cx))
                 })
                 .group_hover("match", |this| this.bg(hovered))
                 .group_active("match", |this| this.bg(held))
@@ -788,6 +790,7 @@ impl RenderOnce for EliminationBracket {
             .child(
                 h_flex()
                     .gap_2()
+                    .text_body_large()
                     .child(Icon::new(IconName::Network).small().text_color(quiet))
                     .child(div().flex_none().font_medium().child(self.title))
                     .children(
@@ -811,7 +814,7 @@ impl RenderOnce for EliminationBracket {
                     .child(
                         div()
                             .flex_none()
-                            .text_caption()
+                            .text_body()
                             .text_color(quiet)
                             .child(progress),
                     ),

@@ -8,7 +8,7 @@ use std::time::Duration;
 use isonomic_ui::base::{Easing, Transition};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, TextRole as _, h_flex, look, skeleton::Skeleton,
+    ActiveTheme as _, Icon, TextRole as _, ThemeStyled as _, h_flex, look, skeleton::Skeleton,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity,
@@ -191,6 +191,14 @@ pub fn icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
         .child(icon.size(px(16.)))
 }
 
+/// An [`icon_tile`] raised on the card colour, for a header that sits on a
+/// tray, so the mark stands up off it.
+pub fn raised_icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
+    icon_tile(icon, cx)
+        .bg(cx.theme().background)
+        .shadow(look::surface::resting(cx))
+}
+
 /// Header row of a [`shell`]: an optional icon tile, a title over a quieter
 /// line, and whatever belongs at the far end.
 pub fn shell_header(
@@ -200,15 +208,33 @@ pub fn shell_header(
     aside: Option<AnyElement>,
     cx: &App,
 ) -> Div {
+    shell_header_with_tile(
+        icon.map(|icon| icon_tile(icon, cx)),
+        title,
+        subtitle,
+        aside,
+        cx,
+    )
+}
+
+/// A [`shell_header`] that leads with a tile of its own, such as a
+/// [`raised_icon_tile`].
+pub fn shell_header_with_tile(
+    tile: Option<Div>,
+    title: impl IntoElement,
+    subtitle: Option<AnyElement>,
+    aside: Option<AnyElement>,
+    cx: &App,
+) -> Div {
     let quiet = cx.theme().muted_foreground;
-    let no_icon = icon.is_none();
+    let no_icon = tile.is_none();
     h_flex()
         .gap_3()
         .pl(px(10.))
         .pr(px(18.))
         .pt(px(10.))
         .pb_3()
-        .when_some(icon, |this, icon| this.child(icon_tile(icon, cx)))
+        .when_some(tile, |this, tile| this.child(tile))
         .child(
             div()
                 .flex_1()
@@ -459,8 +485,7 @@ pub fn pixel_mark(
     cell: f32,
 ) -> AnyElement {
     let pattern = pixel_pattern(name);
-    let gap = cell / 2.;
-    let mut cells = pattern
+    let cells = pattern
         .iter()
         .enumerate()
         .map(|(i, on)| {
@@ -490,8 +515,29 @@ pub fn pixel_mark(
                 dot.into_any_element()
             }
         })
-        .collect::<Vec<_>>()
-        .into_iter();
+        .collect::<Vec<_>>();
+    nine_cells(cells, cell)
+}
+
+/// A plain mark of nine round dots in `color`, every one lit: the badge a
+/// product or a run shows before its name. `cell` is one dot's size.
+pub fn dot_grid_mark(color: Hsla, cell: f32, cx: &App) -> AnyElement {
+    let cells = (0..9)
+        .map(|_| {
+            div()
+                .size(px(cell))
+                .rounded_full_style(cx)
+                .bg(color)
+                .into_any_element()
+        })
+        .collect();
+    nine_cells(cells, cell)
+}
+
+/// Lay nine cells out three by three, half a cell apart.
+fn nine_cells(cells: Vec<AnyElement>, cell: f32) -> AnyElement {
+    let gap = cell / 2.;
+    let mut cells = cells.into_iter();
     let side = cell * 3. + gap * 2.;
     div()
         .flex()

@@ -5,7 +5,7 @@
 
 use crate::Story;
 use isonomic_ui::component::{
-    ActiveTheme as _,
+    ActiveTheme as _, Sizable as _,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     v_flex,
 };
@@ -107,32 +107,32 @@ impl Render for LabelledFieldStory {
                     .required(true)
                     .hint("Invoices and receipts go here")
                     .error(email_error)
-                    .input(Input::new(&self.email)),
+                    .input(Input::new(&self.email).large()),
             )
             .child(
                 LabelledField::new("reference", "Their reference")
                     .required(false)
                     .description("Their purchase order or cost centre")
                     .hint("Printed beside the invoice number")
-                    .input(Input::new(&self.reference)),
+                    .input(Input::new(&self.reference).large()),
             )
             .child(
                 LabelledField::new("lookup", "Find a customer")
                     .hint("Escape clears the search")
-                    .input(Input::new(&self.lookup).search(true)),
+                    .input(Input::new(&self.lookup).search(true).large()),
             )
             .child(
                 LabelledField::new("note", "Invoice note")
                     .hint("Payment terms or bank details")
                     .count(note_len, 140)
-                    .textarea(Textarea::new(&self.note)),
+                    .textarea(Textarea::new(&self.note).large()),
             )
             .child(
                 LabelledField::new("terms", "Payment terms")
                     .required(true)
                     .description("Shown in the footer of every invoice")
                     .error(terms_error)
-                    .textarea(Textarea::new(&self.terms)),
+                    .textarea(Textarea::new(&self.terms).large()),
             )
     }
 }

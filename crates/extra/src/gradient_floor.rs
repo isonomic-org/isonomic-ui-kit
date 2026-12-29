@@ -223,18 +223,15 @@ impl RenderOnce for GradientFloor {
         } else {
             (theme.background, 0.035)
         };
-        // Pastel by default: a rose crest over soft violet, settling into a
-        // pale blue at the very bottom.
+        // Pastel by default: a rose crest over violet, settling into a pale
+        // lavender blue at the very bottom.
         let colors = self.colors.unwrap_or([
             theme.magenta.mix_oklab(theme.red, 0.5),
-            theme
-                .magenta
-                .mix_oklab(theme.blue, 0.7)
-                .mix_oklab(light, 0.85),
+            theme.magenta.mix_oklab(theme.blue, 0.72),
             theme
                 .blue
-                .mix_oklab(theme.magenta, 0.6)
-                .mix_oklab(light, 0.5),
+                .mix_oklab(theme.magenta, 0.55)
+                .mix_oklab(light, 0.6),
         ]);
         let warm = theme.red.mix_oklab(theme.yellow, 0.55);
         // A clear pink, lightened so it glows over the violet, not muddies it.
@@ -277,7 +274,7 @@ impl RenderOnce for GradientFloor {
                     drift,
                 };
                 let rest = h * 0.76;
-                let amp = h * 0.07;
+                let amp = h * 0.025;
                 let main = (rest, amp, 0.);
                 // The colour starts well above the crest as nothing and
                 // gathers all the way to the bottom: every band is faint and
@@ -298,7 +295,7 @@ impl RenderOnce for GradientFloor {
                         (sway, h * 0.66),
                         (w * 0.17, h * 0.38),
                         warm,
-                        1.3,
+                        2.2,
                         window,
                     );
                     floor.glow(
@@ -306,7 +303,7 @@ impl RenderOnce for GradientFloor {
                         (w - sway, h * 0.72),
                         (w * 0.16, h * 0.4),
                         rose,
-                        1.6,
+                        2.4,
                         window,
                     );
                     // Pink light in the bottom corners, under the white pools.
@@ -315,7 +312,7 @@ impl RenderOnce for GradientFloor {
                         (0., h * 0.86),
                         (w * 0.1, h * 0.22),
                         rose,
-                        1.2,
+                        1.8,
                         window,
                     );
                     floor.glow(

@@ -15,13 +15,14 @@
 
 use std::{cell::Cell, rc::Rc};
 
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex, look, v_flex,
 };
 use isonomic_ui::{
     App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, MouseButton,
@@ -30,7 +31,7 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, relative, size,
 };
 
-use crate::common::{KeyStopExt as _, Tone, dashed_line, resting_shadow};
+use crate::common::{KeyStopExt as _, Tone, dashed_line, dot_grid_mark, resting_shadow};
 
 /// One edit to one file.
 #[derive(Debug, Clone, PartialEq)]
@@ -319,10 +320,9 @@ impl RenderOnce for EditTimeline {
             .items_start()
             .gap_2p5()
             .child(
-                Icon::new(IconName::LayoutDashboard)
-                    .small()
+                div()
                     .mt(px(2.))
-                    .text_color(quiet),
+                    .child(dot_grid_mark(cx.theme().info, 3., cx)),
             )
             .child(
                 v_flex()
@@ -413,10 +413,10 @@ impl RenderOnce for EditTimeline {
                     pts
                 };
                 for (pts, color) in [
-                    (series(|p| p.1), added_color),
-                    (series(|p| p.2), removed_color),
+                    (series(|p| p.1), added_color.opacity(0.7)),
+                    (series(|p| p.2), removed_color.opacity(0.7)),
                 ] {
-                    let mut edge = PathBuilder::stroke(px(1.75));
+                    let mut edge = PathBuilder::stroke(px(1.5));
                     edge.move_to(origin + point(px(pts[0].0), px(pts[0].1)));
                     for p in &pts[1..] {
                         edge.line_to(origin + point(px(p.0), px(p.1)));
@@ -457,7 +457,7 @@ impl RenderOnce for EditTimeline {
                         .justify_between()
                         .items_end()
                         .text_caption()
-                        .text_color(quiet)
+                        .text_color(look::ink::faint(cx))
                         .children(
                             (0..=top / step)
                                 .rev()
@@ -526,7 +526,7 @@ impl RenderOnce for EditTimeline {
                             h_flex()
                                 .justify_between()
                                 .text_caption()
-                                .text_color(quiet)
+                                .text_color(look::ink::faint(cx))
                                 .children(ticks.iter().map(|t| div().child(mmss(*t)))),
                         ),
                 )
@@ -547,6 +547,9 @@ impl RenderOnce for EditTimeline {
                 let (a, r) = totals_for(&self.edits, id, playhead);
                 let (folder, base) = split_path(name);
                 let is_picked = picked_file.as_ref() == Some(id);
+                // With nothing picked, the file being edited stands out.
+                let is_active =
+                    is_picked || (picked_file.is_none() && latest.is_some_and(|e| &e.file == id));
                 let last = self
                     .edits
                     .iter()
@@ -560,9 +563,9 @@ impl RenderOnce for EditTimeline {
                     .h(px(30.))
                     .px_2()
                     .rounded(radius)
-                    .cursor_pointer()
-                    .when(is_picked, |this| this.bg(chip).press_tint_on(chip, cx))
-                    .when(!is_picked, |this| this.press_tint(cx))
+                    .pressable(true)
+                    .when(is_active, |this| this.bg(chip).press_tint_on(chip, cx))
+                    .when(!is_active, |this| this.press_tint(cx))
                     .key_stop_inside(cx)
                     .role(Role::Button)
                     .aria_label(format!("{name}: {a} added, {r} removed"))
@@ -572,7 +575,11 @@ impl RenderOnce for EditTimeline {
                             handler(last, window, cx);
                         }
                     })
-                    .child(Icon::new(IconName::File).xsmall().text_color(quiet))
+                    .child(Icon::new(IconName::File).xsmall().text_color(if is_active {
+                        cx.theme().info
+                    } else {
+                        quiet
+                    }))
                     .child(
                         h_flex()
                             .flex_1()
