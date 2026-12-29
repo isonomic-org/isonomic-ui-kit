@@ -1,0 +1,29 @@
+component: integration-picker
+steps:
+  - name: focus search
+    check: C4
+    click: {name: "Search integrations"}
+  - name: move from Bankfeed to Docuvault while search has focus
+    check: C6
+    key: Down
+    expect: [{present: {name: "Connect Docuvault"}}]
+  - name: move back to Bankfeed
+    check: C6
+    key: Up
+    expect: [{present: {name: "Connect Bankfeed"}}]
+  - name: switch the highlighted service
+    check: C6
+    key: Return
+    expect: [{text: "Disconnected bank"}]
+  - name: narrow to one service
+    check: C4
+    type: "Docuvault"
+    expect: [{absent: {name: "Bankfeed, Banking, not connected"}}]
+  - name: Escape clears the filter
+    check: C6
+    key: Escape
+    expect: [{present: {name: "Bankfeed, Banking, not connected"}}]
+  - name: Escape on empty search closes the picker
+    check: C6
+    key: Escape
+    expect: [{text: "Closed"}]
