@@ -119,7 +119,8 @@ the time of every try. The view implements `Styled`.
 | Key | Action |
 | --- | --- |
 | `Tab` | Moves from card to card, each with a focus ring, then to "Try again" once every target has failed. |
-| `Enter` or `Space` | On "Try again": runs `on_retry`. |
+| `Enter` or `Space` | On a card: opens a line under the flow with everything known about that target, in full; again closes it. On "Try again": runs `on_retry`. |
+| `Escape` | Closes the open line; with none open, lets go of focus. |
 
 ## Accessibility
 

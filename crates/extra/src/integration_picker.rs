@@ -9,6 +9,7 @@
 //! arrows move, Enter switches, Escape clears and then closes.
 
 use isonomic_ui::assets::IconName as AssetIcon;
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
@@ -22,8 +23,8 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 
@@ -368,9 +369,23 @@ impl Render for IntegrationPicker {
                 .px_2()
                 .py_1p5()
                 .rounded(radius)
-                .cursor_pointer()
+                .pressable(true)
                 .when(is_picked, |this| this.bg(chip).press_tint_on(chip, cx))
                 .when(!is_picked, |this| this.press_tint(cx))
+                // Up and Down on the picker move between the rows, so a row is
+                // an option of the list rather than a Tab stop of its own.
+                .role(Role::ListBoxOption)
+                .aria_label(format!(
+                    "{}, {}, {}",
+                    service.name,
+                    service.category,
+                    if service.connected {
+                        "connected"
+                    } else {
+                        "not connected"
+                    }
+                ))
+                .aria_selected(is_picked)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     // Keys act on the picker once a row is clicked.
                     this.focus.focus(window, cx);
@@ -403,6 +418,8 @@ impl Render for IntegrationPicker {
 
         let list = v_flex()
             .id("integration-list")
+            .role(Role::ListBox)
+            .aria_label("Integrations")
             .w(px(230.))
             .flex_none()
             .p_1p5()
@@ -494,8 +511,7 @@ impl Render for IntegrationPicker {
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .text_size(px(17.))
-                                        .line_height(px(24.))
+                                        .text_sheet_title()
                                         .font_medium()
                                         .child(format!("{} + {}", self.app_name, service.name)),
                                 )

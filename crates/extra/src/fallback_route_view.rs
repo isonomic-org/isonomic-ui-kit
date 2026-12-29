@@ -12,6 +12,8 @@
 use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
@@ -19,13 +21,13 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, Bounds, BoxShadow, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    App, Bounds, BoxShadow, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, PathBuilder, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
     prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{dashed_wire, pixel_mark, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, dashed_wire, pixel_mark, resting_shadow};
 
 /// What happened to one target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -464,6 +466,14 @@ impl RenderOnce for FallbackRouteView {
                 )
         };
 
+        // A pressed card opens a line under the flow with all it knows,
+        // which the card itself truncates; pressing it again or Escape closes
+        // it.
+        let picked_state = window.use_keyed_state((self.id.clone(), "picked"), cx, |_, _| {
+            Option::<usize>::None
+        });
+        let picked = picked_state.read(cx).filter(|ix| *ix < self.attempts.len());
+        let mut picked_line = None;
         let attempts: Vec<_> = self
             .attempts
             .iter()
@@ -478,6 +488,22 @@ impl RenderOnce for FallbackRouteView {
                     AttemptStatus::Skipped => (subtle, "Not reached"),
                 };
                 let words = attempt.note.clone().unwrap_or_else(|| words.into());
+                let is_picked = picked == Some(ix);
+                if is_picked {
+                    picked_line = Some(
+                        [
+                            Some(format!("{}. {}", ix + 1, attempt.name)),
+                            attempt.provider.as_ref().map(|p| p.to_string()),
+                            Some(words.to_string()),
+                            attempt.elapsed.map(elapsed_words),
+                            attempt.cost.as_ref().map(|c| format!("cost {c}")),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" \u{b7} "),
+                    );
+                }
                 let rests = matches!(
                     attempt.status,
                     AttemptStatus::Waiting | AttemptStatus::Skipped
@@ -563,8 +589,20 @@ impl RenderOnce for FallbackRouteView {
                     ))
                     .debug_selector(move || format!("fallback-card-{ix}"))
                     .track_focus(&focus)
-                    .role(Role::Group)
+                    .role(Role::Button)
                     .aria_label(label)
+                    .aria_expanded(is_picked)
+                    .pressable(true)
+                    .press_tint_on(card_bg, cx)
+                    .on_click({
+                        let picked_state = picked_state.clone();
+                        move |_, _, cx| {
+                            picked_state.update(cx, |picked, cx| {
+                                *picked = if *picked == Some(ix) { None } else { Some(ix) };
+                                cx.notify();
+                            })
+                        }
+                    })
                     .flex()
                     .items_start()
                     .gap(px(10.))
@@ -742,10 +780,24 @@ impl RenderOnce for FallbackRouteView {
             }))
             .children(retry);
 
+        let close_pick = picked_state;
         v_flex()
             .id(self.id.clone())
             .role(Role::Group)
             .aria_label(self.title.clone())
+            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape"
+                    && !event.keystroke.modifiers.modified()
+                    && picked.is_some()
+                {
+                    close_pick.update(cx, |picked, cx| {
+                        *picked = None;
+                        cx.notify();
+                    });
+                    cx.stop_propagation();
+                }
+            })
+            .escape_lets_go()
             .w_full()
             .max_w(px(2. * (END_W + LINK_W) + CARD_W + 32.))
             .gap(px(10.))
@@ -796,6 +848,9 @@ impl RenderOnce for FallbackRouteView {
                         CatalogIcon::Chat,
                         subtle,
                     )),
+            )
+            .children(
+                picked_line.map(|line| div().px_1().text_caption().text_color(subtle).child(line)),
             )
             .refine_style(&self.style)
     }
