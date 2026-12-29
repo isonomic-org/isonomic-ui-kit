@@ -168,7 +168,7 @@ jobs:
               machines=$(python3 -I qa/ci/runners.py machines --first)
               ;;
             workflow_dispatch)
-              if [ "$STORIES" != "--all" ]; then slugs=$STORIES; shards='[0]'; fi
+              if [ "$STORIES" != "--all" ]; then slugs=$STORIES; fi
               parity=$PARITY
               if [ "$MACS" = false ]; then machines='[]'; fi
               ;;
@@ -264,6 +264,7 @@ jobs:
           sleep 1
           qa/ci/run.sh qa/out-ci
           cat qa/out-ci/qa/status.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          python3 -I qa/ci/digest.py qa/out-ci/qa || true
       - name: Store results
         if: always()
         run: qa/ci/store.sh qa/out-ci "${{ needs.plan.outputs.prefix }}/linux-${{ matrix.shard }}"
