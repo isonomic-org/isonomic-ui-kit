@@ -93,9 +93,7 @@ impl DocPage {
                 "Change the colours, type, corners and motion of every component with one theme, in light and dark."
             }
             DocPage::Accessibility => "Keyboard support, focus handling and reduced motion.",
-            DocPage::UsingWithAi => {
-                "Find component guides, working examples, and source files."
-            }
+            DocPage::UsingWithAi => "Find component guides, working examples, and source files.",
             DocPage::AgentComponents => {
                 "The components for agent and assistant apps – which part fits where, how to wire it to a run, and a review checklist."
             }
