@@ -48,7 +48,19 @@ impl Render for Notification {
         let placement = self.placement.unwrap_or(cx.theme().notification.placement);
         let dark = cx.theme().mode.is_dark();
 
+        let text = |s: &SharedString| !s.trim().is_empty();
+        let title = self.title.as_ref().filter(|s| text(s));
+        let message = self.message.as_ref().filter(|s| text(s));
+        let name: Option<SharedString> = match (title, message) {
+            (Some(title), Some(message)) if title != message => {
+                Some(format!("{title}: {message}").into())
+            }
+            (Some(text), _) | (_, Some(text)) => Some(text.clone()),
+            (None, None) => None,
+        };
+
         BaseToast::new("notification")
+            .when_some(name, |toast, name| toast.aria_label(name))
             .transition_status(transition_status)
             .h_flex()
             .flex_row_dir(cx)
