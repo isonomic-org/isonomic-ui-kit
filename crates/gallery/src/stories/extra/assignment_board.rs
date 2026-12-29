@@ -28,9 +28,11 @@ fn lanes() -> Vec<AssigneeLane> {
         AssigneeLane::new("open", "Not picked up", AssigneeKind::Unassigned),
         AssigneeLane::new("recon", "Reconciler", AssigneeKind::Agent)
             .detail("Close model \u{b7} $0.08/min")
+            .rate(0.08)
             .availability(Availability::Busy("until 6:03".into())),
         AssigneeLane::new("payables", "Payables assistant", AssigneeKind::Agent)
             .detail("Small model \u{b7} $0.01/min")
+            .rate(0.01)
             .availability(Availability::Free),
         AssigneeLane::new("maya", "Maya Okafor", AssigneeKind::Person)
             .detail("Controller")
@@ -47,26 +49,29 @@ fn items() -> Vec<WorkItem> {
             .points(2)
             .app(AppIcon::Document)
             .app(AppIcon::Finance)
-            .estimate("~12 min"),
+            .minutes(12),
         WorkItem::new("w2", "Chase the missing Harbour Supply receipt", "open")
             .app(AppIcon::Email)
-            .estimate("~20 min"),
+            .minutes(20),
         WorkItem::new("w9", "Summarise the vendor calls", "open")
             .app(AppIcon::Chat)
             .app(AppIcon::Document)
-            .estimate("~15 min"),
+            .minutes(15),
         WorkItem::new("w10", "Update the price list", "open")
             .points(2)
             .app(AppIcon::Receipt)
-            .estimate("~10 min"),
+            .minutes(10),
         WorkItem::new("w3", "Match 214 card payouts", "recon")
             .points(5)
+            .minutes(14)
             .tag("Bank"),
         WorkItem::new("w4", "Flag duplicate fuel charges", "recon")
             .points(2)
+            .minutes(6)
             .priority(WorkPriority::Low),
         WorkItem::new("w5", "Schedule Friday's supplier run", "payables")
             .points(3)
+            .minutes(12)
             .priority(WorkPriority::Urgent),
         WorkItem::new("w6", "Approve the write-off for invoice 2240", "maya")
             .points(2)

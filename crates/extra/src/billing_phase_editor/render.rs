@@ -390,8 +390,6 @@ impl Render for BillingPhaseEditor {
             .w_full()
             .max_w(px(600.))
             .rounded(radius)
-            .border_1()
-            .border_color(line)
             .bg(fill)
             .shadow(resting_shadow(cx))
             .text_body()

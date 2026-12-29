@@ -188,14 +188,8 @@ impl ClientContext {
                 let (hover, on_hover) = look::tracked_hover(key.clone(), true, window, cx);
                 let picked = self.picked.as_ref() == Some(&figure.id);
                 let dim = self.picked.is_some() && !picked;
-                let good = (figure.change >= 0.) == figure.up_is_good;
-                let line = if figure.change.abs() < 0.05 {
-                    look::ink::faint_mark(cx)
-                } else if good {
-                    theme.info
-                } else {
-                    theme.danger
-                };
+                // Every trend draws in the same blue.
+                let line = theme.info;
                 let points = figure.points.clone();
                 let fill = Self::card_fill(cx);
                 let spark = canvas(

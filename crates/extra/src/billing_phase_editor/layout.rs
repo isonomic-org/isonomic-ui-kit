@@ -179,6 +179,7 @@ impl BillingPhaseEditor {
 
         let (p, i) = (pid.clone(), iid.clone());
         h_flex()
+            .group("billing-line")
             .gap_2()
             .px_4()
             .py_3()
@@ -220,6 +221,11 @@ impl BillingPhaseEditor {
                     .ghost()
                     .xsmall()
                     .icon(IconName::Close)
+                    // Out of sight until the line is pointed at or the
+                    // keyboard lands on it.
+                    .opacity(0.)
+                    .group_hover("billing-line", |style| style.opacity(1.))
+                    .focus_visible(|style| style.opacity(1.))
                     .accessibility_label(format!("Remove {named}"))
                     .on_click(cx.listener(move |this, _, _, cx| this.remove_item(&p, &i, cx))),
             )

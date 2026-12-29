@@ -4,9 +4,9 @@
 //! Gallery story for the catch-up summary.
 
 use crate::Story;
-use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, TextRole as _,
+    ActiveTheme as _, Disableable as _, IconName, TextRole as _,
     button::{Button, ButtonRounded, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
@@ -17,6 +17,7 @@ use isonomic_ui::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_extra::catch_up_summary::{CatchUpItem, CatchUpKind, CatchUpSummary};
+use isonomic_ui_extra::common::pixel_mark;
 
 /// What bookkeeping assistants did over a lunch break. The story keeps the
 /// fold and says which jump was clicked.
@@ -117,7 +118,24 @@ impl Render for CatchUpSummaryStory {
                 h_flex()
                     .gap_3()
                     .text_body_large()
-                    .child(Icon::new(CatalogIcon::Apps).size(px(16.)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(22.))
+                            .rounded(corner::sm(cx))
+                            .bg(theme.muted)
+                            .child(pixel_mark(
+                                "catch-up-mark".into(),
+                                "Assistant",
+                                theme.chart_5,
+                                false,
+                                true,
+                                3.,
+                            )),
+                    )
                     .child("On it. I\u{2019}ll split it into tasks and keep going while you\u{2019}re out."),
             )
             .child(

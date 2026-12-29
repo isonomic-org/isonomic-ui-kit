@@ -193,6 +193,7 @@ fn waiting_items() -> Vec<WorkItem> {
 | `AssigneeLane::new` | `(id, name, AssigneeKind)` | none | A column with no limit. |
 | `capacity` | `u32` | none | The points of work the column can hold; adds a load meter. Points show on cards and rows only once some column has a capacity. |
 | `availability` | `Availability` | `Free` | `Free`, `Busy(note)` or `Away(note)`, shown under the name. |
+| `rate` | `f64` | none | What a minute of the column's work costs, in dollars. Once any column has a rate, the board shows what the queued work will cost, as "$1.72 in queues". |
 
 ### WorkItem
 
@@ -200,6 +201,7 @@ fn waiting_items() -> Vec<WorkItem> {
 | --- | --- | --- | --- |
 | `WorkItem::new` | `(id, title, lane)` | none | A one-point item of normal priority in the given column. |
 | `points` | `u32` | `1` | How much work the item is. |
+| `minutes` | `u32` | none | About how long the item takes, for costing it against a column's rate; writes "~N min" on the card unless `estimate` says otherwise. |
 | `priority` | `WorkPriority` | `Normal` | `Low`, `Normal` or `Urgent`. |
 | `tag` | `impl Into<SharedString>` | none | A short label such as the area of work. |
 | `blocked_by` | `impl Into<SharedString>` | none | What the item is waiting on. |

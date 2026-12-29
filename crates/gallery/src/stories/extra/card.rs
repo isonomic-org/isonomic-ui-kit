@@ -4,9 +4,8 @@
 //! Gallery story for the card.
 
 use crate::Story;
-use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TextRole as _,
+    ActiveTheme as _, IconName, Selectable as _, Sizable as _, TextRole as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -15,6 +14,7 @@ use isonomic_ui::{
     Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::card::{Card, CardFooter, CardHeader};
+use isonomic_ui_extra::common::pixel_mark;
 
 const MODES: [(&str, &str); 2] = [
     ("Review first", "You approve every run"),
@@ -59,8 +59,14 @@ impl CardStory {
             .justify_center()
             .rounded(px(10.))
             .bg(cx.theme().muted)
-            .text_color(cx.theme().foreground)
-            .child(Icon::new(CatalogIcon::Apps).size(px(16.)))
+            .child(pixel_mark(
+                "card-mark".into(),
+                "Invoice sync",
+                cx.theme().chart_1,
+                false,
+                true,
+                4.,
+            ))
     }
 }
 
