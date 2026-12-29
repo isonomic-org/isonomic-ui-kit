@@ -28,7 +28,7 @@ use crate::common::{focus_ring_shadow, resting_shadow};
 /// The width of the step names.
 const NAME_COLUMN: f32 = 180.;
 /// The height of one row.
-const ROW: f32 = 30.;
+const ROW: f32 = 32.;
 
 /// One step of the plan.
 #[derive(Debug, Clone)]
@@ -432,7 +432,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                     .ml(px(-16.))
                     .w(px(32.))
                     .text_center()
-                    .text_caption()
+                    .text_body()
                     .text_color(quiet)
                     .child(format(time))
             });
@@ -562,38 +562,43 @@ impl RenderOnce for PlannedVsActualTimeline {
                             .child(
                                 div()
                                     .absolute()
-                                    .top(px(8.))
+                                    .top(px(9.))
                                     .h(px(14.))
                                     .left(relative(at(s.planned_start)))
                                     .w(relative(at(s.planned_end) - at(s.planned_start)))
                                     .rounded(corner::xs(cx))
+                                    .bg(quiet.opacity(0.06))
                                     .border_1()
                                     .border_dashed()
-                                    .border_color(quiet.opacity(0.6)),
+                                    .border_color(quiet.opacity(0.45)),
                             )
                             // What really ran, with the part past the plan in amber.
                             .when(s.state != StepState::Waiting, |this| {
                                 this.child(
                                     div()
                                         .absolute()
-                                        .top(px(10.))
-                                        .h(px(10.))
+                                        .top(px(9.))
+                                        .h(px(14.))
                                         .left(relative(at(s.start)))
                                         .w(relative(at(on_plan_end) - at(s.start)))
                                         .rounded_l(corner::xs(cx))
                                         .when(!over, |this| this.rounded_r(corner::xs(cx)))
-                                        .bg(accent.opacity(0.55)),
+                                        .bg(accent.opacity(0.16))
+                                        .border_1()
+                                        .border_color(accent.opacity(0.35)),
                                 )
                                 .when(over, |this| {
                                     this.child(
                                         div()
                                             .absolute()
-                                            .top(px(10.))
-                                            .h(px(10.))
+                                            .top(px(9.))
+                                            .h(px(14.))
                                             .left(relative(at(on_plan_end)))
                                             .w(relative(at(solid_end) - at(on_plan_end)))
                                             .rounded_r(corner::xs(cx))
-                                            .bg(warning.opacity(0.7)),
+                                            .bg(warning.opacity(0.14))
+                                            .border_1()
+                                            .border_color(warning.opacity(0.3)),
                                     )
                                 })
                             })
@@ -608,7 +613,7 @@ impl RenderOnce for PlannedVsActualTimeline {
                                     .left(relative(at(edge)))
                                     .ml_1p5()
                                     .gap_1()
-                                    .text_caption()
+                                    .text_body()
                                     .child(
                                         div()
                                             .when(s.state == StepState::Waiting, |this| {
@@ -689,10 +694,16 @@ impl RenderOnce for PlannedVsActualTimeline {
 
         let chart = v_flex()
             .px_4()
-            .py_2()
+            .pb_2()
             .child(
+                // The head runs the card's width over a rule.
                 h_flex()
-                    .h(px(20.))
+                    .mx(px(-16.))
+                    .px_4()
+                    .h(px(32.))
+                    .mb_1()
+                    .border_b_1()
+                    .border_color(line)
                     .child(
                         div()
                             .flex_none()
@@ -701,7 +712,17 @@ impl RenderOnce for PlannedVsActualTimeline {
                             .text_color(quiet)
                             .child("STEP"),
                     )
-                    .child(div().relative().flex_1().h_full().children(ticks)),
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .border_l_1()
+                            .border_color(line)
+                            .children(ticks),
+                    ),
             )
             .child(
                 div()
@@ -720,6 +741,8 @@ impl RenderOnce for PlannedVsActualTimeline {
                             .bottom_0()
                             .left(px(NAME_COLUMN))
                             .right_0()
+                            .border_l_1()
+                            .border_color(line)
                             .children(
                                 (0..)
                                     .map(|n| tick * n)
@@ -729,9 +752,9 @@ impl RenderOnce for PlannedVsActualTimeline {
                             )
                             .child(marker(planned_finish, quiet.opacity(0.5), 1.))
                             .when(expected_finish != planned_finish, |this| {
-                                this.child(marker(expected_finish, warning, 1.))
+                                this.child(marker(expected_finish, warning.opacity(0.45), 1.))
                             })
-                            .child(marker(self.now, accent, 2.)),
+                            .child(marker(self.now, accent.opacity(0.6), 1.)),
                     ),
             );
 
@@ -753,8 +776,9 @@ impl RenderOnce for PlannedVsActualTimeline {
                             .h(px(8.))
                             .rounded(corner::xs(cx))
                             .border_1()
+                            .bg(quiet.opacity(0.06))
                             .border_dashed()
-                            .border_color(quiet),
+                            .border_color(quiet.opacity(0.45)),
                     )
                     .child("Planned"),
             )
@@ -766,7 +790,9 @@ impl RenderOnce for PlannedVsActualTimeline {
                             .w(px(14.))
                             .h(px(8.))
                             .rounded(corner::xs(cx))
-                            .bg(accent.opacity(0.55)),
+                            .bg(accent.opacity(0.16))
+                            .border_1()
+                            .border_color(accent.opacity(0.35)),
                     )
                     .child("Ran"),
             )
@@ -778,7 +804,9 @@ impl RenderOnce for PlannedVsActualTimeline {
                             .w(px(14.))
                             .h(px(8.))
                             .rounded(corner::xs(cx))
-                            .bg(warning.opacity(0.7)),
+                            .bg(warning.opacity(0.14))
+                            .border_1()
+                            .border_color(warning.opacity(0.3)),
                     )
                     .child("Past the plan"),
             )
@@ -862,7 +890,7 @@ impl RenderOnce for PlannedVsActualTimeline {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.4))
             .shadow(resting_shadow(cx))
             .child(headline)

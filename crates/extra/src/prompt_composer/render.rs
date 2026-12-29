@@ -140,7 +140,7 @@ impl Render for PromptComposer {
                 .ghost()
                 .map(|b| if comfortable { b } else { b.small() })
                 .disabled(disabled)
-                .icon(IconName::Folder)
+                .icon(Icon::new(CatalogIcon::FolderFilled).text_color(cx.theme().blue))
                 .map(|b| comfortable_label(b, current.clone(), comfortable))
                 .accessibility_label(format!("Working folder: {current}"))
                 .dropdown_menu(move |mut menu, _, _| {
@@ -195,7 +195,7 @@ impl Render for PromptComposer {
                                 .gap_2()
                                 .child(
                                     div()
-                                        .when(comfortable, |d| d.text_body_large())
+                                        .when(comfortable, |d| d.text_lead())
                                         .child("Connect apps"),
                                 )
                                 .child(h_flex().gap_1().children(marks.into_iter().map(|mark| {
@@ -462,7 +462,7 @@ impl Render for PromptComposer {
             .children(menu)
             .child(
                 // In the comfortable size the field is exactly one line high
-                // when empty, so the whole composer is 96 px; it grows with
+                // when empty, so the whole composer is 100 px; it grows with
                 // the text as before.
                 // The small field has 2 px above and below one line of text and
                 // 8 px at the sides, which the wrapper takes back so the text
@@ -474,11 +474,11 @@ impl Render for PromptComposer {
                     .child(
                         Textarea::new(&self.field)
                             .appearance(false)
-                            // The roomier size writes larger, on the same
-                            // 20 px line so the empty composer stays 96 high.
+                            // The roomier size writes larger, on a 24 px
+                            // line, so the empty composer is 100 high.
                             .map(|t| {
                                 if comfortable {
-                                    t.text_body_large()
+                                    t.text_lead()
                                 } else {
                                     t.small()
                                 }

@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::Story;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Selectable as _,
+    ActiveTheme as _, Icon, Selectable as _, TextRole as _,
     button::{Button, ButtonVariants as _},
     v_flex,
 };
@@ -33,7 +33,7 @@ impl Render for ApprovalChip {
             .icon(Icon::new(CatalogIcon::Touch1))
             // A size up from a button's label, with the comfortable
             // composer's own text.
-            .child(div().text_size(px(15.)).child("Request approval"))
+            .child(div().text_lead().child("Request approval"))
             .selected(self.on)
             .accessibility_label("Request approval")
             .on_click(cx.listener(|this, _, _, cx| {
@@ -550,7 +550,7 @@ impl Render for PromptComposerStory {
                     .pt_4()
                     .text_xs()
                     .text_color(quiet)
-                    .child("Comfortable size with a quiet focus: 96 high when empty, a neutral edge when focused"),
+                    .child("Comfortable size with a quiet focus: 100 high when empty, a neutral edge when focused"),
             )
             .child(self.comfortable.clone())
             .child(div().pt_4().text_xs().text_color(quiet).child(

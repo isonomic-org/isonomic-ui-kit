@@ -562,7 +562,7 @@ impl Render for RunSteeringPanel {
                     .min_w_0()
                     .child(div().font_medium().child(self.title.clone()))
                     .child(
-                        div().text_caption().text_color(quiet).truncate().child(
+                        div().text_body_large().text_color(quiet).truncate().child(
                             [
                                 self.agent.clone().map(String::from),
                                 position_words(&self.steps),
@@ -578,7 +578,7 @@ impl Render for RunSteeringPanel {
                 h_flex()
                     .flex_none()
                     .gap_1p5()
-                    .text_caption()
+                    .text_body_large()
                     .child(div().size_2().rounded_full_style(cx).bg(dot))
                     .child(format!("{state_words}, {}", clock(self.run_time()))),
             )
@@ -637,7 +637,7 @@ impl Render for RunSteeringPanel {
                     } else {
                         accent.opacity(0.06)
                     })
-                    .text_caption()
+                    .text_body()
                     .child(div().flex_1().min_w_0().child(note.text.clone()))
                     .child(
                         div()
@@ -724,7 +724,7 @@ impl Render for RunSteeringPanel {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .pb_2p5()
+                        .pb_3()
                         .child(
                             h_flex()
                                 .gap_2()
@@ -743,7 +743,7 @@ impl Render for RunSteeringPanel {
                                 .children(time.map(|time| {
                                     div()
                                         .flex_none()
-                                        .text_caption()
+                                        .text_body_large()
                                         .text_color(quiet)
                                         .child(clock(time))
                                 })),
@@ -834,14 +834,13 @@ impl Render for RunSteeringPanel {
                             div().flex_1().min_w_0().child(
                                 Input::new(&self.input)
                                     .appearance(false)
-                                    .small()
+                                    .text_body_large()
                                     .aria_label("Note for the agent"),
                             ),
                         )
                         .child(
                             Button::new("steer-send")
                                 .primary()
-                                .small()
                                 .icon(IconName::ArrowUp)
                                 .accessibility_label("Queue for the next step")
                                 .disabled(empty)
@@ -854,7 +853,7 @@ impl Render for RunSteeringPanel {
                 .child(
                     h_flex()
                         .gap_1()
-                        .text_caption()
+                        .text_body_large()
                         .text_color(quiet)
                         .child(key_chip("\u{21b5}", line))
                         .child("next step")
@@ -873,11 +872,11 @@ impl Render for RunSteeringPanel {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .w_full()
-            .max_w(px(460.))
+            .max_w(px(480.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_lead()
             .line_height(relative(1.4))
             .shadow(resting_shadow(cx))
             .child(header)

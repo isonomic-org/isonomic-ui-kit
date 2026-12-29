@@ -202,7 +202,7 @@ impl Render for Escalation {
 | `asked_by` | `(name, Option<model>)` | none | Who asks, and the model it runs on. |
 | `detail` | `impl Into<SharedString>` | none | More about what has to be decided, under the question. |
 | `place` | `(usize, usize)` | none | Which of several waiting decisions this is, counted from one. |
-| `on_step` | `Fn(bool, &mut Window, &mut App)` | none | Runs with `true` when the next decision is asked for, `false` for the one before. |
+| `on_step` | `Fn(bool, &mut Window, &mut App)` | none | Runs with `true` when the next decision is asked for with the Right arrow, `false` for the one before with the Left arrow. |
 | `on_other` | `Fn(&mut Window, &mut App)` | none | Adds a last "Other…" way, numbered after the options; runs when it or its number is pressed. |
 | `Styled` methods | `StyleRefinement` | none | Size and place the card like any other element. |
 

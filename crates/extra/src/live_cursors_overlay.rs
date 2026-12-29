@@ -401,7 +401,7 @@ impl RenderOnce for LiveCursorsOverlay {
                     .items_end()
                     .gap_x(px(3.5))
                     .gap_y(px(4.))
-                    .text_message()
+                    .text_lead()
                     .children(pieces)
                     .into_any_element()
             })
@@ -429,8 +429,8 @@ impl RenderOnce for LiveCursorsOverlay {
                     .id((self.id.clone(), format!("person-{ix}")))
                     .role(Role::Label)
                     .aria_label(format!("{}, {place}", person.name))
-                    .size(px(26.))
-                    .when(ix > 0, |this| this.ml(px(-6.)))
+                    .size(px(30.))
+                    .when(ix > 0, |this| this.ml(px(-4.)))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -509,7 +509,7 @@ impl RenderOnce for LiveCursorsOverlay {
             .gap_2()
             .pl_4()
             .pr_2()
-            .h(px(46.))
+            .h(px(52.))
             .border_b_1()
             .border_color(line)
             .child(Icon::new(IconName::File).small().text_color(quiet))
@@ -518,6 +518,7 @@ impl RenderOnce for LiveCursorsOverlay {
                     .flex_1()
                     .min_w_0()
                     .truncate()
+                    .text_body_large()
                     .text_color(quiet)
                     .children(self.place.clone()),
             )
@@ -525,14 +526,14 @@ impl RenderOnce for LiveCursorsOverlay {
             .child(
                 div()
                     .flex_none()
-                    .text_caption()
+                    .text_body_large()
                     .text_color(quiet)
                     .child(format!("{} here", self.people.len())),
             )
             .children(
                 self.cost
                     .clone()
-                    .map(|cost| div().flex_none().text_label_small().child(cost)),
+                    .map(|cost| div().flex_none().text_body_large().child(cost)),
             )
             .children(reject_all)
             .child(accept_all);
@@ -551,10 +552,10 @@ impl RenderOnce for LiveCursorsOverlay {
                         .role(Role::Tab)
                         .aria_label(words)
                         .aria_selected(on)
-                        .px_2p5()
-                        .py_1()
-                        .rounded(corner::md(cx))
-                        .text_label_small()
+                        .px_3()
+                        .py_1p5()
+                        .rounded(corner::lg(cx))
+                        .text_body_large()
                         .cursor_pointer()
                         .when(on, |this| this.bg(fill).shadow(look::surface::resting(cx)))
                         .when(!on, |this| this.text_color(quiet))
@@ -615,9 +616,9 @@ impl RenderOnce for LiveCursorsOverlay {
                             .pb(px(56.))
                             .child(
                                 div()
-                                    .mb(px(-18.))
-                                    .text_size(px(20.))
-                                    .line_height(px(28.))
+                                    .mb(px(-16.))
+                                    .text_size(px(22.))
+                                    .line_height(px(30.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(self.title.clone()),
                             )
@@ -639,7 +640,7 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
     };
     let theme = cx.theme();
     let (dark, light) = (theme.foreground, theme.background);
-    let caret = div().relative().w(px(2.)).h(px(20.)).bg(color);
+    let caret = div().relative().w(px(2.)).h(px(22.)).bg(color);
     if !person.agent {
         return caret
             .child(
@@ -660,7 +661,12 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
     let arrow = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let at = |x: f32, y: f32| point(bounds.left() + px(x), bounds.top() + px(y));
+            let at = |x: f32, y: f32| {
+                point(
+                    bounds.left() + px(x * 1.45),
+                    bounds.top() + px(y * 1.45),
+                )
+            };
             let shape = |grow: f32| {
                 let mut path = PathBuilder::fill();
                 path.move_to(at(1. - grow, 1. - grow));
@@ -679,7 +685,7 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
         },
     )
     .absolute()
-    .size(px(14.));
+    .size(px(22.));
     caret
         .child(
             div()
@@ -690,11 +696,11 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
                 .child(deferred(
                     v_flex()
                         .absolute()
-                        .top(px(11.))
-                        .left(px(10.))
-                        .px_2()
-                        .py_1()
-                        .rounded(corner::md(cx))
+                        .top(px(16.))
+                        .left(px(16.))
+                        .px_2p5()
+                        .py_1p5()
+                        .rounded(corner::lg(cx))
                         .bg(dark)
                         .text_color(light)
                         .shadow(vec![BoxShadow {
@@ -705,28 +711,25 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
                             inset: false,
                         }])
                         .whitespace_nowrap()
-                        .line_height(px(15.))
                         .child(
                             h_flex()
-                                .gap_2()
-                                .text_label_small()
-                                .line_height(px(15.))
+                                .justify_between()
+                                .gap_4()
+                                .text_label()
                                 .child(person.name.clone())
                                 .children(person.cost.clone().map(|cost| {
                                     div()
                                         .px_1()
                                         .rounded(corner::xs(cx))
                                         .bg(light.opacity(0.18))
-                                        .text_caption()
-                                        .line_height(px(14.))
+                                        .text_label_small()
                                         .child(cost)
                                 })),
                         )
                         .children(person.doing.clone().map(|doing| {
                             div()
-                                .text_caption()
-                                .line_height(px(15.))
-                                .text_color(light.opacity(0.75))
+                                .text_body()
+                                .text_color(light.opacity(0.8))
                                 .child(doing)
                         })),
                 )),

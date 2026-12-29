@@ -55,6 +55,17 @@ impl Tone {
     }
 }
 
+/// The colours of a caution badge such as "Risky" or "Your call": a pale
+/// yellow fill and words in the theme's warning lifted toward yellow, so the
+/// badge reads amber rather than brown. Returns `(fill, ink)`.
+pub fn caution_badge(cx: &App) -> (Hsla, Hsla) {
+    let theme = cx.theme();
+    (
+        theme.yellow.opacity(0.2),
+        isonomic_ui::component::look::mix(theme.warning, theme.yellow, 0.3),
+    )
+}
+
 /// Shadow of a surface resting on the page: the library's raised surface,
 /// a hairline ring and a soft drop.
 pub fn resting_shadow(cx: &App) -> Vec<BoxShadow> {

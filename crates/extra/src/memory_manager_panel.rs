@@ -56,7 +56,7 @@ use isonomic_ui::{
 };
 
 use crate::common::{
-    KeyStopExt as _, Tone, ease_out, hover_state, icon_tile, over, resting_shadow, track_hover,
+    KeyStopExt as _, ease_out, hover_state, icon_tile, over, resting_shadow, track_hover,
 };
 
 /// How long Undo stays in the footer after something is forgotten.

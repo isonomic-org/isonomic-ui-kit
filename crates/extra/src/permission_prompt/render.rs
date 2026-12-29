@@ -8,7 +8,6 @@ impl RenderOnce for PermissionPrompt {
         let fill = theme.background;
         let line = theme.border;
         let chip = theme.muted;
-        let warning = theme.warning;
         let danger = theme.danger;
         let success = theme.success;
         let radius = theme.radius;
@@ -119,12 +118,12 @@ impl RenderOnce for PermissionPrompt {
             .id(self.id.clone())
             .test_support()
             .w_full()
-            .max_w(px(400.))
+            .max_w(px(424.))
             .overflow_hidden()
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.45))
             .shadow(resting_shadow(cx));
 
@@ -274,8 +273,16 @@ impl RenderOnce for PermissionPrompt {
 
         let tag = match self.risk {
             PermissionRisk::Safe => None,
-            PermissionRisk::Risky => Some(("Risky", warning, IconName::TriangleAlert)),
-            PermissionRisk::Destructive => Some(("Destructive", danger, IconName::CircleAlert)),
+            PermissionRisk::Risky => {
+                let (fill, ink) = crate::common::caution_badge(cx);
+                Some(("Risky", fill, ink, IconName::TriangleAlert))
+            }
+            PermissionRisk::Destructive => Some((
+                "Destructive",
+                danger.opacity(0.16),
+                danger,
+                IconName::CircleAlert,
+            )),
         };
         let allow_label = match scope {
             PermissionScope::Once => "Allow this once".to_string(),
@@ -444,14 +451,15 @@ impl RenderOnce for PermissionPrompt {
                                         .child(div().truncate().child(target))
                                 })),
                         )
-                        .children(tag.map(|(word, color, icon)| {
+                        .children(tag.map(|(word, fill, color, icon)| {
                             h_flex()
                                 .flex_none()
                                 .gap_1()
                                 .px_1p5()
                                 .rounded(corner::sm(cx))
-                                .bg(color.opacity(0.16))
+                                .bg(fill)
                                 .text_label_small()
+                                .text_color(color)
                                 .child(Icon::new(icon).size_3().text_color(color))
                                 .child(word)
                         })),
@@ -575,7 +583,7 @@ impl RenderOnce for PermissionPrompt {
                     .children(self.items.into_iter().take(shown).map(|item| {
                         h_flex()
                             .gap_2p5()
-                            .h(px(30.))
+                            .h(px(32.))
                             .child(Icon::new(item.icon).small().flex_none().text_color(quiet))
                             .child(div().flex_1().min_w_0().truncate().child(item.label))
                             .children(

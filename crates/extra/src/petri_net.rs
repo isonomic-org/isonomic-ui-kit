@@ -655,7 +655,7 @@ impl Render for PetriNet {
                     for (_, _, points) in &paths {
                         let moved: Vec<(f32, f32)> =
                             points.iter().map(|(x, y)| (x + ox, y + oy)).collect();
-                        wire_stroke(&moved, 1.25, ink.opacity(0.3), window);
+                        wire_stroke(&moved, 1., ink.opacity(0.16), window);
                         let n = moved.len();
                         if n >= 2 {
                             let (end, before) = (moved[n - 1], moved[n - 3.min(n)]);
@@ -674,7 +674,7 @@ impl Render for PetriNet {
                             ));
                             head.close();
                             if let Ok(path) = head.build() {
-                                window.paint_path(path, ink.opacity(0.45));
+                                window.paint_path(path, ink.opacity(0.22));
                             }
                         }
                     }
@@ -788,11 +788,11 @@ impl Render for PetriNet {
                     .justify_center()
                     .rounded_full_style(cx)
                     .bg(card_bg)
-                    .border(px(if end { 2. } else { 1.25 }))
+                    .border(px(if end { 2. } else { 1. }))
                     .border_color(if end && n > 0 {
                         theme.green
                     } else {
-                        ink.opacity(0.25)
+                        ink.opacity(0.13)
                     })
                     .role(Role::Image)
                     .aria_label(words)
@@ -953,10 +953,9 @@ impl Render for PetriNet {
                     .rounded(corner::xl(cx))
                     .bg(card_bg)
                     .border_1()
-                    .border_color(if is_open { blue } else { ink.opacity(0.14) })
-                    .shadow_sm()
+                    .border_color(if is_open { blue } else { ink.opacity(0.08) })
                     .cursor_pointer()
-                    .hover(|this| this.border_color(ink.opacity(0.35)))
+                    .hover(|this| this.border_color(ink.opacity(0.25)))
                     .active(|this| this.bg(ink.opacity(0.04)))
                     .focus_visible(|this| this.border_2().border_color(blue))
                     .role(Role::Button)

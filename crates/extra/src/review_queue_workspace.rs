@@ -26,7 +26,7 @@ use isonomic_ui::component::{
     look, v_flex,
 };
 use isonomic_ui::{
-    App, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    App, Div, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
     Keystroke, ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, StyledText, Window, div, prelude::FluentBuilder as _, px, relative,
 };
@@ -419,8 +419,8 @@ fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
                     h_flex()
                         .gap_2()
                         .px_3()
-                        .h(px(32.))
-                        .text_caption()
+                        .h(px(36.))
+                        .text_body_large()
                         .child(
                             h_flex()
                                 .flex_1()
@@ -446,8 +446,8 @@ fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
                             .border_t_1()
                             .border_color(line)
                             .font_family(mono.clone())
-                            .text_caption()
-                            .line_height(px(19.))
+                            .text_body()
+                            .line_height(px(22.))
                             .children(file.lines.iter().map(|entry| {
                                 let (at, sign, tone, words) = match entry {
                                     FileLine::Same(at, words) => (at, "", None, words),
@@ -472,7 +472,7 @@ fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
                                     .child(
                                         div()
                                             .flex_none()
-                                            .w(px(22.))
+                                            .w(px(24.))
                                             .text_right()
                                             .text_color(tone.unwrap_or(quiet).opacity(0.7))
                                             .child(at.to_string()),
@@ -555,24 +555,42 @@ fn code_colors(line: &str, paint: &CodePaint) -> Vec<(std::ops::Range<usize>, Hi
     out
 }
 
-/// A note from the assistant that made the proposal.
-fn note_view(from: &SharedString, note: SharedString, cx: &App) -> impl IntoElement {
+/// A note from the assistant that made the proposal: a small card that
+/// floats over the diff it is about.
+fn note_view(from: &SharedString, note: SharedString, cx: &App) -> Div {
     let theme = cx.theme();
     v_flex()
         .gap_1()
+        .w(px(300.))
+        .max_w_full()
         .px_3()
         .py_2p5()
-        .rounded(theme.radius)
-        .bg(theme.warning.opacity(0.08))
+        .rounded(corner::lg(cx))
+        .bg(theme.background)
+        .shadow(look::surface::floating(cx))
         .child(
             h_flex()
                 .gap_1p5()
-                .text_label_small()
+                .text_eyebrow()
                 .text_color(theme.warning)
                 .child(Icon::new(IconName::TriangleAlert).xsmall())
-                .child(format!("Note from {from}")),
+                .child(format!("NOTE FROM {}", from.to_uppercase())),
         )
-        .child(div().line_height(px(18.)).child(note))
+        .child(div().text_body_large().child(note))
+}
+
+/// How far down the diff the note floats: just under the first changed line
+/// of the first file, or under its header when it shows no lines.
+fn note_offset(proposal: &Proposal) -> f32 {
+    const HEADER: f32 = 36.;
+    const LINE: f32 = 22.;
+    let first_change = proposal.files.first().map_or(0, |file| {
+        file.lines
+            .iter()
+            .position(|line| !matches!(line, FileLine::Same(..)))
+            .map_or(0, |at| at + 1)
+    });
+    HEADER + 4. + LINE * first_change as f32
 }
 
 fn key(text: &'static str) -> Option<KeyHint> {
@@ -742,8 +760,8 @@ impl RenderOnce for ReviewQueueWorkspace {
                         format!("row-{}", proposal.id).into(),
                     ))
                     .gap_2p5()
-                    .px_2()
-                    .py(px(7.))
+                    .px_2p5()
+                    .py_2p5()
                     .rounded(radius)
                     .cursor_pointer()
                     .when(is_current, |this| {
@@ -778,8 +796,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_label()
-                                    .line_height(px(18.))
+                                    .text_body_large()
                                     .when(decided, |this| this.text_color(quiet))
                                     .child(proposal.title.clone()),
                             )
@@ -787,8 +804,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                                 this.child(
                                     div()
                                         .truncate()
-                                        .text_caption()
-                                        .line_height(px(15.))
+                                        .text_body()
                                         .text_color(quiet)
                                         .child(proposal.kind.clone()),
                                 )
@@ -798,7 +814,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                     .child(
                         div()
                             .flex_none()
-                            .text_caption()
+                            .text_body()
                             .text_color(if proposal.risk == ProposalRisk::High && !decided {
                                 warning
                             } else {
@@ -826,7 +842,6 @@ impl RenderOnce for ReviewQueueWorkspace {
                     self.id.clone().into(),
                     format!("decide-{label}").into(),
                 ))
-                .small()
                 .map(|this| {
                     if primary {
                         this.primary()
@@ -857,7 +872,6 @@ impl RenderOnce for ReviewQueueWorkspace {
             let edit = self.on_edit.clone().map(|edit| {
                 let id = proposal.id.clone();
                 Button::new(ElementId::NamedChild(self.id.clone().into(), "edit".into()))
-                    .small()
                     .outline()
                     .child(
                         h_flex()
@@ -921,7 +935,8 @@ impl RenderOnce for ReviewQueueWorkspace {
                                         div()
                                             .min_w_0()
                                             .truncate()
-                                            .text_label()
+                                            .text_body_large()
+                                            .font_medium()
                                             .child(proposal.source.clone()),
                                     )
                                     .child(
@@ -935,7 +950,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                                             .child(proposal.risk.word()),
                                     ),
                             )
-                            .child(div().truncate().text_caption().text_color(quiet).child(
+                            .child(div().truncate().text_body().text_color(quiet).child(
                                 if proposal.kind.is_empty() {
                                     format!("{} ago", proposal.age)
                                 } else {
@@ -946,7 +961,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                 )
                 .child(
                     div()
-                        .text_title()
+                        .text_sheet_title()
                         .line_height(relative(1.3))
                         .child(proposal.title.clone()),
                 )
@@ -969,7 +984,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                                         div()
                                             .w(px(110.))
                                             .flex_none()
-                                            .text_caption()
+                                            .text_body()
                                             .text_color(quiet)
                                             .child(change.label.clone()),
                                     )
@@ -1000,15 +1015,25 @@ impl RenderOnce for ReviewQueueWorkspace {
                             })),
                     )
                 })
-                .when(!proposal.files.is_empty(), |this| {
-                    this.child(files_view(&proposal, cx))
-                })
-                .children(
-                    proposal
+                .map(|this| {
+                    let note = proposal
                         .note
                         .clone()
-                        .map(|note| note_view(&proposal.source, note, cx)),
-                )
+                        .map(|note| note_view(&proposal.source, note, cx));
+                    if proposal.files.is_empty() {
+                        return this.children(note);
+                    }
+                    // Over the diff, the note floats by the lines it is about.
+                    let top = note_offset(&proposal);
+                    this.child(
+                        div()
+                            .relative()
+                            .child(files_view(&proposal, cx))
+                            .children(note.map(|note| {
+                                note.absolute().top(px(top)).left(px(12.))
+                            })),
+                    )
+                })
                 .when(!proposal.sources.is_empty(), |this| {
                     this.child(
                         h_flex()
@@ -1017,7 +1042,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                             .children(proposal.sources.iter().map(|(icon, name)| {
                                 h_flex()
                                     .gap_1p5()
-                                    .text_caption()
+                                    .text_body()
                                     .text_color(quiet)
                                     .child(Icon::new(icon.clone()).xsmall())
                                     .child(name.clone())
@@ -1054,11 +1079,11 @@ impl RenderOnce for ReviewQueueWorkspace {
                 .aria_label(format!("{words}, {count}"))
                 .aria_selected(on)
                 .gap_1p5()
-                .h(px(26.))
+                .h(px(28.))
                 .px_2()
                 .rounded(radius)
                 .cursor_pointer()
-                .text_label_small()
+                .text_body()
                 .when(on, |this| {
                     this.bg(fill)
                         .shadow(resting_shadow(cx))
@@ -1098,7 +1123,7 @@ impl RenderOnce for ReviewQueueWorkspace {
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
-            .text_body()
+            .text_body_large()
             .line_height(relative(1.45))
             .shadow(resting_shadow(cx))
             .when(is_focused, |this| this.focus_ring_style(window, cx))
@@ -1119,7 +1144,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                                     .small()
                                     .text_color(accent),
                             )
-                            .child(div().text_label().child(self.title)),
+                            .child(div().text_body_large().font_medium().child(self.title)),
                     )
                     .child(
                         div()
@@ -1138,7 +1163,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                     .child(
                         h_flex()
                             .gap_1p5()
-                            .text_caption()
+                            .text_body()
                             .text_color(quiet)
                             .child(format!("{decided} of {total} reviewed"))
                             .children(oldest.map(|age| {
@@ -1155,7 +1180,7 @@ impl RenderOnce for ReviewQueueWorkspace {
                     .flex_wrap()
                     .child(
                         v_flex()
-                            .w(px(260.))
+                            .w(px(270.))
                             .flex_grow(1.)
                             .max_w_full()
                             .bg(look::ink::tray(cx))
