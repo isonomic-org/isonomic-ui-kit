@@ -440,6 +440,7 @@ impl Render for IntegrationPicker {
                 .min_w_0()
                 .gap_3()
                 .p_3()
+                .text_body_large()
                 .child(
                     h_flex()
                         .relative()
@@ -493,15 +494,15 @@ impl Render for IntegrationPicker {
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .text_size(px(16.))
-                                        .line_height(px(22.))
+                                        .text_size(px(17.))
+                                        .line_height(px(24.))
                                         .font_medium()
                                         .child(format!("{} + {}", self.app_name, service.name)),
                                 )
                                 .child(
                                     h_flex()
                                         .gap_1p5()
-                                        .text_caption()
+                                        .text_body()
                                         .text_color(quiet)
                                         .children(service.domain.clone())
                                         .when(service.connected, |this| {
@@ -545,12 +546,19 @@ impl Render for IntegrationPicker {
                     h_flex().pt_1().child(
                         Button::new("integration-explore")
                             .outline()
-                            .small()
                             .accessibility_label("Learn more")
                             // The label leads on to the page with a chevron.
-                            .child(h_flex().gap_1().child("Learn more").child(
-                                Icon::new(IconName::ChevronRight).xsmall().text_color(quiet),
-                            ))
+                            .child(
+                                h_flex()
+                                    .gap_1p5()
+                                    .text_body_large()
+                                    .child("Learn more")
+                                    .child(
+                                        Icon::new(IconName::ChevronRight)
+                                            .xsmall()
+                                            .text_color(quiet),
+                                    ),
+                            )
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(IntegrationPickerEvent::Explore(explore_id.clone()))
                             })),

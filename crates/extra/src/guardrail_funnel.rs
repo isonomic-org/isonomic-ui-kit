@@ -13,8 +13,8 @@ use isonomic_ui::base::{PressableExt as _, TestSupportExt as _, Transition, tran
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, TextRole as _,
-    button::Button, h_flex, look, v_flex,
+    ActiveTheme as _, Colorize as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _,
+    TextRole as _, button::Button, h_flex, look, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, BorderStyle, Bounds, ElementId, HighlightStyle,
@@ -497,7 +497,15 @@ impl RenderOnce for GuardrailFunnel {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let line = ink.opacity(0.1);
-        let palette = isonomic_ui::component::look::data_palette(cx);
+        // Each check between the ends takes its own colour in turn: rose,
+        // violet, orange, yellow, cyan.
+        let palette = [
+            theme.magenta.mix_oklab(theme.red, 0.5),
+            theme.magenta.mix_oklab(theme.blue, 0.65),
+            theme.red.mix_oklab(theme.yellow, 0.45),
+            theme.yellow,
+            theme.cyan,
+        ];
         let tones: Vec<Hsla> = stages
             .iter()
             .enumerate()
@@ -641,8 +649,8 @@ impl RenderOnce for GuardrailFunnel {
                                         half_through,
                                         top,
                                         bottom,
-                                        paper.blend(body.opacity(0.2 * fade)),
-                                        body.opacity(0.35 * fade),
+                                        paper.blend(body.opacity(0.1 * fade)),
+                                        body.opacity(0.18 * fade),
                                     );
                                     if changed > 0. {
                                         band(

@@ -37,7 +37,7 @@ impl RenderOnce for HandoffSwimlanes {
             })
             .collect();
         let (lefts, box_w) = fitted_columns(&mark_cols, (width - names_w - PAD * 2.).max(0.));
-        // A marker carries its name under it; every lane is tall enough
+        // An approval carries its name under it; every lane is tall enough
         // for the tallest marker and its name to sit inside it.
         let stack_of = |task: &SwimTask| marker_stack(task.kind, !task.title.is_empty());
         let tallest = placed
@@ -46,29 +46,6 @@ impl RenderOnce for HandoffSwimlanes {
             .fold(0., f32::max);
         let lane_h = self.lane_height.max(tallest + 8.);
         let height = lane_h * lanes.max(1) as f32;
-        // A start's or an end's name goes on the side its lines leave
-        // alone: above when every line runs to a lane below, else under.
-        let name_above: Vec<bool> = (0..count)
-            .map(|ix| {
-                let task = &self.tasks[placed[ix].source];
-                if !matches!(task.kind, TaskKind::Start | TaskKind::End) {
-                    return false;
-                }
-                let own = placed[ix].lane;
-                let lanes: Vec<usize> = placed[ix]
-                    .from
-                    .iter()
-                    .map(|f| placed[*f].lane)
-                    .chain(
-                        placed
-                            .iter()
-                            .filter(|p| p.from.contains(&ix))
-                            .map(|p| p.lane),
-                    )
-                    .collect();
-                lanes.iter().any(|l| *l > own) && lanes.iter().all(|l| *l >= own)
-            })
-            .collect();
 
         let open = ui.read(cx).open.filter(|t| match t {
             Target::Lane(ix) => *ix < lanes,
@@ -114,10 +91,7 @@ impl RenderOnce for HandoffSwimlanes {
             let lane_top = p.lane as f32 * lane_h;
             let cy = lane_top + lane_h / 2.;
             // A marker and its name are centred in the lane together.
-            let mut marker_top = lane_top + (lane_h - stack_of(task)) / 2.;
-            if name_above[ix] && !task.title.is_empty() {
-                marker_top += MARK_LABEL_H + LABEL_GAP;
-            }
+            let marker_top = lane_top + (lane_h - stack_of(task)) / 2.;
             let left = x0 + lefts[p.col];
             // A marker sits in the middle of its narrow column.
             let mid = |size: f32| {
@@ -512,12 +486,12 @@ impl RenderOnce for HandoffSwimlanes {
                     TaskKind::Task => {
                         let (fill, edge) = match task.status {
                             TaskStatus::Queued | TaskStatus::Skipped => {
-                                (card_bg, ink.opacity(0.12))
+                                (card_bg, ink.opacity(0.08))
                             }
-                            TaskStatus::Active => (color.opacity(0.08), color.opacity(0.7)),
+                            TaskStatus::Active => (color.opacity(0.08), color.opacity(0.45)),
                             TaskStatus::Waiting => (amber.opacity(0.1), amber),
-                            TaskStatus::Done => (ink.opacity(0.03), ink.opacity(0.18)),
-                            TaskStatus::Failed => (red.opacity(0.08), red.opacity(0.7)),
+                            TaskStatus::Done => (ink.opacity(0.03), ink.opacity(0.1)),
+                            TaskStatus::Failed => (red.opacity(0.08), red.opacity(0.45)),
                         };
                         let glyph = match task.status {
                             TaskStatus::Done => Some((CatalogIcon::CheckmarkFilled, quiet)),
@@ -692,10 +666,7 @@ impl RenderOnce for HandoffSwimlanes {
                         let reached = matches!(task.status, TaskStatus::Done)
                             || (task.kind == TaskKind::Start && state != RunState::NotStarted)
                             || (task.kind == TaskKind::End && state == RunState::Done);
-                        // A start or an end is a ring with its name beside
-                        // it, above or under, cut short only past a few words.
-                        let half = MARK_LABEL_W / 2.;
-                        let above = name_above[ix];
+                        // A start or an end is a ring; its name is spoken.
                         base.h(px(h))
                             .w(px(w))
                             .rounded_full_style(cx)
@@ -719,29 +690,6 @@ impl RenderOnce for HandoffSwimlanes {
                                         ink.opacity(0.3)
                                     }),
                             )
-                            .when(!task.title.is_empty(), |this| {
-                                this.child(
-                                    div()
-                                        .absolute()
-                                        .top(px(if above {
-                                            -MARK_LABEL_H - LABEL_GAP
-                                        } else {
-                                            h + LABEL_GAP
-                                        }))
-                                        .left(px(w / 2. - half))
-                                        .w(px(MARK_LABEL_W))
-                                        .flex()
-                                        .justify_center()
-                                        .child(
-                                            div()
-                                                .min_w_0()
-                                                .truncate()
-                                                .text_caption()
-                                                .text_color(if reached { ink } else { quiet })
-                                                .child(task.title.clone()),
-                                        ),
-                                )
-                            })
                             .into_any_element()
                     }
                 }
