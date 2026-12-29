@@ -88,38 +88,43 @@ impl Render for PromptComposer {
                     .icon_size(isonomic_ui::component::Size::Medium)
             }
         };
-        let plus = self.attach.then(|| {
+        let kinds = self.attach;
+        let active = self.active_kinds();
+        let plus = kinds.any().then(|| {
             Button::new("attach")
                 .ghost()
                 .small()
                 .map(square)
                 .icon(IconName::Plus)
-                .disabled(disabled)
+                .disabled(!active.any())
                 .tooltip("Add files and more")
                 .accessibility_label("Add files and more")
                 .dropdown_menu({
                     let entity = entity.clone();
-                    move |menu, _, _| {
-                        let files = entity.clone();
-                        let images = entity.clone();
-                        menu.item(
-                            PopupMenuItem::new("Add files")
-                                .icon(IconName::File)
-                                .on_click(move |_, _, cx| {
-                                    files.update(cx, |_, cx| {
-                                        cx.emit(PromptComposerEvent::Attach(AttachKind::Files))
-                                    })
-                                }),
-                        )
-                        .item(
-                            PopupMenuItem::new("Add photos and screenshots")
-                                .icon(isonomic_ui::assets::IconName::Image)
-                                .on_click(move |_, _, cx| {
-                                    images.update(cx, |_, cx| {
-                                        cx.emit(PromptComposerEvent::Attach(AttachKind::Images))
-                                    })
-                                }),
-                        )
+                    move |mut menu, _, _| {
+                        for kind in [AttachKind::Files, AttachKind::Images] {
+                            if !kinds.allows(kind) {
+                                continue;
+                            }
+                            let item = match kind {
+                                AttachKind::Files => {
+                                    PopupMenuItem::new("Add files").icon(IconName::File)
+                                }
+                                AttachKind::Images => {
+                                    PopupMenuItem::new("Add photos and screenshots")
+                                        .icon(isonomic_ui::assets::IconName::Image)
+                                }
+                            };
+                            let entity = entity.clone();
+                            menu = menu.item(item.on_click(move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    if this.active_kinds().allows(kind) {
+                                        cx.emit(PromptComposerEvent::Attach(kind));
+                                    }
+                                })
+                            }));
+                        }
+                        menu
                     }
                 })
         });
@@ -409,16 +414,28 @@ impl Render for PromptComposer {
             .key_context("PromptComposer")
             .capture_key_down(cx.listener(Self::capture_key))
             .on_key_down(cx.listener(Self::key_down))
-            .when(self.attach, |this| {
-                this.drag_over::<ExternalPaths>(|style, _, _, cx| {
+            .when(active.any(), |this| {
+                this.can_drop(move |value, _, _| {
+                    value.downcast_ref::<ExternalPaths>().is_some_and(|paths| {
+                        paths.paths().iter().any(|path| active.accepts(path))
+                    })
+                })
+                .drag_over::<ExternalPaths>(|style, _, _, cx| {
                     style.border_color(cx.theme().ring)
                 })
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                    let kinds = this.active_kinds();
+                    let files: Vec<_> = paths
+                        .paths()
+                        .iter()
+                        .filter(|path| kinds.accepts(path))
+                        .cloned()
+                        .collect();
+                    if !files.is_empty() {
+                        cx.emit(PromptComposerEvent::DropFiles(files));
+                    }
+                }))
             })
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                if !this.disabled && !this.readonly && this.attach {
-                    cx.emit(PromptComposerEvent::DropFiles(paths.paths().to_vec()));
-                }
-            }))
             .w_full()
             // Compact: 92 px with one line. The text starts 14 px in, in line
             // with the tools under it, and its line 10 px down; 10 px at the
@@ -484,6 +501,13 @@ impl Render for PromptComposer {
                                 }
                             })
                             .disabled(disabled || readonly)
+                            .when(active.any(), |field| {
+                                field.on_paste(move |item, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.paste_attachments(item.entries(), cx)
+                                    })
+                                })
+                            })
                             .aria_label("Message"),
                     ),
             )
