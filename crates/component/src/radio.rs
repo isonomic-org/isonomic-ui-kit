@@ -21,6 +21,7 @@ use isonomic_ui_base::{LogicalStyledExt as _, Radio as BaseRadio, RadioGroup as 
 #[derive(IntoElement)]
 pub struct Radio {
     base: BaseRadio,
+    active_style: Option<gpui::StyleRefinement>,
     style: StyleRefinement,
     id: ElementId,
     label: Option<Text>,
@@ -47,6 +48,7 @@ impl Radio {
         let id = id.into();
         Self {
             base: BaseRadio::new(id.clone()),
+            active_style: None,
             id,
             style: StyleRefinement::default(),
             label: None,
@@ -167,7 +169,7 @@ impl InteractiveElement for Radio {
     }
 }
 
-impl StatefulInteractiveElement for Radio {}
+crate::press_tint::control_active!(Radio);
 
 impl ParentElement for Radio {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
@@ -225,14 +227,13 @@ impl RenderOnce for Radio {
             cx,
             |_, _| false,
         );
-        let edge_alpha = 0.18
-            + 0.12
-                * crate::look::hover_fade(
-                    self.id.clone(),
-                    !disabled && *hover_state.read(cx),
-                    window,
-                    cx,
-                );
+        let hover = crate::look::hover_fade(
+            self.id.clone(),
+            !disabled && *hover_state.read(cx),
+            window,
+            cx,
+        );
+        let edge_alpha = 0.18 + 0.12 * hover;
         let grown = isonomic_ui_base::motion::transition(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "dot".into()),
             if checked { 1.0_f32 } else { 0.0 },
@@ -246,13 +247,23 @@ impl RenderOnce for Radio {
         let fill = if disabled {
             cx.theme().primary.opacity(0.5)
         } else {
-            *cx.theme().tokens.primary
+            crate::look::mix(
+                *cx.theme().tokens.primary,
+                *cx.theme().tokens.primary_hover,
+                hover,
+            )
         };
 
         self.base
             .id(self.id.clone())
             .checked(self.checked)
             .disabled(self.disabled)
+            .when(!self.disabled, |this| {
+                this.active(|style| {
+                    self.active_style
+                        .unwrap_or_else(|| style.bg(crate::look::ink::wash_strong(cx)))
+                })
+            })
             .track_focus(&focus_handle)
             .tab_stop(self.tab_stop)
             .tab_index(self.tab_index)

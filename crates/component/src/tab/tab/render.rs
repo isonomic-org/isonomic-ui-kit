@@ -213,10 +213,19 @@ impl RenderOnce for Tab {
         };
 
         let ring = cx.theme().ring;
+        let fill = if self.selected {
+            selected_outer_bg
+        } else {
+            hover_style.bg
+        };
+        let (_, held) = crate::press_fills(fill.as_solid().unwrap_or_default(), cx);
         self.base
             .id(self.id.clone().unwrap_or_else(|| self.ix.into()))
             .selected(self.selected)
             .disabled(self.disabled)
+            .when(!self.disabled, |this| {
+                this.active(|style| self.active_style.unwrap_or_else(|| style.bg(held)))
+            })
             .when_some(aria_label, |this, label| this.accessibility_label(label))
             .styles(|styles| {
                 styles
@@ -296,7 +305,13 @@ impl RenderOnce for Tab {
                 // Always register the hover style: GPUI only refreshes the cached
                 // hover state while one is present. If the selected tab skipped it,
                 // the stale state would keep hover colors after unselecting.
-                if self.selected || self.disabled {
+                if self.disabled {
+                    return this;
+                }
+                if let Some(custom) = self.hover_style {
+                    return custom;
+                }
+                if self.selected {
                     return this;
                 }
                 this.text_color(hover_style.fg)

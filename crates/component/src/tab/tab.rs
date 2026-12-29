@@ -163,6 +163,8 @@ pub struct Tab {
     /// The element id set with [`Tab::id`]; the tab's position otherwise.
     id: Option<ElementId>,
     base: isonomic_ui_base::Tab,
+    active_style: Option<gpui::StyleRefinement>,
+    hover_style: Option<gpui::StyleRefinement>,
     pub(super) label: Option<SharedString>,
     pub(super) aria_label: Option<SharedString>,
     pub(super) icon: Option<Icon>,

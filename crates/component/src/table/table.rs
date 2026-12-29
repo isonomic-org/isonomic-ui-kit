@@ -472,6 +472,7 @@ pub struct TableHead {
     ix: usize,
     style: StyleRefinement,
     children: Vec<AnyElement>,
+    accessibility_label: Option<SharedString>,
     col_span: usize,
     align: TextAlign,
     size: Size,
@@ -483,10 +484,17 @@ impl TableHead {
             ix: 0,
             style: StyleRefinement::default(),
             children: Vec::new(),
+            accessibility_label: None,
             col_span: 1,
             align: TextAlign::Left,
             size: Size::default(),
         }
+    }
+
+    /// Name custom content. A single plain string supplies its own name.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
     }
 
     /// Set the column span of this header cell.
@@ -539,6 +547,7 @@ impl RenderOnce for TableHead {
         let paddings = self.size.table_cell_padding();
 
         BaseTableHead::new(("table-head", self.ix), self.ix + 1)
+            .when_some(self.accessibility_label, |this, label| this.aria_label(label))
             .flex_row_dir(cx)
             .items_center()
             .when(self.style.size.width.is_none(), |this| {
@@ -565,6 +574,7 @@ pub struct TableCell {
     ix: usize,
     style: StyleRefinement,
     children: Vec<AnyElement>,
+    accessibility_label: Option<SharedString>,
     col_span: usize,
     align: TextAlign,
     size: Size,
@@ -576,10 +586,17 @@ impl TableCell {
             ix: 0,
             style: StyleRefinement::default(),
             children: Vec::new(),
+            accessibility_label: None,
             col_span: 1,
             align: TextAlign::Left,
             size: Size::default(),
         }
+    }
+
+    /// Name custom content. A single plain string supplies its own name.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
     }
 
     /// Set the column span of this cell.
@@ -632,6 +649,7 @@ impl RenderOnce for TableCell {
         let paddings = self.size.table_cell_padding();
 
         BaseTableCell::new(("table-cell", self.ix), self.ix + 1)
+            .when_some(self.accessibility_label, |this, label| this.aria_label(label))
             .flex_row_dir(cx)
             .items_center()
             .when(self.style.size.width.is_none(), |this| {
