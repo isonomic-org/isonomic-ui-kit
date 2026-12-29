@@ -35,6 +35,23 @@ pub trait PressTintExt: InteractiveElement + StatefulInteractiveElement + Styled
 
 impl<T: InteractiveElement + StatefulInteractiveElement + Styled> PressTintExt for T {}
 
+// Defer the default until render, when the theme and disabled state are known.
+// An explicit active style replaces the default, just as on a plain GPUI element.
+macro_rules! control_active {
+    ($control:ty) => {
+        impl gpui::StatefulInteractiveElement for $control {
+            fn active(
+                mut self,
+                f: impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement,
+            ) -> Self {
+                self.active_style = Some(f(gpui::StyleRefinement::default()));
+                self
+            }
+        }
+    };
+}
+pub(crate) use control_active;
+
 /// The hovered and the held fill over a resting `fill`.
 pub fn press_fills(fill: Hsla, cx: &App) -> (Hsla, Hsla) {
     let wash = ink::wash_strong(cx);

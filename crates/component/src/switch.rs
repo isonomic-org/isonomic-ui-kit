@@ -311,6 +311,11 @@ impl RenderOnce for Switch {
                         on_click(&next, window, cx)
                     })
                 })
+                // The label and track share one click target and one hover transition.
+                .map(|this| {
+                    self.tooltip
+                        .apply_with_hover(this, Some(std::rc::Rc::new(on_hover)))
+                })
                 .tab_stop(self.tab_stop)
                 .tab_index(self.tab_index)
                 .track_focus(&focus_handle)
@@ -370,10 +375,6 @@ impl RenderOnce for Switch {
                         // stays outside it.
                         .when(is_focused && self.focus_ring_enabled, |this| {
                             this.focus_ring_style(window, cx)
-                        })
-                        .map(|this| {
-                            self.tooltip
-                                .apply_with_hover(this, Some(std::rc::Rc::new(on_hover)))
                         })
                         .child(
                             // Switch Toggle

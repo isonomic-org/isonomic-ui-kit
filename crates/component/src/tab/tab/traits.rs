@@ -49,6 +49,8 @@ impl Default for Tab {
             ix: 0,
             id: None,
             base: isonomic_ui_base::Tab::new(0usize),
+            active_style: None,
+            hover_style: None,
             label: None,
             aria_label: None,
             icon: None,
@@ -108,12 +110,17 @@ impl Selectable for Tab {
 }
 
 impl InteractiveElement for Tab {
+    fn hover(mut self, f: impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement) -> Self {
+        self.hover_style = Some(f(gpui::StyleRefinement::default()));
+        self
+    }
+
     fn interactivity(&mut self) -> &mut gpui::Interactivity {
         self.base.interactivity()
     }
 }
 
-impl StatefulInteractiveElement for Tab {}
+crate::press_tint::control_active!(Tab);
 
 impl Styled for Tab {
     fn style(&mut self) -> &mut gpui::StyleRefinement {

@@ -286,9 +286,7 @@ impl AccordionItem {
 
     /// Set the style of the title row while the mouse is over it.
     ///
-    /// There is no hover style by default. The title row is the part that
-    /// toggles the item, so the hover feedback belongs there, not on the
-    /// whole item.
+    /// Replaces the default hover wash on the trigger only.
     pub fn hover(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
         self.hover_style = Some(f(StyleRefinement::default()));
         self
@@ -406,25 +404,27 @@ impl RenderOnce for AccordionItem {
                     .child(self.title),
             )
             .when(!self.disabled, |this| {
-                this.when_some(self.hover_style, |this, hover_style| {
-                    this.hover(move |this| this.refine_style(&hover_style))
-                })
-                .child(
-                    Icon::new(IconName::ChevronDown)
-                        .xsmall()
-                        .flex_none()
-                        .text_color(cx.theme().muted_foreground)
-                        // Turns with the panel's reveal rather than snapping.
-                        .rotate(percentage(0.5 * progress.clamp(0., 1.))),
-                )
-                .when_some(self.on_toggle_click, |this, on_toggle_click| {
-                    this.on_change(move |open, event, window, cx| {
-                        if matches!(event, ClickEvent::Keyboard(_)) {
-                            keyboard_toggles.update(cx, |count, _| *count = count.wrapping_add(1));
-                        }
-                        on_toggle_click(&open, window, cx);
+                let (hover, held) = crate::press_fills(gpui::transparent_black(), cx);
+                this.hover(|style| self.hover_style.unwrap_or_else(|| style.bg(hover)))
+                    .active(|style| style.bg(held))
+                    .child(
+                        Icon::new(IconName::ChevronDown)
+                            .xsmall()
+                            .flex_none()
+                            .text_color(cx.theme().muted_foreground)
+                            // Turns with the panel's reveal rather than snapping.
+                            .rotate(percentage(0.5 * progress.clamp(0., 1.))),
+                    )
+                    .when_some(self.on_toggle_click, |this, on_toggle_click| {
+                        this.on_change(move |open, event, window, cx| {
+                            if matches!(event, ClickEvent::Keyboard(_)) {
+                                keyboard_toggles.update(cx, |count, _| {
+                                    *count = count.wrapping_add(1)
+                                });
+                            }
+                            on_toggle_click(&open, window, cx);
+                        })
                     })
-                })
             });
 
         div().flex_1().child(

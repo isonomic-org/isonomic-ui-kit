@@ -118,6 +118,90 @@ mod rendering {
         );
     }
 
+    struct PointerControls;
+
+    impl Render for PointerControls {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            use isonomic_ui::component::{
+                Disableable as _, accordion::Accordion, radio::Radio, switch::Switch, tab::TabBar,
+            };
+
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_2()
+                .p_4()
+                .bg(cx.theme().background)
+                .child(Checkbox::new("check").label("Check"))
+                .child(Radio::new("radio").label("Radio"))
+                .child(Switch::new("switch").label("Switch"))
+                .child(
+                    Accordion::new("sections")
+                        .w(px(240.))
+                        .item(|item| item.title("Details")),
+                )
+                .child(TabBar::new("tabs").child("First").child("Tab"))
+                .child(
+                    TabBar::new("segments")
+                        .segmented()
+                        .child("Left")
+                        .child("Segment"),
+                )
+                .child(Checkbox::new("off").label("Disabled").disabled(true))
+        }
+    }
+
+    fn pointer_feedback(mode: ThemeMode) {
+        let mut cx = context(Arc::new(Assets));
+        cx.update(|cx| {
+            Theme::change(mode, None, cx);
+            // Sample the endpoints, independent of frame timing.
+            cx.set_reduce_motion(true);
+        });
+        let handle = open_window(&mut cx, (360., 400.), |_, _| PointerControls);
+        for label in [
+            "Check", "Radio", "Switch", "Details", "Tab", "Segment", "Disabled",
+        ] {
+            let bounds = cx
+                .update_window(handle, |_, window, cx| {
+                    window.pointer_move(isonomic_ui::point(px(2.), px(2.)), None, cx);
+                    window.render_frame(cx);
+                    window.find_by_label(label).bounds()
+                })
+                .unwrap();
+            let idle = Capture::take(&mut cx, handle);
+            cx.update_window(handle, |_, window, cx| {
+                window.pointer_move(bounds.center(), None, cx);
+                window.render_frame(cx);
+            })
+            .unwrap();
+            let hover = Capture::take(&mut cx, handle);
+            cx.update_window(handle, |_, window, cx| {
+                window.pointer_down(bounds.center(), MouseButton::Left, cx);
+                window.render_frame(cx);
+            })
+            .unwrap();
+            let held = Capture::take(&mut cx, handle);
+            let enabled = label != "Disabled";
+            assert_eq!(
+                hover.changes(&idle, bounds, true, px(0.)) > 0,
+                enabled,
+                "{label} hover in {mode:?}"
+            );
+            assert_eq!(
+                held.changes(&hover, bounds, true, px(0.)) > 0,
+                enabled,
+                "{label} press in {mode:?}"
+            );
+            cx.update_window(handle, |_, window, cx| {
+                window.pointer_up(isonomic_ui::point(px(2.), px(2.)), MouseButton::Left, cx);
+            })
+            .unwrap();
+        }
+    }
+
     struct ControlledCheckbox {
         checked: Rc<Cell<bool>>,
         changes: Rc<Cell<usize>>,
@@ -1031,6 +1115,9 @@ mod rendering {
         pixels_detect_missing_check_even_when_checked_state_is_correct();
         println!("passed pixels_detect_missing_check_even_when_checked_state_is_correct");
         for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            println!("running pointer_feedback ({mode:?})");
+            pointer_feedback(mode);
+            println!("passed pointer_feedback ({mode:?})");
             println!("running checkbox_release_repaints_the_controlled_value ({mode:?})");
             checkbox_release_repaints_the_controlled_value(mode);
             println!("passed checkbox_release_repaints_the_controlled_value ({mode:?})");
@@ -1063,6 +1150,6 @@ mod rendering {
             table_shows_keyboard_focus_only(focus_ring);
             println!("passed table_shows_keyboard_focus_only (focus_ring = {focus_ring})");
         }
-        println!("rendering: 13 passed (real offscreen renderer)");
+        println!("rendering: 15 passed (real offscreen renderer)");
     }
 }
