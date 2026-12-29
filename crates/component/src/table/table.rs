@@ -3,8 +3,8 @@
 
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    RenderOnce, SharedString, StyleRefinement, Styled, TextAlign, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, TextAlign,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 use isonomic_ui_base::LogicalStyledExt as _;
 use isonomic_ui_base::{
