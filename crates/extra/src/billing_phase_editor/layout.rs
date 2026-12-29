@@ -46,6 +46,34 @@ impl BillingPhaseEditor {
             .get(field)
             .map(|input| Input::new(input).invalid(bad))
     }
+
+    /// Whether the field is being typed in.
+    pub(super) fn has_caret(&self, field: &Field, window: &Window, cx: &App) -> bool {
+        self.inputs
+            .get(field)
+            .is_some_and(|state| state.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    /// A borderless field in a product line, in a cell that tints under the
+    /// pointer and takes the pressed fill while it holds the caret, as the
+    /// boxed fields do with their edge.
+    pub(super) fn bare_field(
+        &self,
+        id: impl Into<ElementId>,
+        field: &Field,
+        input: Input,
+        window: &Window,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let focused = self.has_caret(field, window, cx);
+        div()
+            .id(id.into())
+            .px_1()
+            .mx_neg_1()
+            .rounded(cx.theme().radius)
+            .field_well(cx.theme().transparent, focused, cx)
+            .child(input.appearance(false))
+    }
 }
 
 impl BillingPhaseEditor {
@@ -53,6 +81,7 @@ impl BillingPhaseEditor {
         &self,
         phase: &BillingPhase,
         item: &LineItem,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
@@ -188,7 +217,15 @@ impl BillingPhaseEditor {
             .child(
                 div().flex_1().min_w_0().children(
                     self.input(&Field::ItemName(pid.clone(), iid.clone()))
-                        .map(|input| input.appearance(false).accessibility_label("Product name")),
+                        .map(|input| {
+                            self.bare_field(
+                                SharedString::from(format!("{key}-name-cell")),
+                                &Field::ItemName(pid.clone(), iid.clone()),
+                                input.accessibility_label("Product name"),
+                                window,
+                                cx,
+                            )
+                        }),
                 ),
             )
             .child(div().w(px(150.)).flex_none().child(repeats))
@@ -201,12 +238,19 @@ impl BillingPhaseEditor {
                         h_flex()
                             .gap_1()
                             .child(div().w(px(108.)).children(
-                                self.input(&Field::ItemPrice(pid, iid)).map(|input| {
-                                    input
-                                        .appearance(false)
-                                        .prefix(div().child(self.currency.clone()))
-                                        .accessibility_label(format!("Price of {named}"))
-                                }),
+                                self.input(&Field::ItemPrice(pid.clone(), iid.clone())).map(
+                                    |input| {
+                                        self.bare_field(
+                                            SharedString::from(format!("{key}-price-cell")),
+                                            &Field::ItemPrice(pid, iid),
+                                            input
+                                                .prefix(div().child(self.currency.clone()))
+                                                .accessibility_label(format!("Price of {named}")),
+                                            window,
+                                            cx,
+                                        )
+                                    },
+                                ),
                             ))
                             .child(div().text_color(quiet).child(if item.quantity == 1 {
                                 format!("/ {}", item.repeats.per())

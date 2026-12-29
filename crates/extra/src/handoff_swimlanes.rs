@@ -12,7 +12,7 @@ use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _,
+    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, TextRole as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -24,7 +24,10 @@ use isonomic_ui::{
     prelude::FluentBuilder as _, px, size,
 };
 
-use crate::common::{dashed_wire, panel, pixel_mark, round_corners, wire_light, wire_stroke};
+use crate::common::{
+    TrackPressExt as _, dashed_wire, panel, pixel_mark, press_state, round_corners, wire_light,
+    wire_stroke,
+};
 
 type TaskHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type SelectHandler = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;

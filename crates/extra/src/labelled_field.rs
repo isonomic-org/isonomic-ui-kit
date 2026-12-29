@@ -26,7 +26,7 @@ use isonomic_ui::{
     Window, div, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::Tone;
+use crate::common::{Tone, TrackPressExt as _, hover_state, press_state, track_hover};
 
 /// How a count reads against a limit: the words and whether it's over.
 pub fn count_words(used: usize, limit: usize) -> (String, bool) {
@@ -175,7 +175,7 @@ impl Styled for LabelledField {
 }
 
 impl RenderOnce for LabelledField {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
         let danger = Tone::Danger.color(cx);
@@ -203,13 +203,31 @@ impl RenderOnce for LabelledField {
             self.error.as_deref(),
         )
         .map(Into::into);
+        // The field's fill tints under the pointer and again while it is
+        // pressed, inside its edge, as the kit's controls do; an invalid
+        // field keeps its own fill.
+        let hover = hover_state((self.id.clone(), "hovered").into(), window, cx);
+        let press = press_state((self.id.clone(), "held").into(), window, cx);
+        let (hovered, pressed) = (*hover.read(cx), *press.read(cx));
+        let (lit, held) = isonomic_ui::component::press_fills(cx.theme().background, cx);
+        let tint = (!invalid)
+            .then_some(if pressed {
+                Some(held)
+            } else if hovered {
+                Some(lit)
+            } else {
+                None
+            })
+            .flatten();
         let control = self.control.map(|control| match control {
             Control::Input(input) => input
+                .when_some(tint, |this, tint| this.bg(tint))
                 .aria_label(spoken_name)
                 .invalid(invalid)
                 .when_some(spoken_description, |this, text| this.description(text))
                 .into_any_element(),
             Control::Textarea(textarea) => textarea
+                .when_some(tint, |this, tint| this.bg(tint))
                 .aria_label(spoken_name)
                 .invalid(invalid)
                 .when_some(spoken_description, |this, text| this.description(text))
@@ -249,6 +267,8 @@ impl RenderOnce for LabelledField {
                     .rounded(radius)
                     .hover(move |this| this.shadow(vec![edge(1.)]))
                     .active(move |this| this.shadow(vec![edge(2.)]))
+                    .on_hover(track_hover(hover))
+                    .track_press(press)
                     .child(control)
             }))
             .children(self.children)

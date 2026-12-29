@@ -412,8 +412,7 @@ impl RenderOnce for HandoffSwimlanes {
                         .gap_2()
                         .rounded(corner::lg(cx))
                         .cursor_pointer()
-                        .hover(|this| this.bg(ink.opacity(0.04)))
-                        .active(|this| this.bg(ink.opacity(0.07)))
+                        .press_tint(cx)
                         .focus_visible(|this| this.border_2().border_color(blue))
                         .role(Role::Button)
                         .aria_label(words)
@@ -499,6 +498,7 @@ impl RenderOnce for HandoffSwimlanes {
                             TaskStatus::Waiting => Some((CatalogIcon::Hourglass, amber)),
                             _ => None,
                         };
+                        let (hover_fill, held_fill) = isonomic_ui::component::press_fills(fill, cx);
                         let body = base
                             .w(px(w))
                             .h(px(h))
@@ -511,7 +511,8 @@ impl RenderOnce for HandoffSwimlanes {
                             .bg(fill)
                             .border_1()
                             .border_color(if is_open { blue } else { edge })
-                            .hover(|this| this.border_color(ink.opacity(0.4)))
+                            .hover(move |this| this.border_color(ink.opacity(0.4)).bg(hover_fill))
+                            .active(move |this| this.bg(held_fill))
                             .focus_visible(|this| this.border_2().border_color(blue))
                             .children(glyph.filter(|_| w >= 112.).map(|(icon, c)| {
                                 div()
@@ -637,6 +638,7 @@ impl RenderOnce for HandoffSwimlanes {
                         base.h(px(h))
                             .w(px(w))
                             .rounded(corner::md(cx))
+                            .press_tint(cx)
                             .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(shape)
                             .child(
@@ -667,19 +669,30 @@ impl RenderOnce for HandoffSwimlanes {
                             || (task.kind == TaskKind::Start && state != RunState::NotStarted)
                             || (task.kind == TaskKind::End && state == RunState::Done);
                         // A start or an end is a ring; its name is spoken.
+                        // The ring fills its spot, so the tint goes on the
+                        // ring's own fill.
+                        let fill = if reached && task.kind == TaskKind::End {
+                            ink
+                        } else {
+                            card_bg
+                        };
+                        let (lit, held) = isonomic_ui::component::press_fills(fill, cx);
+                        let press = press_state(part(format!("ring-held-{ix}")), window, cx);
+                        let fill = if *press.read(cx) { held } else { fill };
                         base.h(px(h))
                             .w(px(w))
                             .rounded_full_style(cx)
+                            .group("swim-ring")
+                            .track_press(press)
                             .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(
                                 div()
                                     .flex_none()
                                     .size(px(CIRCLE))
                                     .rounded_full_style(cx)
-                                    .bg(if reached && task.kind == TaskKind::End {
-                                        ink
-                                    } else {
-                                        card_bg
+                                    .bg(fill)
+                                    .group_hover("swim-ring", move |this| {
+                                        this.bg(if fill == held { held } else { lit })
                                     })
                                     .border(px(if task.kind == TaskKind::End { 3. } else { 1.5 }))
                                     .border_color(if is_open {

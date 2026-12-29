@@ -19,8 +19,8 @@ impl Render for AgentFinder {
         if let Some(text) = self.refill.take() {
             search.update(cx, |field, cx| field.set_value(text, window, cx));
         }
-        let search_ring =
-            search.focus_handle(cx).is_focused(window) && window.last_input_was_keyboard();
+        let search_focused = search.focus_handle(cx).is_focused(window);
+        let search_ring = search_focused && window.last_input_was_keyboard();
         let theme = cx.theme().clone();
         let ink = theme.foreground;
         let text = look::ink::muted(cx);
@@ -67,6 +67,9 @@ impl Render for AgentFinder {
                 })
                 .pressable(enabled)
                 .child(Icon::new(icon).size(px(16.)))
+                // Read out as disabled, as it looks, when there is nowhere
+                // to go.
+                .a11y_disabled(!enabled)
         };
         let entity = cx.entity().downgrade();
         let act = move |f: fn(&mut AgentFinder, &mut Context<AgentFinder>)| {
@@ -188,6 +191,7 @@ impl Render for AgentFinder {
                 // A grey well rather than an outlined box; a ring shows only
                 // when the keyboard brought focus here.
                 div()
+                    .id("finder-search-well")
                     .flex_none()
                     .w(px(170.))
                     .rounded(corner::md(cx))
@@ -197,7 +201,7 @@ impl Render for AgentFinder {
                     } else {
                         cx.theme().transparent
                     })
-                    .bg(look::ink::wash_strong(cx))
+                    .field_well(look::ink::wash_strong(cx), search_focused, cx)
                     .child(
                         Input::new(&search)
                             .id("finder-search")

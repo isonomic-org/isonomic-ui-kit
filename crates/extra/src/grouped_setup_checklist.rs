@@ -341,10 +341,12 @@ impl RenderOnce for GroupedSetupChecklist {
                 let group_id = group_id.clone();
                 let task_id = task.id.clone();
 
-                // A task waiting on the one before it still answers the
-                // pointer and the keyboard, but pressing it changes nothing.
+                // A task waiting on the one before it is disabled: it does
+                // not look pressable, takes no Tab stop, is read out as
+                // disabled, and pressing it changes nothing.
                 Toggle::new(row_id)
                     .pressed(is_done)
+                    .disabled(!unlocked)
                     .accessibility_label(task.label.clone())
                     .track_focus(&focus)
                     .on_change(move |_, _, window, cx| {
@@ -366,8 +368,8 @@ impl RenderOnce for GroupedSetupChecklist {
                     .h(px(32.))
                     .px_3()
                     .rounded(radius)
-                    .pressable(true)
-                    .press_tint(cx)
+                    .pressable(unlocked)
+                    .when(unlocked, |this| this.press_tint(cx))
                     .when(is_focused && window.last_input_was_keyboard(), |this| {
                         this.focus_ring_style(window, cx)
                     })
@@ -387,7 +389,9 @@ impl RenderOnce for GroupedSetupChecklist {
                                         .text_color(on_accent)
                                         .child(Icon::new(IconName::Check).size(px(10.)))
                                 } else if unlocked {
-                                    this.border_color(look::ink::faint_mark(cx))
+                                    // The lightest ink that still reads at
+                                    // 3:1, as a control's ring must.
+                                    this.border_color(look::ink::icon(cx))
                                 } else {
                                     this.border_color(look::ink::faint_mark(cx).opacity(0.7))
                                         .border_dashed()

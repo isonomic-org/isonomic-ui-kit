@@ -19,7 +19,7 @@ steps:
   - name: Ask both again starts fresh requests
     check: C5
     click: Ask both again
-    expect: [{text: "Expires in"}]
+    expect: [{present: "Expires in"}]
   - name: Enter on a focused Deny button denies (it must not approve)
     check: C6
     tabstart: true

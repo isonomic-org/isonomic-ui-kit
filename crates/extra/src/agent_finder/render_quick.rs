@@ -124,7 +124,7 @@ impl AgentFinder {
                                         .size(px(28.))
                                         .rounded(corner::md(cx))
                                         .text_color(look::ink::muted(cx))
-                                        .hover(|this| this.bg(look::ink::wash(cx)))
+                                        .press_tint(cx)
                                         .pressable(true)
                                         .on_click(close)
                                         .child(Icon::new(AssetIcon::Close).size(px(16.))),

@@ -217,7 +217,7 @@ impl ClientContext {
                 let focused = ix == cursor
                     && self.fig_focus.is_focused(window)
                     && window.last_input_was_keyboard();
-                let (_, held) = isonomic_ui::component::press_fills(fill, cx);
+                let (lit, held) = isonomic_ui::component::press_fills(fill, cx);
                 v_flex()
                     .id(key)
                     .test_support()
@@ -244,6 +244,7 @@ impl ClientContext {
                     ))
                     .opacity(if dim { 0.5 + 0.3 * hover } else { 1. })
                     .cursor_pointer()
+                    .hover(move |s| s.bg(lit))
                     .active(move |s| s.bg(held))
                     .on_hover(on_hover)
                     .on_click(cx.listener(move |this, _, window, cx| {

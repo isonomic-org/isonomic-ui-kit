@@ -14,7 +14,6 @@ impl AgentFinder {
         let ink = theme.foreground;
         let on = theme.info;
         let on_ink = theme.info_foreground;
-        let wash = look::ink::wash(cx);
         let is_focused = self.focus.is_focused(window);
         let (agents, files) = self.found().unwrap_or_else(|| {
             let (agents, files) = self.here();
@@ -46,6 +45,12 @@ impl AgentFinder {
                 FinderItem::Agent(id) | FinderItem::File(id) => id.clone(),
             };
             let selected = self.selected.as_ref() == Some(&item);
+            let press = press_state(
+                ElementId::Name(format!("finder-held-{key}").into()),
+                window,
+                cx,
+            );
+            let pressed = *press.read(cx);
             let entered = Presence::new(
                 ElementId::Name(format!("finder-pop-{folder_key}-{key}").into()),
                 true,
@@ -114,6 +119,7 @@ impl AgentFinder {
                     .opacity(entered)
                     .group("finder-icon")
                     .pressable(true)
+                    .track_press(press.clone())
                     .on_click(self.item_click(item.clone(), cx))
                     .child(
                         div()
@@ -121,16 +127,20 @@ impl AgentFinder {
                             .size(px(76.))
                             .rounded(corner::lg(cx))
                             .when(selected, |this| this.bg(look::ink::wash_strong(cx)))
-                            .when(!selected, |this| {
-                                this.group_hover("finder-icon", |this| this.bg(wash))
-                                    .group_active("finder-icon", |this| {
-                                        this.bg(look::ink::wash_strong(cx))
-                                    })
-                            })
-                            .when(selected, |this| {
-                                this.group_active("finder-icon", |this| {
-                                    this.bg(look::ink::wash_strong(cx).opacity(0.9))
-                                })
+                            // The kit's pointer and press tints, over the
+                            // selected fill when it has one.
+                            .map(|this| {
+                                let (lit, held) = isonomic_ui::component::press_fills(
+                                    if selected {
+                                        look::ink::wash_strong(cx)
+                                    } else {
+                                        cx.theme().transparent
+                                    },
+                                    cx,
+                                );
+                                let lit = if pressed { held } else { lit };
+                                this.when(pressed, |this| this.bg(held))
+                                    .group_hover("finder-icon", move |this| this.bg(lit))
                             })
                             .when(selected && is_focused, |this| {
                                 this.border_2().border_color(theme.ring)
