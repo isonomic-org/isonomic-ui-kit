@@ -9,6 +9,51 @@ impl Focusable for PromptComposer {
 }
 
 impl PromptComposer {
+    pub(super) fn active_kinds(&self) -> AttachKinds {
+        if self.disabled || self.readonly {
+            AttachKinds::default()
+        } else {
+            self.attach
+        }
+    }
+
+    pub(super) fn paste_attachments(
+        &self,
+        entries: &[ClipboardEntry],
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let kinds = self.active_kinds();
+        if !kinds.any() {
+            return false;
+        }
+        let mut images = Vec::new();
+        let mut files = Vec::new();
+        let mut has_paths = false;
+        let mut has_text = false;
+        for entry in entries {
+            match entry {
+                ClipboardEntry::Image(image) if kinds.images => images.push(image.clone()),
+                ClipboardEntry::ExternalPaths(paths) => {
+                    has_paths |= !paths.paths().is_empty();
+                    files.extend(paths.paths().iter().filter(|p| kinds.accepts(p)).cloned());
+                }
+                ClipboardEntry::String(text) => has_text |= !text.text.is_empty(),
+                _ => {}
+            }
+        }
+        if images.is_empty() && files.is_empty() {
+            // The field would otherwise turn rejected paths into literal text.
+            return has_paths && !has_text;
+        }
+        if !images.is_empty() {
+            cx.emit(PromptComposerEvent::PasteImages(images));
+        }
+        if !files.is_empty() {
+            cx.emit(PromptComposerEvent::DropFiles(files));
+        }
+        true
+    }
+
     pub(super) fn capture_key(
         &mut self,
         event: &KeyDownEvent,
@@ -16,29 +61,6 @@ impl PromptComposer {
         cx: &mut Context<Self>,
     ) {
         let keys = &event.keystroke;
-        if (keys.modifiers.platform || keys.modifiers.control) && keys.key == "v" {
-            // With attaching off, a pasted image is left alone and text pastes as usual.
-            if self.disabled || self.readonly || !self.attach {
-                return;
-            }
-            let images: Vec<Image> = cx
-                .read_from_clipboard()
-                .map(|item| {
-                    item.entries()
-                        .iter()
-                        .filter_map(|entry| match entry {
-                            ClipboardEntry::Image(image) => Some(image.clone()),
-                            _ => None,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            if !images.is_empty() {
-                cx.emit(PromptComposerEvent::PasteImages(images));
-                cx.stop_propagation();
-            }
-            return;
-        }
         // Enter while composing belongs to the input method, not the menu.
         if keys.key == "enter" && self.query.is_some() && self.end_composition(window, cx) {
             cx.stop_propagation();

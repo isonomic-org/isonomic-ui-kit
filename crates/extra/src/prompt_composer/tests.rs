@@ -89,3 +89,21 @@ fn menu_entries_carry_their_note() {
         "Plain"
     );
 }
+
+#[test]
+fn menu_choices_and_path_filters_agree() {
+    for files in [false, true] {
+        for images in [false, true] {
+            let kinds = AttachKinds { files, images };
+            assert_eq!(kinds.any(), files || images);
+            assert_eq!(kinds.allows(AttachKind::Files), files);
+            assert_eq!(kinds.allows(AttachKind::Images), images);
+            for name in ["report.pdf", "README", "archive.png.zip"] {
+                assert_eq!(kinds.accepts(std::path::Path::new(name)), files);
+            }
+            for name in ["photo.PNG", "scan.heic", "image.avif"] {
+                assert_eq!(kinds.accepts(std::path::Path::new(name)), images);
+            }
+        }
+    }
+}

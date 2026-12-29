@@ -88,6 +88,35 @@ pub enum AttachKind {
     Images,
 }
 
+#[derive(Clone, Copy, Default)]
+struct AttachKinds {
+    files: bool,
+    images: bool,
+}
+
+impl AttachKinds {
+    fn any(self) -> bool {
+        self.files || self.images
+    }
+
+    fn allows(self, kind: AttachKind) -> bool {
+        match kind {
+            AttachKind::Files => self.files,
+            AttachKind::Images => self.images,
+        }
+    }
+
+    fn accepts(self, path: &std::path::Path) -> bool {
+        use isonomic_ui::component::attachment::FileFamily;
+
+        if FileFamily::of(&path.to_string_lossy()) == FileFamily::Image {
+            self.images
+        } else {
+            self.files
+        }
+    }
+}
+
 /// What opened a suggestion menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SuggestTrigger {
@@ -170,7 +199,7 @@ pub enum PromptComposerEvent {
         /// The suggestion picked.
         id: SharedString,
     },
-    /// Files were dropped on the composer. Upload state stays with the owner.
+    /// Files were dropped or pasted into the composer. Upload state stays with the owner.
     DropFiles(Vec<PathBuf>),
     /// Images were pasted into the field.
     PasteImages(Vec<Image>),
@@ -209,7 +238,7 @@ pub struct PromptComposer {
     listening: bool,
     disabled: bool,
     dictation: bool,
-    attach: bool,
+    attach: AttachKinds,
     comfortable: bool,
     min_height: Option<Pixels>,
     apps_below: bool,
