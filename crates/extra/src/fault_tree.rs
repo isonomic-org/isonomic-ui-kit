@@ -23,9 +23,10 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{KeyStopExt as _, Tone, resting_shadow};
@@ -355,6 +356,8 @@ struct Ctx<'a> {
     paint: Paint,
     selected: &'a SharedString,
     pick: Rc<dyn Fn(SharedString, &mut Window, &mut App)>,
+    /// Every card's focus, root first and then depth first.
+    focus: &'a [(SharedString, FocusHandle)],
 }
 
 fn card(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement {
@@ -420,6 +423,10 @@ fn card(c: &Ctx, node: &FaultNode, depth: usize, cx: &mut App) -> AnyElement {
         .shadow(resting_shadow(cx))
         .pressable(true)
         .press_tint_on(paint.fill, cx)
+        .when_some(
+            c.focus.iter().find(|(nid, _)| nid == &node.id),
+            |this, (_, handle)| this.track_focus(handle),
+        )
         .key_stop(cx)
         .when(faded, |this| this.opacity(0.5))
         .role(Role::TreeItem)
@@ -525,11 +532,53 @@ impl RenderOnce for FaultTree {
                 })
             })
         };
+        let focus: Vec<(SharedString, FocusHandle)> = std::iter::once(&self.root)
+            .chain(causes.iter().copied())
+            .map(|node| {
+                let handle = window
+                    .use_keyed_state(
+                        (self.id.clone(), format!("focus-{}", node.id)),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                (node.id.clone(), handle)
+            })
+            .collect();
+        // Down and Up walk the cards, root first and then depth first, and
+        // Home and End go to the first and the last; the card reached is
+        // picked.
+        let walk = {
+            let focus = focus.clone();
+            let pick = pick.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let Some(at) = focus.iter().position(|(_, h)| h.is_focused(window)) else {
+                    return;
+                };
+                let last = focus.len().saturating_sub(1);
+                let next = match event.keystroke.key.as_str() {
+                    "down" | "right" => (at + 1).min(last),
+                    "up" | "left" => at.saturating_sub(1),
+                    "home" => 0,
+                    "end" => last,
+                    _ => return,
+                };
+                let (id, handle) = &focus[next];
+                handle.focus(window, cx);
+                pick(id.clone(), window, cx);
+                cx.stop_propagation();
+            }
+        };
         let ctx = Ctx {
             tree: &self,
             paint,
             selected: &selected,
             pick,
+            focus: &focus,
         };
         let drawn = subtree(&ctx, &self.root, 0, cx);
 
@@ -633,6 +682,7 @@ impl RenderOnce for FaultTree {
             .text_body()
             .role(Role::Tree)
             .aria_label(self.title.clone())
+            .on_key_down(walk)
             .on_key_down(move |event, _, cx| {
                 if event.keystroke.key == "escape" && has_pick {
                     reset.update(cx, |picked, cx| {

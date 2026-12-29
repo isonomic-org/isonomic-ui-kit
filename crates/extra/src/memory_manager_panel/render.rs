@@ -45,6 +45,8 @@ impl Render for MemoryManagerPanel {
         // the pointer is over it or one of them has keyboard focus.
         let mut motion = Vec::with_capacity(entries.len());
         let mut gone = HashSet::new();
+        // The row holding keyboard focus and its place among the drawn rows.
+        let mut focused_row: Option<(SharedString, usize)> = None;
         for (item, leaving) in &entries {
             let key = |part: &str| ElementId::Name(format!("memory-{part}-{}", item.id).into());
             let sample = Presence::new(key("presence"), !leaving)
@@ -59,6 +61,14 @@ impl Render for MemoryManagerPanel {
                 .or_insert_with(|| [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()])
                 .clone();
             let focused = focus.iter().any(|h| h.is_focused(window));
+            if focused && sample.should_render() {
+                let place = entries
+                    .iter()
+                    .take_while(|(i, _)| i.id != item.id)
+                    .filter(|(i, _)| !gone.contains(&i.id))
+                    .count();
+                focused_row = Some((item.id.clone(), place));
+            }
             let hovered = hover_state(key("hovered"), window, cx);
             let lit = !leaving && (*hovered.read(cx) || focused);
             let fade = look::hover_fade(key("lit"), lit, window, cx);
@@ -73,6 +83,15 @@ impl Render for MemoryManagerPanel {
             .filter(|(i, _)| !gone.contains(&i.id))
             .map(|(i, _)| i.clone())
             .collect();
+        // Tab onto a row scrolled out of sight brings it into view, once.
+        match focused_row {
+            Some((id, place)) if self.revealed.as_ref() != Some(&id) => {
+                self.list_scroll.scroll_to_item(place);
+                self.revealed = Some(id);
+            }
+            Some(_) => {}
+            None => self.revealed = None,
+        }
         let drawn_ids: HashSet<SharedString> = self.drawn.iter().map(|i| i.id.clone()).collect();
         self.action_focus.retain(|id, _| drawn_ids.contains(id));
         self.row_heights
@@ -129,15 +148,49 @@ impl Render for MemoryManagerPanel {
                 .on_key_down({
                     let stops = scope_stops.clone();
                     cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        match event.keystroke.key.as_str() {
+                            // Down goes from the tabs into the list, to the
+                            // first row's actions.
+                            "down" => {
+                                let first = this
+                                    .drawn
+                                    .first()
+                                    .and_then(|item| this.action_focus.get(&item.id));
+                                if let Some([edit, _, _]) = first {
+                                    edit.clone().focus(window, cx);
+                                    cx.stop_propagation();
+                                }
+                                return;
+                            }
+                            // Escape on a narrowed list shows everything again.
+                            "escape" if at != 0 => {
+                                if let Some(stop) = stops.first() {
+                                    stop.focus(window, cx);
+                                }
+                                this.set_scope(None, cx);
+                                cx.stop_propagation();
+                                return;
+                            }
+                            _ => {}
+                        }
+                        // Move from the tab with focus, which Tab can put on
+                        // a tab that is not the picked one.
+                        let from = stops
+                            .iter()
+                            .position(|stop| stop.is_focused(window))
+                            .unwrap_or(at);
                         let next = match event.keystroke.key.as_str() {
-                            "left" => at.checked_sub(1),
-                            "right" => (at < last).then_some(at + 1),
+                            "left" => from.checked_sub(1),
+                            "right" => (from < last).then_some(from + 1),
                             "home" => Some(0),
                             "end" => Some(last),
                             _ => return,
                         };
                         cx.stop_propagation();
-                        if let Some(next) = next.filter(|next| *next != at) {
+                        if let Some(next) = next.filter(|next| *next != from || *next != at) {
                             if let Some(stop) = stops.get(next) {
                                 stop.focus(window, cx);
                             }
@@ -177,17 +230,12 @@ impl Render for MemoryManagerPanel {
                                         .press_tint(cx)
                                 })
                                 .key_stop(cx)
-                                .cursor_pointer()
+                                .pressable(true)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.set_scope(pick.clone(), cx);
                                 }))
                                 .child(name)
-                                .child(
-                                    div()
-                                        .text_body()
-                                        .text_color(quiet)
-                                        .child(count.to_string()),
-                                )
+                                .child(div().text_body().text_color(quiet).child(count.to_string()))
                         }),
                 )
         });
@@ -303,7 +351,7 @@ impl Render for MemoryManagerPanel {
                         // button does.
                         .when(!leaving && editing.is_none(), |this| {
                             let id = item.id.clone();
-                            this.cursor_pointer()
+                            this.pressable(true)
                                 .active(move |this| this.bg(held))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.start_edit(&id, window, cx)
@@ -592,7 +640,7 @@ impl Render for MemoryManagerPanel {
                     .px_2p5()
                     .py_2()
                     .rounded(corner::lg(cx))
-                    .cursor_pointer()
+                    .pressable(true)
                     .press_tint(cx)
                     .key_stop(cx)
                     .track_focus(&self.add_focus)
@@ -610,7 +658,12 @@ impl Render for MemoryManagerPanel {
             h_flex()
                 .flex_none()
                 .gap_2()
-                .child(div().text_body_large().text_color(quiet).child("Use memory"))
+                .child(
+                    div()
+                        .text_body_large()
+                        .text_color(quiet)
+                        .child("Use memory"),
+                )
                 .child(
                     Switch::new("memory-in-use")
                         .small()
@@ -733,6 +786,7 @@ impl Render for MemoryManagerPanel {
             .when(bare, |this| this.flex_1().min_h_0())
             .pb_1()
             .overflow_y_scroll()
+            .track_scroll(&self.list_scroll)
             .when(!in_use, |this| this.opacity(0.5))
             .children(rows)
             .children(empty)
@@ -740,6 +794,7 @@ impl Render for MemoryManagerPanel {
 
         v_flex()
             .track_focus(&self.focus)
+            .escape_lets_go()
             .w_full()
             .text_color(ink)
             .text_body()

@@ -22,13 +22,13 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
+    App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, PathBuilder, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, fill, point,
     prelude::FluentBuilder as _, px, relative, size,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, Tone, resting_shadow};
 
 /// One worker slot.
 #[derive(Debug, Clone, PartialEq)]
@@ -493,9 +493,62 @@ impl RenderOnce for JobQueueView {
                     .clone()
             })
             .collect();
+        // Each job's Cancel, where Down and Up land from the job above or
+        // below.
+        let cancel_focus: Vec<FocusHandle> = self
+            .jobs
+            .iter()
+            .map(|job| {
+                window
+                    .use_keyed_state(child_id(format!("cancel-focus-{}", job.id)), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let walk_jobs = {
+            let actions_focus = actions_focus.clone();
+            let cancel_focus = cancel_focus.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let Some(at) = actions_focus
+                    .iter()
+                    .position(|h| h.contains_focused(window, cx))
+                else {
+                    return;
+                };
+                let next = match event.keystroke.key.as_str() {
+                    "down" => (at + 1).min(cancel_focus.len().saturating_sub(1)),
+                    "up" => at.saturating_sub(1),
+                    _ => return,
+                };
+                if let Some(handle) = cancel_focus.get(next) {
+                    handle.focus(window, cx);
+                }
+                cx.stop_propagation();
+            }
+        };
+
+        // Down from the header's buttons goes to the first job's Cancel.
+        let into_queue = {
+            let first = cancel_focus.first().cloned();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.key != "down" || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                if let Some(first) = &first {
+                    first.focus(window, cx);
+                    cx.stop_propagation();
+                }
+            }
+        };
 
         // The waiting jobs, as chips in the order they will be taken.
         let queue = v_flex()
+            .on_key_down(walk_jobs)
             .w(px(236.))
             .flex_none()
             .gap_2()
@@ -516,7 +569,9 @@ impl RenderOnce for JobQueueView {
             .children(self.jobs.iter().enumerate().map(|(ix, job)| {
                 let group: SharedString = format!("job-queue-chip-{}", job.id).into();
                 let eta = expected_wait(ix, online.max(busy), self.typical_secs);
-                let front = {
+                // The job at the front has nowhere to move to, so it has no
+                // such button.
+                let front = (ix > 0).then(|| {
                     let on_front = self.on_front.clone();
                     let id = job.id.clone();
                     Button::new(child_id(format!("front-{}", job.id)))
@@ -524,17 +579,17 @@ impl RenderOnce for JobQueueView {
                         .xsmall()
                         .icon(IconName::ArrowUp)
                         .accessibility_label(format!("Move to the front: {}", job.label))
-                        .disabled(ix == 0)
                         .on_click(move |_, window, cx| {
                             if let Some(handler) = &on_front {
                                 handler(&id, window, cx);
                             }
                         })
-                };
+                });
                 let cancel = {
                     let on_cancel = self.on_cancel.clone();
                     let id = job.id.clone();
                     Button::new(child_id(format!("cancel-{}", job.id)))
+                        .track_focus(&cancel_focus[ix])
                         .ghost()
                         .xsmall()
                         .icon(IconName::Close)
@@ -557,7 +612,7 @@ impl RenderOnce for JobQueueView {
                     .border_color(if job.urgent { warning } else { line })
                     .bg(fill_color)
                     .shadow(resting_shadow(cx))
-                    .role(Role::ListItem)
+                    .role(Role::Group)
                     .aria_label(format!(
                         "{}{}, waited {}{}",
                         job.label,
@@ -589,7 +644,7 @@ impl RenderOnce for JobQueueView {
                             .when(!actions_focus[ix].contains_focused(window, cx), |this| {
                                 this.opacity(0.).group_hover(group, |this| this.opacity(1.))
                             })
-                            .child(front)
+                            .children(front)
                             .child(cancel),
                     )
             }));
@@ -620,7 +675,7 @@ impl RenderOnce for JobQueueView {
                     .border_1()
                     .border_color(line)
                     .bg(if worker.online { fill_color } else { chip })
-                    .role(Role::ListItem)
+                    .role(Role::Group)
                     .aria_label(match &job_el {
                         Some((job, progress)) => format!(
                             "{}, on {job}, {}% done",
@@ -865,6 +920,7 @@ impl RenderOnce for JobQueueView {
 
         v_flex()
             .id(self.id.clone())
+            .escape_lets_go()
             .w_full()
             .max_w(px(780.))
             .rounded(radius_lg)
@@ -874,7 +930,7 @@ impl RenderOnce for JobQueueView {
             .text_color(ink)
             .text_body_large()
             .shadow(resting_shadow(cx))
-            .child(header)
+            .child(header.on_key_down(into_queue))
             .child(stats)
             .child(
                 h_flex()

@@ -229,6 +229,8 @@ impl Render for Board {
 | --- | --- |
 | `Tab` | Moves through the handover cards, then the lost items and buttons of an open card |
 | `Enter` or `Space` | On a card, opens or closes it; on a lost item, shows or hides why it was lost |
+| `Down` / `Up` | On the task line under the title: shows the next or the previous task |
+| `Escape` | On the task line: goes back to the task a worker is on; otherwise lets go of focus |
 
 ## Accessibility
 

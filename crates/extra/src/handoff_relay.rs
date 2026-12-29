@@ -23,12 +23,12 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, div, prelude::FluentBuilder as _, px,
+    App, AppContext as _, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{KeyStopExt as _, Tone, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, KeyStopExt as _, Tone, resting_shadow};
 
 /// A step's tile.
 const TILE: f32 = 38.;
@@ -484,11 +484,34 @@ impl RenderOnce for HandoffRelay {
                                 task.title
                             ))
                             .text_color(quiet)
-                            .on_click(move |_, _, cx| {
-                                shown.update(cx, |shown, cx| {
-                                    *shown = (at + 1) % count + 1;
-                                    cx.notify();
-                                })
+                            .on_click({
+                                let shown = shown.clone();
+                                move |_, _, cx| {
+                                    shown.update(cx, |shown, cx| {
+                                        *shown = (at + 1) % count + 1;
+                                        cx.notify();
+                                    })
+                                }
+                            })
+                            // Down and Up step through the tasks; Escape goes
+                            // back to the one a worker is on.
+                            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                                if event.keystroke.modifiers.modified() {
+                                    return;
+                                }
+                                let next = match event.keystroke.key.as_str() {
+                                    "down" | "right" => Some((at + 1) % count + 1),
+                                    "up" | "left" => Some((at + count - 1) % count + 1),
+                                    "escape" if *shown.read(cx) != 0 => Some(0),
+                                    _ => None,
+                                };
+                                if let Some(next) = next {
+                                    shown.update(cx, |shown, cx| {
+                                        *shown = next;
+                                        cx.notify();
+                                    });
+                                    cx.stop_propagation();
+                                }
                             })
                             .child(div().truncate().child(task.title.clone()))
                             .when(count > 1, |this| {
@@ -546,7 +569,9 @@ impl RenderOnce for HandoffRelay {
                     } else {
                         quiet.opacity(0.5)
                     })
-                    .role(Role::ListItem)
+                    // A step of the relay; it is a button only where the
+                    // task can be handed on to it.
+                    .role(Role::Group)
                     .aria_label(format!(
                         "{}{}",
                         worker.name,
@@ -816,6 +841,7 @@ impl RenderOnce for HandoffRelay {
 
         v_flex()
             .id(self.id.clone())
+            .escape_lets_go()
             .w_full()
             .max_w(px(460.))
             .rounded(radius_lg)

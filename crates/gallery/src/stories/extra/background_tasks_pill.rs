@@ -17,7 +17,8 @@ use isonomic_ui_extra::background_tasks_pill::{
 };
 
 /// A header with the pill at its right, over four bookkeeping tasks. The
-/// story keeps the panel open or closed and pauses tasks.
+/// story starts with the panel open, keeps it open or closed and pauses
+/// tasks.
 pub struct BackgroundTasksPillStory {
     tasks: Vec<BackgroundTask>,
     open: bool,
@@ -46,7 +47,7 @@ impl BackgroundTasksPillStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             tasks: tasks(),
-            open: false,
+            open: true,
             picked: None,
         })
     }

@@ -26,12 +26,13 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    PathBuilder, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
+    App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, PathBuilder, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{KeyStopExt as _, resting_shadow};
+use crate::common::{EscapeLetsGoExt as _, KeyStopExt as _, resting_shadow};
 
 /// How far apart the free area's hatch lines are.
 const HATCH: f32 = 9.;
@@ -265,6 +266,29 @@ impl RenderOnce for ContextTreemap {
         let scale = used.max(self.budget) as f32;
         let saved = before_used.saturating_sub(self.blocks.iter().map(|b| b.size(true)).sum());
 
+        // Every box in reading order with its focus, for the arrow keys.
+        let order: Vec<(SharedString, FocusHandle)> = groups
+            .iter()
+            .flat_map(|(kind, _)| {
+                self.blocks
+                    .iter()
+                    .filter(move |b| &b.kind == kind && b.size(after) > 0)
+            })
+            .map(|block| {
+                let handle = window
+                    .use_keyed_state(
+                        ElementId::NamedChild(
+                            self.id.clone().into(),
+                            format!("block-focus-{}", block.id).into(),
+                        ),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                (block.id.clone(), handle)
+            })
+            .collect();
         let columns: Vec<_> = groups
             .iter()
             .enumerate()
@@ -288,6 +312,10 @@ impl RenderOnce for ContextTreemap {
                         let shrank = after && block.compacted.is_some();
                         let select = self.on_select.clone();
                         let id = block.id.clone();
+                        let handle = order
+                            .iter()
+                            .find(|(bid, _)| bid == &block.id)
+                            .map(|(_, handle)| handle.clone());
                         let (block_fade, block_hover) = isonomic_ui::component::look::tracked_hover(
                             ElementId::NamedChild(
                                 self.id.clone().into(),
@@ -320,6 +348,7 @@ impl RenderOnce for ContextTreemap {
                             .when(shrank, |this| this.border_dashed())
                             .cursor_pointer()
                             .active(move |style| style.bg(fill.blend(color.opacity(0.22))))
+                            .when_some(handle, |this, handle| this.track_focus(&handle))
                             .key_stop_inside(cx)
                             .role(Role::Button)
                             .aria_label(format!(
@@ -369,6 +398,41 @@ impl RenderOnce for ContextTreemap {
             })
             .collect();
 
+        // On a box, the arrows and Home and End move to another box and
+        // select it; Escape clears the selection.
+        let map_keys = {
+            let select = self.on_select.clone();
+            let selected = self.selected.clone();
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let Some(select) = &select else { return };
+                let at = order.iter().position(|(_, h)| h.is_focused(window));
+                let Some(at) = at else { return };
+                let last = order.len().saturating_sub(1);
+                let next = match event.keystroke.key.as_str() {
+                    "down" | "right" => (at + 1).min(last),
+                    "up" | "left" => at.saturating_sub(1),
+                    "home" => 0,
+                    "end" => last,
+                    "escape" => {
+                        if selected.is_some() {
+                            select(None, window, cx);
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
+                    _ => return,
+                };
+                let (id, handle) = &order[next];
+                if selected.as_ref() != Some(id) || next != at {
+                    select(Some(id), window, cx);
+                    handle.focus(window, cx);
+                }
+                cx.stop_propagation();
+            }
+        };
         let select_free = self.on_select.clone();
         let toggle = |label: &'static str, want: bool| {
             let on_view = self.on_view.clone();
@@ -482,6 +546,7 @@ impl RenderOnce for ContextTreemap {
 
         v_flex()
             .id(self.id.clone())
+            .escape_lets_go()
             .w_full()
             .max_w(px(700.))
             .gap_2()
@@ -557,6 +622,7 @@ impl RenderOnce for ContextTreemap {
                     .border_color(hairline)
                     .bg(fill)
                     .shadow(resting_shadow(cx))
+                    .on_key_down(map_keys)
                     .children(columns)
                     .when(free > 0, |this| {
                         this.child(

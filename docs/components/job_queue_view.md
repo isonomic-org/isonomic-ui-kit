@@ -159,7 +159,7 @@ fn incoming() -> Vec<WaitingJob> {
 | `JobQueueView::new` | `(impl Into<ElementId>, Vec<WorkerSlot>, Vec<WaitingJob>)` | none | Creates the view from its id, the worker slots and the waiting jobs, front first. |
 | `depth` | `Vec<u32>` | no chart | The backlog's depth over time, oldest first; draws the chart. |
 | `typical` | `u32` | `60` | How many seconds a job usually takes, for the expected waits. |
-| `on_front` | `Fn(&SharedString, &mut Window, &mut App)` | no button | Adds "Move to the front" to each job and runs with its id. |
+| `on_front` | `Fn(&SharedString, &mut Window, &mut App)` | no button | Adds "Move to the front" to each job behind the first and runs with its id. |
 | `on_cancel` | `Fn(&SharedString, &mut Window, &mut App)` | no button | Adds "Cancel" to each job and runs with its id. |
 | `WorkerSlot::new` | `(id, name)` | free | A worker slot that is online and free. |
 | `WorkerSlot::busy` | `(impl Into<SharedString>, f32)` | none | Puts the slot on a job, with its progress from 0 to 1. |
@@ -175,16 +175,19 @@ rough wait for a place in the queue.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through each job's "Move to the front" and "Cancel" buttons, front of the queue first. |
+| `Tab` | Moves through Pause, the worker stepper, then each job's "Move to the front" and "Cancel" buttons, front of the queue first. |
 | `Enter` or `Space` | Runs the focused button. |
+| `Down` / `Up` | On a job's buttons: moves to the Cancel button of the job below or above, showing its buttons. From Pause or the worker stepper, `Down` goes to the first job's Cancel. |
+| `Escape` | Lets go of focus, so a job's buttons fade away again. |
 
 ## Accessibility
 
 - Each worker slot is a group named by the worker, its state and its job.
-- Each waiting job is a list item named by its label and how long it has
+- Each waiting job is a group named by its label and how long it has
   waited, such as "Poster stills, waited 30s".
-- The buttons name the job they act on: "Move Poster stills to the front",
-  "Cancel Poster stills".
+- The buttons name the job they act on: "Move to the front: Poster stills",
+  "Cancel: Poster stills". The job already at the front has no "Move to the
+  front" button.
 - The chart is read as one picture, named with the sample count, the peak
   and the number waiting now.
 - States are written in words, "Busy", "Free" and "Off", never colour

@@ -145,6 +145,8 @@ The pill also takes `Styled` methods for its outer box.
 | `Enter` or `Space` | On the pill: runs `on_toggle` to open or close the panel. |
 | `Tab` | Moves through the rows and their pause and resume buttons. |
 | `Escape` | Closes the open panel through `on_toggle`. |
+| `Down` | On the pill: opens the panel through `on_toggle`, or with it open moves to the first row; on a row, moves to the next. |
+| `Up` | On a row: moves to the row before, or from the first row back to the pill. |
 
 ## Accessibility
 
