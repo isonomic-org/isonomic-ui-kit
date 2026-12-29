@@ -169,6 +169,8 @@ impl Render for CrewWithDetails {
 | `selected` | `Option<SharedString>` | `None` | The card drawn with the accent outline. |
 | `on_select` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with a card's id when it is clicked. |
 | `on_toggle` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with a card's id when its fold control is pressed. |
+| `title` | `impl Into<SharedString>` | none | Names the task in a header above the tree. |
+| `on_title_click` | `Fn(&mut Window, &mut App)` | none | Makes the title a button with a chevron, for a menu of other tasks; runs when it is clicked or pressed. Without it the title is plain text and has no chevron. |
 | `Styled` methods | `StyleRefinement` | none | Width, margins and the rest apply to the outer column. |
 
 ### AgentNode
@@ -192,8 +194,8 @@ arrow-key walking of its own yet.
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Moves through the cards and their fold controls |
-| `Enter` / `Space` | Selects the focused card, or folds and unfolds |
+| `Tab` | Moves through the title button, the cards and their fold controls |
+| `Enter` / `Space` | Presses the title button, selects the focused card, or folds and unfolds |
 | Pointer click on a card | Selects it and calls `on_select`. |
 | Pointer click on the fold control | Folds or unfolds the helpers and calls `on_toggle`. |
 

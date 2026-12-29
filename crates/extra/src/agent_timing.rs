@@ -1018,10 +1018,25 @@ impl RenderOnce for AgentTiming {
             Some(now) => now,
             None => steps.iter().map(|s| s.end).fold(0., f64::max),
         };
+        let clock = format_clock(elapsed, total.max(60.));
+        let calls_words = if calls == 1 {
+            "tool call"
+        } else {
+            "tool calls"
+        };
+        // Read out everything the aside shows, not only the state.
+        let aside_label = format!(
+            "{}{state}, {calls} {calls_words}, {clock}",
+            if waiting_on_person {
+                "Waiting on you. "
+            } else {
+                ""
+            }
+        );
         let aside = h_flex()
             .id(part("state".into()))
             .role(Role::Status)
-            .aria_label(state)
+            .aria_label(aside_label)
             .gap_4()
             .text_body()
             .when(waiting_on_person, |this| {
@@ -1031,18 +1046,9 @@ impl RenderOnce for AgentTiming {
                 h_flex()
                     .gap_1()
                     .child(div().font_medium().text_color(ink).child(calls.to_string()))
-                    .child(div().text_color(quiet).child(if calls == 1 {
-                        "tool call"
-                    } else {
-                        "tool calls"
-                    })),
+                    .child(div().text_color(quiet).child(calls_words)),
             )
-            .child(
-                div()
-                    .font_medium()
-                    .text_color(ink)
-                    .child(format_clock(elapsed, total.max(60.))),
-            )
+            .child(div().font_medium().text_color(ink).child(clock))
             .into_any_element();
 
         // One flat white card with a plain title row, as the original has;

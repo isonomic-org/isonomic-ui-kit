@@ -198,8 +198,10 @@ pub fn decision_words(decision: StackDecision) -> &'static str {
 struct DeckUi {
     at: usize,
     context: bool,
-    /// Which decided row is opened, counted from the newest.
-    decided_open: Option<usize>,
+    /// Which decided row is opened: its place from the newest and how long
+    /// the list was then, so a new decision or an undo closes it rather than
+    /// opening a different one.
+    decided_open: Option<(usize, usize)>,
 }
 
 /// The theme's monospace family, for the diff.

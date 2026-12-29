@@ -169,6 +169,7 @@ fn escalate() -> DecisionRule {
 | `DecisionRule::note` | `impl Into<SharedString>` | Why the rule exists, shown in the notes column and on the rule's card. |
 | `DecisionRequest::new` | `(id, name)` | A request from someone. |
 | `DecisionRequest::from` | `(source, detail)` | Where it came from, such as "Web form" and "Claim #311". |
+| `DecisionRequest::source_icon` | `impl IconNamed` | A small icon before where it came from, such as the channel's mark. |
 | `DecisionRequest::value` | `(input, impl Into<DecisionValue>, shown)` | An input's value (a number or text) and its chip text. |
 
 The checking logic is public too, for tests or a summary elsewhere:
