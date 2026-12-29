@@ -49,13 +49,17 @@ impl Render for CriticalPathStory {
             CriticalSpan::new("plan", "Plan the brief", "planner", SpanKind::Llm, 2_400.)
                 .detail("Splits the question into three searches and an outline"),
             CriticalSpan::new("web", "Web search", "search", SpanKind::Tool, 3_800.)
+                .icon(AppIcon::Globe)
+                .icon(AppIcon::Search)
                 .after(["plan"])
                 .detail("Three queries, 42 results kept"),
             CriticalSpan::new("read", "Read sources", "search", SpanKind::Llm, 5_200.)
+                .icon(AppIcon::Document)
                 .detail("Reads the eight best pages"),
             CriticalSpan::new("outline", "Draft outline", "writer", SpanKind::Llm, 3_100.)
                 .after(["plan"]),
             CriticalSpan::new("chart", "Build chart", "writer", SpanKind::Tool, 1_600.)
+                .icon(AppIcon::Terminal)
                 .failed(true)
                 .detail("First try failed on a missing column, retried"),
             CriticalSpan::new("merge", "Merge and edit", "editor", SpanKind::Agent, 2_900.)
@@ -70,6 +74,7 @@ impl Render for CriticalPathStory {
             [
                 CriticalSpan::new("think", "Think", "one", SpanKind::Llm, 900.),
                 CriticalSpan::new("fetch", "Fetch", "tools", SpanKind::Tool, 1_400.)
+                    .icon(AppIcon::Globe)
                     .after(["think"]),
                 CriticalSpan::new("answer", "Answer", "one", SpanKind::Llm, 1_100.)
                     .after(["fetch"]),

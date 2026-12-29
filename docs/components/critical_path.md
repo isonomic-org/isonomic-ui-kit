@@ -169,6 +169,7 @@ fn tuned_run() -> impl IntoElement {
 | `CriticalSpan::start` | `f64` | as soon as possible | When it really started, in milliseconds from the start of the run. |
 | `CriticalSpan::detail` | `impl Into<SharedString>` | none | A line on the span's card. |
 | `CriticalSpan::failed` | `bool` | `false` | Tints the bar red. |
+| `CriticalSpan::icon` | `isonomic_ui::assets::IconName` | none | The mark of a tool or app the span used, shown small at its start; call again for more. |
 
 ## Accessibility
 

@@ -61,6 +61,7 @@ impl CommandPaletteStory {
             let palette = cx.new(|cx| {
                 let mut palette = CommandPalette::new(commands(), window, cx);
                 palette.set_recent(vec!["reconcile".into(), "remind".into()], cx);
+                palette.set_open_keys("ctrl-k", cx);
                 palette
             });
             let events = cx.subscribe(&palette, |this: &mut Self, palette, event, cx| {

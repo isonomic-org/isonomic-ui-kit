@@ -492,13 +492,31 @@ impl RenderOnce for ContextTreemap {
                     .gap_2()
                     .flex_wrap()
                     .child(
-                        div().size(px(14.)).rounded(corner::xs(cx)).bg(blue).child(
-                            div()
-                                .ml(px(7.))
-                                .h_full()
-                                .rounded_r(corner::xs(cx))
-                                .bg(blue.opacity(0.5)),
-                        ),
+                        // A small treemap: one tall block and two quieter
+                        // ones stacked beside it.
+                        h_flex()
+                            .flex_none()
+                            .size(px(14.))
+                            .gap(px(1.5))
+                            .child(div().w(px(8.)).h_full().rounded(corner::xs(cx)).bg(blue))
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .h_full()
+                                    .gap(px(1.5))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .rounded(corner::xs(cx))
+                                            .bg(blue.opacity(0.6)),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .rounded(corner::xs(cx))
+                                            .bg(blue.opacity(0.3)),
+                                    ),
+                            ),
                     )
                     .child(div().text_body_large().font_medium().child("Context"))
                     .children(picker)

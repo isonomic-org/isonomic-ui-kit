@@ -638,11 +638,11 @@ impl RenderOnce for CostBreakdownWaterfall {
                     self.id.clone().into(),
                     format!("measure-{label}").into(),
                 ))
-                .px_2()
-                .py_0p5()
+                .px_3()
+                .py_1()
                 .rounded(corner::sm(cx))
                 .cursor_pointer()
-                .text_caption()
+                .text_body()
                 .when(active, |this| {
                     this.bg(fill).shadow(resting_shadow(cx)).font_medium()
                 })
@@ -687,7 +687,7 @@ impl RenderOnce for CostBreakdownWaterfall {
                     h_flex()
                         .items_baseline()
                         .gap_2()
-                        .child(div().text_title().truncate().child(value))
+                        .child(div().text_sheet_title().truncate().child(value))
                         .children(note.map(|note| {
                             div()
                                 .flex_none()
@@ -752,11 +752,11 @@ impl RenderOnce for CostBreakdownWaterfall {
                             h_flex()
                                 .flex_none()
                                 .gap_1p5()
-                                .h(px(22.))
-                                .px_2()
+                                .h(px(26.))
+                                .px_2p5()
                                 .rounded_full_style(cx)
                                 .bg(live.opacity(0.12))
-                                .text_badge()
+                                .text_label()
                                 .text_color(live)
                                 .child(div().size(px(6.)).rounded_full_style(cx).bg(live))
                                 .child("Live"),

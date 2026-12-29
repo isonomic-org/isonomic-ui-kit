@@ -591,7 +591,7 @@ impl RenderOnce for ContextUsageGrid {
                 } else {
                     "compact-all"
                 }))
-                .icon(IconName::Minimize)
+                .icon(Icon::new(CatalogIcon::FoldVertical))
                 .label(label)
                 .accessibility_label(if self.compacting {
                     "Compacting context"
@@ -875,7 +875,7 @@ impl RenderOnce for ContextUsageGrid {
                         Button::new(("compact", ix))
                             .ghost()
                             .xsmall()
-                            .icon(IconName::Minimize)
+                            .icon(Icon::new(CatalogIcon::FoldVertical))
                             .label("Compact")
                             .on_click(move |_, window, cx| {
                                 if let Some(handler) = &on_compact {
@@ -1060,7 +1060,7 @@ impl RenderOnce for ContextUsageGrid {
                             .mb_3()
                             .items_baseline()
                             .gap_2()
-                            .child(div().flex_none().text_size(px(25.)).text_color(ink).child(
+                            .child(div().flex_none().text_heading().text_color(ink).child(
                                 RollingNumber::new(part("used"), figure).line_height(px(36.)),
                             ))
                             .child(

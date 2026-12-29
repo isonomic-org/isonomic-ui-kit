@@ -27,7 +27,7 @@ use isonomic_ui::{
 
 use isonomic_ui::TestSupportExt as _;
 
-use crate::common::{KeyStopExt as _, focus_ring_shadow, lifted_shadow};
+use crate::common::{KeyStopExt as _, focus_ring_shadow};
 
 /// One white cap per key, as the original draws them: "Ctrl" and "1" side by
 /// side rather than one chip. Read out as a whole, like a single key hint.
@@ -79,6 +79,26 @@ fn key_cap(
         .text_caption()
         .text_color(quiet)
         .child(text.into())
+}
+
+/// A footer hint such as "Enter to run" split into its keys and its words:
+/// `(["Enter"], "to run")`. Keys written together as arrows, "↑↓", get a cap
+/// each. A hint with no " to " in it is all words.
+fn split_hint(hint: &str) -> (Vec<String>, &str) {
+    let Some(at) = hint.find(" to ") else {
+        return (Vec::new(), hint);
+    };
+    let keys = hint[..at]
+        .split_whitespace()
+        .flat_map(|key| {
+            if key.chars().count() > 1 && !key.chars().any(char::is_alphanumeric) {
+                key.chars().map(String::from).collect::<Vec<_>>()
+            } else {
+                vec![key.to_string()]
+            }
+        })
+        .collect();
+    (keys, &hint[at + 1..])
 }
 
 /// One command.
@@ -199,6 +219,7 @@ struct PaletteOptions {
     row_height: Pixels,
     keep_groups: bool,
     footer_hints: Option<Vec<SharedString>>,
+    open_keys: Option<Keystroke>,
     select_first: bool,
     empty_text: SharedString,
     hold_focus: bool,
@@ -213,6 +234,7 @@ impl Default for PaletteOptions {
             row_height: px(40.),
             keep_groups: false,
             footer_hints: None,
+            open_keys: None,
             select_first: true,
             empty_text: "No commands match.".into(),
             hold_focus: false,
@@ -312,15 +334,22 @@ impl CommandPalette {
         cx.notify();
     }
 
-    /// Set the hints in the footer, such as "Enter to open". An empty list
-    /// hides the footer. The default is the three hints for moving, running
-    /// and closing.
+    /// Set the hints in the footer, such as "Enter to open"; the keys before
+    /// "to" show as key caps. An empty list hides the footer. The default is
+    /// the three hints for moving, running and closing.
     pub fn set_footer_hints(
         &mut self,
         hints: impl IntoIterator<Item = impl Into<SharedString>>,
         cx: &mut Context<Self>,
     ) {
         self.options.footer_hints = Some(hints.into_iter().map(Into::into).collect());
+        cx.notify();
+    }
+
+    /// Name the keys that open the palette, such as "ctrl-k", at the
+    /// footer's end. None by default.
+    pub fn set_open_keys(&mut self, keys: &'static str, cx: &mut Context<Self>) {
+        self.options.open_keys = Keystroke::parse(keys).ok();
         cx.notify();
     }
 
@@ -618,7 +647,7 @@ impl Render for CommandPalette {
             .bg(fill)
             .text_color(ink)
             .text_body()
-            .shadow(lifted_shadow(cx))
+            .shadow(look::surface::floating(cx))
             .when(hold_focus, |this| {
                 // Tab would move to whatever is behind the palette; keep it
                 // on the field, where typing and the arrows work.
@@ -743,25 +772,64 @@ impl Render for CommandPalette {
                         )
                     }),
             )
-            .when(!footer_hints.is_empty(), |this| {
-                this.child(
-                    h_flex()
-                        .gap_3()
-                        .px_3()
-                        .py_1p5()
-                        .border_t_1()
-                        .border_color(line)
-                        .text_caption()
-                        .text_color(quiet)
-                        .children(footer_hints),
-                )
-            })
+            .when(
+                !footer_hints.is_empty() || self.options.open_keys.is_some(),
+                |this| {
+                    let corner = corner::sm(cx);
+                    let cap_line = theme.border;
+                    this.child(
+                        h_flex()
+                            .gap_3()
+                            .px_3()
+                            .py_2()
+                            .border_t_1()
+                            .border_color(line)
+                            .text_caption()
+                            .text_color(quiet)
+                            .children(footer_hints.iter().map(|hint| {
+                                let (keys, words) = split_hint(hint);
+                                h_flex()
+                                    .gap_1p5()
+                                    .child(
+                                        h_flex().gap_1().children(keys.into_iter().map(|key| {
+                                            key_cap(key, cap_line, fill, quiet, corner)
+                                        })),
+                                    )
+                                    .child(SharedString::from(words.to_string()))
+                            }))
+                            .child(div().flex_1())
+                            .children(self.options.open_keys.as_ref().map(|keys| {
+                                h_flex()
+                                    .gap_1p5()
+                                    .child(key_caps(keys, cx))
+                                    .child("to open")
+                            })),
+                    )
+                },
+            )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn footer_hints_split_into_keys_and_words() {
+        assert_eq!(split_hint("Enter to run"), (vec!["Enter".into()], "to run"));
+        assert_eq!(
+            split_hint("\u{2191}\u{2193} to move"),
+            (vec!["\u{2191}".into(), "\u{2193}".into()], "to move")
+        );
+        assert_eq!(
+            split_hint("Tab to jump between sections").1,
+            "to jump between sections"
+        );
+        assert_eq!(
+            split_hint("Nothing here"),
+            (Vec::<String>::new(), "Nothing here")
+        );
+    }
 
     #[test]
     fn whole_words_beat_scattered_letters() {
