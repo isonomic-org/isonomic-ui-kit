@@ -26,7 +26,7 @@ use isonomic_ui::{
     px,
 };
 
-use crate::common::{KeyStopExt as _, resting_shadow};
+use crate::common::{KeyStopExt as _, dot_grid_mark, resting_shadow};
 
 type UnitHandler = Rc<dyn Fn(FlowUnit, &mut Window, &mut App)>;
 

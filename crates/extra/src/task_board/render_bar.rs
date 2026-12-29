@@ -282,9 +282,10 @@ impl TaskBoard {
                 .into_any_element();
         }
         let on = match priority {
-            TaskPriority::High => theme.danger,
-            TaskPriority::Medium => theme.warning,
-            _ => theme.info,
+            // Bright signal hues: amber, red and a light blue.
+            TaskPriority::High => theme.red,
+            TaskPriority::Medium => theme.yellow,
+            _ => theme.blue.opacity(0.6),
         };
         let lit = priority.bars();
         h_flex()

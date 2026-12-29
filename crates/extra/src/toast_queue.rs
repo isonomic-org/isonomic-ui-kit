@@ -23,14 +23,15 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
+    key_hint::KeyHint,
     spinner::Spinner,
     v_flex,
 };
 use isonomic_ui::{
-    App, Context, ElementId, Entity, EventEmitter, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
-    prelude::FluentBuilder as _, px,
+    App, Context, ElementId, Entity, EventEmitter, FocusHandle, InteractiveElement as _,
+    IntoElement, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Task, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::Tone;
@@ -54,6 +55,9 @@ pub struct Toast {
     /// Whether it stands for work still under way: a spinner in place of
     /// the icon, and it stays until updated or closed.
     pub loading: bool,
+    /// An icon naming what happened, such as a bin for a deleted file, in
+    /// place of the tone's own.
+    pub icon: Option<IconName>,
 }
 
 impl Toast {
@@ -66,7 +70,15 @@ impl Toast {
             action: None,
             second_action: None,
             loading: false,
+            icon: None,
         }
+    }
+
+    /// Show this icon in place of the tone's own, such as a bin for a file
+    /// moved to the trash.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     /// Mark it as work under way, such as "Exporting the ledger": it shows a
@@ -97,7 +109,7 @@ impl Toast {
 }
 
 /// The width of a notice.
-const CARD_WIDTH: f32 = 340.;
+const CARD_WIDTH: f32 = 360.;
 /// How much of an older notice shows below the one in front, folded.
 const PEEK: f32 = 6.;
 /// How much narrower each folded notice is than the one in front of it.
@@ -172,6 +184,10 @@ pub struct ToastQueue {
     hovered: bool,
     stacked: bool,
     swipe: Option<Swipe>,
+    /// The key the owner binds to [`ToastQueue::focus`], named above the
+    /// notices.
+    jump_key: Option<Keystroke>,
+    focus: Option<FocusHandle>,
 }
 
 /// A notice being dragged sideways.
@@ -194,6 +210,8 @@ impl Default for ToastQueue {
             hovered: false,
             stacked: false,
             swipe: None,
+            jump_key: None,
+            focus: None,
         }
     }
 }
@@ -228,6 +246,21 @@ impl ToastQueue {
     pub fn stacked(mut self, stacked: bool) -> Self {
         self.stacked = stacked;
         self
+    }
+
+    /// Name the key that jumps to the notices, such as F8, in a line above
+    /// them. Bind the key to [`ToastQueue::focus`] where it should work.
+    pub fn jump_key(mut self, key: Keystroke) -> Self {
+        self.jump_key = Some(key);
+        self
+    }
+
+    /// Move keyboard focus to the notices, so Tab reaches their actions.
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus
+            .get_or_insert_with(|| cx.focus_handle())
+            .focus(window, cx);
+        cx.notify();
     }
 
     /// Add a notice and get its id.
@@ -347,6 +380,7 @@ impl Render for ToastQueue {
         let open = look::hover_fade("toast-queue", !self.stacked || self.hovered, window, cx);
         let folded = self.stacked && open < 1.;
         let swipe = self.swipe;
+        let keyboard = window.last_input_was_keyboard();
 
         let cards: Vec<_> = self.entries[start..]
             .iter()
@@ -395,8 +429,9 @@ impl Render for ToastQueue {
                         None => toast.title.to_string(),
                     })
                     .aria_description("Swipe sideways to close")
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, _| {
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         this.resting = if *hovered { Some(id) } else { None };
+                        cx.notify();
                     }))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -407,6 +442,10 @@ impl Render for ToastQueue {
                     .map(|this| {
                         if toast.loading {
                             this.child(div().mt_0p5().child(Spinner::new().small().color(quiet)))
+                        } else if let Some(own) = toast.icon.clone() {
+                            // An icon naming the event reads quietly; the
+                            // tone's own icon keeps the tone's colour.
+                            this.child(Icon::new(own).small().text_color(quiet).mt_0p5())
                         } else {
                             this.child(Icon::new(icon).small().text_color(tone).mt_0p5())
                         }
@@ -447,13 +486,23 @@ impl Render for ToastQueue {
                                 })),
                         )
                     })
+                    // The close button shows under the pointer and while
+                    // moving by keyboard; a swipe closes it otherwise.
                     .child(
-                        Button::new(ElementId::Name(format!("toast-{id}-close").into()))
-                            .xsmall()
-                            .ghost()
-                            .icon(IconName::Close)
-                            .accessibility_label("Close notice")
-                            .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
+                        div()
+                            .when(self.resting != Some(id) && !keyboard, |this| {
+                                this.invisible()
+                            })
+                            .child(
+                                Button::new(ElementId::Name(format!("toast-{id}-close").into()))
+                                    .xsmall()
+                                    .ghost()
+                                    .icon(IconName::Close)
+                                    .accessibility_label("Close notice")
+                                    .on_click(
+                                        cx.listener(move |this, _, _, cx| this.dismiss(id, cx)),
+                                    ),
+                            ),
                     )
             })
             .collect();
@@ -463,10 +512,28 @@ impl Render for ToastQueue {
             Vec::new()
         };
 
+        let hint = self
+            .jump_key
+            .clone()
+            .filter(|_| !self.entries.is_empty())
+            .map(|key| {
+                h_flex()
+                    .w(px(CARD_WIDTH))
+                    .justify_center()
+                    .gap_1()
+                    .text_caption()
+                    .text_color(quiet)
+                    .child("Press")
+                    .child(KeyHint::new(key))
+                    .child("to jump to notifications")
+            });
+
         v_flex()
             .id("toast-queue")
+            .when_some(self.focus.clone(), |this, focus| this.track_focus(&focus))
             .gap_2()
             .items_end()
+            .children(hint)
             .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
                 this.hovered = *hovered;
                 window.refresh();

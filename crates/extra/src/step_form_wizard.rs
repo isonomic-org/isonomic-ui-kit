@@ -872,9 +872,13 @@ impl Render for StepFormWizard {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
+        // Steps not yet open sit a shade under the quiet text.
+        let faint = quiet.opacity(0.75);
         let body = ink.opacity(0.8);
         let fill = theme.background;
         let line = theme.border;
+        // Field outlines sit lighter than the card's rules.
+        let field_line = line.opacity(0.6);
         let chip = theme.muted;
         let accent = theme.blue;
         let danger = theme.danger;
@@ -886,7 +890,7 @@ impl Render for StepFormWizard {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key_down))
             .w_full()
-            .max_w(px(520.))
+            .max_w(px(480.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
@@ -967,7 +971,7 @@ impl Render for StepFormWizard {
                         h_flex()
                             .gap_1p5()
                             .text_label_small()
-                            .text_color(if current { ink } else { quiet })
+                            .text_color(if current { ink } else { faint })
                             .child(if done {
                                 Icon::new(IconName::Check)
                                     .xsmall()
@@ -975,7 +979,7 @@ impl Render for StepFormWizard {
                                     .into_any_element()
                             } else {
                                 div()
-                                    .text_color(if current { accent } else { quiet })
+                                    .text_color(if current { accent } else { faint })
                                     .child((ix + 1).to_string())
                                     .into_any_element()
                             })
@@ -986,7 +990,12 @@ impl Render for StepFormWizard {
         let label_row = |field: &WizardField| {
             h_flex()
                 .justify_between()
-                .child(div().text_color(body).child(field.label.clone()))
+                .child(
+                    div()
+                        .text_body()
+                        .text_color(body)
+                        .child(field.label.clone()),
+                )
                 .when(field.optional, |this| {
                     this.child(div().text_caption().text_color(quiet).child("Optional"))
                 })
@@ -1101,7 +1110,7 @@ impl Render for StepFormWizard {
                                 .px_3()
                                 .rounded(radius)
                                 .border_1()
-                                .border_color(if wrong { danger } else { line })
+                                .border_color(if wrong { danger } else { field_line })
                                 .when(focused, |this| this.focus_ring_style(window, cx))
                                 .children(field.prefix.clone().map(|prefix| {
                                     div().flex_none().text_color(quiet).child(prefix)
@@ -1143,7 +1152,7 @@ impl Render for StepFormWizard {
                                 .py_1()
                                 .rounded(radius)
                                 .border_1()
-                                .border_color(if wrong { danger } else { line })
+                                .border_color(if wrong { danger } else { field_line })
                                 .when(focused, |this| this.focus_ring_style(window, cx))
                                 .children(list.into_iter().enumerate().map(|(ix, entry)| {
                                     let name = name.clone();
@@ -1272,8 +1281,7 @@ impl Render for StepFormWizard {
                     v_flex()
                         .child(
                             div()
-                                .text_lg()
-                                .font_medium()
+                                .text_title()
                                 .child(step.heading.clone().unwrap_or(step.title.clone())),
                         )
                         .children(

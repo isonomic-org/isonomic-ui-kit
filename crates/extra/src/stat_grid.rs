@@ -16,10 +16,11 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Presence, Transition};
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, h_flex, press_fills,
+    ActiveTheme as _, Icon, Selectable as _, Sizable as _, StyledExt as _, TextRole as _,
+    button::{Button, ButtonGroup, ButtonVariants as _},
+    h_flex, press_fills,
     progress::Progress,
     rolling_number::RollingNumber,
-    tab::{Tab, TabBar},
     tag::Tag,
     v_flex,
 };
@@ -470,15 +471,15 @@ impl RenderOnce for StatGrid {
             let pill = stat.delta.map(|delta| {
                 let icon = match moved {
                     Movement::Flat => CatalogIcon::Subtract,
-                    _ if delta > 0. => CatalogIcon::ArrowUpRight,
-                    _ => CatalogIcon::ArrowDownRight,
+                    _ if delta > 0. => CatalogIcon::CaretUp,
+                    _ => CatalogIcon::CaretDown,
                 };
                 match moved {
                     Movement::Flat => Tag::secondary(),
                     Movement::Better => Tag::success(),
                     Movement::Worse => Tag::danger(),
                 }
-                .small()
+                .large()
                 .rounded_full_style(cx)
                 .gap_1()
                 .child(Icon::new(icon).size(px(12.)))
@@ -614,17 +615,23 @@ impl RenderOnce for StatGrid {
             }
             let shown = state.read(cx).shown;
             let handler = self.on_period.clone();
-            TabBar::new(part("periods".into()))
-                .segmented()
+            // The picked range sits on a grey fill; the others are bare.
+            ButtonGroup::new(part("periods".into()))
                 .small()
-                .selected_index(shown)
-                .children(self.periods.iter().map(|label| {
-                    Tab::new()
+                .compact()
+                .accessibility_label("Period")
+                .children(self.periods.iter().enumerate().map(|(ix, label)| {
+                    Button::new(part(format!("period-{ix}")))
+                        .ghost()
+                        .small()
+                        .selected(ix == shown)
                         .label(label.clone())
-                        .aria_label(format!("Period {label}"))
+                        .accessibility_label(format!("Period {label}"))
                 }))
-                .on_click(move |ix: &usize, window, cx| {
-                    let ix = *ix;
+                .on_click(move |picked: &Vec<usize>, window, cx| {
+                    let Some(&ix) = picked.first() else {
+                        return;
+                    };
                     state.update(cx, |state, cx| {
                         state.shown = ix;
                         cx.notify();

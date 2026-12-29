@@ -386,7 +386,7 @@ impl RenderOnce for SequenceDiagram {
                                     cx.notify();
                                 });
                             })
-                            .text_label_small()
+                            .text_body()
                             .child(pixel_mark(
                                 ElementId::NamedChild(
                                     self.id.clone().into(),
@@ -535,7 +535,8 @@ impl RenderOnce for SequenceDiagram {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_label()
+                            .text_body_large()
+                            .font_medium()
                             .children(self.title.clone()),
                     )
                     .child(

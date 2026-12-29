@@ -27,7 +27,7 @@ use isonomic_ui::{
 };
 
 use crate::common::{
-    KeyStopExt as _, Tone, dashed_line, resting_shadow, round_corners, wire_stroke,
+    KeyStopExt as _, Tone, dashed_line, resting_shadow, round_corners, wire_port, wire_stroke,
 };
 
 /// One call to a tool.
@@ -322,7 +322,8 @@ impl RenderOnce for ToolReachMap {
         let radius_lg = theme.radius_lg;
         let wire_color = ink.opacity(0.28);
         // Wires to tools it may use are drawn in blue, the rest stay grey.
-        let used_wire = theme.info.opacity(0.55);
+        // Solid, not see-through, so wires sharing a trunk don't darken it.
+        let used_wire = fill.blend(theme.info.opacity(0.55));
         let danger = Tone::Danger.color(cx);
         let info = Tone::Info.color(cx);
         let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
@@ -594,6 +595,18 @@ impl RenderOnce for ToolReachMap {
                     .line_clamp(2)
                     .child(t)
             }));
+        // A hollow port on each side of the assistant, where the wires meet it.
+        let ports = canvas(
+            |_, _, _| {},
+            move |bounds: Bounds<Pixels>, _, window, _| {
+                let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+                for x in [center_x, center_x + CENTER_W] {
+                    wire_port((ox + x, oy + mid_y), fill, used_wire, window);
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
         let graph = div()
             .relative()
             .flex_none()
@@ -611,7 +624,8 @@ impl RenderOnce for ToolReachMap {
                     .iter()
                     .zip(&right_tops)
                     .map(|(t, y)| tool_card(t, right_x, *y, cx)),
-            );
+            )
+            .child(ports);
 
         // The selected tool's calls.
         let picked = self
