@@ -11,8 +11,7 @@ stays in the list, faded but intact.
   to the last good point and try again from there
 - Making it clear that nothing is lost, since an abandoned attempt remains
   visible and can be returned to
-- Coding agents, research agents and anything else that saves its state as
-  it goes
+- Tasks that save state as they run
 
 ## When not to use
 

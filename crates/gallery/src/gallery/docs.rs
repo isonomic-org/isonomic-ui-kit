@@ -68,7 +68,7 @@ impl DocPage {
             DocPage::Installation => "Installation",
             DocPage::Theming => "Theming",
             DocPage::Accessibility => "Accessibility",
-            DocPage::UsingWithAi => "Using with AI",
+            DocPage::UsingWithAi => "Using components",
             DocPage::AgentComponents => "Agent components",
             DocPage::Changelog => "Changelog",
             DocPage::Overview => "Overview",
@@ -94,7 +94,7 @@ impl DocPage {
             }
             DocPage::Accessibility => "Keyboard support, focus handling and reduced motion.",
             DocPage::UsingWithAi => {
-                "Give a coding assistant the component pages and the sources, so it finds the right part and uses it well."
+                "Find component guides, working examples, and source files."
             }
             DocPage::AgentComponents => {
                 "The components for agent and assistant apps – which part fits where, how to wire it to a run, and a review checklist."

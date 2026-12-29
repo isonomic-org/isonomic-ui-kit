@@ -1,15 +1,14 @@
 # Repo map
 
-`RepoMap` draws a repository as a treemap, with the coding agents working
-in it on top.
+`RepoMap` shows open files and edits on a repository treemap.
 Every file is a tile sized by its line count and grouped by folder. Each
 agent's mark sits on the file it has open, and the files it changed take
 on its colour.
 
 ## When to use
 
-- Several coding agents in one repository: which file each is in, what it
-  has changed and where two of them collide
+- Tracking open files, edits and conflicts when several participants
+  work in one repository
 - The footprint of a run at a glance, as the map fills with the agents'
   colours
 - Catching two agents writing the same file before their changes clash

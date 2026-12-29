@@ -331,7 +331,7 @@ fn accessibility() -> Vec<Block> {
 fn using_with_ai() -> Vec<Block> {
     vec![
         Block::Heading("Component pages"),
-        Block::Lead("Point your coding assistant at the documentation once – it can then find a component, read how it is used and add it where you ask."),
+        Block::Lead("Use the component pages to choose a component and see how to add it to your app."),
         Block::Paragraph(vec![
             Plain("Every component has a page in Markdown at "),
             Code("docs/components/<component>.md"),
@@ -339,7 +339,7 @@ fn using_with_ai() -> Vec<Block> {
         ]),
         Block::Heading("Sources"),
         Block::Paragraph(vec![
-            Plain("The demos are real code an assistant can copy from: each one is in "),
+            Plain("The gallery demo source is in "),
             Code("crates/gallery/src/stories"),
             Plain(", and the Code tab of a component page shows it. The components themselves are in "),
             Code("crates/component"),
@@ -350,9 +350,9 @@ fn using_with_ai() -> Vec<Block> {
         Block::Heading("The design language"),
         Block::Paragraph(vec![
             Code("docs/design-language.md"),
-            Plain(" writes down the colours, corners, type, spacing, motion, focus and cursors every component follows. Give it to an assistant that builds a new view, so the view looks like the rest."),
+            Plain(" describes the colours, corners, type, spacing, motion, focus and cursors to use when building a view."),
         ]),
-        Block::Heading("Example prompt"),
+        Block::Heading("Example task"),
         Block::Code(
             None,
             "Read docs/components/ in the Isonomic UI repository and find a component for an\nonboarding checklist. Add isonomic-ui-extra to the app and use it on the dashboard.\nKeep its styles and motion; adapt only the content."

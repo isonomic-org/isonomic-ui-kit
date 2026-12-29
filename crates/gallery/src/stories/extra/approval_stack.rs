@@ -96,8 +96,7 @@ impl Pile {
     }
 }
 
-/// Requests a coding assistant and its helpers wait on while launching a
-/// pricing page. Every step can be undone.
+/// Approval requests for launching a pricing page. Every decision can be undone.
 pub struct ApprovalStackStory {
     deck: Pile,
 }
