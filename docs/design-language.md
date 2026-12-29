@@ -98,6 +98,10 @@ apart by colour alone: agents, lanes, sources, kinds of span. Components
 take it from `look::data_palette`, which follows the theme into dark mode;
 past the fifth category the colours start again from the first.
 
+Steps in a row that each need a bright hue of their own, such as the checks
+in the guardrail funnel, take `look::vivid_palette` instead: rose, violet,
+orange, yellow and cyan, mixed from the theme's named hues.
+
 Fixed colours stay only where the colour itself carries meaning:
 
 - Status: failed or error in the danger red, waiting or needing a person

@@ -922,3 +922,72 @@ mod tests {
         assert!(stretch(&[(0., 0.), (20., 0.)], -0.4, 0.).is_empty());
     }
 }
+
+/// Escape that nothing inside a component took lets go of focus, so the
+/// focus ring goes and the next Tab starts again from the top. Put it on the
+/// component's outer element, after any Escape handler of its own there: a
+/// part that closes, clears or reverts something on Escape stops the key
+/// first. It does not stop the key itself,
+/// so a dialog or popover around the component still closes.
+pub trait EscapeLetsGoExt: InteractiveElement + Sized {
+    /// Let go of focus on an Escape that reaches this element.
+    fn escape_lets_go(self) -> Self {
+        self.on_key_down(|event: &isonomic_ui::KeyDownEvent, window, cx| {
+            if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                window.blur(cx);
+            }
+        })
+    }
+}
+
+impl<T: InteractiveElement> EscapeLetsGoExt for T {}
+
+/// The fill of a text field's well. A field shows its hover only as a ring
+/// outside its edge, so a field set into a row, a toolbar or a form tints its
+/// well as a pressable surface does: the hover tint under the pointer, and
+/// the held fill while it has the caret, since pressing a field gives it the
+/// caret. `rest` is the well's own fill, clear for a bare field.
+pub trait FieldWellExt: StatefulInteractiveElement + Styled + Sized {
+    fn field_well(self, rest: Hsla, focused: bool, cx: &App) -> Self {
+        use isonomic_ui::component::PressTintExt as _;
+        let fill = if focused {
+            isonomic_ui::component::press_fills(rest, cx).1
+        } else {
+            rest
+        };
+        self.bg(fill).press_tint_on(fill, cx)
+    }
+}
+
+impl<T: StatefulInteractiveElement + Styled> FieldWellExt for T {}
+
+/// Whether the pointer is held down on an element, kept between frames. Use
+/// it where `.active()` cannot show: a focusable control or container takes
+/// the press for itself, so the press style of a part inside it never fires.
+/// Feed it with [`TrackPressExt::track_press`].
+pub fn press_state(id: ElementId, window: &mut Window, cx: &mut App) -> Entity<bool> {
+    window.use_keyed_state(id, cx, |_, _| false)
+}
+
+/// Keeps a [`press_state`] up to date.
+pub trait TrackPressExt: InteractiveElement + Sized {
+    fn track_press(self, state: Entity<bool>) -> Self {
+        use isonomic_ui::MouseButton::Left;
+        self.on_mouse_down(Left, set_press(state.clone(), true))
+            .on_mouse_up(Left, set_press(state.clone(), false))
+            .on_mouse_up_out(Left, set_press(state, false))
+    }
+}
+
+impl<T: InteractiveElement> TrackPressExt for T {}
+
+fn set_press<E>(state: Entity<bool>, held: bool) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+    move |_, _, cx| {
+        state.update(cx, |state, cx| {
+            if *state != held {
+                *state = held;
+                cx.notify();
+            }
+        })
+    }
+}

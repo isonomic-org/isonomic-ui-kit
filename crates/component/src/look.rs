@@ -17,6 +17,7 @@ use isonomic_ui_base::{
 };
 
 use crate::ActiveTheme as _;
+use crate::Colorize as _;
 
 /// Text roles. Each sets size, line height and weight together, so a box is
 /// exactly as tall as the design says and baselines line up across components.
@@ -140,6 +141,21 @@ pub fn data_palette(cx: &App) -> [Hsla; 5] {
         theme.chart_3,
         theme.chart_4,
         theme.chart_5,
+    ]
+}
+
+/// A brighter set of five, for steps in a row that each need a hue of their
+/// own, such as the checks in a funnel: rose, violet, orange, yellow and
+/// cyan, mixed from the theme's named hues so they follow light and dark.
+/// Past the fifth, steps take the colours again from the first.
+pub fn vivid_palette(cx: &App) -> [Hsla; 5] {
+    let theme = cx.theme();
+    [
+        theme.magenta.mix_oklab(theme.red, 0.5),
+        theme.magenta.mix_oklab(theme.blue, 0.65),
+        theme.red.mix_oklab(theme.yellow, 0.45),
+        theme.yellow,
+        theme.cyan,
     ]
 }
 
