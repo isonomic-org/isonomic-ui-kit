@@ -3,7 +3,8 @@
 
 //! A repository treemap that shows active work and file edits. Each tile
 //! is sized by line count and grouped by folder. Markers show open files,
-//! and tile colours identify who last edited them.
+//! and tile colours show the active editor when present, otherwise
+//! the last recorded editor.
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
