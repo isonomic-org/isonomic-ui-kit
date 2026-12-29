@@ -295,12 +295,16 @@ impl VoiceCallMonitor {
     /// The colors of the five latency parts.
     pub(super) fn part_colors(&self, cx: &App) -> [Hsla; 5] {
         let theme = cx.theme();
+        // Transcribing in indigo and speaking in pink, between the theme's
+        // blue, purple and red; the network is a paler pink.
+        let indigo = theme.blue.blend(theme.magenta.opacity(0.6));
+        let pink = theme.magenta.blend(theme.red.opacity(0.6));
         [
             look::ink::faint_mark(cx),
-            theme.chart_4,
+            indigo,
             self.agent_color(cx),
-            theme.chart_5,
-            theme.chart_5.opacity(0.6),
+            pink,
+            pink.opacity(0.45),
         ]
     }
 

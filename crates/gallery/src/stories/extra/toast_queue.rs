@@ -6,11 +6,11 @@
 use crate::Story;
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, TextRole as _, button::Button, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, TextRole as _, button::Button, h_flex, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Task, Window, div, px,
+    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyDownEvent, Keystroke, ParentElement as _, Render, Styled as _, Task, Window, div, px,
 };
 use isonomic_ui_extra::common::Tone;
 use isonomic_ui_extra::toast_queue::{Toast, ToastQueue};
@@ -21,6 +21,8 @@ use isonomic_ui_extra::toast_queue::{Toast, ToastQueue};
 /// newest and open out under the pointer.
 pub struct ToastQueueStory {
     queue: Entity<ToastQueue>,
+    /// Holds the key that jumps to the notices while focus is in the story.
+    focus: FocusHandle,
     _upload: Option<Task<()>>,
 }
 
@@ -30,6 +32,9 @@ impl ToastQueueStory {
         cx.new(|cx| {
             let queue = cx.new(|cx| {
                 let mut queue = ToastQueue::new().stacked(true);
+                if let Ok(key) = Keystroke::parse("f8") {
+                    queue = queue.jump_key(key);
+                }
                 queue.push(
                     Toast::new(Tone::Success, "Draft saved")
                         .body("Q3 Board Report · all changes kept"),
@@ -37,6 +42,7 @@ impl ToastQueueStory {
                 );
                 queue.push(
                     Toast::new(Tone::Neutral, "File moved to trash")
+                        .icon(IconName::Delete)
                         .body("Budget-2027.xlsx")
                         .action("Undo"),
                     cx,
@@ -45,6 +51,7 @@ impl ToastQueueStory {
             });
             Self {
                 queue,
+                focus: cx.focus_handle(),
                 _upload: None,
             }
         })
@@ -106,6 +113,7 @@ impl Render for ToastQueueStory {
                     |this, _, _, cx| {
                         this.push(
                             Toast::new(Tone::Neutral, "File moved to trash")
+                                .icon(IconName::Delete)
                                 .body("Budget-2027.xlsx")
                                 .action("Undo"),
                             cx,
@@ -150,7 +158,15 @@ impl Render for ToastQueueStory {
                     );
                 })),
             );
+        let queue = self.queue.clone();
         v_flex()
+            .track_focus(&self.focus)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "f8" && !event.keystroke.modifiers.modified() {
+                    queue.update(cx, |queue, cx| queue.focus(window, cx));
+                    cx.stop_propagation();
+                }
+            })
             .w_full()
             .items_center()
             .py_8()

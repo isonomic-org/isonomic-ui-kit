@@ -734,9 +734,11 @@ impl Render for WritingAssistantCard {
                 .child(h_flex().flex_wrap().gap_1p5().children(
                     self.suggestions.iter().enumerate().map(|(ix, suggestion)| {
                         let text = suggestion.clone();
+                        // A see-through tint, so the glow shows through.
                         Button::new(("assistant-suggestion", ix))
                             .outline()
                             .border_color(fill.opacity(0.))
+                            .bg(fill.opacity(0.55))
                             .label(suggestion.clone())
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.send(text.clone(), cx)),

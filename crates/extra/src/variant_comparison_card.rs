@@ -14,7 +14,7 @@ use std::rc::Rc;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{self, corner};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     ThemeStyled as _,
@@ -463,8 +463,7 @@ impl RenderOnce for VariantComparisonCard {
             .pb(px(8.))
             .flex_none()
             .rounded(radius)
-            .border_1()
-            .border_color(line)
+            .bg(look::ink::wash_strong(cx))
             .children(values.iter().enumerate().map(|(ix, value)| {
                 let share = if peak > 0. { (value / peak) as f32 } else { 0. };
                 let faded = hovered.is_some_and(|hovered| hovered != ix);
@@ -506,15 +505,19 @@ impl RenderOnce for VariantComparisonCard {
                     // The pressable sets a tight line height; give the two
                     // lines their own so they never overlap.
                     .line_height(relative(1.4))
-                    .child(div().w_full().truncate().text_title().child(self.title))
+                    .child(div().w_full().truncate().text_label().child(self.title))
                     .child(
                         h_flex()
                             .gap_2()
-                            .text_body()
+                            .text_caption()
                             .children(self.status.map(|(label, tone)| {
+                                // The status sits on a pill of its own tone.
                                 h_flex()
                                     .flex_none()
                                     .gap_1p5()
+                                    .px_1p5()
+                                    .rounded(corner_sm)
+                                    .bg(tone.color(cx).opacity(0.12))
                                     .text_color(tone.color(cx))
                                     .child(
                                         div().size(px(6.)).rounded(corner_full).bg(tone.color(cx)),
@@ -550,7 +553,7 @@ impl RenderOnce for VariantComparisonCard {
         let card = v_flex()
             .id(self.id.clone())
             .w_full()
-            .max_w(px(360.))
+            .max_w(px(340.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)

@@ -406,13 +406,11 @@ impl RenderOnce for SourcedAnswer {
                         Some(pointed) => pointed == *segment,
                         None => cites_subject,
                     };
-                    let faded = pointed_segment.is_none() && subject.is_some() && !cites_subject;
-                    if tinted || faded {
+                    if tinted {
                         highlights.push((
                             range.clone(),
                             HighlightStyle {
-                                color: faded.then_some(quiet),
-                                background_color: tinted.then_some(tint),
+                                background_color: Some(tint),
                                 ..Default::default()
                             },
                         ));
@@ -925,17 +923,21 @@ impl RenderOnce for SourcedAnswer {
                 })
         });
 
-        let status: SharedString = if copied {
-            "Quote copied".into()
+        // The footer names the picked source in ink, then its page in grey.
+        let (status_name, status): (Option<SharedString>, SharedString) = if copied {
+            (None, "Quote copied".into())
         } else if let Some(source) = subject.and_then(|n| self.sources.get(n)) {
-            let cited = self
-                .segments
-                .iter()
-                .filter(|segment| segment.cites.contains(&source.id))
-                .count();
-            format!("{} · {}", source.name, cited_words(cited)).into()
+            let about = source.page_title.clone().unwrap_or_else(|| {
+                let cited = self
+                    .segments
+                    .iter()
+                    .filter(|segment| segment.cites.contains(&source.id))
+                    .count();
+                cited_words(cited).into()
+            });
+            (Some(source.name.clone()), format!(" · {about}").into())
         } else {
-            "Press a number to read its source".into()
+            (None, "Press a number to read its source".into())
         };
         let summary = match self.sources.len() {
             1 => "1 source".to_string(),
@@ -1055,13 +1057,17 @@ impl RenderOnce for SourcedAnswer {
                     .border_t_1()
                     .border_color(line)
                     .child(
-                        div()
+                        h_flex()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
                             .text_caption()
                             .text_color(quiet)
-                            .child(status),
+                            .when_some(status_name, |this, name| {
+                                this.child(
+                                    div().flex_none().text_color(ink).font_medium().child(name),
+                                )
+                            })
+                            .child(div().min_w_0().truncate().child(status)),
                     )
                     .when_some(self.action, |this, (label, handler)| {
                         this.child(

@@ -87,9 +87,16 @@ impl Render for UsageMeterStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let periods = cx.entity();
         let actions = periods.clone();
-        let this_month = self.period.as_ref() == "this";
         // (invoices, receipts, statements, exports) and the days of the period.
-        let (amounts, days): ([f64; 4], Vec<Option<f64>>) = if this_month {
+        let (amounts, days): ([f64; 4], Vec<Option<f64>>) = if self.period.as_ref() == "week" {
+            (
+                [620., 310., 140., 40.],
+                [150., 210., 190., 40., 30., 260., 230.]
+                    .into_iter()
+                    .map(Some)
+                    .collect(),
+            )
+        } else if self.period.as_ref() == "this" {
             (
                 [1840., 960., 410., 130.],
                 [
@@ -126,6 +133,7 @@ impl Render for UsageMeterStory {
                     .unit("documents")
                     .period("this", "This month")
                     .period("last", "Last month")
+                    .period("week", "7 days")
                     .selected_period(self.period.clone())
                     .part(UsagePart::new("Invoices read", amounts[0]))
                     .part(UsagePart::new("Receipts matched", amounts[1]))
