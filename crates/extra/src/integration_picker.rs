@@ -298,7 +298,7 @@ impl IntegrationPicker {
         match event.keystroke.key.as_str() {
             "up" => self.step(-1, cx),
             "down" => self.step(1, cx),
-            "enter" => self.toggle_picked(cx),
+            "enter" if *modifiers == isonomic_ui::Modifiers::default() => self.toggle_picked(cx),
             "escape" => self.escape(window, cx),
             "left" if empty && self.with_back => cx.emit(IntegrationPickerEvent::Back),
             "/" if modifiers.control || modifiers.platform => self.focus_search(window, cx),
@@ -672,8 +672,11 @@ impl Render for IntegrationPicker {
                                 this.step(1, cx);
                                 cx.stop_propagation();
                             }))
-                            .capture_action(cx.listener(|this, action: &Enter, _, cx| {
-                                if !action.shift && !action.secondary {
+                            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                                if !action.shift
+                                    && !action.secondary
+                                    && !window.modifiers().modified()
+                                {
                                     this.toggle_picked(cx);
                                     cx.stop_propagation();
                                 }
