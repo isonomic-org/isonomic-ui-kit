@@ -211,6 +211,47 @@ impl RenderOnce for HandoffSwimlanes {
             .inset_0()
         };
 
+        // A box hands over through a small port on its right edge, drawn
+        // over the box's border where its lines leave.
+        let ports_layer = {
+            let mut ports: Vec<((f32, f32), Hsla)> = Vec::new();
+            for (from, to, points) in &edges {
+                if self.tasks[placed[*from].source].kind != TaskKind::Task {
+                    continue;
+                }
+                let Some(start) = points.first().copied() else {
+                    continue;
+                };
+                let settled = matches!(status(*from), TaskStatus::Done | TaskStatus::Failed);
+                let shade = ink.opacity(if settled { 0.4 } else { 0.25 });
+                let color = if lit(*from, *to) {
+                    shade
+                } else {
+                    shade.opacity(0.08)
+                };
+                if !ports.iter().any(|(at, _)| *at == start) {
+                    ports.push((start, color));
+                }
+            }
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let (ox, oy) = (bounds.left().to_f64() as f32, bounds.top().to_f64() as f32);
+                    for ((x, y), color) in &ports {
+                        let centre = point(px(x + ox), px(y + oy));
+                        window.paint_quad(
+                            fill(Bounds::centered_at(centre, size(px(7.), px(7.))), card_bg)
+                                .corner_radii(px(3.5))
+                                .border_widths(px(1.25))
+                                .border_color(*color),
+                        );
+                    }
+                },
+            )
+            .absolute()
+            .inset_0()
+        };
+
         // A light runs along every handover happening now.
         let lights: Vec<AnyElement> = if still {
             Vec::new()
@@ -788,6 +829,7 @@ impl RenderOnce for HandoffSwimlanes {
                 .children(lane_rows)
                 .children(empties)
                 .children(task_els)
+                .child(ports_layer)
         };
 
         let close = {

@@ -31,7 +31,9 @@ impl Render for ApprovalChip {
         Button::new("request-approval")
             .ghost()
             .icon(Icon::new(CatalogIcon::Touch1))
-            .label("Request approval")
+            // A size up from a button's label, with the comfortable
+            // composer's own text.
+            .child(div().text_size(px(15.)).child("Request approval"))
             .selected(self.on)
             .accessibility_label("Request approval")
             .on_click(cx.listener(|this, _, _, cx| {

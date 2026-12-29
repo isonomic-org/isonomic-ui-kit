@@ -1138,8 +1138,8 @@ impl Render for InvoiceCredit {
                                 let stops = self.sheet_stops.clone();
                                 move |ev: &KeyDownEvent, window, cx| {
                                     let (sheet, stop) = match ev.keystroke.key.as_str() {
-                                        "left" | "home" => (Sheet::Invoice, &stops[0]),
-                                        "right" | "end" => (Sheet::Credit, &stops[1]),
+                                        "left" | "up" | "home" => (Sheet::Invoice, &stops[0]),
+                                        "right" | "down" | "end" => (Sheet::Credit, &stops[1]),
                                         _ => return,
                                     };
                                     cx.stop_propagation();

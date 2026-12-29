@@ -6,7 +6,8 @@
 //! The card has a header (a title and a quieter name beside it) and a footer
 //! bar that shows the picked row's path, or a hint until one is picked.
 //!
-//! Up and Down move through what's showing. Right opens a folder, or steps
+//! Up and Down move through what's showing, Home and End jump to its first
+//! and last row. Right opens a folder, or steps
 //! into it when it's open; Left closes it, or steps out to its parent.
 //! Enter opens a file. Clicking a folder's chevron opens or closes it, and
 //! clicking a row picks it. The tree reports what's picked and opened.
@@ -270,6 +271,10 @@ impl FolderTree {
             "up" => {
                 let next = at.map_or(0, |ix| ix.saturating_sub(1));
                 self.pick(rows[next].id.clone(), cx);
+            }
+            "home" if at != Some(0) => self.pick(rows[0].id.clone(), cx),
+            "end" if at != Some(rows.len() - 1) => {
+                self.pick(rows[rows.len() - 1].id.clone(), cx);
             }
             "right" => {
                 if let Some(row) = row.filter(|r| r.folder) {

@@ -8,20 +8,24 @@
 //! on its own row, labelled above; replies are dashed, and a message to
 //! oneself loops back. The newest message is drawn in the accent colour
 //! and fades in, so a diagram fed live reads like a conversation.
-//! Clicking a message selects it.
+//! Clicking a message selects it. Clicking a participant picks out its
+//! messages and fades the rest, until it is clicked again or Escape is
+//! pressed. Every participant and message is a Tab stop; Down and Up walk
+//! the messages, Left and Right the participants.
 
 use std::rc::Rc;
 use std::time::Duration;
 
+use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, look, v_flex};
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px, relative,
+    Animation, AnimationExt as _, App, ElementId, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
+    point, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{KeyStopExt as _, pixel_mark};
@@ -209,7 +213,26 @@ fn arrowhead(tip: Point<Pixels>, left: bool) -> PathBuilder {
 }
 
 impl RenderOnce for SequenceDiagram {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
+        // The participant picked out, whose messages stay lit while the rest
+        // fade; Escape lets go of it.
+        let picked_state =
+            window.use_keyed_state(child_id("picked".into()), cx, |_, _| None::<usize>);
+        // Focus handles kept by place, so a message keeps its focus when the
+        // next one arrives and it stops being the newest.
+        let keyed_focus = |name: String, window: &mut Window, cx: &mut App| {
+            window
+                .use_keyed_state(child_id(name), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone()
+        };
+        let head_focus: Vec<FocusHandle> = (0..self.participants.len())
+            .map(|ix| keyed_focus(format!("head-focus-{ix}"), window, cx))
+            .collect();
+        let message_focus: Vec<FocusHandle> = (0..self.messages.len())
+            .map(|row| keyed_focus(format!("msg-focus-{row}"), window, cx))
+            .collect();
         let still = cx.reduce_motion();
         let theme = cx.theme();
         let ink = theme.foreground;
@@ -229,7 +252,24 @@ impl RenderOnce for SequenceDiagram {
                 .map(|ix| lifeline_at(ix, count))
         };
         let newest = self.messages.len().checked_sub(1);
+        let who = picked_state.read(cx).filter(|ix| *ix < count);
+        // Whether a message stays lit: with nobody picked out, every one does.
+        let involved = |m: &SequenceMessage| {
+            who.is_none_or(|ix| {
+                let id = &self.participants[ix].0;
+                m.from == *id || m.to == *id
+            })
+        };
         let height = HEAD + ROW * self.messages.len() as f32 + 16.;
+        // Only messages between known participants get a row, so the keys
+        // walk those alone.
+        let drawn_focus: Vec<FocusHandle> = self
+            .messages
+            .iter()
+            .zip(&message_focus)
+            .filter(|(m, _)| at(&m.from).is_some() && at(&m.to).is_some())
+            .map(|(_, focus)| focus.clone())
+            .collect();
 
         let arrows: Vec<Arrow> = self
             .messages
@@ -242,7 +282,13 @@ impl RenderOnce for SequenceDiagram {
                     to: at(&m.to)?,
                     row,
                     reply: m.reply,
-                    color: if highlighted { accent } else { quiet },
+                    color: if !involved(m) {
+                        quiet.opacity(0.3)
+                    } else if highlighted {
+                        accent
+                    } else {
+                        quiet
+                    },
                 })
             })
             .collect();
@@ -298,11 +344,17 @@ impl RenderOnce for SequenceDiagram {
             .collect();
         let lifelines: Vec<f32> = (0..count).map(|ix| lifeline_at(ix, count)).collect();
 
+        // Labels sit on the lifelines, so their fill is solid.
+        let chip = fill.blend(look::ink::wash_strong(cx));
+        let chip_picked = fill.blend(ink.opacity(0.14));
         let heads: Vec<_> = self
             .participants
             .iter()
             .enumerate()
             .map(|(ix, (_, name))| {
+                let on = who == Some(ix);
+                let head_fill = if on { chip_picked } else { fill };
+                let picked_state = picked_state.clone();
                 div()
                     .absolute()
                     .top_0()
@@ -313,13 +365,27 @@ impl RenderOnce for SequenceDiagram {
                     .justify_center()
                     .child(
                         h_flex()
+                            .id(child_id(format!("head-{ix}")))
+                            .track_focus(&head_focus[ix])
+                            .role(Role::Button)
+                            .aria_label(format!("Pick out {name}'s messages"))
+                            .aria_selected(on)
                             .max_w_full()
                             .h(px(28.))
                             .gap_2()
                             .px_2p5()
                             .rounded(radius)
                             .shadow(look::surface::resting(cx))
-                            .bg(fill)
+                            .bg(head_fill)
+                            .pressable(true)
+                            .press_tint_on(head_fill, cx)
+                            .key_stop(cx)
+                            .on_click(move |_, _, cx| {
+                                picked_state.update(cx, |picked, cx| {
+                                    *picked = if *picked == Some(ix) { None } else { Some(ix) };
+                                    cx.notify();
+                                });
+                            })
                             .text_label_small()
                             .child(pixel_mark(
                                 ElementId::NamedChild(
@@ -337,9 +403,6 @@ impl RenderOnce for SequenceDiagram {
             })
             .collect();
 
-        // Labels sit on the lifelines, so their fill is solid.
-        let chip = fill.blend(look::ink::wash_strong(cx));
-        let chip_picked = fill.blend(ink.opacity(0.14));
         let labels: Vec<_> = self
             .messages
             .iter()
@@ -366,11 +429,13 @@ impl RenderOnce for SequenceDiagram {
                     .w(px(180.))
                     .flex()
                     .justify_center()
-                    .cursor_pointer()
+                    .pressable(true)
                     .group("message")
                     .press_tint(cx)
                     .rounded(corner::md(cx))
                     .key_stop(cx)
+                    .track_focus(&message_focus[row])
+                    .when(!involved(m), |this| this.opacity(0.4))
                     .role(Role::Button)
                     .aria_label(format!("{} to {}: {}", m.from, m.to, m.label))
                     .aria_selected(is_selected)
@@ -422,6 +487,44 @@ impl RenderOnce for SequenceDiagram {
                 "Sequence of {} messages between {count}",
                 self.messages.len()
             ))
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let on_head = head_focus.iter().position(|f| f.is_focused(window));
+                let on_message = drawn_focus.iter().position(|f| f.is_focused(window));
+                let target = match (event.keystroke.key.as_str(), on_head, on_message) {
+                    // Down from a participant goes to the first message, then
+                    // on through the messages; Up goes back.
+                    ("down", Some(_), _) => drawn_focus.first(),
+                    ("down", _, Some(row)) => drawn_focus.get(row + 1),
+                    ("up", _, Some(row)) => row.checked_sub(1).and_then(|r| drawn_focus.get(r)),
+                    ("right", Some(ix), _) => head_focus.get(ix + 1),
+                    ("left", Some(ix), _) => ix.checked_sub(1).and_then(|i| head_focus.get(i)),
+                    ("escape", _, _) => {
+                        let let_go = picked_state.update(cx, |picked, cx| {
+                            let had = picked.take().is_some();
+                            if had {
+                                cx.notify();
+                            }
+                            had
+                        });
+                        if let_go {
+                            cx.stop_propagation();
+                        } else if on_head.is_some() || on_message.is_some() {
+                            // Nothing picked out: Escape leaves the diagram
+                            // and passes on.
+                            window.blur(cx);
+                        }
+                        return;
+                    }
+                    _ => return,
+                };
+                if let Some(target) = target {
+                    target.focus(window, cx);
+                    cx.stop_propagation();
+                }
+            })
             .child(
                 h_flex()
                     .gap_3()

@@ -106,7 +106,7 @@ fixed-colour 1 crates/component/src/time/time_field.rs
 fixed-colour 5 crates/component/src/tooltip.rs
 pointer-cursor 1 crates/component/src/video_player/view.rs
 fixed-colour 4 crates/component/src/window_border.rs
-fixed-colour 4 crates/extra/src/agent_finder.rs
+fixed-colour 2 crates/extra/src/agent_finder.rs
 raw-text-size 2 crates/extra/src/agent_finder.rs
 fixed-corner 4 crates/extra/src/agent_finder.rs
 raw-text-size 6 crates/extra/src/agent_finder/render.rs

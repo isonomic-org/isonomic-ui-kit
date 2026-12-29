@@ -124,7 +124,7 @@ fn with_server_keys(window: &mut Window, cx: &mut App) -> Entity<IntegrationSett
 | --- | --- |
 | `Tab` | Moves through the switch, the key buttons, the address field, the time zone button and the save bar |
 | `Space` | Toggles the focused switch or presses the focused button |
-| `Escape` | Closes the time zone menu |
+| `Escape` | Closes the time zone menu; in the address field, leaves the field |
 
 ## Accessibility
 

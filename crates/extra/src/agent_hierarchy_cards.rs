@@ -270,7 +270,11 @@ struct Paint {
 
 /// How far a column of deeper helpers sits in from its parent's left edge,
 /// and how far down a card its elbow joins.
+/// How wide a card is.
+const CARD_W: f32 = 208.;
 const COLUMN_IN: f32 = 22.;
+/// How wide the round corner is where the bus turns down to an outer helper.
+const CORNER: f32 = 10.;
 const ELBOW_DOWN: f32 = 22.;
 
 struct Ctx<'a> {
@@ -442,7 +446,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
             format!("card-{}", node.id).into(),
         ))
         .group("hierarchy-card")
-        .w(px(208.))
+        .w(px(CARD_W))
         .flex_none()
         .gap_2()
         .px_2p5()
@@ -512,12 +516,21 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
                         .flex_1()
                         .min_w_0()
                         .child(
-                            div()
-                                .truncate()
-                                .text_body_large()
-                                .font_medium()
-                                .child(node.name.clone()),
+                            h_flex()
+                                .items_start()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_body_large()
+                                        .font_medium()
+                                        .child(node.name.clone()),
+                                )
+                                .child(pill),
                         )
+                        // The model runs on under the pill, so it is not cut short.
                         .when(!leaf, |this| {
                             this.child(
                                 div()
@@ -527,8 +540,7 @@ fn card(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) -> A
                                     .child(node.role.clone()),
                             )
                         }),
-                )
-                .child(pill),
+                ),
         )
         .child(
             div()
@@ -607,7 +619,7 @@ fn column(ctx: &Ctx, helpers: &[AgentNode], depth: usize, hue: Hsla, cx: &mut Ap
                         .border_l_1()
                         .border_b_1()
                         .border_color(wire)
-                        .rounded_bl(corner::md(cx)),
+                        .rounded_bl(corner::lg(cx)),
                 )
                 .child(branch(ctx, helper, depth + 1, hue, cx))
         }))
@@ -645,34 +657,45 @@ fn branch(ctx: &Ctx, node: &AgentNode, depth: usize, hue: Hsla, cx: &mut App) ->
                         .h_full()
                         .when(edge, |this| this.border_t_1().border_color(wire))
                 };
-                let corner = div().flex_none().h_full().border_color(wire);
-                let drop = h_flex().w_full().h(px(18.)).map(|this| {
-                    if first {
-                        this.child(side(false))
-                            .child(
-                                corner
-                                    .w(px(8.))
-                                    .border_t_1()
-                                    .border_l_1()
-                                    .rounded_tl(corner::md(cx)),
+                let corner = div().flex_none().w(px(CORNER)).h_full().border_color(wire);
+                // The outer drops sit on the card's middle, the round corner
+                // taken out of the half beside it.
+                let over_card = h_flex()
+                    .flex_none()
+                    .w(px(CARD_W + 12.))
+                    .h_full()
+                    .map(|this| {
+                        if first {
+                            this.child(side(false)).child(
+                                h_flex()
+                                    .flex_1()
+                                    .h_full()
+                                    .child(
+                                        corner.border_t_1().border_l_1().rounded_tl(corner::lg(cx)),
+                                    )
+                                    .child(side(true)),
                             )
-                            .child(side(true))
-                    } else if last {
-                        this.child(side(true))
-                            .child(
-                                corner
-                                    .w(px(8.))
-                                    .border_t_1()
-                                    .border_r_1()
-                                    .rounded_tr(corner::md(cx)),
+                        } else if last {
+                            this.child(
+                                h_flex().flex_1().h_full().child(side(true)).child(
+                                    corner.border_t_1().border_r_1().rounded_tr(corner::lg(cx)),
+                                ),
                             )
                             .child(side(false))
-                    } else {
-                        this.child(side(true))
-                            .child(corner.w(px(1.)).bg(wire))
-                            .child(side(true))
-                    }
-                });
+                        } else {
+                            this.child(side(true))
+                                .child(corner.w(px(1.)).bg(wire))
+                                .child(side(true))
+                        }
+                    });
+                // The drop sits over the card itself; past it, the bus runs on
+                // to the next helper over any column hanging below.
+                let drop = h_flex().w_full().h(px(18.)).child(over_card).child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .when(!last, |this| this.border_t_1().border_color(wire)),
+                );
                 let drop = if count == 1 {
                     h_flex()
                         .w_full()

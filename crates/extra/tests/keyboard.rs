@@ -1020,6 +1020,75 @@ fn a_client_figure_is_picked_from_the_keyboard(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+#[isonomic_ui::test]
+fn home_and_end_leave_the_client_toolbar_for_the_figures(cx: &mut TestAppContext) {
+    use isonomic_ui::component::ActiveTheme as _;
+    use isonomic_ui_extra::client_context::{ClientContext, ClientFigure, ClientInfo};
+
+    let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let keep = slot.clone();
+    let window = open_window_with(cx, move |window, cx| {
+        let view = cx.new(|cx| {
+            let color = cx.theme().chart_2;
+            ClientContext::new(
+                ClientInfo::new("acme", "Acme", "Haulage", color),
+                "Me",
+                window,
+                cx,
+            )
+            .clients(vec![ClientInfo::new("bolt", "Bolt", "Couriers", color)])
+            .figures(vec![
+                ClientFigure::new("rev", "Revenue", "$10k", "$9k").change(11.),
+                ClientFigure::new("cash", "Cash", "$2k", "$3k").change(-5.),
+            ])
+        });
+        *keep.borrow_mut() = Some(view.clone());
+        cx.new(|_| ClientHarness { view })
+    });
+    let view = slot.borrow().clone().expect("workspace built");
+    let picked = |cx: &mut TestAppContext| cx.update(|cx| view.read(cx).picked().cloned());
+    let focused = |label: &str, cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, _| {
+            window.try_find_by_label(label).and_then(|e| e.focused()) == Some(true)
+        })
+        .unwrap()
+    };
+    let press = |key: &str, cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.press(key, cx);
+            window.render_frame(cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.focus_next(cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    assert!(focused("Synced just now, sync now", cx), "Tab missed Sync");
+    // Home on the first button of the toolbar goes on to the first figure,
+    // where Enter picks it.
+    press("home", cx);
+    press("enter", cx);
+    assert_eq!(picked(cx).as_deref(), Some("rev"));
+    press("enter", cx);
+    // End on the last button goes on to the last figure.
+    cx.update_window(window.into(), |_, window, cx| {
+        window.focus_prev(cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    assert!(
+        focused("Switch client", cx),
+        "Shift-Tab missed Switch client"
+    );
+    press("end", cx);
+    press("enter", cx);
+    assert_eq!(picked(cx).as_deref(), Some("cash"));
+}
+
 struct InvoiceHarness {
     view: Entity<isonomic_ui_extra::invoice_credit::InvoiceCredit>,
 }

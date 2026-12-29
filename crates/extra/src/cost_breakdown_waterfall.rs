@@ -569,12 +569,17 @@ impl RenderOnce for CostBreakdownWaterfall {
                                     .child(step.label.clone()),
                             )
                             .children(step.model.clone().map(|model| {
-                                div()
-                                    .flex_none()
+                                let mut model_cell = div()
+                                    .min_w_0()
                                     .ml_1()
+                                    .truncate()
                                     .text_caption()
                                     .text_color(quiet)
-                                    .child(model)
+                                    .child(model);
+                                // The model gives way first, so the step's own
+                                // name stays whole for as long as it can.
+                                model_cell.style().flex_shrink = Some(1000.);
+                                model_cell
                             }))
                             .when(step.running, |this| {
                                 this.child(

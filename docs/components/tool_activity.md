@@ -121,7 +121,7 @@ turns a tool's counts into dot strengths, are public too.
 | `Left` / `Right` | Moves to the previous or next day; the first press lands on today |
 | `Up` / `Down` | Moves to the tool above or below |
 | `Home` / `End` | Moves to the oldest day, or to today |
-| `Escape` | Lets go of the picked dot |
+| `Escape` | Lets go of the picked dot; with none picked, leaves the grid |
 
 ## Accessibility
 

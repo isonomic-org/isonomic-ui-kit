@@ -489,13 +489,18 @@ impl RenderOnce for ActivityRecap {
                             if !key_focus.is_focused(window) {
                                 return;
                             }
-                            if let Some(next) =
-                                step_pick(picked, count, event.keystroke.key.as_str())
-                            {
-                                if let Some(handler) = &on_key {
+                            let key = event.keystroke.key.as_str();
+                            match (step_pick(picked, count, key), &on_key) {
+                                (Some(next), Some(handler)) => {
                                     handler(next, window, cx);
                                     cx.stop_propagation();
                                 }
+                                // With nothing picked, Escape leaves the
+                                // timeline and passes on.
+                                _ if key == "escape" && !event.keystroke.modifiers.modified() => {
+                                    window.blur(cx);
+                                }
+                                _ => {}
                             }
                         })
                         .child(plot)

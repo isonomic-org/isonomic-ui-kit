@@ -21,8 +21,9 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, TestSupportExt as _, Window, div, prelude::FluentBuilder as _, px,
+    KeyDownEvent, MouseButton, MouseUpEvent, ParentElement as _, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 /// The code after `incoming` is typed or pasted: digits only, at most `len` of them.
@@ -57,6 +58,9 @@ pub enum CodeEvent {
 pub struct VerificationCodeField {
     focus: FocusHandle,
     resend_focus: FocusHandle,
+    /// Whether the pointer is held down on the boxes: the box the next digit
+    /// goes in then darkens, wherever on the row the press landed.
+    held: bool,
     code: String,
     len: usize,
     groups: Vec<usize>,
@@ -84,6 +88,7 @@ impl VerificationCodeField {
         Self {
             focus: cx.focus_handle().tab_stop(true),
             resend_focus: cx.focus_handle().tab_stop(true),
+            held: false,
             code: String::new(),
             len,
             groups: vec![len],
@@ -214,6 +219,15 @@ impl VerificationCodeField {
     }
 }
 
+impl VerificationCodeField {
+    fn let_go(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.held {
+            self.held = false;
+            cx.notify();
+        }
+    }
+}
+
 impl Render for VerificationCodeField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (hover, on_hover) = look::tracked_hover(
@@ -249,6 +263,7 @@ impl Render for VerificationCodeField {
                 let boxes = (start..start + size).map(|ix| {
                     let digit = digits.get(ix).copied();
                     let here = focused && !self.checking && ix == active;
+                    let pressed = self.held && !self.checking && ix == active;
                     div()
                         .id(("code-box", ix))
                         .size(px(40.))
@@ -263,7 +278,7 @@ impl Render for VerificationCodeField {
                             false,
                             cx,
                         ))
-                        .bg(fill)
+                        .bg(if pressed { held } else { fill })
                         .when(!self.checking, |this| {
                             this.active(move |this| this.bg(held))
                         })
@@ -343,9 +358,18 @@ impl Render for VerificationCodeField {
                         digits.len(),
                         self.len
                     ))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.focus, cx);
-                    }))
+                    // Focus comes with the press, as in a text field, so the
+                    // box the next digit goes in lights up at once.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, cx| {
+                            window.focus(&this.focus, cx);
+                            this.held = true;
+                            cx.notify();
+                        }),
+                    )
+                    .capture_any_mouse_up(cx.listener(Self::let_go))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::let_go))
                     .on_key_down(cx.listener(Self::key_down))
                     .children(groups),
             )

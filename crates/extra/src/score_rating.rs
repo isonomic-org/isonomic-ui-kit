@@ -217,7 +217,6 @@ impl RenderOnce for ScoreRating {
         );
         let pointed = preview.read(cx).filter(|_| self.on_change.is_some());
         let theme = cx.theme();
-        let ring = theme.ring;
         let lit = theme.yellow;
         let unlit = theme.muted_foreground.opacity(0.22);
         let quiet = theme.muted_foreground;
@@ -327,14 +326,23 @@ impl RenderOnce for ScoreRating {
             })
             .when_some(focus, |this, focus| this.track_focus(&focus))
             .when(focused, |this| {
-                this.rounded(corner::sm(cx)).border_1().border_color(ring)
+                this.rounded(corner::sm(cx))
+                    .shadow(vec![crate::common::focus_ring_shadow(false, cx)])
             })
             .when_some(self.on_change.clone(), |this, change| {
                 let (max, half) = (self.max, self.half_steps);
+                let preview = preview.clone();
                 this.on_key_down(move |event: &KeyDownEvent, window, cx| {
                     if let Some(next) = keyed_score(score, max, half, event.keystroke.key.as_str())
                     {
                         cx.stop_propagation();
+                        // The keys win over the pointer: drop its preview so
+                        // the new score shows even under a resting pointer.
+                        preview.update(cx, |preview, cx| {
+                            if preview.take().is_some() {
+                                cx.notify();
+                            }
+                        });
                         change(next, window, cx);
                     }
                 })

@@ -161,6 +161,8 @@ impl TaskBoard {
                     .child(
                         Input::new(&self.search)
                             .xsmall()
+                            .text_eyebrow()
+                            .font_weight(FontWeight::NORMAL)
                             .prefix(
                                 Icon::new(AssetIcon::Search)
                                     .size(px(12.))

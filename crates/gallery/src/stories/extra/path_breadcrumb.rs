@@ -90,6 +90,7 @@ impl Render for PathBreadcrumbStory {
                         h_flex()
                             .items_start()
                             .gap_2()
+                            .min_h(px(136.))
                             .px_4()
                             .pt_3()
                             .pb_6()

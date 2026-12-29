@@ -59,8 +59,8 @@ impl TaskBoard {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(10.5))
-                    .line_height(px(14.))
+                    .text_size(px(9.5))
+                    .line_height(px(13.))
                     .line_clamp(2)
                     .map(|d| {
                         if task.title.is_empty() {

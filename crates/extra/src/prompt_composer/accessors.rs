@@ -357,8 +357,8 @@ impl PromptComposer {
     ///
     /// The comfortable composer has more padding (14 px above, 12 at the end,
     /// 10 below, 16 at the start), a 14 px gap between the field and the
-    /// controls, a row of controls 32 px high, and round 32 px Send and Stop
-    /// buttons, with Stop filled.
+    /// controls, a row of controls 32 px high, text at 15 px, a 32 px Send
+    /// with 9 px corners and a round 32 px Stop, filled.
     pub fn set_comfortable(&mut self, comfortable: bool, cx: &mut Context<Self>) {
         self.comfortable = comfortable;
         cx.notify();

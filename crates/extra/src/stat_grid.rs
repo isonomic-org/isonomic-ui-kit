@@ -30,7 +30,7 @@ use isonomic_ui::{
     div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{lifted_shadow, panel, pending_line, shell_header};
+use crate::common::{lifted_shadow, panel, pending_line};
 
 /// The trend's height; it spans the card's width.
 const SPARK_H: f32 = 48.;
@@ -642,15 +642,35 @@ impl RenderOnce for StatGrid {
             .max_w(px(672.))
             .gap_1()
             .when(self.title.is_some() || switch.is_some(), |this| {
-                this.child(shell_header(
-                    None,
-                    pending_line(self.title.clone().unwrap_or_default(), writing, 0.4),
-                    self.subtitle
-                        .clone()
-                        .map(|line| pending_line(line, writing, 0.6)),
-                    switch,
-                    cx,
-                ))
+                // The title and the switch line up with the cards' outer edges.
+                this.child(
+                    h_flex()
+                        .gap_3()
+                        .pt(px(10.))
+                        .pb_3()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().truncate().text_title().child(pending_line(
+                                    self.title.clone().unwrap_or_default(),
+                                    writing,
+                                    0.4,
+                                )))
+                                .when_some(self.subtitle.clone(), |this, line| {
+                                    this.child(
+                                        div()
+                                            .truncate()
+                                            .text_body()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(pending_line(line, writing, 0.6)),
+                                    )
+                                }),
+                        )
+                        .when_some(switch, |this, switch| {
+                            this.child(h_flex().flex_none().gap_2().child(switch))
+                        }),
+                )
             })
             .child(
                 div()

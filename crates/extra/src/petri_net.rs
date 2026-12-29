@@ -1103,15 +1103,28 @@ impl Render for PetriNet {
                     })
             });
 
-        let total_fired: u32 = self.fired.iter().sum();
+        // The totals: tokens in play, then how many steps have fired, each
+        // behind its icon with the number in ink.
         let tokens: u32 = self.marking.iter().sum();
-        let head = div()
-            .child(format!(
-                "{} {} fired · {} {}",
-                total_fired,
-                if total_fired == 1 { "step" } else { "steps" },
-                tokens,
-                if tokens == 1 { "token" } else { "tokens" }
+        let steps_fired = self.fired.iter().filter(|n| **n > 0).count();
+        let stat = |icon: CatalogIcon, value: String, label: &'static str| {
+            h_flex()
+                .gap_1()
+                .child(Icon::new(icon).size(px(13.)))
+                .child(div().font_medium().text_color(ink).child(value))
+                .child(label)
+        };
+        let head = h_flex()
+            .gap_3()
+            .child(stat(
+                CatalogIcon::CirclePacking,
+                tokens.to_string(),
+                if tokens == 1 { "token" } else { "tokens" },
+            ))
+            .child(stat(
+                CatalogIcon::CheckmarkOutline,
+                format!("{steps_fired}/{}", self.transitions.len()),
+                "fired",
             ))
             .into_any_element();
         let controls = (!self.run.is_empty()).then(|| {

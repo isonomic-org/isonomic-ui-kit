@@ -5,6 +5,8 @@ impl Render for PromptComposer {
         let corner_lg = corner::lg(cx);
         let corner_sm = corner::sm(cx);
         let corner_full = corner::full(cx);
+        // The comfortable Send square: 9px at the default 6px radius.
+        let corner_send = corner::md(cx) * 1.5;
         let theme = cx.theme();
         let fill = theme.background;
         let line = theme.border;
@@ -139,7 +141,7 @@ impl Render for PromptComposer {
                 .map(|b| if comfortable { b } else { b.small() })
                 .disabled(disabled)
                 .icon(IconName::Folder)
-                .label(current.clone())
+                .map(|b| comfortable_label(b, current.clone(), comfortable))
                 .accessibility_label(format!("Working folder: {current}"))
                 .dropdown_menu(move |mut menu, _, _| {
                     menu = menu.label("Working folder");
@@ -188,23 +190,31 @@ impl Render for PromptComposer {
                 .disabled(disabled)
                 .map(|b| {
                     if below {
-                        b.child(h_flex().gap_2().child("Connect apps").child(
-                            h_flex().gap_1().children(marks.into_iter().map(|mark| {
-                                div()
-                                    .size(px(16.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(corner_sm)
-                                    .bg(chip)
-                                    .text_size(px(10.))
-                                    .font_weight(isonomic_ui::FontWeight::SEMIBOLD)
-                                    .text_color(ink)
-                                    .child(mark)
-                            })),
-                        ))
+                        b.child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .when(comfortable, |d| d.text_body_large())
+                                        .child("Connect apps"),
+                                )
+                                .child(h_flex().gap_1().children(marks.into_iter().map(|mark| {
+                                    div()
+                                        .size(px(16.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(corner_sm)
+                                        .bg(chip)
+                                        .text_size(px(10.))
+                                        .font_weight(isonomic_ui::FontWeight::SEMIBOLD)
+                                        .text_color(ink)
+                                        .child(mark)
+                                }))),
+                        )
                     } else {
-                        b.icon(IconName::LayoutDashboard).label(label)
+                        b.icon(IconName::LayoutDashboard)
+                            .map(|b| comfortable_label(b, label.into(), comfortable))
                     }
                 })
                 .accessibility_label(format!("Apps, {on} of {} on", apps.len()))
@@ -244,7 +254,7 @@ impl Render for PromptComposer {
                 .map(|b| if comfortable { b } else { b.small() })
                 .when(!comfortable, |this| this.h(px(TOOL_BUTTON)))
                 .disabled(disabled)
-                .label(current.clone())
+                .map(|b| comfortable_label(b, current.clone(), comfortable))
                 .dropdown_caret(true)
                 .accessibility_label(format!("Model: {current}"))
                 .dropdown_menu(move |mut menu, _, _| {
@@ -312,11 +322,14 @@ impl Render for PromptComposer {
         });
 
         let comfortable = self.comfortable;
-        // Round and 32 px across in the comfortable size; otherwise 28px
-        // squares with 8px corners and a 16px glyph.
+        // 32 px squares with 9 px corners in the comfortable size; otherwise
+        // 28 px squares with 8 px corners. Both carry a 16 px glyph.
         let round = move |button: Button| {
             if comfortable {
-                button.size(px(32.)).rounded(corner_full)
+                button
+                    .size(px(32.))
+                    .rounded(corner_send)
+                    .icon_size(isonomic_ui::component::Size::Medium)
             } else {
                 button
                     .size(px(TOOL_BUTTON))
@@ -461,7 +474,15 @@ impl Render for PromptComposer {
                     .child(
                         Textarea::new(&self.field)
                             .appearance(false)
-                            .map(|t| if comfortable { t } else { t.small() })
+                            // The roomier size writes larger, on the same
+                            // 20 px line so the empty composer stays 96 high.
+                            .map(|t| {
+                                if comfortable {
+                                    t.text_body_large()
+                                } else {
+                                    t.small()
+                                }
+                            })
                             .disabled(disabled || readonly)
                             .aria_label("Message"),
                     ),

@@ -115,7 +115,7 @@ does.
 | Key | Action |
 | --- | --- |
 | `Tab` | Moves through the sheet switch, the actions, each line's box and each amount. |
-| `Left` or `Right` | Steps between the two sheets while the switch has focus. |
+| `Left`, `Right`, `Up` or `Down` | Steps between the two sheets while the switch has focus. |
 | `Home` or `End` | With the switch focused, goes to the first or last sheet. |
 | `Space` | Ticks or clears the focused line. |
 | `Enter` | Confirms the typed amount. |

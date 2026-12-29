@@ -167,6 +167,7 @@ impl Render for PricingTrial {
 | `Enter` or `Space` | On the card's head: opens or closes it |
 | `Tab` | Visits the metric tabs first, then every variant, then the button |
 | `Enter` or `Space` | On a variant: picks it, or takes the pick back |
+| `Escape` | Closes an open card and puts focus on its head |
 
 ## Accessibility
 

@@ -16,7 +16,7 @@ use std::{
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{self, corner};
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _,
     StyledExt as _,
@@ -24,14 +24,15 @@ use isonomic_ui::component::{
     h_flex,
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu as _, PopupMenuItem},
+    press_fills,
     switch::Switch,
     v_flex,
 };
 use isonomic_ui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{KeyStopExt as _, resting_shadow};
@@ -123,6 +124,10 @@ pub struct IntegrationSettingsCard {
     values: IntegrationValues,
     fresh_key: bool,
     site: Entity<InputState>,
+    /// Whether the pointer is held down on the site field. The field's input
+    /// takes the press for itself, so the field's own pressed state cannot
+    /// show it.
+    site_held: bool,
     focus: FocusHandle,
     _site_events: Subscription,
 }
@@ -174,6 +179,7 @@ impl IntegrationSettingsCard {
             values,
             fresh_key: false,
             site,
+            site_held: false,
             focus: cx.focus_handle(),
             _site_events: site_events,
         }
@@ -265,8 +271,17 @@ impl IntegrationSettingsCard {
     }
 }
 
+impl IntegrationSettingsCard {
+    fn let_go_of_site(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.site_held {
+            self.site_held = false;
+            cx.notify();
+        }
+    }
+}
+
 impl Render for IntegrationSettingsCard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -282,6 +297,12 @@ impl Render for IntegrationSettingsCard {
 
         let on = self.values.enabled;
         let site_ok = valid_site(&self.values.site);
+        // The field takes the ring colour while it has focus, from the press
+        // that puts the caret in it.
+        let site_focused = self.site.read(cx).focus_handle(cx).is_focused(window);
+        let ring = theme.ring;
+        // Held over a clear fill: the press wash, washed once more.
+        let (site_held_fill, _) = press_fills(look::ink::wash_strong(cx), cx);
         let site_empty = self.values.site.trim().is_empty();
         let dirty = self.dirty();
         let this = cx.entity();
@@ -431,11 +452,49 @@ impl Render for IntegrationSettingsCard {
                                     .pl_3()
                                     .pr_2()
                                     .rounded(radius)
-                                    .press_tint(cx)
+                                    .map(|this| {
+                                        if self.site_held {
+                                            this.bg(site_held_fill)
+                                        } else {
+                                            this.press_tint(cx)
+                                        }
+                                    })
+                                    .capture_any_mouse_down(cx.listener(
+                                        |this, event: &MouseDownEvent, _, cx| {
+                                            if event.button == MouseButton::Left {
+                                                this.site_held = true;
+                                                cx.notify();
+                                            }
+                                        },
+                                    ))
+                                    .capture_any_mouse_up(cx.listener(Self::let_go_of_site))
+                                    // Escape leaves the field, as on the web,
+                                    // and passes on.
+                                    .capture_key_down(cx.listener(
+                                        |this, event: &KeyDownEvent, window, cx| {
+                                            if event.keystroke.key == "escape"
+                                                && !event.keystroke.modifiers.modified()
+                                                && this
+                                                    .site
+                                                    .read(cx)
+                                                    .focus_handle(cx)
+                                                    .is_focused(window)
+                                            {
+                                                window.blur(cx);
+                                                cx.notify();
+                                            }
+                                        },
+                                    ))
+                                    .on_mouse_up_out(
+                                        MouseButton::Left,
+                                        cx.listener(Self::let_go_of_site),
+                                    )
                                     .cursor_text()
                                     .border_1()
                                     .border_color(if !site_ok && !site_empty {
                                         danger
+                                    } else if site_focused {
+                                        ring
                                     } else {
                                         line
                                     })

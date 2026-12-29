@@ -104,7 +104,7 @@ impl VoiceCallMonitor {
         // The idle line: small light squares, two pixels across.
         let dot = {
             let mark = look::ink::faint_mark(cx);
-            mark.alpha(mark.a * 0.4)
+            mark.alpha(mark.a * 0.3)
         };
         let bars: Vec<(f32, f32)> = self.bars.iter().copied().collect();
         let moving = !self.paused && self.status != VoiceStatus::Ended && !still;
@@ -151,7 +151,7 @@ impl VoiceCallMonitor {
                             true,
                         );
                         if let Ok(p) = p.build() {
-                            window.paint_path(p, color.opacity(color.a * fade(x)));
+                            window.paint_path(p, color.opacity(fade(x)));
                         }
                         x += BAR;
                     }
@@ -184,7 +184,7 @@ impl VoiceCallMonitor {
                             true,
                         );
                         if let Ok(p) = p.build() {
-                            window.paint_path(p, ink.opacity(ink.a * fade(x)));
+                            window.paint_path(p, ink.opacity(fade(x)));
                         }
                     }
                 }

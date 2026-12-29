@@ -243,7 +243,8 @@ fn initials(name: &str) -> String {
 struct DraggedWork {
     id: SharedString,
     title: SharedString,
-    points: u32,
+    /// The item's points, when the board counts them.
+    points: Option<u32>,
     fill: Hsla,
     ink: Hsla,
     line: Hsla,
@@ -270,12 +271,12 @@ impl Render for DraggedWork {
                     .truncate()
                     .child(self.title.clone()),
             )
-            .child(
+            .children(self.points.map(|points| {
                 div()
                     .text_caption()
                     .opacity(0.7)
-                    .child(format!("{} pt", self.points)),
-            )
+                    .child(format!("{points} pt"))
+            }))
     }
 }
 
@@ -398,6 +399,8 @@ impl RenderOnce for AssignmentBoard {
             .flat_map(|l| lane_cards(&items, &l.id))
             .collect();
         let queued: u32 = crew.iter().map(|l| lane_load(&items, &l.id)).sum();
+        // Points only show once some column has a limit to count them against.
+        let counts_points = lanes.iter().any(|l| l.capacity.is_some());
 
         let key_down = {
             let lanes = lanes.clone();
@@ -436,7 +439,7 @@ impl RenderOnce for AssignmentBoard {
                 let dragged = DraggedWork {
                     id: item.id.clone(),
                     title: item.title.clone(),
-                    points: item.points,
+                    points: counts_points.then_some(item.points),
                     fill,
                     ink,
                     line,
@@ -558,7 +561,9 @@ impl RenderOnce for AssignmentBoard {
                             )
                             .children(item.estimate.clone())
                             .child(div().flex_1())
-                            .child(format!("{} pt", item.points)),
+                            .when(counts_points, |this| {
+                                this.child(format!("{} pt", item.points))
+                            }),
                     )
                     .children(item.blocked_by.clone().map(|reason| {
                         h_flex()
@@ -763,8 +768,10 @@ impl RenderOnce for AssignmentBoard {
                                     .text_color(if over { danger } else { info })
                                     .child(if over {
                                         "Over the limit".to_string()
-                                    } else {
+                                    } else if counts_points {
                                         format!("+{points} pt")
+                                    } else {
+                                        "Hand over".to_string()
                                     }),
                             ),
                             None => this.child(
@@ -863,7 +870,9 @@ impl RenderOnce for AssignmentBoard {
                                     .pt_1()
                                     .text_color(quiet)
                                     .child(div().flex_1().child("Assignees"))
-                                    .child(format!("{queued} pt held")),
+                                    .when(counts_points, |this| {
+                                        this.child(format!("{queued} pt held"))
+                                    }),
                             )
                             .children(rows),
                     ),

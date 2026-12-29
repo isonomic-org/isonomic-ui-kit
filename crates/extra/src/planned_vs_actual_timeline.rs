@@ -20,7 +20,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, ElementId, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Toggled, Window, div, prelude::FluentBuilder as _, px, relative,
+    Toggled, Window, canvas, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{focus_ring_shadow, resting_shadow};
@@ -267,34 +267,81 @@ struct TimelineState {
     /// A step pressed stays lit, with its links, until pressed again or
     /// Escape.
     pinned: Option<usize>,
+    /// How wide the time axis was last drawn, so the finish tags can be
+    /// centred on their lines without running into each other.
+    axis: f32,
 }
 
 /// A finish time on its line in the legend: centred on it, or ending at it
 /// when `other` (the other finish) comes later, or starting at it when the
 /// other comes sooner.
+/// Roughly how wide a finish tag is, padding included.
+fn tag_width(words: &str) -> f32 {
+    words.chars().count() as f32 * 6.6 + 14.
+}
+
+/// Where the two finish tags centre, in pixels along an axis `axis` wide:
+/// on their own lines, pushed apart just enough not to touch.
+fn tag_centres(plan: (f32, f32), expected: (f32, f32), axis: f32) -> (f32, f32) {
+    let (mut p, pw) = (plan.0 * axis, plan.1);
+    let (mut e, ew) = (expected.0 * axis, expected.1);
+    let need = (pw + ew) / 2. + 6.;
+    let gap = (e - p).abs();
+    if gap < need {
+        let push = (need - gap) / 2.;
+        if p <= e {
+            p -= push;
+            e += push;
+        } else {
+            p += push;
+            e -= push;
+        }
+    }
+    let keep = |c: f32, w: f32| c.clamp(w / 2., (axis - w / 2.).max(w / 2.));
+    // Kept inside the axis, a tag held at an end moves the other one along.
+    let (p, e) = (keep(p, pw), keep(e, ew));
+    let (low, low_w, high, high_w, plan_low) = if p <= e {
+        (p, pw, e, ew, true)
+    } else {
+        (e, ew, p, pw, false)
+    };
+    let (low, high) = if high - low >= need {
+        (low, high)
+    } else if high >= axis - high_w / 2. {
+        (keep(high - need, low_w), high)
+    } else {
+        (low, keep(low + need, high_w))
+    };
+    if plan_low { (low, high) } else { (high, low) }
+}
+
+/// A finish time on the footer, its tag centred at `centre` px.
 fn finish_tag(
     words: String,
-    at: f32,
-    other: std::cmp::Ordering,
+    centre: f32,
     bg: Hsla,
     ink: Hsla,
     corner: isonomic_ui::Pixels,
 ) -> impl IntoElement {
-    let tag = div()
-        .flex_none()
-        .px_1p5()
-        .rounded(corner)
-        .bg(bg)
-        .text_color(ink)
-        .child(words);
-    let holder = div().absolute().top_0().h_full().flex().items_center();
-    match other {
-        std::cmp::Ordering::Greater => holder.right(relative(1. - at)).child(tag),
-        std::cmp::Ordering::Less => holder.left(relative(at)).child(tag),
-        std::cmp::Ordering::Equal => holder
-            .left(relative(at))
-            .child(div().flex().justify_center().w(px(0.)).child(tag)),
-    }
+    let width = tag_width(&words);
+    div()
+        .absolute()
+        .top_0()
+        .h_full()
+        .left(px(centre - width / 2.))
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .flex_none()
+                .w(px(width))
+                .flex()
+                .justify_center()
+                .rounded(corner)
+                .bg(bg)
+                .text_color(ink)
+                .child(words),
+        )
 }
 
 impl RenderOnce for PlannedVsActualTimeline {
@@ -315,6 +362,7 @@ impl RenderOnce for PlannedVsActualTimeline {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| TimelineState {
             hovered: None,
             pinned: None,
+            axis: 0.,
         });
         // Each step is a Tab stop; focus lights a step and its links as the
         // pointer does.
@@ -338,6 +386,7 @@ impl RenderOnce for PlannedVsActualTimeline {
             .position(|focus| focus.is_focused(window))
             .filter(|_| window.last_input_was_keyboard());
         let pinned = state.read(cx).pinned.filter(|ix| *ix < self.steps.len());
+        let axis = state.read(cx).axis;
         let hovered = state
             .read(cx)
             .hovered
@@ -597,6 +646,12 @@ impl RenderOnce for PlannedVsActualTimeline {
                     .flex_1()
                     .min_w_0()
                     .gap_2()
+                    .child(
+                        Icon::new(isonomic_ui::assets::IconName::Roadmap)
+                            .small()
+                            .flex_none()
+                            .text_color(accent),
+                    )
                     .child(div().flex_none().font_medium().child(self.title))
                     .children(
                         self.task
@@ -736,23 +791,52 @@ impl RenderOnce for PlannedVsActualTimeline {
                     .bottom_0()
                     .left(px(16. + NAME_COLUMN))
                     .right(px(16.))
-                    .child(finish_tag(
-                        format!("Plan {}", format(planned_finish)),
-                        at(planned_finish),
-                        expected_finish.cmp(&planned_finish),
-                        chip,
-                        ink,
-                        corner::sm(cx),
-                    ))
-                    .when(expected_finish != planned_finish, |this| {
-                        this.child(finish_tag(
-                            format!("Expected {}", format(expected_finish)),
-                            at(expected_finish),
-                            planned_finish.cmp(&expected_finish),
-                            if behind { warning.opacity(0.18) } else { chip },
-                            ink,
-                            corner::sm(cx),
-                        ))
+                    .child({
+                        let state = state.clone();
+                        canvas(
+                            move |bounds, _, cx| {
+                                let width = bounds.size.width.as_f32();
+                                state.update(cx, |state, cx| {
+                                    if (state.axis - width).abs() > 0.5 {
+                                        state.axis = width;
+                                        cx.notify();
+                                    }
+                                });
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0()
+                    })
+                    .map(|this| {
+                        let plan_words = format!("Plan {}", format(planned_finish));
+                        let both = expected_finish != planned_finish;
+                        let expected_words = format!("Expected {}", format(expected_finish));
+                        let (plan_at, expected_at) = tag_centres(
+                            (at(planned_finish), tag_width(&plan_words)),
+                            (
+                                at(expected_finish),
+                                if both { tag_width(&expected_words) } else { 0. },
+                            ),
+                            axis,
+                        );
+                        let plan_at = if both {
+                            plan_at
+                        } else {
+                            at(planned_finish) * axis
+                        };
+                        this.when(axis > 0., |this| {
+                            this.child(finish_tag(plan_words, plan_at, chip, ink, corner::sm(cx)))
+                                .when(both, |this| {
+                                    this.child(finish_tag(
+                                        expected_words,
+                                        expected_at,
+                                        if behind { warning.opacity(0.18) } else { chip },
+                                        ink,
+                                        corner::sm(cx),
+                                    ))
+                                })
+                        })
                     }),
             );
 
@@ -790,6 +874,17 @@ impl RenderOnce for PlannedVsActualTimeline {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn finish_tags_centre_on_their_lines_and_never_touch() {
+        // Far apart: each sits on its own line.
+        let (p, e) = super::tag_centres((0.2, 60.), (0.8, 80.), 500.);
+        assert!((p - 100.).abs() < 1e-3 && (e - 400.).abs() < 1e-3);
+        // Close together: pushed apart evenly, a small gap between.
+        let (p, e) = super::tag_centres((0.84, 60.), (0.88, 80.), 500.);
+        assert!(e - p >= 76.);
+        assert!(e + 40. <= 500.);
+    }
+
     use super::*;
 
     #[test]
