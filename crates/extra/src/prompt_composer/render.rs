@@ -501,7 +501,7 @@ impl Render for PromptComposer {
                                 }
                             })
                             .disabled(disabled || readonly)
-                            .when(active.any(), |field| {
+                            .when(!disabled && !readonly, |field| {
                                 field.on_paste(move |item, _, cx| {
                                     entity.update(cx, |this, cx| {
                                         this.paste_attachments(item.entries(), cx)

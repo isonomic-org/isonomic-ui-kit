@@ -23,7 +23,7 @@ impl PromptComposer {
         cx: &mut Context<Self>,
     ) -> bool {
         let kinds = self.active_kinds();
-        if !kinds.any() {
+        if self.disabled || self.readonly {
             return false;
         }
         let mut images = Vec::new();
