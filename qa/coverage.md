@@ -7,7 +7,7 @@ disabled and keyboard for every interactive part, data grid rows, cells and head
 
 - Components and pieces: 387 (14 modules exempt: they draw nothing)
 - Covered by a story, so by C1 to C12: **387 of 387 (100%)**
-- With their own script (C4, C5): 65
+- With their own script (C4, C5): 66
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
 The run's own copy of this report, with each check's and each C12
@@ -297,7 +297,7 @@ Each component's story has its name, with `-` for `_`.
 | hourly_delivery_heatmap | C1–C12 |
 | identity_avatar | C1–C12 |
 | inline_diff_review | C1–C12 |
-| integration_picker | C1–C12 |
+| integration_picker | C1–C12 S |
 | integration_settings_card | C1–C12 |
 | invoice_credit | C1–C12 |
 | isometric_stacked_bars | C1–C12 |
