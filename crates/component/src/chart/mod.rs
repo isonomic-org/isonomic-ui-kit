@@ -60,6 +60,12 @@ pub(crate) fn caller_id() -> ElementId {
     ElementId::CodeLocation(*Location::caller())
 }
 
+/// Keep the public id on the accessible wrapper and scope plot state below it.
+fn wrapper_id(plot_id: &mut ElementId) -> ElementId {
+    let child = ElementId::NamedChild(plot_id.clone().into(), "plot".into());
+    std::mem::replace(plot_id, child)
+}
+
 /// A chart as an element: the plot inside an image that carries the app's
 /// name and description, so a screen reader does not pass over it.
 pub(crate) fn accessible_chart<P: Plot + 'static>(
@@ -686,6 +692,20 @@ mod tests {
 
     fn chart() -> PieChart<f32> {
         PieChart::new([1., 2.])
+    }
+
+    #[test]
+    fn the_plot_is_a_named_child_of_the_public_chart_id() {
+        use gpui::{Element as _, ElementId};
+
+        let mut id = ElementId::from("sales");
+        let public = super::wrapper_id(&mut id);
+        let plot = super::PlotElement::new(chart().id(id));
+        assert_eq!(public, ElementId::from("sales"));
+        assert_eq!(
+            plot.id(),
+            Some(ElementId::NamedChild(public.into(), "plot".into()))
+        );
     }
 
     /// The whole point of the default: a chart nobody gave an id to is still
