@@ -174,13 +174,25 @@ mod interaction {
     }
 
     fn mount(cx: &mut TestAppContext, multiline: bool) -> (Entity<Probe>, VisualTestContext) {
+        mount_with_tab_policy(cx, multiline, false)
+    }
+
+    fn mount_with_tab_policy(
+        cx: &mut TestAppContext,
+        multiline: bool,
+        tab_moves_focus: bool,
+    ) -> (Entity<Probe>, VisualTestContext) {
         cx.update(crate::init);
         let captured = Rc::new(std::cell::RefCell::new(None));
         let capture = captured.clone();
         let window = cx.add_window(move |window, cx| {
             let probe = cx.new(|cx| Probe {
                 input: cx.new(|cx| InputState::new(window, cx)),
-                textarea: cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 6)),
+                textarea: cx.new(|cx| {
+                    TextareaState::new(window, cx)
+                        .tab_moves_focus(tab_moves_focus)
+                        .auto_grow(1, 6)
+                }),
                 other: cx.focus_handle(),
                 multiline,
                 disabled: false,
@@ -515,6 +527,39 @@ mod interaction {
             state.read_with(&cx, |state, _| state.value()),
             "Editable error"
         );
+    }
+
+    #[gpui::test]
+    fn form_textarea_tabs_to_addon_and_back(cx: &mut TestAppContext) {
+        let (probe, mut cx) = mount_with_tab_policy(cx, true, true);
+        let state = probe.read_with(&cx, |probe, _| probe.textarea.clone());
+        click(&mut cx, "header");
+        cx.simulate_input("Notes");
+        draw(&mut cx);
+        cx.simulate_keystrokes("tab");
+        draw(&mut cx);
+        assert_eq!(snapshot(&mut cx, "action").focused(), Some(true));
+        cx.simulate_keystrokes("shift-tab");
+        draw(&mut cx);
+        let field = ("input", state.entity_id());
+        assert_eq!(snapshot(&mut cx, field).focused(), Some(true));
+        cx.simulate_keystrokes("shift-tab");
+        draw(&mut cx);
+        assert_eq!(snapshot(&mut cx, field).focused(), Some(false));
+        assert_eq!(state.read_with(&cx, |state, _| state.value()), "Notes");
+        cx.simulate_keystrokes("tab");
+        draw(&mut cx);
+        assert_eq!(snapshot(&mut cx, field).focused(), Some(true));
+        cx.simulate_keystrokes("tab");
+        draw(&mut cx);
+        assert_eq!(snapshot(&mut cx, "action").focused(), Some(true));
+        // A focused button activates on release. simulate_keystrokes sends key-down only.
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        });
+        draw(&mut cx);
+        assert_eq!(probe.read_with(&cx, |probe, _| probe.clicks), 1);
     }
 
     #[gpui::test]

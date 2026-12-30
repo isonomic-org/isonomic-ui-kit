@@ -190,7 +190,8 @@ def judge_part(p: dict, cur: str, rest_cursor: str, hover: float, press: float, 
 
 ACTIVATE = (("checkbox", "space"), ("check box", "space"), ("switch", "space"), ("radio", "space"),
             ("toggle", "space"), ("slider", "Right"), ("spin", "Up"), ("textinput", "type"),
-            ("text input", "type"), ("textbox", "type"), ("entry", "type"), ("searchbox", "type"),
+            ("text input", "type"), ("passwordinput", "type"), ("textbox", "type"), ("entry", "type"),
+            ("searchbox", "type"),
             ("combobox", "Down"), ("combo box", "Down"), ("button", "Return"), ("link", "Return"),
             ("menuitem", "Return"), ("menu item", "Return"), ("tab", "Return"), ("treeitem", "Return"),
             ("tree item", "Return"), ("listitem", "Return"), ("list item", "Return"), ("option", "Return"),
@@ -206,18 +207,31 @@ def worst(*s: str) -> str:
     return max(s, key=lambda v: ORDER.get(v, 0)) if s else "n/a"
 
 
-def keyboard(app, focused, stops: int) -> list[dict]:
+def keyboard(app, focused, stops: int, expected=()) -> list[dict]:
     """Activate each Tab stop from the keyboard, from a fresh walk each time."""
     rows = []
     for i in range(min(stops, MAX_KEYS)):
         app.key("Escape")
         app.send("blur")
-        app.send("tabstart")
+        # Gallery commands and native keys arrive on separate queues. Wait for
+        # each focus change to reach a frame before sending the next key.
+        ready = app.ping()
+        if ready:
+            app.send("tabstart")
+            ready = app.ping()
         for _ in range(i):
+            if not ready:
+                break
             app.key("Tab", settle=False)
+            ready = app.ping()
         app.settle()
-        f = focused(app)
-        if not f:
+        f = focused(app) if ready else None
+        target = expected[i] if i < len(expected) else ""
+        if not f or (target and f.get("label") != target):
+            actual = (f.get("label") or f.get("element_id")) if f else None
+            note = f"stop {i + 1}: expected {target or 'focus'!r}, reached {actual!r}"
+            rows.append({"n": i + 1, "name": target, "role": None, "status": "warn",
+                         "note": note if ready else f"focus timed out at stop {i + 1}"})
             continue
         key = activation_key(f.get("role", ""))
         name = (f.get("label") or f.get("element_id") or f.get("role") or "")[:40]
@@ -305,7 +319,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
             break
     exited = not app.alive()
     stops = (kb or {}).get("tab_stops", 0) or 0
-    keys = keyboard(app, focused, stops) if stops and not exited else []
+    keys = keyboard(app, focused, stops, kb.get("sequence_labels", ())) if stops and not exited else []
     res = summarise(rows, keys, kb or {}, parts)
     res["restarts"] = restarts
     if exited or not app.alive():
