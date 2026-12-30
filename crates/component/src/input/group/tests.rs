@@ -550,7 +550,14 @@ mod interaction {
         cx.simulate_keystrokes("tab");
         draw(&mut cx);
         assert_eq!(snapshot(&mut cx, field).focused(), Some(true));
-        cx.simulate_keystrokes("tab enter");
+        cx.simulate_keystrokes("tab");
+        draw(&mut cx);
+        assert_eq!(snapshot(&mut cx, "action").focused(), Some(true));
+        // A focused button activates on release. simulate_keystrokes sends key-down only.
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        });
         draw(&mut cx);
         assert_eq!(probe.read_with(&cx, |probe, _| probe.clicks), 1);
     }
