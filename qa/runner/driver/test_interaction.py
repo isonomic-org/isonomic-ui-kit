@@ -416,19 +416,32 @@ class Viewport(unittest.TestCase):
                     self.assertEqual("Export" in result["no_visible_change"], case != "ring")
 
     def test_departing_ring_over_a_resting_shadow(self):
+        for radius in (0, 6):
+            with self.subTest(radius=radius):
+                self.check_departing_ring_over_a_resting_shadow(radius)
+
+    def check_departing_ring_over_a_resting_shadow(self, radius):
         import qa_driver as driver
         from PIL import ImageDraw
+
+        def draw_ring(image, bounds):
+            draw = ImageDraw.Draw(image)
+            if radius:
+                draw.rounded_rectangle(bounds, radius=radius, outline="blue", width=3)
+            else:
+                draw.rectangle(bounds, outline="blue", width=3)
+
         tokens = node("button", "Tokens", 346, 100, 63, 28)
         cost = node("button", "Cost", 411, 100, 47, 28)
         before = self.blank.copy()
-        ImageDraw.Draw(before).rectangle((343, 97, 411, 130), outline="blue", width=3)
+        draw_ring(before, (343, 97, 411, 130))
         resting = self.blank.copy()
         # Exact equality would leave only 8 of 63 bottom samples, below half.
         # The two-pixel gap puts x=405 and 406 in the incoming guard.
         for x in range(352, 407):
             resting.putpixel((x, 130), (254, 253, 255))
         focused = resting.copy()
-        ImageDraw.Draw(focused).rectangle((408, 97, 460, 130), outline="blue", width=3)
+        draw_ring(focused, (408, 97, 460, 130))
 
         def evidence(after):
             return driver.focus_evidence(before, after, cost, tokens, stationary=True)
