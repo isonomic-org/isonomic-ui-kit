@@ -80,7 +80,7 @@ def disabled(n: dict) -> bool:
     return bool(states) and "enabled" not in states and "sensitive" not in states
 
 
-def pick_parts(nodes: list[dict], width: int, height: int) -> list[dict]:
+def pick_parts(nodes: list[dict], width: int, height: int, clipped=None) -> list[dict]:
     """Interactive parts inside the window, a few of each role, top to bottom."""
     seen, per, out = set(), {}, []
     nodes = [n for n in nodes if isinstance(n, dict)]
@@ -93,7 +93,13 @@ def pick_parts(nodes: list[dict], width: int, height: int) -> list[dict]:
             # Where it is is not known: never press at 0, 0 instead.
             continue
         x, y, w, h = box
-        if w < 4 or h < 4 or x < 0 or y < 0 or x + w > width + 1 or y + h > height:
+        if w < 4 or h < 4:
+            continue
+        if x < 0 or y < 0 or x + w > width or y + h > height:
+            # Keep clipped controls separate so they cannot crowd visible
+            # samples out of the per-role or total budget.
+            if clipped is not None:
+                clipped.append({**n, "kind": k, "disabled": disabled(n)})
             continue
         box = (x, y, w, h)
         if box in seen:
@@ -131,6 +137,55 @@ def screen_changed(a, b) -> bool:
 
 def centre(p: dict, scale: float) -> tuple[int, int]:
     return round((p["x"] + p["w"] / 2) / scale), round((p["y"] + p["h"] / 2) / scale)
+
+
+def in_frame(img, p):
+    if img is None or not p or any(p.get(k) is None for k in ("x", "y", "w", "h")):
+        return False
+    return (p["w"] > 0 and p["h"] > 0 and 0 <= p["x"] <= img.width - p["w"]
+            and 0 <= p["y"] <= img.height - p["h"])
+
+
+def painted(img, part):
+    """Platform bounds can extend past a nested viewport into blank space."""
+    if not in_frame(img, part):
+        return False
+    tile = crop(img, part, 1, pad=0)
+    return any(high - low > NOTICEABLE for low, high in tile.convert("RGB").getextrema())
+
+
+def same_bounds(a, b):
+    return bool(a and b and all(a.get(k) == b.get(k) for k in ("x", "y", "w", "h")))
+
+
+def reacquire(nodes, part):
+    matches = [n for n in nodes if n and same_role(n.get("role"), part["role"])
+               and n.get("name") == part.get("name") and disabled(n) == disabled(part)
+               and (not part.get("id") or n.get("id") == part["id"])]
+    if len(matches) != 1:
+        return None
+    return {**matches[0], "kind": kind_of(part["role"]), "disabled": disabled(part)}
+
+
+def reveal(app, part, parts, img, scale):
+    """Scroll over a painted peer in the same column, never over the blank target."""
+    if not in_frame(img, part):
+        return None, img, False
+    peers = [p for p in parts if same_role(p["role"], part["role"]) and p["y"] < part["y"]
+             and p["x"] <= part["x"] + part["w"] / 2 < p["x"] + p["w"] and painted(img, p)]
+    if not peers:
+        return None, img, False
+    anchor = max(peers, key=lambda p: p["y"])
+    x, y = centre(anchor, scale)
+    distance = max(1, round((part["y"] - anchor["y"]) / scale))
+    app.send(f"scroll {x} {y} 0 -{distance}")
+    if not app.settle():
+        return None, None, True
+    fresh = reacquire(app.atspi(), part)
+    img = app.grab()
+    if fresh and painted(img, fresh) and fresh["y"] < part["y"]:
+        return fresh, img, True
+    return None, img, True
 
 
 def cursor_is(cur: str, rest: str, want: str) -> str:
@@ -280,19 +335,72 @@ def run(open_app, focused, kb: dict, out: Path, width: int, height: int) -> dict
         holder["app"].close()
 
 
+def unreachable(part):
+    note = f"{part.get('name') or part['role']!r} unreachable: could not verify target at center"
+    facets = ("disabled",) if part["disabled"] else ("hover", "pressed", "cursor")
+    return {"name": part.get("name") or "", "role": part["role"], "kind": part["kind"],
+            "disabled": part["disabled"], "unreachable": True, "strip": None,
+            "facets": {f: {"status": "warn", "note": note} for f in facets}}
+
+
+def verified_action(app, part, scale, baseline, hovered):
+    # Accessibility bounds can extend beyond a nested clip. Require both a
+    # matching hit and a local response around the actual rounded input point.
+    x, y = centre(part, scale)
+    hit = getattr(app, "hit_target", None)
+    node = hit(x, y) if callable(hit) else None
+    if not isinstance(node, dict) or not same_bounds(part, reacquire([node], part)):
+        return False
+    if not same_bounds(part, reacquire(app.atspi(), part)):
+        return False
+    if part["disabled"]:
+        return True
+    cx, cy = round(x * scale), round(y * scale)
+    # Text may cover the exact pixel. Check the central row and column,
+    # keeping both samples inside the control.
+    rx, ry = int(part["w"] / 4), int(part["h"] / 4)
+    for dx, dy in ((rx, 0), (0, ry)):
+        line = {"x": cx - dx, "y": cy - dy, "w": 2 * dx + 1, "h": 2 * dy + 1}
+        if moved(crop(baseline, line, scale, 0), crop(hovered, line, scale, 0)) <= CHANGED_FRAC:
+            return False
+    return True
+
+
 def _run(holder, open_app, focused, kb, out, width, height):
     app = holder["app"]
     scale = getattr(app, "scale", 1.0) or 1.0
     park = (width - 4, height - 4)
     rest_cursor = app.cursor_at(*park)
-    parts = pick_parts(app.atspi(), round(width * scale), round(height * scale))
-    baseline = app.grab()
+    clipped = []
+    parts = pick_parts(app.atspi(), round(width * scale), round(height * scale), clipped)
     rows, restarts = [], 0
-    for i, p in enumerate(parts):
-        x, y = centre(p, scale)
-        rest = crop(app.grab(), p, scale)
-        cur = app.cursor_at(x, y)
-        hover = crop(app.grab(), p, scale)
+    scrolled = False
+    for i, original in enumerate(parts):
+        nodes = app.atspi() if scrolled else None
+        p = reacquire(nodes, original) if scrolled else original
+        baseline = app.grab()
+        for attempt in range(2):
+            if not in_frame(baseline, p):
+                p = None
+                break
+            if p["kind"] != "action" or painted(baseline, p):
+                x, y = centre(p, scale)
+                rest = crop(baseline, p, scale)
+                cur = app.cursor_at(x, y)
+                hovered = app.grab()
+                hover = crop(hovered, p, scale)
+                if p["kind"] != "action" or verified_action(app, p, scale, baseline, hovered):
+                    break
+                app.hover_at(*park)
+            if attempt:
+                p = None
+                break
+            peers = pick_parts(nodes, baseline.width, baseline.height) if scrolled else parts
+            p, baseline, attempted = reveal(app, p, peers, baseline, scale)
+            scrolled |= attempted
+        if not p:
+            rows.append(unreachable(original))
+            continue
         app.send(f"down {x} {y}")
         app.settle()
         press = crop(app.grab(), p, scale)
@@ -314,12 +422,14 @@ def _run(holder, open_app, focused, kb, out, width, height):
                 app.close()
                 app = holder["app"] = open_app()
                 app.hover_at(*park)
+                scrolled = False
                 restarts += 1
         if not app.alive():
             break
     exited = not app.alive()
     stops = (kb or {}).get("tab_stops", 0) or 0
     keys = keyboard(app, focused, stops, kb.get("sequence_labels", ())) if stops and not exited else []
+    rows.extend(unreachable(p) for p in clipped)
     res = summarise(rows, keys, kb or {}, parts)
     res["restarts"] = restarts
     if exited or not app.alive():
@@ -357,5 +467,6 @@ def summarise(rows: list[dict], keys: list[dict], kb: dict, parts: list[dict]) -
     overall = worst(*(v["status"] for v in facets.values()))
     status = overall if overall in ("warn", "fail") else ("pass" if overall == "pass" else "info")
     notes = [f"{f}: {facets[f]['note']}" for f in FACETS if facets[f]["status"] == "warn"]
-    return {"status": status, "facets": facets, "parts": rows, "keyboard": keys, "checked_parts": len(parts),
+    return {"status": status, "facets": facets, "parts": rows, "keyboard": keys,
+            "checked_parts": sum(not r.get("unreachable") for r in rows),
             "note": "; ".join(notes) or f"{len(parts)} part(s) and {len(keys)} tab stop(s): every state answers"}

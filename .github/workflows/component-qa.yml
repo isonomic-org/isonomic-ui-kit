@@ -131,7 +131,12 @@ jobs:
           MACHINES: ${{ vars.QA_RUNNERS || '' }}
         run: |
           python3 -I qa/ci/runners.py check
-          python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -q && sudo apt-get install -y --no-install-recommends python3-yaml; }
+          check_imports='import yaml; from PIL import Image, ImageChops, ImageDraw, ImageStat'
+          if ! python3 -I -c "$check_imports" 2>/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends python3-yaml python3-pil
+            python3 -I -c "$check_imports"
+          fi
           python3 -I qa/report/coverage.py --check
           # qa/coverage.md must match the sources: rerun
           # `python3 qa/report/coverage.py --no-parity --out qa/coverage.md`.
