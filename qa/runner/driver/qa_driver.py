@@ -983,7 +983,7 @@ def keyboard_walk(app: App) -> dict:
         problems.append(f"{silent} Tab stop(s) are not in the accessibility tree")
     if no_ring:
         problems.append("no visible focus change on " + ", ".join(nm(k) for k in no_ring[:4]))
-    if stops > 1 and seq[-1] and back == seq[-1] and (stuck or not reverse_motion):
+    if stops > 1 and seq[-1] and back == seq[-1] and not reverse_motion:
         problems.append("Shift+Tab does not move focus back")
     res["focus_evidence"] = reasons
     res["below_window"] = [nm(k) for k in below]

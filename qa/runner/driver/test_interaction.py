@@ -137,6 +137,16 @@ class Viewport(unittest.TestCase):
                 self.assertEqual(result["status"], expected)
                 self.assertEqual("Shift+Tab does not move focus back" in result["note"], expected == "warn")
 
+    def test_forward_trap_does_not_mask_reverse_movement(self):
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        samples = [export, export, invite, invite, invite]
+        frames = [self.blank, self.blank, self.blank, self.blank, self.before, self.blank]
+        result = self.walk_samples(samples, frames=frames)
+        self.assertEqual(result["shift_tab_back"], "invite")
+        self.assertEqual(result["status"], "warn")
+        self.assertEqual(result["note"], "Tab stops moving at export (possible focus trap)")
+
     def test_single_stop_can_wrap_and_reverse_to_itself(self):
         invite = {"key": 7, "element_id": "invite", "label": "Invite"}
         result = self.walk_samples([invite] * 4, stops=1)
