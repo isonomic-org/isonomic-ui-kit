@@ -72,8 +72,7 @@ impl Render for ShortcutKeysStory {
             })
         });
 
-        v_flex()
-            .w(px(400.))
+        super::story_card(400.)
             .rounded(theme.radius_lg)
             .border_1()
             .border_color(line)
