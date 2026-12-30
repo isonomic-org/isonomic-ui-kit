@@ -58,7 +58,7 @@ fn table_label() -> Div {
 }
 
 fn number_column(segments: usize) -> f32 {
-    if segments >= 5 { 60. } else { NUMBER_COLUMN }
+    if segments >= 5 { 52. } else { NUMBER_COLUMN }
 }
 
 fn table_figures(widths: &[Pixels]) -> Div {
