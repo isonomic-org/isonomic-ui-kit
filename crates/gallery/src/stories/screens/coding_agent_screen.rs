@@ -1,9 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A coding agent at work: the request and the tools it called, the tests it
-//! ran, the run's status over the composer, and beside them the change to
-//! review and the requests waiting for approval.
+//! A repository task screen that shows the request, tool calls, test
+//! output and run status beside the proposed change and pending approvals.
 
 use std::time::Duration;
 
@@ -85,7 +84,7 @@ fn requests() -> Vec<PendingRequest> {
     vec![
         PendingRequest::new(
             "migrate",
-            "Coding agent",
+            "Booking task",
             "Run the migration on the staging database",
             RequestRisk::High,
         )
@@ -94,14 +93,14 @@ fn requests() -> Vec<PendingRequest> {
         .asked("just now"),
         PendingRequest::new(
             "push",
-            "Coding agent",
+            "Booking task",
             "Push fix/double-booking and open a pull request",
             RequestRisk::Medium,
         )
         .asked("1 min ago"),
         PendingRequest::new(
             "deps",
-            "Coding agent",
+            "Booking task",
             "Add a dev dependency for the async test",
             RequestRisk::Low,
         )
@@ -123,7 +122,7 @@ fn modes() -> Vec<ComposerMode> {
     ]
 }
 
-/// A coding agent fixing a double booking in a bike rental's service.
+/// A repository task that fixes a double booking in a bike rental service.
 pub struct CodingAgentScreenStory {
     composer: Entity<PromptComposer>,
     waiting: Vec<PendingRequest>,
@@ -228,11 +227,11 @@ impl CodingAgentScreenStory {
 
 impl Story for CodingAgentScreenStory {
     fn title() -> &'static str {
-        "Coding agent screen"
+        "Repository task screen"
     }
 
     fn description() -> &'static str {
-        "A coding agent built from the library: its tool calls and test run, the status over the composer, the change to review and the requests to approve."
+        "Review a repository task with its tool calls, test output, run status, proposed changes and pending approvals."
     }
 
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {

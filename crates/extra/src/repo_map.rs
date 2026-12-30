@@ -1,9 +1,11 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Repo map: a codebase as a treemap with coding agents working on it. Every
-//! file is a tile as large as its lines, grouped by folder; each agent sits
-//! on the file it is at and tints what it edits.
+//! A repository treemap that shows active work and file edits. Each tile
+//! is sized by line count and grouped by folder. Markers show open files.
+//! A single editor tints the tile in their colour. Multiple editors trigger
+//! a conflict highlight. With no active editor, the tile takes the last
+//! editor's tint only if they are still in the participant list.
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
@@ -84,7 +86,7 @@ pub enum RepoAction {
     Read,
 }
 
-/// A coding agent.
+/// A participant whose current file and edits appear on the map.
 #[derive(Clone, Debug)]
 pub struct RepoAgent {
     id: SharedString,

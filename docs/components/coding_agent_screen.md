@@ -1,4 +1,4 @@
-# Coding agent screen
+# Repository task screen
 
 A full screen for an agent working inside a repository. The conversation
 sits on one side, with the tool calls the agent made, the commands it ran,
@@ -48,7 +48,7 @@ impl AgentScreen {
         let pending = vec![
             PendingRequest::new(
                 "push",
-                "Coding agent",
+                "Parser task",
                 "Push the branch and open a pull request",
                 RequestRisk::Medium,
             )
