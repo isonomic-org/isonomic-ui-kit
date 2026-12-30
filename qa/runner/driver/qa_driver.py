@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 import traceback
+import uuid
 from collections import Counter
 from pathlib import Path
 
@@ -44,6 +45,7 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import interaction  # noqa: E402 (beside this file)
+import voice_transition  # noqa: E402 (beside this file)
 import story_list  # noqa: E402 (beside this file)
 QA = HERE.parent.parent  # qa/
 REPO = QA.parent
@@ -151,11 +153,15 @@ ROUTER_SNAPSHOT = "ISONOMIC_UI_ROUTER_SNAPSHOT"
 class App:
     """One gallery process showing one story."""
 
-    def __init__(self, slug: str, theme: str, width: int, out: Path, *, interaction_sample: bool = False):
+    def __init__(self, slug: str, theme: str, width: int, out: Path, *,
+                 interaction_sample: bool = False, voice_reset: Path | None = None):
         self.slug, self.theme, self.width, self.out = slug, theme, width, out
         self.stderr_path = out / "gallery.log"
         self.err = open(self.stderr_path, "ab")
         env = dict(os.environ, RUST_LOG=os.environ.get("RUST_LOG", "warn"), RUST_BACKTRACE="1")
+        env.pop("ISONOMIC_UI_VOICE_RESET", None)
+        if slug == "voice-call-monitor" and voice_reset is not None:
+            env["ISONOMIC_UI_VOICE_RESET"] = str(voice_reset.resolve())
         if interaction_sample and slug == ROUTER_STORY:
             env[ROUTER_SNAPSHOT] = "1"
         else:
@@ -1528,6 +1534,11 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
     if script:
         play_script(app, script, result, out, only_step)
     app.close()
+
+    if slug == "voice-call-monitor" and only_step is None:
+        signal = out / f"reset-{uuid.uuid4().hex}.signal"
+        result["checks"]["VoiceTransition"] = voice_transition.check(
+            lambda: App(slug, "light", 960, out, voice_reset=signal), signal, out)
 
     sheet = contact_sheet({k: v for k, v in renders.items() if isinstance(v, Path)}, out / "contact.png")
     if sheet:

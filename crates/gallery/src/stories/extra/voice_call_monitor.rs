@@ -201,12 +201,16 @@ impl VoiceCallMonitorStory {
     /// Create the story view.
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx: &mut Context<Self>| {
+            // A separate recording can hold the conversation until the focused
+            // latency legend is ready to disappear. Keep the live clock running.
+            let reset = std::env::var_os("ISONOMIC_UI_VOICE_RESET").map(std::path::PathBuf::from);
             let live = cx.new(|cx| {
                 settings(
                     VoiceCallMonitor::new("rail-2", "Ava", cx)
                         .title("Booking agent")
                         .subtitle("Rail bookings · Calm voice")
                         .person("Jonah")
+                        .turns(if reset.is_some() { all_turns() } else { vec![] })
                         .status(VoiceStatus::Listening)
                         .budget(800),
                 )
@@ -247,6 +251,18 @@ impl VoiceCallMonitorStory {
             let target = live.downgrade();
             let play = cx.spawn(async move |_, cx| {
                 let script = script();
+                if let Some(signal) = reset {
+                    while !signal.is_file() {
+                        cx.background_executor().timer(STEP).await;
+                        if target.upgrade().is_none() {
+                            return;
+                        }
+                    }
+                    _ = target.update(cx, |view, cx| {
+                        view.set_turns(turns_at(&script, 0, 0), cx);
+                    });
+                    return;
+                }
                 let (mut beat, mut step, mut t) = (0, 0, 0);
                 loop {
                     cx.background_executor().timer(STEP).await;
