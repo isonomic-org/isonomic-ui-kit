@@ -4030,6 +4030,8 @@ impl Window {
                     "Sending a11y tree update: {} nodes",
                     tree_update.nodes.len()
                 );
+                #[cfg(target_os = "linux")]
+                let tree_update = a11y::prepare_atspi_update(tree_update);
                 self.platform_window.a11y_tree_update(tree_update);
             }
         }
