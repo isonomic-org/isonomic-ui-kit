@@ -25,8 +25,8 @@ use isonomic_ui::component::{
 use isonomic_ui::component::{PressTintExt as _, ThemeStyled as _, press_fills};
 use isonomic_ui::{
     App, Div, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, TextRun, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{lifted_shadow, resting_shadow};
@@ -61,12 +61,12 @@ fn number_column(segments: usize) -> f32 {
     if segments >= 5 { 60. } else { NUMBER_COLUMN }
 }
 
-fn table_figures(segments: usize) -> Div {
-    let column = number_column(segments);
-    // The total comes first. Wrap additional columns at the same positions
-    // in the heading and every row, regardless of the number of digits.
+fn table_figures(widths: &[Pixels]) -> Div {
+    // Headings and figures share widths so they wrap in the same places.
+    let gaps = px(widths.len().saturating_sub(1) as f32 * COLUMN_GAP);
+    let width = widths.iter().fold(gaps, |sum, width| sum + *width);
     h_flex()
-        .w(px(column + segments as f32 * (column + COLUMN_GAP)))
+        .w(width)
         .max_w_full()
         .min_w_0()
         .flex_wrap()
@@ -977,11 +977,36 @@ impl RenderOnce for StackedBreakdownChart {
             }));
 
         let segments = segment.map_or(0, |dimension| dimension.values.len());
-        let column_width = number_column(segments);
-        let number = |words: String| {
+        let font = isonomic_ui::font(cx.theme().font_family.clone());
+        let heading_width = |caption: &SharedString, extra: Pixels| {
+            let run = TextRun {
+                len: caption.len(),
+                font: font.clone(),
+                color: quiet,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let width = window
+                .text_system()
+                .shape_line(caption.clone(), px(12.), &[run], None)
+                .width;
+            (width + extra).max(px(number_column(segments)))
+        };
+        let measure_heading: SharedString = measure.label.clone();
+        let widths: Vec<_> = std::iter::once(heading_width(&measure_heading, px(0.)))
+            .chain(
+                segment
+                    .into_iter()
+                    .flat_map(|dimension| &dimension.values)
+                    .map(|(name, _)| heading_width(name, px(12.))),
+            )
+            .collect();
+        let number = |column: usize, words: String| {
             div()
                 .flex_none()
-                .w(px(column_width))
+                .w(widths[column])
+                .max_w_full()
                 .text_right()
                 .child(words)
         };
@@ -992,25 +1017,27 @@ impl RenderOnce for StackedBreakdownChart {
             .text_color(quiet)
             .child(table_label().child(div().min_w_0().child(slice.label.to_uppercase())))
             .child(
-                table_figures(segments)
+                table_figures(&widths)
                     .child(
                         div()
                             .flex_none()
-                            .w(px(column_width))
+                            .w(widths[0])
+                            .max_w_full()
                             .text_right()
-                            .child(measure.label.to_uppercase()),
+                            .child(measure_heading),
                     )
                     .when_some(segment, |this, segment| {
                         this.children(segment.values.iter().enumerate().map(
                             |(column, (name, _))| {
                                 h_flex()
                                     .flex_none()
-                                    .w(px(column_width))
+                                    .w(widths[column + 1])
+                                    .max_w_full()
                                     .justify_end()
                                     .gap_1()
                                     .when(hidden.contains(&column), |this| this.opacity(0.4))
                                     .child(swatch(colors[column]))
-                                    .child(div().min_w_0().text_right().child(name.to_uppercase()))
+                                    .child(div().min_w_0().text_right().child(name.clone()))
                             },
                         ))
                     }),
@@ -1054,11 +1081,11 @@ impl RenderOnce for StackedBreakdownChart {
                         .child(div().min_w_0().truncate().child(slice.values[ix].0.clone())),
                 )
                 .child(
-                    table_figures(segments)
-                        .child(number(amount_words(totals[ix])).font_medium())
+                    table_figures(&widths)
+                        .child(number(0, amount_words(totals[ix])).font_medium())
                         .when(segment.is_some(), |this| {
                             this.children(row.iter().enumerate().map(|(column, value)| {
-                                number(amount_words(*value))
+                                number(column + 1, amount_words(*value))
                                     .text_color(quiet)
                                     .when(hidden.contains(&column), |this| this.opacity(0.4))
                             }))
@@ -1178,10 +1205,13 @@ mod tests {
         assert_eq!(table_line(div(), 32.).style().flex_wrap, wrap);
         assert_eq!(table_line(Toggle::new("row"), 34.).style().flex_wrap, wrap);
         assert_eq!(table_label().style().flex_basis, Some(px(112.).into()));
-        let mut figures = table_figures(3);
+        let mut figures = table_figures(&[px(64.); 4]);
         assert_eq!(figures.style().size.width, Some(px(280.).into()));
         assert_eq!(figures.style().flex_wrap, wrap);
-        assert_eq!(table_figures(5).style().size.width, Some(px(400.).into()));
+        assert_eq!(
+            table_figures(&[px(60.); 6]).style().size.width,
+            Some(px(400.).into())
+        );
     }
 
     fn records() -> Vec<BreakdownRecord> {
