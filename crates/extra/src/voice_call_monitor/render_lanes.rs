@@ -58,13 +58,12 @@ impl VoiceCallMonitor {
                     .flex_wrap()
                     .items_end()
                     .min_w_0()
-                    .max_h(px(40.))
-                    .overflow_hidden()
+                    .w_full()
                     .child(
                         div()
                             .min_w_0()
                             .max_w_full()
-                            .truncate()
+                            .whitespace_normal()
                             .text_color(cx.theme().foreground)
                             .child(text),
                     )
