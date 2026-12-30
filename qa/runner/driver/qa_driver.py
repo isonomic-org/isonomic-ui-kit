@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 import traceback
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -696,11 +697,15 @@ def focus_box(nodes, focus):
 
 
 def focus_changed(before, after, box, previous=None):
-    """Require an outline around a stable interior on an otherwise quiet background."""
+    return focus_evidence(before, after, box, previous) == "outline"
+
+
+def focus_evidence(before, after, box, previous=None):
+    """A filled outline is only a candidate until focus and blur repeat."""
     if not interaction.in_frame(before, box) or not interaction.in_frame(after, box):
-        return False
+        return "outside frame"
     if before.size != after.size or min(box["w"], box["h"]) < 8:
-        return False
+        return "invalid geometry"
     # Include a guard beyond the outline. A stationary footer can have
     # scrolling content visible through or immediately around it.
     pad = 6
@@ -713,83 +718,137 @@ def focus_changed(before, after, box, previous=None):
     x, y = box["x"] - left, box["y"] - top
     r, btm = x + box["w"], y + box["h"]
     bounds = diff.getbbox()
-    if not bounds or bounds[0] < x - 4 or bounds[1] < y - 4 or bounds[2] > r + 4 or bounds[3] > btm + 4:
-        return False
-    if diff.crop((x + 3, y + 3, r - 3, btm - 3)).getbbox():
-        return False
+    if not bounds:
+        return "no change"
+    if bounds[0] < x - 4 or bounds[1] < y - 4 or bounds[2] > r + 4 or bounds[3] > btm + 4:
+        return "surroundings changed"
+    interior = (x + 3, y + 3, r - 3, btm - 3)
+    inside = diff.crop(interior)
+    filled = bool(inside.getbbox())
+    if filled:
+        # A few moving glyphs or unrelated pixels are not a surface fill.
+        colors = Counter(pixel for pixel, changed in zip(b.crop(interior).getdata(), inside.getdata())
+                         if changed)
+        fill, count = colors.most_common(1)[0]
+        if count < inside.width * inside.height * 0.5:
+            return "irregular interior change"
 
-    # Count long strokes, allowing one edge to be masked by the old ring.
-    def stroke(strip, axis):
-        band = diff.crop(strip)
-        if axis == 1:
-            band = band.transpose(Image.Transpose.TRANSPOSE)
-        for row in range(band.height):
-            line = band.crop((0, row, band.width, row + 1))
-            if line.histogram()[255] >= band.width * 0.5:
-                return True
-        return False
+    # Orient each edge outside-in. Sample beyond the four-pixel outline
+    # allowance so exposed background cannot pass as a stroke.
+    edges = (((x, y - 5, r, y + 4), None),
+             ((x, btm - 4, r, btm + 5), Image.Transpose.FLIP_TOP_BOTTOM),
+             ((x - 5, y, x + 4, btm), Image.Transpose.TRANSPOSE),
+             ((r - 4, y, r + 5, btm), Image.Transpose.ROTATE_90))
+    sides = Counter()
+    for strip, transform in edges:
+        if strip[0] < 0 or strip[1] < 0 or strip[2] > b.width or strip[3] > b.height:
+            continue  # Outside the frame, crop would invent black pixels.
 
-    return sum((stroke((x, y - 4, r, y + 3), 0),
-                stroke((x, btm - 3, r, btm + 4), 0),
-                stroke((x - 4, y, x + 3, btm), 1),
-                stroke((r - 3, y, r + 4, btm), 1))) >= 3
+        def orient(image):
+            band = image.crop(strip)
+            return band.transpose(transform) if transform is not None else band
+
+        mask = orient(diff)
+        surface = orient(b)
+        outer = surface.crop((0, 0, mask.width, 1))
+        inner = surface.crop((0, 8, mask.width, 9))
+        colors = set()
+        for row in range(1, 8):
+            line = (0, row, mask.width, row + 1)
+            changed = mask.crop(line)
+            if changed.histogram()[255] < mask.width * 0.5:
+                continue
+            pixels = surface.crop(line)
+            contrast = ImageChops.darker(ImageChops.difference(pixels, inner).convert("L"),
+                                         ImageChops.difference(pixels, outer).convert("L"))
+            counts = Counter(color if filled else None for color, delta, moved in zip(
+                pixels.getdata(), contrast.getdata(), changed.getdata())
+                if moved and (not filled or color != fill) and delta > interaction.NOTICEABLE)
+            colors.update(color for color, count in counts.items() if count >= mask.width * 0.5)
+        sides.update(colors)
+    if max(sides.values(), default=0) >= 3:
+        return "filled outline" if filled else "outline"
+    return "no distinct perimeter" if filled else "incomplete outline"
 
 
 def focus_identity(node):
     return tuple(node.get(k) for k in ("key", "element_id", "role", "label")) if node else None
 
 
-def check_revealed_focus(app, walk, candidates, ring):
-    """Replay from the wrap point only after recording both traversal directions."""
-    def step(key):
-        app.key(key, settle=False)
-        return app.settle()
+def focus_step(app, key):
+    app.key(key, settle=False)
+    return app.settle()
 
+
+def check_revealed_focus(app, walk, candidates, ring, reasons):
+    """Replay from the wrap point only after recording both traversal directions."""
+    for index in candidates:
+        reasons[index] = "replay interrupted before target"
     for i in range(max(candidates) + 1):
-        if i and not step("Tab"):
+        if i and not focus_step(app, "Tab"):
             return
         current = focused(app)
         if focus_identity(current) != walk[i]:
             return
         if i not in candidates:
             continue
-        box, original = candidates[i]
+        box, original, filled = candidates[i]
+        reasons[i] = "unstable target or replay timeout"
 
-        def stable(nodes):
-            return interaction.same_bounds(box, interaction.reacquire(nodes, box))
+        def capture(identity, on_target, active=None):
+            if active is None:
+                active = focused(app)
+            nodes = app.atspi()
+            match = focus_box(nodes, active)
+            target = interaction.reacquire(nodes, box)
+            if (not match or focus_identity(active) != identity
+                    or not interaction.same_bounds(box, target)
+                    or (on_target and any(match.get(k) != target.get(k) for k in ("role", "name", "id")))
+                    or interaction.same_bounds(match, box) != on_target
+                    or not interaction.same_bounds(match, interaction.reacquire(nodes, match))):
+                return None
+            image = app.grab()
+            if not interaction.in_frame(image, box) or not interaction.in_frame(image, match):
+                return None
+            return image, match, interaction.crop(image, box, 1, 6)
 
-        nodes = app.atspi()
-        if not stable(nodes) or not interaction.same_bounds(box, focus_box(nodes, current)):
+        forward = capture(walk[i], True, current)
+        if not forward:
             return
-        forward = app.grab()
-        if not interaction.in_frame(forward, box):
-            return
-        forward_tile = interaction.crop(forward, box, 1, 6)
-        if not step("Tab"):
-            return
-        away = focused(app)
-        nodes = app.atspi()
-        other = focus_box(nodes, away)
-        rest = app.grab()
-        if (focus_identity(away) != walk[i + 1] or not stable(nodes)
-                or not interaction.in_frame(rest, other) or interaction.same_bounds(other, box)
-                or not interaction.same_bounds(other, interaction.reacquire(nodes, other))):
-            return
-        if not step("shift+Tab"):
-            return
-        back = focused(app)
-        nodes = app.atspi()
-        if (focus_identity(back) != walk[i] or not stable(nodes)
-                or not interaction.same_bounds(box, focus_box(nodes, back))):
-            return
-        returned = app.grab()
-        if interaction.in_frame(returned, box):
-            # A ring appearing only on the reverse trip cannot certify Tab.
-            tile = interaction.crop(returned, box, 1, 6)
-            ring[i] = (original.size == forward_tile.size == tile.size
-                       and not ImageChops.difference(original, tile).getbbox()
-                       and not ImageChops.difference(forward_tile, tile).getbbox()
-                       and focus_changed(rest, returned, box, other))
+        if forward[2].size != original.size or ImageChops.difference(original, forward[2]).getbbox():
+            reasons[i] = "forward pixels changed"
+            continue
+        blur = None
+        for attempt in range(2):
+            if not focus_step(app, "Tab"):
+                return
+            away = capture(walk[i + 1], False)
+            if not away or not focus_step(app, "shift+Tab"):
+                return
+            back = capture(walk[i], True)
+            if not back:
+                return
+            if back[2].size != original.size or ImageChops.difference(original, back[2]).getbbox():
+                reasons[i] = "reverse pixels changed"
+                break
+            evidence = focus_evidence(away[0], back[0], box, away[1])
+            if evidence == "outline" and not filled and not attempt:
+                ring[i] = True
+                reasons[i] = "verified outline"
+                break
+            if evidence != "filled outline":
+                reasons[i] = "blur comparison: " + evidence
+                break
+            if attempt:
+                if (interaction.same_bounds(blur[1], away[1])
+                        and all(blur[1].get(k) == away[1].get(k) for k in ("role", "name", "id"))
+                        and blur[2].size == away[2].size
+                        and not ImageChops.difference(blur[2], away[2]).getbbox()):
+                    ring[i] = True
+                    reasons[i] = "verified filled outline"
+                else:
+                    reasons[i] = "blur pixels or bounds changed"
+            blur = away
 
 
 def keyboard_walk(app: App) -> dict:
@@ -799,16 +858,19 @@ def keyboard_walk(app: App) -> dict:
     previous, below = None, []
     seq, ring, names, labels = [], [], {}, {}
     sequence_labels, motion = [], []
-    walk, revealed = [], {}
+    walk, revealed, reasons = [], {}, []
+    problems = []
     prev = app.grab()
     prior_nodes = app.atspi()
     for i in range(stops + 2):
         if i == 0:
             # Nothing has focus in a fresh window; start where an app's initial focus would.
             app.send("tabstart")
-            app.settle()
+            settled = app.settle()
         else:
-            app.key("Tab")
+            settled = focus_step(app, "Tab")
+        if not settled:
+            problems.append(f"Tab traversal did not settle at step {i + 1}")
         f = focused(app)
         cur = app.grab()
         # Identify stops by their node key: two copies of a component reuse the same local element ids.
@@ -827,12 +889,20 @@ def keyboard_walk(app: App) -> dict:
         # compare a unique destination already at this position before Tab.
         prior = interaction.reacquire(prior_nodes, box) if box else None
         aligned = interaction.same_bounds(prior, box)
-        ring.append(aligned and focus_changed(prev, cur, box, previous))
+        evidence = focus_evidence(prev, cur, box, previous) if aligned else "missing or moved target"
+        reasons.append(evidence)
+        ring.append(evidence == "outline")
+        if evidence == "filled outline" and 0 < i <= stops:
+            reasons[i] = "filled outline awaiting stable replay"
+            if interaction.same_bounds(box, interaction.reacquire(nodes, box)):
+                revealed[i] = box, interaction.crop(cur, box, 1, 6), True
+            else:
+                reasons[i] = "ambiguous target"
         if (0 < i < stops and prior and not aligned and interaction.in_frame(cur, box)
                 and interaction.same_bounds(box, interaction.reacquire(nodes, box))
                 and prior.get("x") is not None and prior.get("y") is not None
                 and prior.get("w") == box["w"] and prior.get("h") == box["h"]):
-            revealed[i] = box, interaction.crop(cur, box, 1, 6)
+            revealed[i] = box, interaction.crop(cur, box, 1, 6), False
         # A composite can move between internal stops without a new outline.
         repeated = i and seq[i] and seq[i] == seq[i - 1]
         motion.append(repeated and aligned and interaction.in_frame(prev, box) and interaction.in_frame(cur, box)
@@ -841,13 +911,20 @@ def keyboard_walk(app: App) -> dict:
         prev, previous = cur, box
     back = None
     if len(seq) >= 2 and seq[-1] is not None:
-        app.key("shift+Tab")
+        reversed_ok = focus_step(app, "shift+Tab")
+        if not reversed_ok:
+            problems.append("Shift+Tab did not settle")
         f = focused(app)
-        back = f["key"] if f else None
+        back = f["key"] if reversed_ok and f else None
         # Only revisit a complete, unambiguous cycle with a known start.
-        if (revealed and None not in seq and len(set(seq[:stops])) == stops
+        if (not problems and revealed and None not in seq and len(set(seq[:stops])) == stops
                 and walk[-2:] == walk[:2] and focus_identity(f) == walk[0]):
-            check_revealed_focus(app, walk, revealed, ring)
+            check_revealed_focus(app, walk, revealed, ring, reasons)
+    if problems:
+        # Preserve the observed sequence for diagnostics. A later arrival
+        # cannot certify a cycle containing a transient frame.
+        ring = [False] * len(seq)
+        reasons = ["unsettled traversal"] * len(seq)
     app.key("Escape")
     reached = [x for x in dict.fromkeys(seq) if x]
     # The first stop is given focus without a key press, which does not count as
@@ -874,7 +951,6 @@ def keyboard_walk(app: App) -> dict:
         if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not motion[i] or run > 6):
             stuck = seq[i]
             break
-    problems = []
     if stops and not reached:
         problems.append(f"Tab reaches none of the {stops} tab stops")
     elif stuck:
@@ -887,6 +963,7 @@ def keyboard_walk(app: App) -> dict:
         problems.append("no visible focus change on " + ", ".join(nm(k) for k in no_ring[:4]))
     if stuck and len(seq) >= 2 and seq[-1] and back == seq[-1]:
         problems.append("Shift+Tab does not move focus back")
+    res["focus_evidence"] = reasons
     res["below_window"] = [nm(k) for k in below]
     res["reached_labels"] = [labels.get(k, "") for k in reached]
     res["sequence_labels"] = sequence_labels
