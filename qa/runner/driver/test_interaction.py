@@ -5,6 +5,7 @@
 anywhere: python3 -m unittest qa/runner/driver/test_interaction.py"""
 import json
 import sys
+from itertools import repeat
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -79,6 +80,113 @@ class Viewport(unittest.TestCase):
         self.before = self.blank.copy()
         from PIL import ImageDraw
         ImageDraw.Draw(self.before).rectangle((41, 345, 97, 372), outline="blue")
+
+    def walk_samples(self, samples, evidence="outline", stops=2, frames=None):
+        import qa_driver as driver
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": stops}}]
+        app.atspi.return_value = [self.peer, self.target]
+        app.grab.return_value = self.blank
+        app.grab.side_effect = frames
+        app.settle.return_value = True
+        if isinstance(evidence, str):
+            evidence = repeat(evidence)
+        with patch.object(driver, "focused", side_effect=samples), \
+                patch.object(driver, "focus_evidence", side_effect=evidence):
+            return driver.keyboard_walk(app)
+
+    def test_reused_key_keeps_each_stop_and_reverse_sample(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        result = self.walk_samples([invite, export, invite, export, invite])
+        self.assertEqual(result["sequence"], ["invite", "export"] * 2)
+        self.assertEqual(result["reached"], ["invite", "export"])
+        self.assertEqual(result["reached_labels"], ["Invite", "Export"])
+        self.assertEqual(result["shift_tab_back"], "invite")
+        self.assertTrue(result["wraps"])
+        self.assertEqual(result["status"], "pass")
+
+    def test_reused_key_alone_cannot_prove_wrap_or_visible_focus(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        other = dict(invite, key=8)
+        # Export shares the key and the other Invite shares the local ID.
+        # Neither outline belongs to the first Invite.
+        evidence = ["no change", "outline", "outline", "outline"]
+        result = self.walk_samples([invite, export, other, export, other], evidence=evidence)
+        self.assertEqual(result["focus_evidence"], evidence)
+        self.assertFalse(result["wraps"])
+        self.assertEqual(result["no_visible_change"], ["invite"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_stationary_stop_still_reports_a_trap(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        result = self.walk_samples([invite] * 5, evidence="no change")
+        self.assertFalse(result["wraps"])
+        self.assertIn("Tab stops moving at invite", result["note"])
+        self.assertIn("Shift+Tab does not move focus back", result["note"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_repeating_first_target_before_leaving_is_not_a_wrap(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        result = self.walk_samples([invite, invite, export, export, invite])
+        self.assertFalse(result["wraps"])
+
+    def test_stationary_reverse_warns_after_successful_forward_cycle(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        result = self.walk_samples([invite, export, invite, export, export])
+        self.assertTrue(result["wraps"])
+        self.assertEqual(result["shift_tab_back"], "export")
+        self.assertIn("Shift+Tab does not move focus back", result["note"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_focus_movement_ignores_adjacent_pixel(self):
+        import qa_driver as driver
+        adjacent = self.before.copy()
+        adjacent.putpixel((self.peer["x"] + self.peer["w"], self.peer["y"]), (0, 0, 0))
+        self.assertFalse(driver.focus_pixels_moved(self.before, adjacent, self.peer))
+
+    def test_composite_reverse_requires_visible_movement(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        samples = [invite, invite, export, invite, invite, invite]
+        forward = [self.blank, self.blank, self.before, self.blank, self.blank, self.before]
+        for reverse, expected in ((self.blank, "pass"), (self.before, "warn")):
+            with self.subTest(expected=expected):
+                result = self.walk_samples(samples, stops=3, frames=forward + [reverse])
+                self.assertTrue(result["wraps"])
+                self.assertEqual(result["shift_tab_back"], "invite")
+                self.assertNotIn("Tab stops moving at", result["note"])
+                self.assertEqual(result["status"], expected)
+                self.assertEqual("Shift+Tab does not move focus back" in result["note"], expected == "warn")
+
+    def test_forward_trap_does_not_mask_reverse_movement(self):
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        samples = [export, export, invite, invite, invite]
+        frames = [self.blank, self.blank, self.blank, self.blank, self.before, self.blank]
+        result = self.walk_samples(samples, frames=frames)
+        self.assertEqual(result["shift_tab_back"], "invite")
+        self.assertEqual(result["status"], "warn")
+        self.assertEqual(result["note"], "Tab stops moving at export (possible focus trap)")
+
+    def test_single_stop_can_wrap_and_reverse_to_itself(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        result = self.walk_samples([invite] * 4, stops=1)
+        self.assertTrue(result["wraps"])
+        self.assertEqual(result["shift_tab_back"], "invite")
+        self.assertEqual(result["status"], "pass")
+
+    def test_incomplete_stop_cannot_borrow_a_known_identity(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        missing = {"key": 7, "label": "Export"}
+        result = self.walk_samples([invite, missing, invite, missing])
+        self.assertFalse(result["wraps"])
+        self.assertEqual(result["sequence"], ["invite", None] * 2)
+        self.assertEqual(result["reached_labels"], ["Invite"])
+        self.assertEqual(result["status"], "warn")
 
     def test_old_ring_disappearing_is_not_focus_on_export(self):
         import qa_driver as driver

@@ -775,6 +775,14 @@ def focus_identity(node):
     return tuple(node.get(k) for k in ("key", "element_id", "role", "label")) if node else None
 
 
+def focus_stop(node):
+    # Copies can share a local element ID, and a rebuilt tree can reuse a key.
+    # Labels can change while focus stays on the same control.
+    if not node or node.get("key") in (None, "") or not node.get("element_id"):
+        return None
+    return node["key"], node["element_id"]
+
+
 def focus_step(app, key):
     app.key(key, settle=False)
     return app.settle()
@@ -851,12 +859,20 @@ def check_revealed_focus(app, walk, candidates, ring, reasons):
             blur = away
 
 
+def focus_pixels_moved(before, after, box):
+    """Compare only the visible pixels of a stationary target."""
+    return (interaction.in_frame(before, box) and interaction.in_frame(after, box)
+            and interaction.screen_changed(
+                interaction.crop(before, box, 1, pad=0),
+                interaction.crop(after, box, 1, pad=0)))
+
+
 def keyboard_walk(app: App) -> dict:
     """C6: walk the story with Tab and Shift+Tab from a fresh start."""
     tree = app.tree()
     stops = (tree[0].get("frame", {}) if tree else {}).get("tab_stop_count", 0) or 0
     previous, below = None, []
-    seq, ring, names, labels = [], [], {}, {}
+    seq, ring, labels = [], [], {}
     sequence_labels, motion = [], []
     walk, revealed, reasons = [], {}, []
     problems = []
@@ -873,18 +889,17 @@ def keyboard_walk(app: App) -> dict:
             problems.append(f"Tab traversal did not settle at step {i + 1}")
         f = focused(app)
         cur = app.grab()
-        # Identify stops by their node key: two copies of a component reuse the same local element ids.
         walk.append(focus_identity(f))
-        seq.append(f["key"] if f else None)
+        stop = focus_stop(f)
+        seq.append(stop)
         sequence_labels.append((f.get("label") or "") if f else "")
-        if f:
-            names[f["key"]] = f["element_id"]
-            labels[f["key"]] = f.get("label") or ""
+        if stop:
+            labels.setdefault(stop, sequence_labels[-1])
         nodes = app.atspi()
         box = focus_box(nodes, f) if f else None
-        if box and cur is not None and box.get("y") is not None and box.get("h") is not None:
+        if stop and box and cur is not None and box.get("y") is not None and box.get("h") is not None:
             if box["y"] >= cur.height or box["y"] + box["h"] <= 0:
-                below.append(f["key"])
+                below.append(stop)
         # A scroll can replace blank pixels with the ordinary button. Only
         # compare a unique destination already at this position before Tab.
         prior = interaction.reacquire(prior_nodes, box) if box else None
@@ -905,17 +920,28 @@ def keyboard_walk(app: App) -> dict:
             revealed[i] = box, interaction.crop(cur, box, 1, 6), False
         # A composite can move between internal stops without a new outline.
         repeated = i and seq[i] and seq[i] == seq[i - 1]
-        motion.append(repeated and aligned and interaction.in_frame(prev, box) and interaction.in_frame(cur, box)
-                      and interaction.screen_changed(interaction.crop(prev, box, 1), interaction.crop(cur, box, 1)))
+        motion.append(repeated and aligned and focus_pixels_moved(prev, cur, box))
         prior_nodes = nodes
         prev, previous = cur, box
     back = None
+    reverse_motion = False
     if len(seq) >= 2 and seq[-1] is not None:
         reversed_ok = focus_step(app, "shift+Tab")
         if not reversed_ok:
             problems.append("Shift+Tab did not settle")
         f = focused(app)
-        back = f["key"] if reversed_ok and f else None
+        back = focus_stop(f) if reversed_ok else None
+        # A repeated composite needs its own evidence of reverse movement.
+        if stops > 1 and back == seq[-1] == seq[-2]:
+            reverse_frame = app.grab()
+            reverse_nodes = app.atspi()
+            reverse_box = focus_box(reverse_nodes, f)
+            reverse_motion = (
+                interaction.same_bounds(previous, reverse_box)
+                and interaction.same_bounds(previous, interaction.reacquire(prior_nodes, reverse_box))
+                and interaction.same_bounds(reverse_box, interaction.reacquire(reverse_nodes, reverse_box))
+                and focus_pixels_moved(prev, reverse_frame, reverse_box)
+            )
         # Only revisit a complete, unambiguous cycle with a known start.
         if (not problems and revealed and None not in seq and len(set(seq[:stops])) == stops
                 and walk[-2:] == walk[:2] and focus_identity(f) == walk[0]):
@@ -936,8 +962,12 @@ def keyboard_walk(app: App) -> dict:
     shown = {seq[i] for i in range(1, len(seq)) if seq[i] and ring[i]}
     no_ring = list(dict.fromkeys(seq[i] for i in arrivals if not ring[i] and seq[i] not in shown))
     below = list(dict.fromkeys(below))
-    wraps = len(seq) > 1 and seq[0] is not None and seq[0] in seq[1:]
-    nm = lambda k: names.get(k, k) if k else None
+    # Only a single-stop story can wrap without leaving the first target.
+    wraps = stops > 0 and seq[0] is not None and any(
+        current == seq[0] and previous_stop is not None and (stops == 1 or previous_stop != current)
+        for previous_stop, current in zip(seq, seq[1:])
+    )
+    nm = lambda stop: stop[1] if stop else None
     res = {"tab_stops": stops, "sequence": [nm(k) for k in seq], "reached": [nm(k) for k in reached],
            "no_visible_change": [nm(k) for k in no_ring], "shift_tab_back": nm(back), "wraps": wraps}
     # One control can hold several Tab stops (the parts of a date, the cells of
@@ -961,7 +991,7 @@ def keyboard_walk(app: App) -> dict:
         problems.append(f"{silent} Tab stop(s) are not in the accessibility tree")
     if no_ring:
         problems.append("no visible focus change on " + ", ".join(nm(k) for k in no_ring[:4]))
-    if stuck and len(seq) >= 2 and seq[-1] and back == seq[-1]:
+    if stops > 1 and seq[-1] and back == seq[-1] and not reverse_motion:
         problems.append("Shift+Tab does not move focus back")
     res["focus_evidence"] = reasons
     res["below_window"] = [nm(k) for k in below]
