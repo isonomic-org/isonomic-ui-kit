@@ -121,12 +121,19 @@ def crop(img, p: dict, scale: float, pad: int = 2):
     return img.crop((x0, y0, x1, y1)) if x1 > x0 and y1 > y0 else None
 
 
-def moved(a, b) -> float:
+def moved(a, b, *, luminance_only=False) -> float:
     """Share of pixels that differ noticeably between two crops of the same box."""
     from PIL import ImageChops
     if a is None or b is None or a.size != b.size:
         return 0.0
-    d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > NOTICEABLE else 0)
+    delta = ImageChops.difference(a, b)
+    if luminance_only:
+        strength = delta.convert("L")
+    else:
+        # A tint can change noticeably in one channel but average below the cutoff.
+        red, green, blue = delta.convert("RGB").split()
+        strength = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    d = strength.point(lambda v: 255 if v > NOTICEABLE else 0)
     return d.histogram()[255] / max(1, a.width * a.height)
 
 
@@ -427,7 +434,9 @@ def verified_action(app, part, scale, baseline, hovered):
     rx, ry = int(part["w"] / 4), int(part["h"] / 4)
     for dx, dy in ((rx, 0), (0, ry)):
         line = {"x": cx - dx, "y": cy - dy, "w": 2 * dx + 1, "h": 2 * dy + 1}
-        if moved(crop(baseline, line, scale, 0), crop(hovered, line, scale, 0)) <= CHANGED_FRAC:
+        before = crop(baseline, line, scale, 0)
+        after = crop(hovered, line, scale, 0)
+        if moved(before, after, luminance_only=True) <= CHANGED_FRAC:
             return False
     return True
 
