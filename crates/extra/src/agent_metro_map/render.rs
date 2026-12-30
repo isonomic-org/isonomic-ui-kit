@@ -299,24 +299,18 @@ impl RenderOnce for AgentMetroMap {
         };
 
         let keyboard_stop = focused.filter(|_| keyboard);
-        ui.read(cx)
-            .viewport
-            .reveal(keyboard_stop.map(|ix| {
-                let x = geometry.stations[ix].0;
-                let label = geometry.labels[ix];
-                (
-                    ix,
-                    (x - HUB_R - 4.).min(label.left),
-                    (x + HUB_R + 4.).max(label.left + label.width),
-                )
-            }));
+        ui.read(cx).viewport.reveal(keyboard_stop.map(|ix| {
+            let x = geometry.stations[ix].0;
+            let label = geometry.labels[ix];
+            (
+                ix,
+                (x - HUB_R - 4.).min(label.left),
+                (x + HUB_R + 4.).max(label.left + label.width),
+            )
+        }));
 
         let station_radius = |ix: usize| {
-            if through[ix].len() > 1 {
-                HUB_R
-            } else {
-                STOP_R
-            }
+            if through[ix].len() > 1 { HUB_R } else { STOP_R }
         };
         let station = |ix: usize| -> AnyElement {
             let s = &stations[ix];

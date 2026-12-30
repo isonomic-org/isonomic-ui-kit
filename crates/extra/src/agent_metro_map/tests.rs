@@ -118,5 +118,8 @@ fn station_label_fits_the_body_font_in_one_line() {
     let style = label.style();
     assert_eq!(style.size.height, Some(px(LABEL_H).into()));
     assert_eq!(style.text.line_height, Some(px(LABEL_H).into()));
-    assert_eq!(style.text.font_size, div().text_body().style().text.font_size);
+    assert_eq!(
+        style.text.font_size,
+        div().text_body().style().text.font_size
+    );
 }
