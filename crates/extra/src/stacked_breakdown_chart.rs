@@ -334,7 +334,14 @@ fn amount_words(value: f64) -> String {
 
 /// An axis label in a few characters: "800", "2.5k", "40k", "1.2M".
 fn axis_words(value: f64) -> String {
-    let (scaled, suffix) = if value >= 1e6 {
+    if value >= 1e15 {
+        return format!("{value:.1e}");
+    }
+    let (scaled, suffix) = if value >= 1e12 {
+        (value / 1e12, "T")
+    } else if value >= 1e9 {
+        (value / 1e9, "B")
+    } else if value >= 1e6 {
         (value / 1e6, "M")
     } else if value >= 1e3 {
         (value / 1e3, "k")
@@ -921,6 +928,7 @@ impl RenderOnce for StackedBreakdownChart {
                     }))
                 })
         });
+        let axis_width = if top >= 1e15 { px(52.) } else { px(36.) };
         let plot = h_flex()
             .gap_2()
             .child(
@@ -944,7 +952,7 @@ impl RenderOnce for StackedBreakdownChart {
                 v_flex()
                     .flex_none()
                     .flex_col_reverse()
-                    .w(px(36.))
+                    .w(axis_width)
                     .h(px(PLOT_HEIGHT))
                     .justify_between()
                     .text_caption()
@@ -953,11 +961,12 @@ impl RenderOnce for StackedBreakdownChart {
                         div()
                             .line_height(relative(1.))
                             .whitespace_nowrap()
+                            .truncate()
                             .child(axis_words(top * f64::from(step) / 4.))
                     })),
             );
         let names = h_flex()
-            .pr(px(44.))
+            .pr(axis_width + px(8.))
             .children(slice.values.iter().enumerate().map(|(ix, (name, _))| {
                 div()
                     .flex_1()
@@ -1201,10 +1210,13 @@ impl RenderOnce for StackedBreakdownChart {
                     .p_4()
                     .child(
                         h_flex()
-                            .gap_3()
+                            .flex_wrap()
+                            .gap_x_3()
+                            .gap_y_1()
                             .child(
                                 div()
                                     .flex_1()
+                                    .flex_basis(px(112.))
                                     .min_w_0()
                                     .truncate()
                                     .text_title()
@@ -1213,10 +1225,23 @@ impl RenderOnce for StackedBreakdownChart {
                             .child(
                                 h_flex()
                                     .flex_none()
+                                    .max_w_full()
                                     .gap_1()
                                     .items_baseline()
-                                    .child(div().text_title().child(amount_words(grand)))
-                                    .child(div().text_color(quiet).child(measure.unit.clone())),
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_title()
+                                            .child(amount_words(grand)),
+                                    )
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_color(quiet)
+                                            .child(measure.unit.clone()),
+                                    ),
                             ),
                     )
                     .child(pickers)
@@ -1321,6 +1346,9 @@ mod tests {
         assert_eq!(axis_words(2500.), "2.5k");
         assert_eq!(axis_words(40_000.), "40k");
         assert_eq!(axis_words(1_200_000.), "1.2M");
+        assert_eq!(axis_words(2_500_000_000.), "2.5B");
+        assert_eq!(axis_words(2_500_000_000_000.), "2.5T");
+        assert_eq!(axis_words(2.5e17), "2.5e17");
     }
 
     #[test]
