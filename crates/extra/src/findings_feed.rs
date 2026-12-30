@@ -409,7 +409,7 @@ impl RenderOnce for FindingsFeed {
                         if worker.finished() {
                             success
                         } else {
-                            accent.opacity(0.7)
+                            accent.opacity(0.45)
                         },
                     ))
             };
@@ -446,7 +446,7 @@ impl RenderOnce for FindingsFeed {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full_style(cx)
+                        .rounded(isonomic_ui::component::look::corner::sm(cx))
                         .border_1()
                         .border_color(line)
                         .child(

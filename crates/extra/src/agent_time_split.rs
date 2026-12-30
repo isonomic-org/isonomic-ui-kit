@@ -274,7 +274,6 @@ fn duration_cell() -> isonomic_ui::Div {
 
 impl RenderOnce for AgentTimeSplit {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let corner_hair = corner::hair(cx);
         let corner_xs = corner::xs(cx);
         let corner_md = corner::md(cx);
         let corner_full = corner::full(cx);
@@ -359,7 +358,7 @@ impl RenderOnce for AgentTimeSplit {
         let live = self.live;
         let strip = div()
             .id(part("strip".into()))
-            .h(px(22.))
+            .h(px(20.))
             .w_full()
             .with_animation(
                 part("grow".into()),
@@ -368,7 +367,7 @@ impl RenderOnce for AgentTimeSplit {
                     let reach = wave * (tick_count as f32 + 8.);
                     // A long strip draws its ticks closer, so it never runs
                     // past a narrow card.
-                    let gap = if tick_count > 80 { 1. } else { 3. };
+                    let gap = if tick_count > 80 { 1. } else { 2. };
                     this.child(h_flex().size_full().items_end().gap(px(gap)).children(
                         (0..tick_count).map(|tick| {
                             let grown = ((reach - tick as f32) / 8.).clamp(0., 1.);
@@ -383,8 +382,8 @@ impl RenderOnce for AgentTimeSplit {
                             let bar = div()
                                 .flex_1()
                                 .min_w_0()
-                                .h(px(22. * grown))
-                                .rounded(corner_hair)
+                                .h(px(20. * grown))
+                                .rounded(corner_xs)
                                 .bg(fill);
                             if shimmer {
                                 bar.with_animation(
