@@ -243,6 +243,19 @@ struct ListState {
     hovered: Option<usize>,
 }
 
+fn attempt_row() -> isonomic_ui::Div {
+    h_flex().flex_wrap().gap_3()
+}
+
+// Wrap the bar and result together below the description on narrow cards.
+fn description_group() -> isonomic_ui::Div {
+    h_flex().flex_1().flex_basis(px(300.)).min_w_0().gap_3()
+}
+
+fn result_group() -> isonomic_ui::Div {
+    h_flex().flex_1().flex_basis(px(220.)).min_w_0().gap_3()
+}
+
 impl RenderOnce for AttemptComparisonList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
@@ -311,30 +324,7 @@ impl RenderOnce for AttemptComparisonList {
             }
             let id = attempt.id.clone();
 
-            h_flex()
-                .id(("attempt", ix))
-                .gap_3()
-                .px_3()
-                .py_3()
-                .rounded(radius)
-                .bg(fill)
-                .shadow(resting_shadow(cx))
-                .border_1()
-                .border_color(if is_used { ink.opacity(0.22) } else { clear })
-                .on_hover({
-                    let state = state.clone();
-                    move |hovered, _, cx| {
-                        state.update(cx, |state, cx| {
-                            if *hovered {
-                                state.hovered = Some(ix);
-                                cx.notify();
-                            } else if state.hovered == Some(ix) {
-                                state.hovered = None;
-                                cx.notify();
-                            }
-                        })
-                    }
-                })
+            let description = description_group()
                 .child(
                     div()
                         .opacity(fade)
@@ -356,37 +346,36 @@ impl RenderOnce for AttemptComparisonList {
                 )
                 .child(
                     v_flex()
-                        .opacity(fade)
                         .flex_1()
                         .min_w_0()
                         .gap_1()
                         .child(
                             h_flex()
+                                .flex_wrap()
                                 .gap_1p5()
-                                .child(div().flex_none().font_medium().child(attempt.name.clone()))
+                                .child(div().min_w_0().font_medium().child(attempt.name.clone()))
                                 .children(attempt.approach.clone().map(|approach| {
                                     div()
                                         .min_w_0()
-                                        .truncate()
                                         .text_color(quiet)
                                         .child(format!("\u{b7} {approach}"))
                                 })),
                         )
                         .child(
                             div()
-                                .truncate()
                                 .text_caption()
                                 .text_color(under_color)
                                 .child(under.unwrap_or_default()),
                         ),
-                )
+                );
+            let result = result_group()
                 .child(
                     div()
                         .opacity(fade)
                         .flex_1()
-                        .min_w(px(80.))
+                        .min_w_0()
                         .max_w(px(240.))
-                        .h(px(6.))
+                        .h_2()
                         .rounded(corner::xs(cx))
                         .bg(chip)
                         .child(
@@ -399,9 +388,8 @@ impl RenderOnce for AttemptComparisonList {
                 )
                 .child(
                     v_flex()
-                        .opacity(fade)
                         .flex_none()
-                        .w(px(112.))
+                        .min_w(px(112.))
                         .items_end()
                         .gap_0p5()
                         .child(
@@ -475,40 +463,76 @@ impl RenderOnce for AttemptComparisonList {
                                     }
                                 }),
                         ),
-                )
+                );
+            attempt_row()
+                .id(("attempt", ix))
+                .px_3()
+                .py_2()
+                .rounded(radius)
+                .bg(fill)
+                .shadow(resting_shadow(cx))
+                .border_1()
+                .border_color(if is_used { ink.opacity(0.22) } else { clear })
+                .on_hover({
+                    let state = state.clone();
+                    move |hovered, _, cx| {
+                        state.update(cx, |state, cx| {
+                            if *hovered {
+                                state.hovered = Some(ix);
+                                cx.notify();
+                            } else if state.hovered == Some(ix) {
+                                state.hovered = None;
+                                cx.notify();
+                            }
+                        })
+                    }
+                })
+                .child(description)
+                .child(result)
         });
         let rows: Vec<_> = rows.collect();
 
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .max_w(px(640.))
+            .max_w(px(720.))
             .gap_2()
             .text_body_large()
             .line_height(relative(1.45))
             .text_color(ink)
             .child(
                 h_flex()
+                    .flex_wrap()
                     .gap_2()
                     .px_1()
-                    .child(Icon::new(IconName::Menu).small().text_color(quiet))
-                    .child(div().flex_none().font_medium().child(title))
-                    .children(
-                        self.task
-                            .map(|task| div().min_w_0().truncate().text_color(quiet).child(task)),
-                    )
-                    .child(div().flex_1())
                     .child(
-                        div()
-                            .flex_none()
-                            .text_color(quiet)
-                            .child(format!("{finished} of {count} done")),
+                        h_flex()
+                            .flex_auto()
+                            .min_w_0()
+                            .gap_2()
+                            .child(Icon::new(IconName::Menu).small().text_color(quiet))
+                            .child(div().flex_none().font_medium().child(title))
+                            .children(
+                                self.task
+                                    .map(|task| div().min_w_0().text_color(quiet).child(task)),
+                            ),
                     )
                     .child(
-                        div()
+                        h_flex()
+                            .gap_2()
                             .flex_none()
-                            .font_medium()
-                            .child((self.format_cost)(spent)),
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(quiet)
+                                    .child(format!("{finished} of {count} done")),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_medium()
+                                    .child((self.format_cost)(spent)),
+                            ),
                     ),
             )
             .child(v_flex().gap_2().children(rows))
@@ -524,6 +548,20 @@ mod tests {
         Attempt::new("a", "A")
             .state(AttemptState::Done)
             .score(score)
+    }
+
+    #[test]
+    fn results_wrap_as_a_unit_before_the_description_collapses() {
+        assert_eq!(
+            attempt_row().style().flex_wrap,
+            Some(isonomic_ui::FlexWrap::Wrap)
+        );
+        let mut description = description_group();
+        let mut result = result_group();
+        assert_eq!(description.style().flex_basis, Some(px(300.).into()));
+        assert_eq!(result.style().flex_basis, Some(px(220.).into()));
+        assert_eq!(description.style().flex_grow, Some(1.));
+        assert_eq!(result.style().flex_grow, Some(1.));
     }
 
     #[test]

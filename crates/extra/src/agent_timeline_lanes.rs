@@ -11,7 +11,7 @@
 //! diamond just under the bar of the lane that took it. A line marks now. Selecting a block or a
 //! decision names it in the timeline's description.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::PressTintExt as _;
@@ -21,10 +21,10 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
-    relative,
+    App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _,
+    px, relative,
 };
 
 use crate::common::{
@@ -229,6 +229,19 @@ impl Styled for AgentTimelineLanes {
     }
 }
 
+// Keep the axis, bars and handoffs on the same scale even in a narrow card.
+const TIMELINE_WIDTH: f32 = 900.;
+
+fn reveal_delta(left: Pixels, right: Pixels, width: Pixels) -> Pixels {
+    if left < px(0.) || right - left > width {
+        -left
+    } else if right > width {
+        width - right
+    } else {
+        px(0.)
+    }
+}
+
 const LANE: f32 = 50.;
 const NAME: f32 = 200.;
 /// A decision's mark, under its bar.
@@ -352,7 +365,12 @@ fn dashed(line: &[(f32, f32)], color: Hsla, window: &mut Window) {
 }
 
 impl RenderOnce for AgentTimelineLanes {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
+        let scroll = window
+            .use_keyed_state(part("scroll".into()), cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -372,7 +390,7 @@ impl RenderOnce for AgentTimelineLanes {
         let lane_ix = |id: &SharedString| self.lanes.iter().position(|(l, _)| l == id);
         let tick_every = if span <= 300. {
             60
-        } else if span <= 1200. {
+        } else if span <= 1800. {
             300
         } else {
             600
@@ -416,11 +434,26 @@ impl RenderOnce for AgentTimelineLanes {
             .iter()
             .enumerate()
             .map(|(lane_no, (lane_id, name))| {
+                // The track lays out tasks first, then decisions. Reveal only on
+                // focus entry so users can still pan away from a focused task.
+                let mut reveal = None;
+                let mut focus = |key: String, index: usize, cx: &mut App| {
+                    let state = window.use_keyed_state(part(key), cx, |_, cx| {
+                        (cx.focus_handle().tab_stop(true), Cell::new(false))
+                    });
+                    let (handle, previous) = state.read(cx);
+                    let focused = handle.is_focused(window);
+                    if !previous.replace(focused) && focused {
+                        reveal = Some(index);
+                    }
+                    handle.clone()
+                };
                 let blocks: Vec<_> = self
                     .tasks
                     .iter()
                     .filter(|t| &t.lane == lane_id)
-                    .map(|task| {
+                    .enumerate()
+                    .map(|(index, task)| {
                         let to = task.end.unwrap_or(self.now);
                         let color = task.tone.color(cx);
                         let is_selected = self.selected.as_ref() == Some(&task.id);
@@ -478,6 +511,7 @@ impl RenderOnce for AgentTimelineLanes {
                             })
                             .cursor_pointer()
                             .press_tint_on(bar, cx)
+                            .track_focus(&focus(format!("task-focus-{}", task.id), index, cx))
                             .key_stop(cx)
                             .role(Role::Button)
                             .aria_label(format!(
@@ -537,7 +571,8 @@ impl RenderOnce for AgentTimelineLanes {
                     .decisions
                     .iter()
                     .filter(|d| &d.lane == lane_id)
-                    .map(|decision| {
+                    .enumerate()
+                    .map(|(index, decision)| {
                         let is_selected = self.selected.as_ref() == Some(&decision.id);
                         let select = self.on_select.clone();
                         let id = decision.id.clone();
@@ -557,6 +592,11 @@ impl RenderOnce for AgentTimelineLanes {
                             .cursor_pointer()
                             .rounded(corner::xs(cx))
                             .press_tint(cx)
+                            .track_focus(&focus(
+                                format!("decision-focus-{}", decision.id),
+                                blocks.len() + index,
+                                cx,
+                            ))
                             .key_stop(cx)
                             .role(Role::Button)
                             .aria_label(format!(
@@ -656,6 +696,29 @@ impl RenderOnce for AgentTimelineLanes {
                             .mr_4()
                             .border_b_1()
                             .border_color(line)
+                            .when_some(reveal, |this, index| {
+                                let scroll = scroll.clone();
+                                this.on_children_prepainted(move |bounds, window, _| {
+                                    let Some(target) = bounds.get(index) else {
+                                        return;
+                                    };
+                                    let target = target.dilate(px(3.));
+                                    let view = scroll.bounds();
+                                    let delta = reveal_delta(
+                                        target.left() - view.left(),
+                                        target.right() - view.left(),
+                                        view.size.width,
+                                    );
+                                    let mut offset = scroll.offset();
+                                    let x =
+                                        (offset.x + delta).clamp(-scroll.max_offset().x, px(0.));
+                                    if x != offset.x {
+                                        offset.x = x;
+                                        scroll.set_offset(offset);
+                                        window.request_animation_frame();
+                                    }
+                                })
+                            })
                             .children(blocks)
                             .children(diamonds),
                     )
@@ -706,7 +769,7 @@ impl RenderOnce for AgentTimelineLanes {
 
         let now_share = share(self.now);
         let lanes_count = self.lanes.len();
-        v_flex()
+        let card = v_flex()
             .id(self.id.clone())
             // What is picked, or the counts, is read out rather than written
             // in a footer, which the original has none of.
@@ -714,7 +777,8 @@ impl RenderOnce for AgentTimelineLanes {
             .aria_label(self.title.clone())
             .aria_description(detail)
             .w_full()
-            .max_w(px(900.))
+            .min_w_0()
+            .max_w(px(TIMELINE_WIDTH))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
@@ -722,13 +786,18 @@ impl RenderOnce for AgentTimelineLanes {
             .shadow(resting_shadow(cx))
             .child(
                 h_flex()
-                    .gap_3()
+                    .flex_wrap()
+                    .gap_x_3()
+                    .gap_y_1()
+                    .py_2()
                     .px_4()
-                    .h(px(44.))
+                    .min_h(px(44.))
                     .border_b_1()
                     .border_color(line)
                     .child(
                         h_flex()
+                            .min_w_0()
+                            .max_w_full()
                             .gap_2()
                             .child(
                                 Icon::new(CatalogIcon::AiGenerate)
@@ -737,6 +806,8 @@ impl RenderOnce for AgentTimelineLanes {
                             )
                             .child(
                                 div()
+                                    .min_w_0()
+                                    .truncate()
                                     .text_body_large()
                                     .font_medium()
                                     .child(self.title.clone()),
@@ -753,9 +824,10 @@ impl RenderOnce for AgentTimelineLanes {
                         };
                         this.child(count_line(words, warn, warn))
                     })
-                    .child(div().flex_1())
                     .child(
                         div()
+                            .ml_auto()
+                            .flex_none()
                             .px_2()
                             .py_0p5()
                             .rounded(corner::md(cx))
@@ -763,7 +835,10 @@ impl RenderOnce for AgentTimelineLanes {
                             .text_caption()
                             .child(format!("Last {}", span_words(end - start))),
                     ),
-            )
+            );
+        let timeline = v_flex()
+            .w(px(TIMELINE_WIDTH))
+            .flex_none()
             .child(
                 h_flex()
                     .h(px(28.))
@@ -881,14 +956,45 @@ impl RenderOnce for AgentTimelineLanes {
                                     .bg(live.opacity(0.6)),
                             ),
                     ),
-            )
-            .refine_style(&self.style)
+            );
+        card.child(
+            div()
+                .id(part("viewport".into()))
+                .w_full()
+                .min_w_0()
+                .overflow_x_scroll()
+                .track_scroll(&scroll)
+                .child(timeline),
+        )
+        .refine_style(&self.style)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focus_reveals_the_approval_and_returns_to_the_first_task() {
+        let width = px(360.);
+        let end = px(TIMELINE_WIDTH - 16.);
+        let approval = end - px((TIMELINE_WIDTH - NAME - 16.) * 640. / 1800.);
+        // The icon, caption and approval badge share the same bar.
+        assert!(end - approval >= px(230.));
+        let shift = reveal_delta(approval, end, width);
+        assert_eq!(end + shift, width);
+        assert!(approval + shift >= px(0.));
+        assert_eq!(reveal_delta(approval + shift, end + shift, width), px(0.));
+        let first = px(NAME) + shift;
+        assert_eq!(reveal_delta(first, first + px(182.), width), -first);
+    }
+
+    #[test]
+    fn focus_leaves_wide_lanes_still_and_aligns_oversized_tasks_at_the_start() {
+        assert_eq!(reveal_delta(px(NAME), px(884.), px(TIMELINE_WIDTH)), px(0.));
+        assert_eq!(reveal_delta(px(80.), px(560.), px(360.)), px(-80.));
+        assert_eq!(reveal_delta(px(410.), px(424.), px(360.)), px(-64.));
+    }
 
     #[test]
     fn handoffs_are_told_from_each_lane_in_time_order() {
