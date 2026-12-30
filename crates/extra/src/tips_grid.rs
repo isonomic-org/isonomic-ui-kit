@@ -240,7 +240,6 @@ impl RenderOnce for TipsGrid {
                     .into_any_element()
             } else {
                 let state = state.clone();
-                let on_action = tip.on_action;
                 let focus_state = window.use_keyed_state(part("focus"), cx, |_, cx| {
                     (cx.focus_handle(), Cell::new(false))
                 });
@@ -255,6 +254,7 @@ impl RenderOnce for TipsGrid {
                         }
                     });
                 }
+                let on_action = tip.on_action;
                 Button::new(part("action"))
                     .track_focus(focus)
                     .map(|this| {
