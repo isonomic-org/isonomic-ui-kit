@@ -25,19 +25,28 @@ pub struct AgentRouterStory {
     _loop: isonomic_ui::Task<()>,
 }
 
-fn agents(cx: &App) -> Vec<RouterAgent> {
+// Platform snapshots can omit element IDs. Keep the two settled desks distinguishable.
+fn desk_names(id: &str, sampling: bool) -> (&'static str, [&'static str; 3]) {
+    if sampling && id == "desk-narrow" {
+        ("Help desk", ["Accounts", "Support", "Quotes"])
+    } else {
+        ("Ticket desk", ["Billing", "IT questions", "Sales"])
+    }
+}
+
+fn agents(cx: &App, [billing, tech, sales]: [&'static str; 3]) -> Vec<RouterAgent> {
     let theme = cx.theme();
     vec![
-        RouterAgent::new("billing", "Billing")
+        RouterAgent::new("billing", billing)
             .model("Ledger 2")
             .load(0.4)
             .color(theme.chart_5),
-        RouterAgent::new("tech", "IT questions")
+        RouterAgent::new("tech", tech)
             .model("Fixer 4")
             .activity("Checking the DNS records")
             .load(0.7)
             .color(theme.info),
-        RouterAgent::new("sales", "Sales")
+        RouterAgent::new("sales", sales)
             .model("Pitch 1")
             .load(0.1)
             .color(theme.success),
@@ -113,10 +122,11 @@ impl AgentRouterStory {
             let steps = script();
             let initial = if sampling { steps.len() - 1 } else { 0 };
             let build = |id: &str, window: &mut Window, cx: &mut Context<AgentRouter>| {
-                let agents = agents(cx);
+                let (title, names) = desk_names(id, sampling);
+                let agents = agents(cx, names);
                 AgentRouter::new(
                     id.to_string(),
-                    "Ticket desk",
+                    title,
                     RouterAgent::new("router", "Router").model("Sorter mini"),
                     window,
                     cx,
@@ -215,6 +225,29 @@ impl Render for AgentRouterStory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settled_desks_distinguish_each_queue_and_request() {
+        use isonomic_ui_extra::agent_router::spoken_request;
+        use std::collections::HashSet;
+
+        let wide = desk_names("desk", true);
+        let narrow = desk_names("desk-narrow", true);
+        assert_eq!(desk_names("desk", false), wide);
+        assert_eq!(desk_names("desk-narrow", false), wide);
+        assert_ne!(wide.0, narrow.0);
+
+        let requests = script().pop().unwrap();
+        let mut labels = HashSet::new();
+        for (_, names) in [wide, narrow] {
+            for (id, name) in ["q1", "q2", "q3"].into_iter().zip(names) {
+                let request = requests.iter().find(|r| r.id().as_ref() == id).unwrap();
+                assert!(labels.insert(format!("{name}, 1 in queue")));
+                assert!(labels.insert(spoken_request(request, Some(name))));
+            }
+        }
+        assert_eq!(labels.len(), 12);
+    }
 
     #[test]
     fn narrow_router_fills_available_space_up_to_360_pixels() {
