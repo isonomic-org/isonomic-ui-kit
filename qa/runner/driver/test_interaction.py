@@ -415,6 +415,35 @@ class Viewport(unittest.TestCase):
                     self.assertEqual(result["focus_evidence"][1] == "outline", case == "ring")
                     self.assertEqual("Export" in result["no_visible_change"], case != "ring")
 
+    def test_departing_ring_over_a_resting_shadow(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        tokens = node("button", "Tokens", 346, 100, 63, 28)
+        cost = node("button", "Cost", 411, 100, 47, 28)
+        before = self.blank.copy()
+        ImageDraw.Draw(before).rectangle((343, 97, 411, 130), outline="blue", width=3)
+        resting = self.blank.copy()
+        # Exact equality would leave only 8 of 63 bottom samples, below half.
+        # The two-pixel gap puts x=405 and 406 in the incoming guard.
+        for x in range(352, 407):
+            resting.putpixel((x, 130), (254, 253, 255))
+        focused = resting.copy()
+        ImageDraw.Draw(focused).rectangle((408, 97, 460, 130), outline="blue", width=3)
+
+        def evidence(after):
+            return driver.focus_evidence(before, after, cost, tokens, stationary=True)
+
+        self.assertEqual(evidence(focused), "outline")
+        self.assertEqual(evidence(resting), "incomplete outline")
+        for case, point, color in (
+                ("one channel exceeds tolerance", (405, 130), (254, 253, 252)),
+                ("outer sample moved", (405, 131), (254, 255, 255)),
+                ("unrelated guard change", (406, 132), (0, 0, 0))):
+            with self.subTest(case=case):
+                after = focused.copy()
+                after.putpixel(point, color)
+                self.assertEqual(evidence(after), "surroundings changed")
+
     def test_departing_ring_is_reacquired_on_replay(self):
         import qa_driver as driver
         from PIL import ImageDraw
