@@ -1540,7 +1540,13 @@ fn picker_toggles_only_on_plain_enter_in_search_and_on_the_picker(cx: &mut TestA
         })
         .unwrap();
         cx.run_until_parked();
-        for key in ["shift-enter", "cmd-enter", "ctrl-enter", "alt-enter", "enter"] {
+        for key in [
+            "shift-enter",
+            "cmd-enter",
+            "ctrl-enter",
+            "alt-enter",
+            "enter",
+        ] {
             cx.update_window(handle.into(), |_, window, cx| window.press(key, cx))
                 .unwrap();
             cx.run_until_parked();
