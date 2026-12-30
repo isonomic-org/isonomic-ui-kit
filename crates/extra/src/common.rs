@@ -894,8 +894,16 @@ pub fn answered_note(answer: impl Into<SharedString>, cx: &App) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tone, round_corners, stretch, tray_radius};
+    use super::{Tone, reveal_offset, round_corners, stretch, tray_radius};
     use isonomic_ui::px;
+
+    #[test]
+    fn reveals_both_edges_without_moving_visible_nodes() {
+        assert_eq!(reveal_offset(0., 300., 520., 680.), -380.);
+        assert_eq!(reveal_offset(-380., 300., 400., 560.), -380.);
+        assert_eq!(reveal_offset(-380., 300., 0., 160.), 0.);
+        assert_eq!(reveal_offset(0., 900., 520., 680.), 0.);
+    }
 
     #[test]
     fn a_tray_rounds_parallel_to_the_card_inside() {
@@ -990,4 +998,53 @@ fn set_press<E>(state: Entity<bool>, held: bool) -> impl Fn(&E, &mut Window, &mu
             }
         })
     }
+}
+
+/// Horizontal panning shared by diagrams with keyboard navigation.
+#[derive(Default)]
+pub(crate) struct DiagramViewport {
+    pub scroll: isonomic_ui::ScrollHandle,
+    last: std::cell::Cell<Option<(usize, f32, f32, f32)>>,
+}
+
+impl DiagramViewport {
+    pub fn width(&self) -> f32 {
+        self.scroll.bounds().size.width.to_f64() as f32
+    }
+
+    /// Recompute geometry after layout, including when animations are disabled.
+    pub fn measure(&self) -> impl IntoElement + use<> {
+        let scroll = self.scroll.clone();
+        let width = self.width();
+        isonomic_ui::canvas(
+            move |_, window, _| {
+                if scroll.bounds().size.width != px(width) {
+                    window.request_animation_frame();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    pub fn reveal(&self, target: Option<(usize, f32, f32)>) {
+        let width = self.width();
+        let next = target.map(|(index, left, right)| (index, left, right, width));
+        // Leave manual panning alone between focus or geometry changes.
+        if self.last.replace(next) == next {
+            return;
+        }
+        if let Some((_, left, right)) = target
+            && width > 0.
+        {
+            let mut offset = self.scroll.offset();
+            offset.x = px(reveal_offset(offset.x.to_f64() as f32, width, left, right));
+            self.scroll.set_offset(offset);
+        }
+    }
+}
+
+fn reveal_offset(offset: f32, width: f32, left: f32, right: f32) -> f32 {
+    offset.min(width - right).max(-left).min(0.)
 }

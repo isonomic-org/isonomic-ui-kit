@@ -4,8 +4,7 @@ impl AgentOrgChart {
     pub(super) fn render_details(
         &self,
         ix: usize,
-        (x, y): (f32, f32),
-        width: f32,
+        (left, y): (f32, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -17,7 +16,6 @@ impl AgentOrgChart {
             .transition(over(180, settle()))
             .sample(window, cx)
             .progress;
-        let left = (x + CARD_W / 2. - POP_W / 2.).clamp(0., (width - POP_W).max(0.));
         let asks: Vec<OrgEscalation> = self
             .escalations
             .iter()
@@ -171,6 +169,7 @@ impl AgentOrgChart {
             .left(px(left))
             .top(px(y + CARD_H + 8. - 4. * (1. - shown)))
             .w(px(POP_W))
+            .max_w_full()
             .p(px(12.))
             .rounded(corner::xl(cx))
             .bg(theme.popover)

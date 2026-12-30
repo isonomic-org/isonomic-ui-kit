@@ -129,6 +129,7 @@ impl AgentOrgChart {
             escalations: Vec::new(),
             title: "Org chart".into(),
             list: false,
+            viewport: Default::default(),
             cursor,
             open: None,
             hovered: None,

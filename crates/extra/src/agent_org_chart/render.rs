@@ -117,10 +117,22 @@ impl Render for AgentOrgChart {
         for ix in placed {
             cards.push(self.render_card(ix, lay.at[ix], &lit, window, cx));
         }
+        let width = self.viewport.width();
+        self.viewport.reveal(
+            (focused && window.last_input_was_keyboard())
+                .then(|| lay.at.get(self.cursor))
+                .flatten()
+                .map(|&(x, _)| (self.cursor, x, x + CARD_W)),
+        );
         let details = self
             .open
             .filter(|ix| *ix < self.nodes.len() && lay.placed[*ix])
-            .map(|ix| self.render_details(ix, lay.at[ix], lay.width, window, cx));
+            .map(|ix| {
+                let (x, y) = lay.at[ix];
+                let offset = self.viewport.scroll.offset().x.to_f64() as f32;
+                let left = details_left(x, lay.width, width, offset, self.list);
+                self.render_details(ix, (left, y), window, cx)
+            });
 
         let waiting = self.escalations.len();
         let entity = cx.entity().downgrade();
@@ -135,6 +147,7 @@ impl Render for AgentOrgChart {
 
         v_flex()
             .id("agent-org-chart")
+            .min_w_0()
             .w_full()
             .text_body()
             .text_color(theme.foreground)
@@ -192,8 +205,8 @@ impl Render for AgentOrgChart {
                     .role(Role::Tree)
                     .aria_label(self.title.clone())
                     .w_full()
-                    .flex()
-                    .when(!self.list, |this| this.justify_center())
+                    .relative()
+                    .min_w_0()
                     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                         _ = entity.update(cx, |this, cx| {
                             if this.open.take().is_some() {
@@ -212,15 +225,26 @@ impl Render for AgentOrgChart {
                             .into_any_element()
                     } else {
                         div()
-                            .relative()
-                            .flex_none()
-                            .w(px(lay.width))
-                            .h(px(lay.height))
-                            .child(lines)
-                            .children(cards)
-                            .children(details)
+                            .id("org-diagram")
+                            .w_full()
+                            .overflow_x_scroll()
+                            .track_scroll(&self.viewport.scroll)
+                            .flex()
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_none()
+                                    .when(!self.list, |this| this.mx_auto())
+                                    .w(px(lay.width))
+                                    .h(px(lay.height))
+                                    .child(self.viewport.measure())
+                                    .child(lines)
+                                    .children(cards),
+                            )
                             .into_any_element()
-                    }),
+                    })
+                    // The popover can extend below the last row.
+                    .children(details),
             )
             .children(announce.map(|text| {
                 div()

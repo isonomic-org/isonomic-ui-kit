@@ -5,7 +5,7 @@
 //! line, every step a station, lines meet at interchanges where work is handed
 //! over, and a train rides each line to show where its agent is now.
 
-use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
+use std::{collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::ThemeStyled as _;
@@ -249,6 +249,11 @@ fn side_dir(side: LabelSide) -> (f32, f32) {
     }
 }
 
+fn minimum_width(stations: &[MetroStation]) -> f32 {
+    let cols = stations.iter().map(|s| s.col).max().unwrap_or(0);
+    MARGIN_X * 2. + cols as f32 * COL_MIN
+}
+
 /// Lay the map out on its grid at this width.
 pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geometry {
     let cols = stations.iter().map(|s| s.col).max().unwrap_or(0);
@@ -451,6 +456,7 @@ enum Target {
 
 #[derive(Default)]
 struct Ui {
+    viewport: crate::common::DiagramViewport,
     hovered: Option<Target>,
     focused: Option<usize>,
     open: Option<Target>,

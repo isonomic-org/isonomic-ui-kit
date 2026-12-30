@@ -91,3 +91,15 @@ fn cards_read_what_they_show() {
     );
     assert_eq!(spoken(&nodes, 3, &[esc]), "Refunds, agent, waiting");
 }
+
+#[test]
+fn details_follow_the_panned_card_and_stay_inside_the_view() {
+    let chart = layout(&team(), false).width;
+    assert_eq!(details_left(0., chart, 360., 0., false), 0.);
+    assert_eq!(
+        details_left(chart - CARD_W, chart, 360., 360. - chart, false),
+        360. - POP_W
+    );
+    assert_eq!(details_left(0., chart, chart + 200., 0., false), 100.);
+    assert_eq!(details_left(0., chart, chart + 200., 0., true), 0.);
+}

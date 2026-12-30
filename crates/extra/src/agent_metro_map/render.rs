@@ -23,13 +23,6 @@ impl RenderOnce for AgentMetroMap {
             })
             .collect();
         let keyboard = window.last_input_was_keyboard();
-        let area = window
-            .use_keyed_state(part("area".into()), cx, |_, _| {
-                Rc::new(Cell::new(Bounds::<Pixels>::default()))
-            })
-            .read(cx)
-            .clone();
-
         // A train that moved on glides to its new stop.
         for route in &routes {
             let id = self.lines[route.source].id.clone();
@@ -52,12 +45,12 @@ impl RenderOnce for AgentMetroMap {
             }
         }
 
-        let width = area.get().size.width.to_f64() as f32;
-        let geometry = Rc::new(lay_out(
-            &stations,
-            &routes,
-            if width > 0. { width } else { 900. },
-        ));
+        let viewport = &ui.read(cx).viewport;
+        let minimum = minimum_width(&stations);
+        let width = viewport.width().max(minimum);
+        let geometry = Rc::new(lay_out(&stations, &routes, width));
+        let measure = viewport.measure();
+        let scroll = viewport.scroll.clone();
 
         let valid = |t: Target| match t {
             Target::Station(ix) => ix < count,
@@ -296,9 +289,17 @@ impl RenderOnce for AgentMetroMap {
             }
         };
 
-        let measure = canvas(move |bounds, _, _| area.set(bounds), |_, _, _, _| {})
-            .absolute()
-            .inset_0();
+        ui.read(cx)
+            .viewport
+            .reveal(focused.filter(|_| keyboard).map(|ix| {
+                let x = geometry.stations[ix].0;
+                let label = geometry.labels[ix];
+                (
+                    ix,
+                    (x - HUB_R - 4.).min(label.left),
+                    (x + HUB_R + 4.).max(label.left + label.width),
+                )
+            }));
 
         let station = |ix: usize| -> AnyElement {
             let s = &stations[ix];
@@ -583,10 +584,20 @@ impl RenderOnce for AgentMetroMap {
                     }
                     cx.stop_propagation();
                 })
-                .child(measure)
-                .child(lines_layer)
-                .child(stations_layer)
-                .children(trains)
+                .min_w_0()
+                .overflow_x_scroll()
+                .track_scroll(&scroll)
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .min_w(px(minimum))
+                        .h_full()
+                        .child(measure)
+                        .child(lines_layer)
+                        .child(stations_layer)
+                        .children(trains),
+                )
         };
 
         let legend = h_flex()
@@ -780,6 +791,7 @@ impl RenderOnce for AgentMetroMap {
             .relative()
             .child(status)
             .w_full()
+            .min_w_0()
             .border_1()
             .border_color(look::ink::hairline(cx))
             .p_5()

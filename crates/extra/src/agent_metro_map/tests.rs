@@ -80,3 +80,14 @@ fn keys_walk_to_the_nearest_station() {
         "A, B and C"
     );
 }
+
+#[test]
+fn narrow_map_keeps_both_end_stations_inside_the_scrollable_grid() {
+    let (stations, lines) = map();
+    let (stations, routes) = clean(&stations, &lines);
+    let width = minimum_width(&stations);
+    assert_eq!(width, 2. * MARGIN_X + 3. * COL_MIN);
+    let grid = lay_out(&stations, &routes, width);
+    assert_eq!(grid.stations[0].0, MARGIN_X);
+    assert_eq!(grid.stations[4].0, width - MARGIN_X);
+}

@@ -426,6 +426,7 @@ pub struct AgentOrgChart {
     escalations: Vec<OrgEscalation>,
     title: SharedString,
     list: bool,
+    viewport: crate::common::DiagramViewport,
     cursor: usize,
     open: Option<usize>,
     hovered: Option<usize>,
@@ -555,6 +556,17 @@ fn port(origin: Point<Pixels>, (x, y): (f32, f32), fill: Hsla, ring: Hsla, windo
     if let Ok(path) = edge.build() {
         window.paint_path(path, ring);
     }
+}
+
+fn details_left(x: f32, chart: f32, view: f32, offset: f32, list: bool) -> f32 {
+    let inset = if list {
+        0.
+    } else {
+        (view - chart).max(0.) / 2.
+    };
+    let pan = offset.clamp((view - chart).min(0.), 0.);
+    let local = (x + (CARD_W - POP_W) / 2.).clamp(0., (chart - POP_W).max(0.));
+    (inset + pan + local).clamp(0., (view - POP_W).max(0.))
 }
 
 mod events;
