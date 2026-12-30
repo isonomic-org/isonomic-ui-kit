@@ -46,6 +46,10 @@ impl Story for ToggleButtonSetStory {
     }
 }
 
+fn panel() -> isonomic_ui::Div {
+    v_flex().w_full().max_w(px(440.))
+}
+
 impl Render for ToggleButtonSetStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -56,8 +60,7 @@ impl Render for ToggleButtonSetStory {
         let columns = cx.entity();
         let format = cx.entity();
         let group = cx.entity();
-        v_flex()
-            .w(px(440.))
+        panel()
             .p_5()
             .gap_4()
             .rounded(px(12.))
@@ -132,5 +135,20 @@ impl Render for ToggleButtonSetStory {
                         }),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_fills_narrow_hosts_and_stops_at_440_pixels() {
+        let mut panel = panel();
+        assert_eq!(
+            panel.style().size.width,
+            Some(isonomic_ui::relative(1.).into())
+        );
+        assert_eq!(panel.style().max_size.width, Some(px(440.).into()));
     }
 }
