@@ -121,12 +121,19 @@ def crop(img, p: dict, scale: float, pad: int = 2):
     return img.crop((x0, y0, x1, y1)) if x1 > x0 and y1 > y0 else None
 
 
-def moved(a, b) -> float:
+def moved(a, b, *, luminance_only=False) -> float:
     """Share of pixels that differ noticeably between two crops of the same box."""
     from PIL import ImageChops
     if a is None or b is None or a.size != b.size:
         return 0.0
-    d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > NOTICEABLE else 0)
+    delta = ImageChops.difference(a, b)
+    if luminance_only:
+        strength = delta.convert("L")
+    else:
+        # A tint can change noticeably in one channel but average below the cutoff.
+        red, green, blue = delta.convert("RGB").split()
+        strength = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    d = strength.point(lambda v: 255 if v > NOTICEABLE else 0)
     return d.histogram()[255] / max(1, a.width * a.height)
 
 
@@ -159,12 +166,18 @@ def same_bounds(a, b):
 
 
 def reacquire(nodes, part):
+    return resolve_part(nodes, part)[0]
+
+
+def resolve_part(nodes, part):
     matches = [n for n in nodes if n and same_role(n.get("role"), part["role"])
                and n.get("name") == part.get("name") and disabled(n) == disabled(part)
                and (not part.get("id") or n.get("id") == part["id"])]
-    if len(matches) != 1:
-        return None
-    return {**matches[0], "kind": kind_of(part["role"]), "disabled": disabled(part)}
+    if not matches:
+        return None, "missing bounds"
+    if len(matches) > 1:
+        return None, "ambiguous bounds"
+    return {**matches[0], "kind": kind_of(part["role"]), "disabled": disabled(part)}, None
 
 
 def reveal(app, part, parts, img, scale, park):
@@ -401,35 +414,42 @@ def run(open_app, focused, kb: dict, out: Path, width: int, height: int) -> dict
             holder["app"].close()
 
 
-def unreachable(part):
-    note = f"{part.get('name') or part['role']!r} unreachable: could not verify target at center"
+def unreachable(part, reason):
+    note = f"{part.get('name') or part['role']!r} unreachable: could not verify target at center ({reason})"
     facets = ("disabled",) if part["disabled"] else ("hover", "pressed", "cursor")
     return {"name": part.get("name") or "", "role": part["role"], "kind": part["kind"],
-            "disabled": part["disabled"], "unreachable": True, "strip": None,
+            "disabled": part["disabled"], "unreachable": True, "reason": reason, "strip": None,
             "facets": {f: {"status": "warn", "note": note} for f in facets}}
 
 
-def verified_action(app, part, scale, baseline, hovered):
+def action_rejection(app, part, scale, baseline, hovered) -> str | None:
     # Accessibility bounds can extend beyond a nested clip. Require both a
     # matching hit and a local response around the actual rounded input point.
     x, y = centre(part, scale)
     hit = getattr(app, "hit_target", None)
     node = hit(x, y) if callable(hit) else None
     if not isinstance(node, dict) or not same_bounds(part, reacquire([node], part)):
-        return False
-    if not same_bounds(part, reacquire(app.atspi(), part)):
-        return False
+        return "hit mismatch"
+    fresh, reason = resolve_part(app.atspi(), part)
+    if reason:
+        return reason
+    if not same_bounds(part, fresh):
+        return "stale bounds"
     if part["disabled"]:
-        return True
+        return None
     cx, cy = round(x * scale), round(y * scale)
     # Text may cover the exact pixel. Check the central row and column,
     # keeping both samples inside the control.
     rx, ry = int(part["w"] / 4), int(part["h"] / 4)
-    for dx, dy in ((rx, 0), (0, ry)):
+    for dx, dy, axis in ((rx, 0, "horizontal"), (0, ry, "vertical")):
         line = {"x": cx - dx, "y": cy - dy, "w": 2 * dx + 1, "h": 2 * dy + 1}
-        if moved(crop(baseline, line, scale, 0), crop(hovered, line, scale, 0)) <= CHANGED_FRAC:
-            return False
-    return True
+        before = crop(baseline, line, scale, 0)
+        after = crop(hovered, line, scale, 0)
+        if before is None or after is None or before.size != after.size:
+            return "missing tile"
+        if moved(before, after, luminance_only=True) <= CHANGED_FRAC:
+            return f"missing {axis} response"
+    return None
 
 
 def _run(holder, open_app, focused, kb, out, width, height):
@@ -451,10 +471,13 @@ def _run(holder, open_app, focused, kb, out, width, height):
     scrolled = False
     for i, original in enumerate(parts):
         nodes = app.atspi() if scrolled else None
-        p = reacquire(nodes, original) if scrolled else original
+        p, reason = resolve_part(nodes, original) if scrolled else (original, None)
         baseline = app.grab()
         for attempt in range(2):
+            if not p:
+                break
             if not in_frame(baseline, p):
+                reason = "missing tile"
                 p = None
                 break
             if p["kind"] != "action" or painted(baseline, p):
@@ -463,9 +486,14 @@ def _run(holder, open_app, focused, kb, out, width, height):
                 cur = app.cursor_at(x, y)
                 hovered = app.grab()
                 hover = crop(hovered, p, scale)
-                if p["kind"] != "action" or verified_action(app, p, scale, baseline, hovered):
+                if p["kind"] != "action":
+                    break
+                reason = action_rejection(app, p, scale, baseline, hovered)
+                if reason is None:
                     break
                 app.hover_at(*park)
+            else:
+                reason = "unpainted tile"
             if attempt:
                 p = None
                 break
@@ -473,7 +501,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
             p, baseline, attempted = reveal(app, p, peers, baseline, scale, park)
             scrolled |= attempted
         if not p:
-            rows.append(unreachable(original))
+            rows.append(unreachable(original, reason))
             continue
         app.send(f"down {x} {y}")
         app.settle()
@@ -503,7 +531,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
     keys = []
     if stops and not exited:
         keys = keyboard(app, focused, stops, kb.get("sequence_labels", ()), reopen=reopen)
-    rows.extend(unreachable(p) for p in clipped)
+    rows.extend(unreachable(p, "outside frame") for p in clipped)
     res = summarise(rows, keys, kb or {}, parts)
     res["restarts"] = restarts
     if exited or not app.alive():
