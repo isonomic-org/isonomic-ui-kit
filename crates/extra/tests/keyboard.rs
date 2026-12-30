@@ -816,6 +816,58 @@ fn the_voice_transcript_exposes_only_the_visible_exchange_once(cx: &mut TestAppC
     .unwrap();
 }
 
+fn assert_voice_reply_announces(
+    cx: &mut TestAppContext,
+    reply: isonomic_ui_extra::voice_call_monitor::VoiceTurn,
+    label: &str,
+) {
+    use isonomic_ui_extra::voice_call_monitor::{VoiceCallMonitor, VoiceStatus, VoiceTurn};
+
+    let window = open_view(cx, move |cx| {
+        let view = cx.new(|cx| {
+            VoiceCallMonitor::new("voice", "Ava", cx)
+                .person("Jonah")
+                .status(VoiceStatus::Listening)
+                .turns(vec![reply, VoiceTurn::person("next", "I see.").spoken(1)])
+        });
+        cx.new(|_| VoiceHarness { view })
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        assert_eq!(window.find_by_label(label).role(), Some(Role::Status));
+        assert_eq!(
+            window.find_by_label("Jonah: I see.").role(),
+            Some(Role::Label)
+        );
+    })
+    .unwrap();
+}
+
+#[isonomic_ui::test]
+fn interrupted_voice_reply_announces_with_a_partial_word_count(cx: &mut TestAppContext) {
+    use isonomic_ui_extra::voice_call_monitor::VoiceTurn;
+
+    assert_voice_reply_announces(
+        cx,
+        VoiceTurn::agent("a", "Your order number starts with four and then")
+            .spoken(7)
+            .interrupted(true),
+        "Ava: Your order number starts with four and then (Interrupted)",
+    );
+}
+
+#[isonomic_ui::test]
+fn fully_spoken_voice_reply_announces_with_a_word_count(cx: &mut TestAppContext) {
+    use isonomic_ui_extra::voice_call_monitor::VoiceTurn;
+
+    assert_voice_reply_announces(
+        cx,
+        VoiceTurn::agent("a", "No fee for this fare.").spoken(usize::MAX),
+        "Ava: No fee for this fare.",
+    );
+}
+
 #[isonomic_ui::test]
 fn completed_voice_pauses_toggle_while_the_live_timer_stays_passive(cx: &mut TestAppContext) {
     use isonomic_ui_extra::voice_call_monitor::{
