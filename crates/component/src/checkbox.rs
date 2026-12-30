@@ -20,6 +20,7 @@ use isonomic_ui_base::{CheckboxIndicator, CheckboxState, LogicalStyledExt as _, 
 pub struct Checkbox {
     id: ElementId,
     base: isonomic_ui_base::Checkbox,
+    active_style: Option<gpui::StyleRefinement>,
     style: StyleRefinement,
     // `Text` is legacy presentation state. During render it is composed into
     // the Base Checkbox child seam together with application children.
@@ -45,6 +46,7 @@ impl Checkbox {
         Self {
             id: id.clone(),
             base: isonomic_ui_base::Checkbox::new(id),
+            active_style: None,
             style: StyleRefinement::default(),
             label: None,
             accessibility_label: None,
@@ -146,7 +148,7 @@ impl InteractiveElement for Checkbox {
         self.base.interactivity()
     }
 }
-impl StatefulInteractiveElement for Checkbox {}
+crate::press_tint::control_active!(Checkbox);
 
 impl Styled for Checkbox {
     fn style(&mut self) -> &mut gpui::StyleRefinement {
@@ -378,6 +380,12 @@ impl RenderOnce for Checkbox {
             })
             .tab_stop(self.tab_stop)
             .tab_index(self.tab_index)
+            .when(!self.disabled, |this| {
+                this.active(|style| {
+                    self.active_style
+                        .unwrap_or_else(|| style.bg(crate::look::ink::wash_strong(cx)))
+                })
+            })
             .track_focus(&focus_handle)
             .when_some(accessibility_label, |this, label| {
                 this.accessibility_label(label)
