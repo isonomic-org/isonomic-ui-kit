@@ -37,6 +37,19 @@ LABELS = {
 }
 
 
+# Independent expectations for the release example before approval. Finished
+# lines still paint trains at Review but only running trains are announced.
+STATION_NAMES = {
+    "Brief": "Brief, Lead line, done",
+    "Share out": "Share out, interchange, Lead, Coder and Writer lines, done",
+    "Make patch": "Make patch, Coder line, done",
+    "Tests": "Tests, Coder line, done",
+    "Sum it up": "Sum it up, Writer line, done",
+    "Review": "Review, interchange, Lead, Coder and Writer lines, done",
+    "Ship": "Ship, Lead line, waiting for approval, a train is here",
+}
+
+
 def metro_view(boxes):
     view, = [n for n in boxes if n["role"] == "panel" and n["name"] == "Launch 3.1 metro map"]
     return view
@@ -69,8 +82,12 @@ def reference(app, result):
         app.set_width(360)
 
 
+def crop_label(image, box):
+    return image.crop((box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"]))
+
+
 def ink(image, box):
-    crop = image.crop((box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"]))
+    crop = crop_label(image, box)
     # Sample the padded interior, away from rounded corners and route lines.
     bg = Image.new("RGB", crop.size, crop.getpixel((2, 8)))
     mask = ImageChops.difference(crop, bg).convert("L").point(lambda v: 255 if v > 24 else 0)
@@ -104,15 +121,31 @@ def measure_metro(ref, shot, step):
     sample = dict(label, x=label["x"] + original["x"] - target["x"],
                   y=label["y"] + original["y"] - target["y"])
     step.update(label=label, ring=ring, reference_label=sample)
-    if not contains(panel, sample) or not all(
-            contains(region, box) for region in (window, view) for box in (label, ring)):
-        raise ValueError("Label or focus ring outside visible area")
+    for key, box in (("label", label), ("ring", ring)):
+        fits = all(contains(region, box) for region in (window, view))
+        step[key + "_viewport"] = "pass" if fits else "clipped"
 
-    expected, step["reference_ink"] = ink(full, sample)
-    actual, step["label_ink"] = ink(image, label)
-    if ImageChops.difference(expected, actual).getbbox():
-        raise ValueError("Label differs from the unobstructed grid")
+    # Measure paint independently of label errors. Never sample offscreen
+    # pixels or mistake a clipped ring for an overlay inside the viewport.
+    if step["ring_viewport"] == "pass":
+        measure_ring(image, cx, cy, radius, step)
 
+    # Both images use the same truncating text layout. Keep both crops for
+    # inspection: equal masks only establish scrolling fidelity.
+    if step["label_viewport"] == "pass":
+        if not contains(panel, sample):
+            raise ValueError("Reference label outside full grid")
+        for source, box, suffix in ((full, sample, "reference"), (image, label, "landing")):
+            path = shot.with_name(f"{shot.stem}-label-{suffix}.png")
+            crop_label(source, box).save(path)
+            step[suffix + "_label_crop"] = str(path.relative_to(shot.parent.parent))
+        expected, step["reference_ink"] = ink(full, sample)
+        actual, step["label_ink"] = ink(image, label)
+        matches = ImageChops.difference(expected, actual).getbbox() is None
+        step["label_scroll_fidelity"] = "pass" if matches else "fail"
+
+
+def measure_ring(image, cx, cy, radius, step):
     # Require blue paint around the marker, including diagonals. A route
     # crossing the marker alone cannot cover all sixteen angular sectors.
     sectors = [0] * 16
@@ -124,8 +157,7 @@ def measure_metro(ref, shot, step):
                     angle = math.atan2(y + 0.5, x + 0.5)
                     sectors[math.floor(angle * 16 / math.tau)] += 1
     step["blue_pixels_by_sector"] = sectors
-    if min(sectors) < 2:
-        raise ValueError("Incomplete focus ring")
+    step["ring_paint"] = "pass" if min(sectors) >= 2 else "incomplete_or_occluded"
 
 
 def landings(metro):
@@ -172,6 +204,10 @@ def run(app, result):
         tree, boxes = app.tree(), app.atspi()
         evidence = {"app": tree, "atspi": boxes}
         step = {"keys": keys, "expected": name, "evidence": stem + ".json", "status": "fail"}
+        if metro:
+            step.update(expected_accessible_name=STATION_NAMES[name], accessible_name="fail",
+                        ring_viewport="unverified", label_viewport="unverified",
+                        ring_paint="unverified", label_scroll_fidelity="unverified")
         steps.append(step)
         try:
             frame = tree[0]["frame"]["viewport_size"]
@@ -182,7 +218,9 @@ def run(app, result):
             focus = [n for n in tree if n["focused"]]
             step.update(window=window, viewport=view, target=target, focus=focus)
             if metro:
-                active = len(focus) == 1 and focus[0]["label"] == target["name"]
+                active = (len(focus) == 1
+                          and focus[0]["label"] == target["name"] == STATION_NAMES[name])
+                step["accessible_name"] = "pass" if active else "fail"
                 if departure is not None:
                     step["departure"] = departure
                     active = active and len(departure) == 1 and departure[0].startswith("Guide line,")
@@ -198,13 +236,16 @@ def run(app, result):
                             if n["role"] == "TreeItem" and n["aria"].get("expanded")]
                 step["expanded"] = expanded
                 active = focus == [first] and expanded == [target["name"]]
-            if (shot and active and window["w"] == 360 and contains(window, target)
-                    and contains(view, target)):
+            if shot and active and window["w"] == 360:
                 if metro:
                     if ref is None:
                         raise ValueError("No verified full grid reference")
                     measure_metro(ref, shot, step)
-                step["status"] = "pass"
+                    if any(step[key] != "pass" for key in (
+                            "ring_viewport", "label_viewport", "ring_paint", "label_scroll_fidelity")):
+                        continue
+                if contains(window, target) and contains(view, target):
+                    step["status"] = "pass"
         except (KeyError, IndexError, OSError, StopIteration, TypeError, ValueError) as error:
             step["error"] = f"Missing or ambiguous landing: {type(error).__name__} {error}"
         finally:
@@ -215,4 +256,5 @@ def run(app, result):
     failed = [step["evidence"] for step in steps if step["status"] == "fail"]
     return {"status": "fail" if failed else "pass",
             "note": "Failed landings: " + ", ".join(failed) if failed else
-                    f"All {len(steps)} keyboard landings visible at 360 px"}
+                    f"All {len(steps)} keyboard landings visible at 360 px"
+                    + (" (label comparison checks scrolling fidelity only)" if metro else "")}
