@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -82,13 +82,50 @@ class Viewport(unittest.TestCase):
         shifted = [dict(n, y=n["y"] - 110) for n in original]
         ordinary = self.blank.copy()
         ordinary.paste("black", (41, 373, 103, 401))
-        app.atspi.side_effect = [original, original, shifted, original, shifted]
-        app.grab.side_effect = [self.blank, self.before, ordinary, self.before, ordinary]
+        app.atspi.side_effect = [original, original, shifted, original, shifted, shifted, shifted, shifted]
+        app.grab.side_effect = [self.blank, self.before, ordinary, self.before, ordinary, ordinary, ordinary]
         invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
-        with patch.object(driver, "focused", side_effect=[invite, export, invite, export, invite]):
+        walk = [invite, export, invite, export, invite]
+        with patch.object(driver, "focused", side_effect=walk + [invite, export, invite, export]):
             result = driver.keyboard_walk(app)
         self.assertIn("Export", result["no_visible_change"])
         self.assertEqual(result["status"], "warn")
+
+    def test_revealed_focus_requires_a_stable_round_trip_after_the_walk(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        original = [self.peer, self.target]
+        shifted = [self.peer, dict(self.target, y=390)]
+        ring = self.blank.copy()
+        ImageDraw.Draw(ring).rectangle((41, 390, 102, 417), outline="blue")
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        for case in ("visible", "different key", "duplicate", "moved", "timeout",
+                     "forward timeout", "forward ring lost", "reverse only", "no return"):
+            with self.subTest(case=case):
+                app = Mock()
+                app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+                app.settle.side_effect = [True, case != "forward timeout", True, case != "timeout"]
+                away = shifted + [shifted[1]] if case == "duplicate" else shifted
+                back = [shifted[0], dict(shifted[1], y=391)] if case == "moved" else shifted
+                app.atspi.side_effect = [original, original, shifted, original, shifted, shifted, away, back]
+                shown = self.blank if case == "reverse only" else ring
+                # Select by key press so skipping a capture cannot shift later frames.
+                forward = self.blank if case == "forward ring lost" else shown
+                frames = [self.before, shown, self.before, shown, self.blank, forward,
+                          self.blank, self.blank if case == "no return" else ring]
+                app.grab.side_effect = lambda: frames[app.key.call_count] if app.send.called else self.blank
+                returned = dict(export, key="other") if case == "different key" else export
+                walk = [invite, export, invite, export, invite]
+                with patch.object(driver, "focused", side_effect=walk + [invite, export, invite, returned]):
+                    result = driver.keyboard_walk(app)
+                self.assertEqual(result["sequence"], ["Invite", "Export"] * 2)
+                self.assertEqual(result["shift_tab_back"], "Invite")
+                self.assertEqual(result["status"], "pass" if case == "visible" else "warn")
+                self.assertEqual(result["no_visible_change"], [] if case == "visible" else ["Export"])
+                if case == "visible":
+                    self.assertEqual(app.key.call_args_list, [call("Tab")] * 3 + [
+                        call("shift+Tab"), call("Tab", settle=False), call("Tab", settle=False),
+                        call("shift+Tab", settle=False), call("Escape")])
 
     def test_adjacent_ring_and_ambiguous_bounds(self):
         import qa_driver as driver
@@ -247,12 +284,33 @@ class Viewport(unittest.TestCase):
         after.putpixel((50, 365), (0, 0, 0))
         app.atspi.return_value = [fresh]
         app.grab.return_value = after
-        found, _, attempted = I.reveal(app, self.parts[1], self.parts, self.before, 2)
+        found, rest, attempted = I.reveal(app, self.parts[1], self.parts, self.before, 2, (476, 296))
         self.assertTrue(attempted)
-        app.send.assert_called_once_with("scroll 35 180 0 -69")
+        self.assertEqual(app.method_calls, [call.send("scroll 35 180 0 -69"), call.send("move 476 296"),
+                                            call.settle(), call.atspi(), call.grab()])
+        self.assertIs(rest, after)
         self.assertEqual(I.centre(found, 2), (36, 184))
         app.atspi.return_value = [fresh, fresh]
-        self.assertIsNone(I.reveal(app, self.parts[1], self.parts, self.before, 2)[0])
+        self.assertIsNone(I.reveal(app, self.parts[1], self.parts, self.before, 2, (476, 296))[0])
+        app.reset_mock()
+        app.settle.return_value = False
+        self.assertEqual(I.reveal(app, self.parts[1], self.parts, self.before, 2, (476, 296)),
+                         (None, None, True))
+        app.atspi.assert_not_called()
+        app.grab.assert_not_called()
+
+    def test_revealed_hover_needs_both_center_lines(self):
+        app = Mock()
+        fresh = dict(self.target, y=355)
+        app.atspi.return_value = [fresh]
+        app.hit_target.return_value = fresh
+        part = I.reacquire([fresh], self.parts[1])
+        for bounds, verified in [((41, 367, 103, 368), False), ((71, 355, 72, 383), False),
+                                 ((41, 355, 103, 383), True)]:
+            with self.subTest(bounds=bounds):
+                hover = self.blank.copy()
+                hover.paste("black", bounds)
+                self.assertEqual(I.verified_action(app, part, 2, self.blank, hover), verified)
 
     def test_window_clipping_is_reported_without_pressing(self):
         app = Mock(scale=1)

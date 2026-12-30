@@ -727,6 +727,63 @@ def focus_changed(before, after, box, previous=None):
                 stroke((r - 3, y, r + 4, btm), 1))) >= 3
 
 
+def focus_identity(node):
+    return tuple(node.get(k) for k in ("key", "element_id", "role", "label")) if node else None
+
+
+def check_revealed_focus(app, walk, candidates, ring):
+    """Replay from the wrap point only after recording both traversal directions."""
+    def step(key):
+        app.key(key, settle=False)
+        return app.settle()
+
+    for i in range(max(candidates) + 1):
+        if i and not step("Tab"):
+            return
+        current = focused(app)
+        if focus_identity(current) != walk[i]:
+            return
+        if i not in candidates:
+            continue
+        box, original = candidates[i]
+
+        def stable(nodes):
+            return interaction.same_bounds(box, interaction.reacquire(nodes, box))
+
+        nodes = app.atspi()
+        if not stable(nodes) or not interaction.same_bounds(box, focus_box(nodes, current)):
+            return
+        forward = app.grab()
+        if not interaction.in_frame(forward, box):
+            return
+        forward_tile = interaction.crop(forward, box, 1, 6)
+        if not step("Tab"):
+            return
+        away = focused(app)
+        nodes = app.atspi()
+        other = focus_box(nodes, away)
+        rest = app.grab()
+        if (focus_identity(away) != walk[i + 1] or not stable(nodes)
+                or not interaction.in_frame(rest, other) or interaction.same_bounds(other, box)
+                or not interaction.same_bounds(other, interaction.reacquire(nodes, other))):
+            return
+        if not step("shift+Tab"):
+            return
+        back = focused(app)
+        nodes = app.atspi()
+        if (focus_identity(back) != walk[i] or not stable(nodes)
+                or not interaction.same_bounds(box, focus_box(nodes, back))):
+            return
+        returned = app.grab()
+        if interaction.in_frame(returned, box):
+            # A ring appearing only on the reverse trip cannot certify Tab.
+            tile = interaction.crop(returned, box, 1, 6)
+            ring[i] = (original.size == forward_tile.size == tile.size
+                       and not ImageChops.difference(original, tile).getbbox()
+                       and not ImageChops.difference(forward_tile, tile).getbbox()
+                       and focus_changed(rest, returned, box, other))
+
+
 def keyboard_walk(app: App) -> dict:
     """C6: walk the story with Tab and Shift+Tab from a fresh start."""
     tree = app.tree()
@@ -734,6 +791,7 @@ def keyboard_walk(app: App) -> dict:
     previous, below = None, []
     seq, ring, names, labels = [], [], {}, {}
     sequence_labels, motion = [], []
+    walk, revealed = [], {}
     prev = app.grab()
     prior_nodes = app.atspi()
     for i in range(stops + 2):
@@ -746,6 +804,7 @@ def keyboard_walk(app: App) -> dict:
         f = focused(app)
         cur = app.grab()
         # Identify stops by their node key: two copies of a component reuse the same local element ids.
+        walk.append(focus_identity(f))
         seq.append(f["key"] if f else None)
         sequence_labels.append((f.get("label") or "") if f else "")
         if f:
@@ -761,6 +820,11 @@ def keyboard_walk(app: App) -> dict:
         prior = interaction.reacquire(prior_nodes, box) if box else None
         aligned = interaction.same_bounds(prior, box)
         ring.append(aligned and focus_changed(prev, cur, box, previous))
+        if (0 < i < stops and prior and not aligned and interaction.in_frame(cur, box)
+                and interaction.same_bounds(box, interaction.reacquire(nodes, box))
+                and prior.get("x") is not None and prior.get("y") is not None
+                and prior.get("w") == box["w"] and prior.get("h") == box["h"]):
+            revealed[i] = box, interaction.crop(cur, box, 1, 6)
         # A composite can move between internal stops without a new outline.
         repeated = i and seq[i] and seq[i] == seq[i - 1]
         motion.append(repeated and aligned and interaction.in_frame(prev, box) and interaction.in_frame(cur, box)
@@ -772,6 +836,10 @@ def keyboard_walk(app: App) -> dict:
         app.key("shift+Tab")
         f = focused(app)
         back = f["key"] if f else None
+        # Only revisit a complete, unambiguous cycle with a known start.
+        if (revealed and None not in seq and len(set(seq[:stops])) == stops
+                and walk[-2:] == walk[:2] and focus_identity(f) == walk[0]):
+            check_revealed_focus(app, walk, revealed, ring)
     app.key("Escape")
     reached = [x for x in dict.fromkeys(seq) if x]
     # The first stop is given focus without a key press, which does not count as
