@@ -284,8 +284,7 @@ impl RenderOnce for ToolCallCard {
                             .flex_none()
                             .max_w(relative(0.5))
                             .truncate()
-                            .font_family(mono.clone())
-                            .text_size(px(13.))
+                            .text_body()
                             .font_medium()
                             .child(self.name.clone()),
                     )
@@ -294,8 +293,7 @@ impl RenderOnce for ToolCallCard {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .font_family(mono.clone())
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(quiet)
                             .children(self.summary.clone()),
                     ),
@@ -306,8 +304,7 @@ impl RenderOnce for ToolCallCard {
                     // Beside a question, level with the disc's middle.
                     .when(asks, |this| this.mt(px(2.)))
                     .debug_selector(|| "tool-call-time".into())
-                    .font_family(mono.clone())
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(if status == ToolCallStatus::Failed {
                         danger
                     } else {
