@@ -2,7 +2,7 @@ component: usage-meter
 steps:
   - name: pointing at a row highlights it
     check: C4
-    hover: {at: [120, 652]}   # the meter's first row, "Invoices read"
+    hover: {contains: "Invoices read", role: "list item"}
     expect: [{changed: true}]
     shot: hover-row
   - name: See plans runs its action
