@@ -547,7 +547,9 @@ impl RenderOnce for TableHead {
         let paddings = self.size.table_cell_padding();
 
         BaseTableHead::new(("table-head", self.ix), self.ix + 1)
-            .when_some(self.accessibility_label, |this, label| this.aria_label(label))
+            .when_some(self.accessibility_label, |this, label| {
+                this.aria_label(label)
+            })
             .flex_row_dir(cx)
             .items_center()
             .when(self.style.size.width.is_none(), |this| {
@@ -649,7 +651,9 @@ impl RenderOnce for TableCell {
         let paddings = self.size.table_cell_padding();
 
         BaseTableCell::new(("table-cell", self.ix), self.ix + 1)
-            .when_some(self.accessibility_label, |this, label| this.aria_label(label))
+            .when_some(self.accessibility_label, |this, label| {
+                this.aria_label(label)
+            })
             .flex_row_dir(cx)
             .items_center()
             .when(self.style.size.width.is_none(), |this| {
