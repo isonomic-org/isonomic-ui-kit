@@ -51,6 +51,16 @@ fn an_escalation_goes_to_the_nearest_person_above() {
 }
 
 #[test]
+fn highlighting_keeps_the_root_visible_and_lifts_lower_cards() {
+    let lay = layout(&team(), false);
+    let root = lay.at[0].1;
+    let child = lay.at[1].1;
+    assert_eq!(render_card::card_top(root, 1., 1.), 0.);
+    assert_eq!(render_card::card_top(root, 1., 0.5), 1.);
+    assert_eq!(render_card::card_top(child, 1., 1.), child - 1.);
+}
+
+#[test]
 fn the_tree_centres_each_card_over_the_ones_under_it() {
     let nodes = team();
     let lay = layout(&nodes, false);
@@ -90,4 +100,16 @@ fn cards_read_what_they_show() {
         "Noah Bennett, Support lead, Owns 2 agents, Refunds asks: Refund 640 on order 48213?"
     );
     assert_eq!(spoken(&nodes, 3, &[esc]), "Refunds, agent, waiting");
+}
+
+#[test]
+fn details_follow_the_panned_card_and_stay_inside_the_view() {
+    let chart = layout(&team(), false).width;
+    assert_eq!(details_left(0., chart, 360., 0., false), 0.);
+    assert_eq!(
+        details_left(chart - CARD_W, chart, 360., 360. - chart, false),
+        360. - POP_W
+    );
+    assert_eq!(details_left(0., chart, chart + 200., 0., false), 100.);
+    assert_eq!(details_left(0., chart, chart + 200., 0., true), 0.);
 }

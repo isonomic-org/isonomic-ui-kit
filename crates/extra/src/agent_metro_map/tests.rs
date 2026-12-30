@@ -80,3 +80,46 @@ fn keys_walk_to_the_nearest_station() {
         "A, B and C"
     );
 }
+
+#[test]
+fn narrow_map_keeps_both_end_stations_inside_the_scrollable_grid() {
+    let (stations, lines) = map();
+    let (stations, routes) = clean(&stations, &lines);
+    let width = minimum_width(&stations);
+    assert_eq!(width, 2. * MARGIN_X + 3. * COL_MIN);
+    let grid = lay_out(&stations, &routes, width);
+    assert_eq!(grid.stations[0].0, MARGIN_X);
+    assert_eq!(grid.stations[4].0, width - MARGIN_X);
+}
+
+#[test]
+fn edge_labels_stay_on_the_grid_and_use_the_requested_side_when_it_fits() {
+    let stations = [
+        MetroStation::new("start", "Starting point for the journey", 0, 0)
+            .label_side(LabelSide::Left),
+        MetroStation::new("end", "Destination of the journey", 1, 0).label_side(LabelSide::Right),
+    ];
+    let minimum = minimum_width(&stations);
+    for width in [minimum, 2. * MARGIN_X + COL_MAX, 900.] {
+        let grid = lay_out(&stations, &[], width);
+        for label in &grid.labels {
+            assert!(label.left >= 0. && label.left + label.width <= width);
+        }
+    }
+
+    let wide = lay_out(&stations, &[], 900.);
+    assert!(wide.labels[0].left + wide.labels[0].width < wide.stations[0].0);
+    assert!(wide.labels[1].left > wide.stations[1].0);
+}
+
+#[test]
+fn station_label_fits_the_body_font_in_one_line() {
+    let mut label = render::station_label();
+    let style = label.style();
+    assert_eq!(style.size.height, Some(px(LABEL_H).into()));
+    assert_eq!(style.text.line_height, Some(px(LABEL_H).into()));
+    assert_eq!(
+        style.text.font_size,
+        div().text_body().style().text.font_size
+    );
+}

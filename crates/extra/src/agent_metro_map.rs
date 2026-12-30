@@ -5,7 +5,7 @@
 //! line, every step a station, lines meet at interchanges where work is handed
 //! over, and a train rides each line to show where its agent is now.
 
-use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
+use std::{collections::HashMap, rc::Rc, time::Duration};
 
 use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::ThemeStyled as _;
@@ -249,6 +249,11 @@ fn side_dir(side: LabelSide) -> (f32, f32) {
     }
 }
 
+fn minimum_width(stations: &[MetroStation]) -> f32 {
+    let cols = stations.iter().map(|s| s.col).max().unwrap_or(0);
+    MARGIN_X * 2. + cols as f32 * COL_MIN
+}
+
 /// Lay the map out on its grid at this width.
 pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geometry {
     let cols = stations.iter().map(|s| s.col).max().unwrap_or(0);
@@ -322,16 +327,19 @@ pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geome
             dirs
         })
         .collect();
+    let grid_width = width.max(span + 2. * MARGIN_X);
     let mut labels: Vec<Label> = Vec::new();
     for (ix, s) in stations.iter().enumerate() {
         let (x, y) = points[ix];
-        let width = (s.label.chars().count() as f32 * 7.6 + 14.).min(col_gap - 10.);
+        let width = (s.label.chars().count() as f32 * 7.6 + 14.)
+            .min(col_gap - 10.)
+            .min(grid_width);
         let rect = |(dx, dy): (f32, f32)| -> Label {
             let reach = 13.;
             let left = match dx {
                 d if d > 0. => x + reach - if dy != 0. { 4. } else { 0. },
                 d if d < 0. => x - reach - width + if dy != 0. { 4. } else { 0. },
-                _ => x - width / 2.,
+                _ => (x - width / 2.).clamp(0., grid_width - width),
             };
             let top = match dy {
                 d if d > 0. => y + reach - if dx != 0. { 4. } else { 0. },
@@ -339,6 +347,10 @@ pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geome
                 _ => y - LABEL_H / 2.,
             };
             Label { left, top, width }
+        };
+        let fits = |dir| {
+            let r = rect(dir);
+            r.left >= 0. && r.left + r.width <= grid_width
         };
         let free = |dir: (f32, f32), placed: &[Label]| -> bool {
             let len = (dir.0 * dir.0 + dir.1 * dir.1).sqrt();
@@ -363,11 +375,11 @@ pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geome
             });
             !placed.iter().any(hits) && !covers
         };
-        let wanted = s.side.map(side_dir);
+        let wanted = s.side.map(side_dir).filter(|&dir| fits(dir));
         let order = wanted.into_iter().chain(SPOTS);
         let mut chosen = None;
         for dir in order {
-            if free(dir, &labels) {
+            if fits(dir) && free(dir, &labels) {
                 chosen = Some(dir);
                 break;
             }
@@ -451,6 +463,7 @@ enum Target {
 
 #[derive(Default)]
 struct Ui {
+    viewport: crate::common::DiagramViewport,
     hovered: Option<Target>,
     focused: Option<usize>,
     open: Option<Target>,

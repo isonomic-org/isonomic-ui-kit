@@ -1,5 +1,10 @@
 use super::*;
 
+pub(super) fn card_top(y: f32, lift: f32, grown: f32) -> f32 {
+    // The root starts flush with the top of the scrollable area.
+    (y - lift + 4. * (1. - grown)).max(0.)
+}
+
 impl AgentOrgChart {
     pub(super) fn render_card(
         &self,
@@ -222,7 +227,7 @@ impl AgentOrgChart {
             .aria_expanded(self.open == Some(ix))
             .absolute()
             .left(px(x))
-            .top(px(y - lift + 4. * (1. - grown)))
+            .top(px(card_top(y, lift, grown)))
             .w(px(CARD_W))
             .h(px(CARD_H))
             .flex()

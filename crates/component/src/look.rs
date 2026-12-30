@@ -28,6 +28,11 @@ pub trait TextRole: Styled + Sized {
         self.text_size(px(13.)).line_height(px(20.))
     }
 
+    /// Dense diagram labels use 13px body text on an 18px line, preserving weight.
+    fn text_body_compact(self) -> Self {
+        self.text_body().line_height(px(18.))
+    }
+
     /// A control's label, a row title, a card title: 13px on 20px, medium.
     fn text_label(self) -> Self {
         self.text_size(px(13.))

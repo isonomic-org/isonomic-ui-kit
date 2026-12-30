@@ -147,7 +147,7 @@ impl Render for AgentOrgChartStory {
         v_flex()
             .gap(px(32.))
             .child(self.tree.clone())
-            .child(div().w(px(360.)).child(self.list.clone()))
+            .child(div().w(px(360.)).max_w_full().child(self.list.clone()))
             .child(
                 div()
                     .text_xs()
