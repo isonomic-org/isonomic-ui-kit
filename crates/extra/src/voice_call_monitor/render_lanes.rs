@@ -14,7 +14,9 @@ impl VoiceCallMonitor {
         let narrow = self.width.get() > 0. && self.width.get() < NARROW;
         let lines = exchange(&self.turns);
         // Only the latest completed line announces. Word highlights never change its label.
-        let announce = lines.iter().rposition(|turn| turn.spoken.is_none());
+        let announce = lines.iter().rposition(|turn| {
+            turn.interrupted || turn.spoken.is_none_or(|n| unsaid(&turn.text, n).is_none())
+        });
         let faint = look::ink::faint(cx);
         v_flex()
             .id(self.key("words"))
