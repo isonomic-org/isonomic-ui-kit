@@ -1558,3 +1558,86 @@ fn picker_toggles_only_on_plain_enter_in_search_and_on_the_picker(cx: &mut TestA
         }
     }
 }
+
+#[isonomic_ui::test]
+fn integration_time_zone_cancels_then_confirms_from_the_keyboard(cx: &mut TestAppContext) {
+    use isonomic_ui_extra::integration_settings_card::{IntegrationSettingsCard, IntegrationValues};
+    use std::{cell::RefCell, rc::Rc};
+
+    let slot = Rc::new(RefCell::new(None));
+    let mounted = slot.clone();
+    let handle = open_window_with(cx, move |window, cx| {
+        let card = cx.new(|cx| {
+            let values = IntegrationValues {
+                enabled: true,
+                site: "example.com".into(),
+                time_zone: Some("Lisbon".into()),
+                ..Default::default()
+            };
+            IntegrationSettingsCard::new("Orders", values, window, cx)
+                .time_zones(["Lisbon", "Toronto"])
+        });
+        mounted.replace(Some(card.clone()));
+        card
+    });
+    let card = slot.take().unwrap();
+    let press = |cx: &mut TestAppContext, key: &str| {
+        cx.update_window(handle.into(), |_, window, cx| window.press(key, cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+        window.focus_next(cx);
+    })
+    .unwrap();
+    for _ in 0..6 {
+        let focused = cx
+            .update_window(handle.into(), |_, window, cx| {
+                window.render_frame(cx);
+                window.find_by_label("Lisbon").focused() == Some(true)
+            })
+            .unwrap();
+        if focused {
+            break;
+        }
+        press(cx, "tab");
+    }
+
+    for (key, expected) in [("escape", "Lisbon"), ("enter", "Toronto")] {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Lisbon").focused(), Some(true));
+            assert!(window.try_find("popup-menu").is_none());
+        })
+        .unwrap();
+        press(cx, "enter");
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find("popup-menu").focused(), Some(true));
+        })
+        .unwrap();
+
+        for zone in ["Lisbon", "Toronto"] {
+            press(cx, "down");
+            cx.update_window(handle.into(), |_, window, cx| {
+                window.render_frame(cx);
+                let menu = window.within("popup-menu");
+                assert_eq!(menu.find_by_label(zone).selected(), Some(true));
+                assert_eq!(card.read(cx).values().time_zone.as_deref(), Some("Lisbon"));
+            })
+            .unwrap();
+        }
+
+        press(cx, key);
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find("popup-menu").is_none());
+            assert_eq!(card.read(cx).values().time_zone.as_deref(), Some(expected));
+            assert_eq!(window.find_by_label(expected).focused(), Some(true));
+        })
+        .unwrap();
+    }
+}
