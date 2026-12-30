@@ -146,11 +146,14 @@ def ensure_a11y():
 class App:
     """One gallery process showing one story."""
 
-    def __init__(self, slug: str, theme: str, width: int, out: Path):
+    def __init__(self, slug: str, theme: str, width: int, out: Path, *, interacting=False):
         self.slug, self.theme, self.width, self.out = slug, theme, width, out
         self.stderr_path = out / "gallery.log"
         self.err = open(self.stderr_path, "ab")
         env = dict(os.environ, RUST_LOG=os.environ.get("RUST_LOG", "warn"), RUST_BACKTRACE="1")
+        env.pop("QA_VOICE_PAUSES", None)
+        if interacting and slug == "voice-call-monitor":
+            env["QA_VOICE_PAUSES"] = "1"
         self.proc = subprocess.Popen([str(GALLERY), "--story", story_name(slug), "--theme", theme, "--width", str(width),
                                       "--height", str(HEIGHT)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                      stderr=self.err, env=env)
@@ -1321,6 +1324,13 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
     app.set_theme("light")
     result["checks"]["C9"] = a11y_check(tree)
     result["checks"]["C10"] = frame_check(app, frame_baseline(out.parent))
+
+    def open_interaction():
+        return App(slug, "light", 960, out, interacting=True)
+
+    if slug == "voice-call-monitor":
+        app.close()
+        app = open_interaction()
     kb = keyboard_walk(app)
     result["keyboard"] = kb
     result["checks"]["C6"] = {"status": kb["status"], "note": kb["note"]}
@@ -1328,7 +1338,15 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
 
     # C12 interaction states: hover, pressed, cursor, focus, disabled and keyboard, in a fresh window.
     try:
-        c12 = interaction.run(lambda: App(slug, "light", 960, out), focused, kb, out, 960, HEIGHT)
+        c12 = interaction.run(open_interaction, focused, kb, out, 960, HEIGHT)
+        if slug == "voice-call-monitor":
+            import voice_pause
+
+            pause = voice_pause.check(open_interaction, out, HEIGHT)
+            c12["facets"]["voice_pause"] = pause
+            if pause["status"] == "fail":
+                c12["status"] = "fail"
+                c12["note"] = pause["note"] + "; " + c12["note"]
         result["interaction"] = c12
         result["checks"]["C12"] = {"status": c12["status"], "note": c12["note"],
                                    "facets": {f: v["status"] for f, v in c12["facets"].items()}}

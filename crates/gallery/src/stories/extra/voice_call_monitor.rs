@@ -197,19 +197,50 @@ fn settings(view: VoiceCallMonitor) -> VoiceCallMonitor {
     )
 }
 
+/// Replay the same call without wall-clock ticks. Keep enough of each
+/// waveform to fit both the over-budget and final pauses in the lanes.
+fn completed_call(
+    mut view: VoiceCallMonitor,
+    cx: &mut Context<VoiceCallMonitor>,
+) -> VoiceCallMonitor {
+    let script = script();
+    let mut levels = history().into_iter();
+    for (ix, &(beat, len)) in script.iter().enumerate() {
+        let status = match beat {
+            Beat::Person(_) => VoiceStatus::Listening,
+            Beat::Think => VoiceStatus::Thinking,
+            Beat::Agent(..) => VoiceStatus::Speaking,
+        };
+        view.set_turns(turns_at(&script, ix, len - 1), cx);
+        view.set_status(status, cx);
+        let mut bars: Vec<_> = levels.by_ref().take(len).collect();
+        bars.truncate(20);
+        view = view.history(bars);
+    }
+    view.turns(all_turns())
+        .elapsed(71)
+        .status(VoiceStatus::Ended)
+}
+
 impl VoiceCallMonitorStory {
     /// Create the story view.
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx: &mut Context<Self>| {
+            let hold = std::env::var("QA_VOICE_PAUSES").as_deref() == Ok("1");
             let live = cx.new(|cx| {
-                settings(
+                let view = settings(
                     VoiceCallMonitor::new("rail-2", "Ava", cx)
                         .title("Booking agent")
                         .subtitle("Rail bookings · Calm voice")
                         .person("Jonah")
                         .status(VoiceStatus::Listening)
                         .budget(800),
-                )
+                );
+                if hold {
+                    completed_call(view, cx)
+                } else {
+                    view
+                }
             });
             let done = cx.new(|cx| {
                 let theme = cx.theme().clone();
@@ -246,6 +277,9 @@ impl VoiceCallMonitorStory {
                 .collect();
             let target = live.downgrade();
             let play = cx.spawn(async move |_, cx| {
+                if hold {
+                    return;
+                }
                 let script = script();
                 let (mut beat, mut step, mut t) = (0, 0, 0);
                 loop {
