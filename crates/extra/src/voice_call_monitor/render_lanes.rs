@@ -60,7 +60,14 @@ impl VoiceCallMonitor {
                     .min_w_0()
                     .max_h(px(40.))
                     .overflow_hidden()
-                    .child(div().text_color(cx.theme().foreground).child(text))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .max_w_full()
+                            .truncate()
+                            .text_color(cx.theme().foreground)
+                            .child(text),
+                    )
                     .when(turn.interrupted, |this| {
                         this.child(
                             div()
