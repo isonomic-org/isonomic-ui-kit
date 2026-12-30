@@ -161,6 +161,8 @@ impl RenderOnce for ToolCallGroup {
                 }
             })
             .justify_start()
+            .min_w_0()
+            .max_w_full()
             .gap_2()
             .h(px(32.))
             .pr_1()
@@ -188,16 +190,33 @@ impl RenderOnce for ToolCallGroup {
             )
             .map(|this| {
                 if running {
-                    this.child(ShimmerText::new(title).id((self.id.clone(), "title")))
+                    this.child(
+                        ShimmerText::new(title)
+                            .id((self.id.clone(), "title"))
+                            .truncate(),
+                    )
                 } else {
-                    this.child(div().font_medium().text_color(subtle).child(title))
+                    this.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_medium()
+                            .text_color(subtle)
+                            .child(title),
+                    )
                 }
             })
             .when(!running && failed > 0, |this| {
-                this.child(div().text_color(danger).child(format!("· {failed} failed")))
+                this.child(
+                    div()
+                        .flex_none()
+                        .text_color(danger)
+                        .child(format!("· {failed} failed")),
+                )
             })
             .children(total.map(|total| {
                 div()
+                    .flex_none()
                     .text_color(faint)
                     .child(format!("· {}", format_duration(total, running)))
             }))
