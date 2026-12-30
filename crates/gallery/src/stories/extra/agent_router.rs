@@ -108,6 +108,10 @@ impl AgentRouterStory {
     /// Create the story view.
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx: &mut Context<Self>| {
+            // Sample the settled queues without moving requests between input and capture.
+            let sampling = std::env::var("ISONOMIC_UI_ROUTER_SNAPSHOT").as_deref() == Ok("1");
+            let steps = script();
+            let initial = if sampling { steps.len() - 1 } else { 0 };
             let build = |id: &str, window: &mut Window, cx: &mut Context<AgentRouter>| {
                 let agents = agents(cx);
                 AgentRouter::new(
@@ -118,14 +122,16 @@ impl AgentRouterStory {
                     cx,
                 )
                 .agents(agents)
-                .requests(script()[0].clone())
+                .requests(steps[initial].clone())
             };
             let wide = cx.new(|cx| build("desk", window, cx));
             let narrow = cx.new(|cx| build("desk-narrow", window, cx));
             let (w, n) = (wide.downgrade(), narrow.downgrade());
             let run = cx.spawn(async move |_, cx| {
-                let steps = script();
-                let mut step = 0;
+                if sampling {
+                    return;
+                }
+                let mut step = initial;
                 loop {
                     cx.background_executor()
                         .timer(Duration::from_millis(2600))
@@ -186,18 +192,37 @@ impl Story for AgentRouterStory {
     }
 }
 
+fn narrow_frame() -> isonomic_ui::Div {
+    div().w_full().max_w(px(360.))
+}
+
 impl Render for AgentRouterStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap(px(48.))
             .pb(px(160.))
             .child(div().max_w(px(880.)).child(self.wide.clone()))
-            .child(div().w(px(360.)).child(self.narrow.clone()))
+            .child(narrow_frame().child(self.narrow.clone()))
             .child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
                     .child(self.last.clone()),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn narrow_router_fills_available_space_up_to_360_pixels() {
+        let mut frame = narrow_frame();
+        assert_eq!(
+            frame.style().size.width,
+            Some(isonomic_ui::relative(1.).into())
+        );
+        assert_eq!(frame.style().max_size.width, Some(px(360.).into()));
     }
 }

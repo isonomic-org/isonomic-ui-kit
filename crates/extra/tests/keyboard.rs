@@ -5,6 +5,8 @@
 
 #[path = "keyboard/composer.rs"]
 mod composer;
+#[path = "keyboard/usage_meter.rs"]
+mod usage_meter;
 use isonomic_ui::{
     AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Point, Render, Role,
     Styled as _, TestAppContext, Window, WindowBounds, WindowHandle, WindowOptions,
@@ -1401,6 +1403,11 @@ fn routed_requests_open_and_agents_take_the_spotlight(cx: &mut TestAppContext) {
                 .try_find_by_label("Why Refund went where it went")
                 .is_some()
         );
+        window.press("space", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).opened().is_none());
+        window.press("space", cx);
+        window.render_frame(cx);
     })
     .unwrap();
     assert_eq!(
@@ -1495,6 +1502,56 @@ fn the_strategy_switch_moves_by_arrow_and_deploy_goes_live(cx: &mut TestAppConte
                 .try_find_by_label("Policy v4  ·  Live on prod")
                 .is_some()
         );
+    })
+    .unwrap();
+}
+
+#[isonomic_ui::test]
+fn tips_grid_reveals_actions_in_both_directions_and_keeps_close_fixed(cx: &mut TestAppContext) {
+    use isonomic_ui_extra::tips_grid::{Tip, TipsGrid};
+
+    struct Tips;
+    impl Render for Tips {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            TipsGrid::new("panel")
+                .columns(1)
+                .max_height(px(140.))
+                .tips(["Export", "Connect", "Import"].map(|name| Tip::new(name, name).action(name)))
+                .on_close(|_, _| {})
+        }
+    }
+
+    let handle = open_view(cx, |cx| cx.new(|_| Tips));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let view = window.find("tips").bounds();
+        let footer = window.find_by_label("Close").bounds();
+        assert!(window.find_by_label("Import").bounds().top() > view.bottom());
+
+        for (forward, label) in [
+            (true, "Export"),
+            (true, "Connect"),
+            (true, "Import"),
+            (false, "Connect"),
+            (false, "Export"),
+        ] {
+            if forward {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+            // Measure the focused button, then paint at the adjusted offset.
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let button = window.find_by_label(label);
+            assert_eq!(button.focused(), Some(true), "{label}");
+            let bounds = button.bounds();
+            assert!(
+                bounds.top() - px(3.) >= view.top() && bounds.bottom() + px(3.) <= view.bottom(),
+                "{label} focus ring clipped: button {bounds:?}, viewport {view:?}"
+            );
+            assert_eq!(window.find_by_label("Close").bounds(), footer);
+        }
     })
     .unwrap();
 }

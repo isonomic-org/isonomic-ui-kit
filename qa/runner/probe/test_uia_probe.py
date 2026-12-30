@@ -43,13 +43,13 @@ class TreeWalk(unittest.TestCase):
         check = El("CheckBoxControl", (148, 300, 20, 20), "Agree", toggle=1)
         label = El("TextControl", (148, 340, 60, 16), "Hello")
         win = El("WindowControl", (100, 200, 800, 600), "", children=[button, check, label])
-        # Client area at (100, 200) on a 2x screen: boxes come back in logical pixels.
+        # Client area at (100, 200) on a 2x screen: boxes stay in device pixels.
         out: list = []
         uia_probe.walk(win, 0, {"x": 100, "y": 200, "scale": 2.0}, out)
         by = {n["name"]: n for n in out}
         self.assertEqual(out[0]["role"], "frame")
         self.assertEqual(by["Send"]["role"], "push button")
-        self.assertEqual((by["Send"]["x"], by["Send"]["y"], by["Send"]["w"], by["Send"]["h"]), (24, 24, 40, 16))
+        self.assertEqual((by["Send"]["x"], by["Send"]["y"], by["Send"]["w"], by["Send"]["h"]), (48, 48, 80, 32))
         self.assertIn("focused", by["Send"]["states"])
         self.assertIn("click", by["Send"]["actions"])
         self.assertEqual(by["Send"]["id"], "send")

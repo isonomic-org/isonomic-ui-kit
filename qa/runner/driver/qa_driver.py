@@ -35,10 +35,11 @@ import sys
 import tempfile
 import time
 import traceback
+from collections import Counter
 from pathlib import Path
 
 import yaml
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -144,14 +145,22 @@ def ensure_a11y():
 # ---------------------------------------------------------------- the app
 
 
+ROUTER_STORY = "agent-router"
+ROUTER_SNAPSHOT = "ISONOMIC_UI_ROUTER_SNAPSHOT"
+
+
 class App:
     """One gallery process showing one story."""
 
-    def __init__(self, slug: str, theme: str, width: int, out: Path):
+    def __init__(self, slug: str, theme: str, width: int, out: Path, *, interaction_sample: bool = False):
         self.slug, self.theme, self.width, self.out = slug, theme, width, out
         self.stderr_path = out / "gallery.log"
         self.err = open(self.stderr_path, "ab")
         env = dict(os.environ, RUST_LOG=os.environ.get("RUST_LOG", "warn"), RUST_BACKTRACE="1")
+        if interaction_sample and slug == ROUTER_STORY:
+            env[ROUTER_SNAPSHOT] = "1"
+        else:
+            env.pop(ROUTER_SNAPSHOT, None)
         self.proc = subprocess.Popen([str(GALLERY), "--story", story_name(slug), "--theme", theme, "--width", str(width),
                                       "--height", str(HEIGHT)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                      stderr=self.err, env=env)
@@ -313,6 +322,21 @@ class App:
                     pass
             time.sleep(0.05)
         return []
+
+    def hit_target(self, x, y):
+        """Hit-test logical input coordinates, returning device-pixel bounds."""
+        if not MAC:
+            x, y = round(x * self.scale), round(y * self.scale)
+        try:
+            result = subprocess.run([PY, "-I", str(HERE / "hit_target.py"), str(self.proc.pid), str(x), str(y)],
+                                    capture_output=True, text=True, timeout=5, check=True)
+            node = json.loads(result.stdout)
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+            return None
+        if MAC and node:
+            for key in ("x", "y", "w", "h"):
+                node[key] = round(node[key] * self.scale)
+        return node
 
     def atspi(self) -> list[dict]:
         """The tree as the platform's accessibility API reports it, with boxes."""
@@ -544,7 +568,7 @@ def color_literals(path: Path) -> list[dict]:
 def overflow_nodes(nodes: list[dict], width: int) -> list[dict]:
     """On-screen elements that reach past the window's right edge or start left of it.
 
-    The window sits at (0, 0), so AT-SPI bounds are window coordinates.
+    Both the client width and the window-relative bounds are in device pixels.
     """
     out = []
     for n in nodes:
@@ -659,45 +683,249 @@ def _pil_montage(tiles: list[tuple[str, Path]], dest: Path):
     sheet.save(dest)
 
 
-def off_screen(nodes: list[dict], label: str) -> bool:
-    """Whether every on-screen element with this name lies outside the test window."""
-    if not label:
-        return False
-    boxes = [n for n in nodes if n.get("name") == label and n.get("h", 0) > 0]
-    return bool(boxes) and all(n["y"] >= HEIGHT or n["y"] + n["h"] <= 0 for n in boxes)
+def focus_box(nodes, focus):
+    """Use platform focus to distinguish controls sharing a label."""
+    if not focus:
+        return None
+    candidates = [n for n in nodes if n and n.get("role") not in ("frame", "window", "application")]
+    active = [n for n in candidates if "focused" in (n.get("states") or [])]
+    matches = [n for n in active or candidates if
+               (focus.get("label") and n.get("name") == focus["label"]) or
+               (focus.get("element_id") and n.get("id") == focus["element_id"])]
+    if not matches and len(active) == 1 and not focus.get("label"):
+        return active[0]
+    return matches[0] if len(matches) == 1 else None
+
+
+def focus_changed(before, after, box, previous=None):
+    return focus_evidence(before, after, box, previous) == "outline"
+
+
+def focus_evidence(before, after, box, previous=None):
+    """A filled outline is only a candidate until focus and blur repeat."""
+    if not interaction.in_frame(before, box) or not interaction.in_frame(after, box):
+        return "outside frame"
+    if before.size != after.size or min(box["w"], box["h"]) < 8:
+        return "invalid geometry"
+    # Include a guard beyond the outline. A stationary footer can have
+    # scrolling content visible through or immediately around it.
+    pad = 6
+    a, b = (interaction.crop(img, box, 1, pad) for img in (before, after))
+    diff = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > interaction.NOTICEABLE else 0)
+    left, top = max(0, box["x"] - pad), max(0, box["y"] - pad)
+    if interaction.in_frame(before, previous) and not interaction.same_bounds(previous, box):
+        x, y = previous["x"] - left, previous["y"] - top
+        diff.paste(0, (x - 2, y - 2, x + previous["w"] + 2, y + previous["h"] + 2))
+    x, y = box["x"] - left, box["y"] - top
+    r, btm = x + box["w"], y + box["h"]
+    bounds = diff.getbbox()
+    if not bounds:
+        return "no change"
+    if bounds[0] < x - 4 or bounds[1] < y - 4 or bounds[2] > r + 4 or bounds[3] > btm + 4:
+        return "surroundings changed"
+    interior = (x + 3, y + 3, r - 3, btm - 3)
+    inside = diff.crop(interior)
+    filled = bool(inside.getbbox())
+    if filled:
+        # A few moving glyphs or unrelated pixels are not a surface fill.
+        colors = Counter(pixel for pixel, changed in zip(b.crop(interior).getdata(), inside.getdata())
+                         if changed)
+        fill, count = colors.most_common(1)[0]
+        if count < inside.width * inside.height * 0.5:
+            return "irregular interior change"
+
+    # Orient each edge outside-in. Sample beyond the four-pixel outline
+    # allowance so exposed background cannot pass as a stroke.
+    edges = (((x, y - 5, r, y + 4), None),
+             ((x, btm - 4, r, btm + 5), Image.Transpose.FLIP_TOP_BOTTOM),
+             ((x - 5, y, x + 4, btm), Image.Transpose.TRANSPOSE),
+             ((r - 4, y, r + 5, btm), Image.Transpose.ROTATE_90))
+    sides = Counter()
+    for strip, transform in edges:
+        if strip[0] < 0 or strip[1] < 0 or strip[2] > b.width or strip[3] > b.height:
+            continue  # Outside the frame, crop would invent black pixels.
+
+        def orient(image):
+            band = image.crop(strip)
+            return band.transpose(transform) if transform is not None else band
+
+        mask = orient(diff)
+        surface = orient(b)
+        outer = surface.crop((0, 0, mask.width, 1))
+        inner = surface.crop((0, 8, mask.width, 9))
+        colors = set()
+        for row in range(1, 8):
+            line = (0, row, mask.width, row + 1)
+            changed = mask.crop(line)
+            if changed.histogram()[255] < mask.width * 0.5:
+                continue
+            pixels = surface.crop(line)
+            contrast = ImageChops.darker(ImageChops.difference(pixels, inner).convert("L"),
+                                         ImageChops.difference(pixels, outer).convert("L"))
+            counts = Counter(color if filled else None for color, delta, moved in zip(
+                pixels.getdata(), contrast.getdata(), changed.getdata())
+                if moved and (not filled or color != fill) and delta > interaction.NOTICEABLE)
+            colors.update(color for color, count in counts.items() if count >= mask.width * 0.5)
+        sides.update(colors)
+    if max(sides.values(), default=0) >= 3:
+        return "filled outline" if filled else "outline"
+    return "no distinct perimeter" if filled else "incomplete outline"
+
+
+def focus_identity(node):
+    return tuple(node.get(k) for k in ("key", "element_id", "role", "label")) if node else None
+
+
+def focus_step(app, key):
+    app.key(key, settle=False)
+    return app.settle()
+
+
+def check_revealed_focus(app, walk, candidates, ring, reasons):
+    """Replay from the wrap point only after recording both traversal directions."""
+    for index in candidates:
+        reasons[index] = "replay interrupted before target"
+    for i in range(max(candidates) + 1):
+        if i and not focus_step(app, "Tab"):
+            return
+        current = focused(app)
+        if focus_identity(current) != walk[i]:
+            return
+        if i not in candidates:
+            continue
+        box, original, filled = candidates[i]
+        reasons[i] = "unstable target or replay timeout"
+
+        def capture(identity, on_target, active=None):
+            if active is None:
+                active = focused(app)
+            nodes = app.atspi()
+            match = focus_box(nodes, active)
+            target = interaction.reacquire(nodes, box)
+            if (not match or focus_identity(active) != identity
+                    or not interaction.same_bounds(box, target)
+                    or (on_target and any(match.get(k) != target.get(k) for k in ("role", "name", "id")))
+                    or interaction.same_bounds(match, box) != on_target
+                    or not interaction.same_bounds(match, interaction.reacquire(nodes, match))):
+                return None
+            image = app.grab()
+            if not interaction.in_frame(image, box) or not interaction.in_frame(image, match):
+                return None
+            return image, match, interaction.crop(image, box, 1, 6)
+
+        forward = capture(walk[i], True, current)
+        if not forward:
+            return
+        if forward[2].size != original.size or ImageChops.difference(original, forward[2]).getbbox():
+            reasons[i] = "forward pixels changed"
+            continue
+        blur = None
+        for attempt in range(2):
+            if not focus_step(app, "Tab"):
+                return
+            away = capture(walk[i + 1], False)
+            if not away or not focus_step(app, "shift+Tab"):
+                return
+            back = capture(walk[i], True)
+            if not back:
+                return
+            if back[2].size != original.size or ImageChops.difference(original, back[2]).getbbox():
+                reasons[i] = "reverse pixels changed"
+                break
+            evidence = focus_evidence(away[0], back[0], box, away[1])
+            if evidence == "outline" and not filled and not attempt:
+                ring[i] = True
+                reasons[i] = "verified outline"
+                break
+            if evidence != "filled outline":
+                reasons[i] = "blur comparison: " + evidence
+                break
+            if attempt:
+                if (interaction.same_bounds(blur[1], away[1])
+                        and all(blur[1].get(k) == away[1].get(k) for k in ("role", "name", "id"))
+                        and blur[2].size == away[2].size
+                        and not ImageChops.difference(blur[2], away[2]).getbbox()):
+                    ring[i] = True
+                    reasons[i] = "verified filled outline"
+                else:
+                    reasons[i] = "blur pixels or bounds changed"
+            blur = away
 
 
 def keyboard_walk(app: App) -> dict:
     """C6: walk the story with Tab and Shift+Tab from a fresh start."""
     tree = app.tree()
     stops = (tree[0].get("frame", {}) if tree else {}).get("tab_stop_count", 0) or 0
-    actionable = [n["element_id"] for n in tree if set(n.get("on_action") or []) & {"Click", "Focus"}]
+    previous, below = None, []
     seq, ring, names, labels = [], [], {}, {}
-    sequence_labels = []
+    sequence_labels, motion = [], []
+    walk, revealed, reasons = [], {}, []
+    problems = []
     prev = app.grab()
+    prior_nodes = app.atspi()
     for i in range(stops + 2):
         if i == 0:
             # Nothing has focus in a fresh window; start where an app's initial focus would.
             app.send("tabstart")
-            app.settle()
+            settled = app.settle()
         else:
-            app.key("Tab")
+            settled = focus_step(app, "Tab")
+        if not settled:
+            problems.append(f"Tab traversal did not settle at step {i + 1}")
         f = focused(app)
         cur = app.grab()
         # Identify stops by their node key: two copies of a component reuse the same local element ids.
+        walk.append(focus_identity(f))
         seq.append(f["key"] if f else None)
         sequence_labels.append((f.get("label") or "") if f else "")
         if f:
             names[f["key"]] = f["element_id"]
             labels[f["key"]] = f.get("label") or ""
-        ring.append(prev is not None and cur is not None and ImageChops.difference(prev, cur).getbbox() is not None)
-        prev = cur
+        nodes = app.atspi()
+        box = focus_box(nodes, f) if f else None
+        if box and cur is not None and box.get("y") is not None and box.get("h") is not None:
+            if box["y"] >= cur.height or box["y"] + box["h"] <= 0:
+                below.append(f["key"])
+        # A scroll can replace blank pixels with the ordinary button. Only
+        # compare a unique destination already at this position before Tab.
+        prior = interaction.reacquire(prior_nodes, box) if box else None
+        aligned = interaction.same_bounds(prior, box)
+        evidence = focus_evidence(prev, cur, box, previous) if aligned else "missing or moved target"
+        reasons.append(evidence)
+        ring.append(evidence == "outline")
+        if evidence == "filled outline" and 0 < i <= stops:
+            reasons[i] = "filled outline awaiting stable replay"
+            if interaction.same_bounds(box, interaction.reacquire(nodes, box)):
+                revealed[i] = box, interaction.crop(cur, box, 1, 6), True
+            else:
+                reasons[i] = "ambiguous target"
+        if (0 < i < stops and prior and not aligned and interaction.in_frame(cur, box)
+                and interaction.same_bounds(box, interaction.reacquire(nodes, box))
+                and prior.get("x") is not None and prior.get("y") is not None
+                and prior.get("w") == box["w"] and prior.get("h") == box["h"]):
+            revealed[i] = box, interaction.crop(cur, box, 1, 6), False
+        # A composite can move between internal stops without a new outline.
+        repeated = i and seq[i] and seq[i] == seq[i - 1]
+        motion.append(repeated and aligned and interaction.in_frame(prev, box) and interaction.in_frame(cur, box)
+                      and interaction.screen_changed(interaction.crop(prev, box, 1), interaction.crop(cur, box, 1)))
+        prior_nodes = nodes
+        prev, previous = cur, box
     back = None
     if len(seq) >= 2 and seq[-1] is not None:
-        app.key("shift+Tab")
+        reversed_ok = focus_step(app, "shift+Tab")
+        if not reversed_ok:
+            problems.append("Shift+Tab did not settle")
         f = focused(app)
-        back = f["key"] if f else None
-    on_screen = app.atspi()
+        back = f["key"] if reversed_ok and f else None
+        # Only revisit a complete, unambiguous cycle with a known start.
+        if (not problems and revealed and None not in seq and len(set(seq[:stops])) == stops
+                and walk[-2:] == walk[:2] and focus_identity(f) == walk[0]):
+            check_revealed_focus(app, walk, revealed, ring, reasons)
+    if problems:
+        # Preserve the observed sequence for diagnostics. A later arrival
+        # cannot certify a cycle containing a transient frame.
+        ring = [False] * len(seq)
+        reasons = ["unsettled traversal"] * len(seq)
     app.key("Escape")
     reached = [x for x in dict.fromkeys(seq) if x]
     # The first stop is given focus without a key press, which does not count as
@@ -708,9 +936,7 @@ def keyboard_walk(app: App) -> dict:
     # back round to the only stop there is.
     shown = {seq[i] for i in range(1, len(seq)) if seq[i] and ring[i]}
     no_ring = list(dict.fromkeys(seq[i] for i in arrivals if not ring[i] and seq[i] not in shown))
-    # A control below the bottom of the test window cannot show anything, so it is not judged.
-    below = [k for k in no_ring if off_screen(on_screen, labels.get(k, ""))]
-    no_ring = [k for k in no_ring if k not in below]
+    below = list(dict.fromkeys(below))
     wraps = len(seq) > 1 and seq[0] is not None and seq[0] in seq[1:]
     nm = lambda k: names.get(k, k) if k else None
     res = {"tab_stops": stops, "sequence": [nm(k) for k in seq], "reached": [nm(k) for k in reached],
@@ -723,10 +949,9 @@ def keyboard_walk(app: App) -> dict:
     run = 1
     for i in range(1, len(seq)):
         run = run + 1 if seq[i] is not None and seq[i] == seq[i - 1] else 1
-        if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not ring[i] or run > 6):
+        if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not motion[i] or run > 6):
             stuck = seq[i]
             break
-    problems = []
     if stops and not reached:
         problems.append(f"Tab reaches none of the {stops} tab stops")
     elif stuck:
@@ -739,6 +964,7 @@ def keyboard_walk(app: App) -> dict:
         problems.append("no visible focus change on " + ", ".join(nm(k) for k in no_ring[:4]))
     if stuck and len(seq) >= 2 and seq[-1] and back == seq[-1]:
         problems.append("Shift+Tab does not move focus back")
+    res["focus_evidence"] = reasons
     res["below_window"] = [nm(k) for k in below]
     res["reached_labels"] = [labels.get(k, "") for k in reached]
     res["sequence_labels"] = sequence_labels
@@ -990,6 +1216,20 @@ def check(app: App, c: dict, before, after) -> tuple[bool, str]:
         ok = f is not None and (want is True or str(want).lower() in str(f.get("element_id", "")).lower())
         return ok, ("" if ok else f"expected focus on {want}; focus is on {f.get('element_id') if f else 'nothing'}")
     if "text" in c:
+        if "crop" in c:
+            if after is None:
+                return False, "no screenshot for text check"
+            box = tuple(round(v * app.scale) for v in c["crop"])
+            word = ImageOps.autocontrast(after.crop(box).convert("L"))
+            # Enlarge small glyphs and leave a clear margin for segmentation.
+            word = ImageOps.expand(word.resize((word.width * 2, word.height * 2)), 5, "white")
+            readings = []
+            for mode in (7, 8):  # Single line, then single word.
+                text = ocr(word, psm=mode).strip()
+                if text == c["text"]:
+                    return True, ""
+                readings.append(text)
+            return False, f"expected {c['text']!r} in {box}, read {readings!r}"
         text = ocr(after)
         ok = ocr_has(text, c["text"])
         return ok, ("" if ok else f"expected the text {c['text']!r} on screen")
@@ -1023,17 +1263,92 @@ def ocr_has(text: str, want: str) -> bool:
     return want.lower() in text.lower() or squash(want) in squash(text)
 
 
-def ocr(img) -> str:
+def ocr(img, psm: int = 11) -> str:
     if img is None or not shutil.which("tesseract"):
         return ""
     tmp = Path(tempfile.gettempdir()) / "qa-ocr.png"
     big = img.resize((img.width * 2, img.height * 2))
     big.save(tmp)
-    r = subprocess.run(["tesseract", str(tmp), "-", "--psm", "11"], capture_output=True, text=True)
+    r = subprocess.run(["tesseract", str(tmp), "-", "--psm", str(psm)], capture_output=True, text=True)
     return r.stdout
 
 
 # ---------------------------------------------------------------- one component
+
+
+def render_matrix(app, themes, widths):
+    """Measure each render and check layout in the first theme."""
+    renders = {}
+    missing = []
+    overflow = {}
+    bands = {}
+    for theme in themes:
+        app.set_theme(theme)
+        for width in widths:
+            app.set_width(width)
+            key = f"{theme}-{width}"
+            try:
+                p = app.shot(key)
+                img = Image.open(p).convert("RGB") if p else None
+            except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+                img = None
+            if img is None:
+                if theme == themes[0]:
+                    missing.append(width)
+                continue
+            renders[key] = p
+            box = content_box(img)
+            renders[key + ":blank"] = 0.0 if box is None else (box[2] - box[0]) * (box[3] - box[1])
+            bands[key] = luminance_bands(img, box)
+            if theme == themes[0]:
+                # The requested width is logical. The capture and tree share device pixels.
+                ov = overflow_nodes(app.atspi(), img.width)
+                if ov:
+                    overflow[width] = ov[:6]
+    return renders, bands, overflow, missing
+
+
+def render_check(renders, themes, widths, alive, panics):
+    """C1 requires a decoded, nonblank capture for every requested pair."""
+    if not alive or any("panicked" in p for p in panics):
+        return {"status": "fail", "note": "panicked: " + "; ".join(panics[:3])}
+    expected = [f"{theme}-{width}" for theme in themes for width in widths]
+    missing = []
+    blank = []
+    for key in expected:
+        area = renders.get(key + ":blank")
+        if not renders.get(key) or area is None:
+            missing.append(key)
+        elif area < 400:
+            blank.append(key)
+    failures = []
+    if missing:
+        failures.append("missing or unreadable capture: " + ", ".join(missing))
+    if blank:
+        failures.append("blank render: " + ", ".join(blank))
+    if failures:
+        return {"status": "fail", "note": "; ".join(failures)}
+    return {"status": "pass", "note": "renders: " + ", ".join(expected)}
+
+
+def theme_check(bands, themes, widths, lits):
+    """C3 checks colours and reports coverage of the requested captures."""
+    expected = [f"{theme}-{width}" for theme in themes for width in widths]
+    missing = [key for key in expected if key not in bands]
+    dark_light = [k for k, (light, dark) in bands.items() if k.startswith("dark") and light > 0.35]
+    light_dark = [k for k, (light, dark) in bands.items() if k.startswith("light") and dark > 0.35]
+    notes = []
+    if lits:
+        notes.append(f"{len(lits)} colour literal(s) in the component file")
+    if dark_light:
+        notes.append("large light areas in the dark theme")
+    if light_dark:
+        notes.append("large dark areas in the light theme")
+    if missing:
+        notes.append("missing or unreadable capture: " + ", ".join(missing))
+    return {"status": "warn" if notes else "pass",
+            "note": "; ".join(notes) or "theme colours only; captures read: " + ", ".join(expected),
+            "literals": lits}
 
 
 def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
@@ -1046,32 +1361,13 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
     comp = component_file(slug)
 
     app = App(slug, themes[0], widths[0], out)
-    renders = {}
     if not app.wid:
         result["checks"]["C1"] = {"status": "fail", "note": "no window appeared within 60 s"}
         result["panic"] = panic_lines(app.stderr_path)
         app.close()
         return finish(result, out)
 
-    # Render matrix: both themes at all three widths.
-    overflow = {}
-    bands = {}
-    for theme in themes:
-        app.set_theme(theme)
-        for width in widths:
-            app.set_width(width)
-            key = f"{theme}-{width}"
-            p = app.shot(key)
-            renders[key] = p
-            if p:
-                img = Image.open(p).convert("RGB")
-                box = content_box(img)
-                renders[key + ":blank"] = 0.0 if box is None else (box[2] - box[0]) * (box[3] - box[1])
-                bands[key] = luminance_bands(img, content_box(img))
-            if theme == themes[0]:
-                ov = overflow_nodes(app.atspi(), width)
-                if ov:
-                    overflow[width] = ov[:6]
+    renders, bands, overflow, missing = render_matrix(app, themes, widths)
     result["shots"] = {k: str(v.relative_to(out_root)) for k, v in renders.items() if isinstance(v, Path)}
 
     # Accessibility snapshot at the default width.
@@ -1083,13 +1379,7 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
 
     # C1 renders
     panics = panic_lines(app.stderr_path)
-    blank = [k for k in renders if k.endswith(":blank") and renders[k] < 400]
-    if not app.alive() or any("panicked" in p for p in panics):
-        result["checks"]["C1"] = {"status": "fail", "note": "panicked: " + "; ".join(panics[:3])}
-    elif blank:
-        result["checks"]["C1"] = {"status": "fail", "note": "blank render: " + ", ".join(b.split(":")[0] for b in blank)}
-    else:
-        result["checks"]["C1"] = {"status": "pass", "note": "renders in both themes at 360, 960 and 1440"}
+    result["checks"]["C1"] = render_check(renders, themes, widths, app.alive(), panics)
     if panics:
         result["log"] = panics
 
@@ -1098,23 +1388,14 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
         worst = min(overflow)
         result["checks"]["C2"] = {"status": "warn", "note": f"content reaches past the window edge at {worst} px",
                                   "detail": overflow}
+    elif missing:
+        result["checks"]["C2"] = {"status": "warn", "note": "no capture for layout at "
+                                  + ", ".join(f"{w} px" for w in missing)}
     else:
         result["checks"]["C2"] = {"status": "pass", "note": "nothing reaches past the window edge"}
 
     # C3 theme
-    lits = color_literals(comp)
-    dark_light = [k for k, (light, dark) in bands.items() if k.startswith("dark") and light > 0.35]
-    light_dark = [k for k, (light, dark) in bands.items() if k.startswith("light") and dark > 0.35]
-    notes = []
-    if lits:
-        notes.append(f"{len(lits)} colour literal(s) in the component file")
-    if dark_light:
-        notes.append("large light areas in the dark theme")
-    if light_dark:
-        notes.append("large dark areas in the light theme")
-    result["checks"]["C3"] = {"status": "warn" if notes else "pass",
-                              "note": "; ".join(notes) or "theme colours only; both themes read",
-                              "literals": lits}
+    result["checks"]["C3"] = theme_check(bands, themes, widths, color_literals(comp))
 
     # C8: does the story come to rest after it loads?
     if app.settled_at_load is not None:
@@ -1126,6 +1407,14 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
     app.set_theme("light")
     result["checks"]["C9"] = a11y_check(tree)
     result["checks"]["C10"] = frame_check(app, frame_baseline(out.parent))
+
+    def open_sample():
+        return App(slug, "light", 960, out, interaction_sample=True)
+
+    # Keep ordinary captures animated. C6 and every C12 window need the same requests.
+    if slug == ROUTER_STORY:
+        app.close()
+        app = open_sample()
     kb = keyboard_walk(app)
     result["keyboard"] = kb
     result["checks"]["C6"] = {"status": kb["status"], "note": kb["note"]}
@@ -1133,7 +1422,7 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
 
     # C12 interaction states: hover, pressed, cursor, focus, disabled and keyboard, in a fresh window.
     try:
-        c12 = interaction.run(lambda: App(slug, "light", 960, out), focused, kb, out, 960, HEIGHT)
+        c12 = interaction.run(open_sample, focused, kb, out, 960, HEIGHT)
         result["interaction"] = c12
         result["checks"]["C12"] = {"status": c12["status"], "note": c12["note"],
                                    "facets": {f: v["status"] for f, v in c12["facets"].items()}}

@@ -2,7 +2,12 @@ component: context-usage-grid
 steps:
   - name: the headline says how full the budget is
     check: C4
-    expect: [{text: "128K"}]
+    expect:
+      - {text: "128K"}
+      - {present: {name: "113k"}}
+      - {present: {name: "89%"}}
+      - {present: {name: "184k", index: 1}}
+      - {present: {name: "92%"}}
   - name: pointing at a part puts its size in the headline
     check: C4
     hover: {at: [120, 300]}

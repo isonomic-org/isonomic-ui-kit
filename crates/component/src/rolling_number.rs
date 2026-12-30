@@ -176,7 +176,7 @@ impl RenderOnce for RollingNumber {
             .flex_none()
             .line_height(line)
             .role(Role::Label)
-            .aria_label(self.text)
+            .aria_value(self.text)
             .children(cells)
             .refine_style(&self.style)
     }
@@ -185,6 +185,31 @@ impl RenderOnce for RollingNumber {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn label_exposes_the_formatted_figure_as_its_value(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, Element as _, Render, accesskit};
+
+        struct Figure;
+
+        impl Render for Figure {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let figure = RollingNumber::new("usage", "87.2k")
+                    .render(window, cx)
+                    .into_element();
+                assert_eq!(figure.a11y_role(), Some(Role::Label));
+                let mut node = accesskit::Node::new(Role::Label);
+                figure.write_a11y_info(&mut node);
+                assert_eq!(node.value(), Some("87.2k"));
+                assert_eq!(node.label(), None);
+                figure
+            }
+        }
+
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Figure);
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
 
     #[test]
     fn places_count_from_the_right() {
