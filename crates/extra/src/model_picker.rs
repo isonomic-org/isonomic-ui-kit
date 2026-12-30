@@ -20,7 +20,10 @@ mod list;
 
 pub use list::context_words;
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use isonomic_ui::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
@@ -40,8 +43,9 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     Anchor, AnyElement, App, AppContext as _, Context, Edges, ElementId, Entity, FocusHandle,
     Focusable as _, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
-    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 /// How many steps a meter has.
@@ -215,6 +219,10 @@ struct PickerState {
     value: Option<SharedString>,
     /// The row the pointer or the arrows are on.
     active: Option<usize>,
+    scroll: ScrollHandle,
+    // Reveal once after opening, filtering or navigating. Hover and wheel
+    // scrolling must leave the viewport under the pointer's control.
+    reveal: Cell<bool>,
     /// Each setting's switch and level, in order.
     settings: Vec<(bool, usize)>,
     /// Whether the menu is open.

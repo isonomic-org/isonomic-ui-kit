@@ -26,15 +26,15 @@ impl Menu {
             .unwrap_or(0);
         let context_heading = self.look.context_column.clone();
 
+        let target = lit_row
+            .filter(|ix| visible.contains(ix) || Some(*ix) == self.more_at())
+            .or(visible.first().copied());
+
         // Enter in the search picks the model the arrows are on, or the first
         // one left, and closes the menu.
         if self.search.is_some() {
             let menu = self.clone();
             let popover = cx.entity();
-            let steps = self.steps(cx);
-            let target = lit_row
-                .filter(|ix| steps.contains(ix))
-                .or(visible.first().copied());
             let enter: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
                 if target.is_some() && target == menu.more_at() {
                     let menu = menu.clone();
@@ -49,12 +49,16 @@ impl Menu {
             *self.state.read(cx).enter.borrow_mut() = Some(enter);
         }
 
+        let state = self.state.read(cx);
+        let scroll = state.scroll.clone();
+        let reveal = state.reveal.take();
         let mut rows = Vec::new();
         for (at, &ix) in visible.iter().enumerate() {
             let model = &self.models[ix];
             if list::starts_group(&self.models, &visible, at) {
                 rows.push(
                     div()
+                        .flex_none()
                         .h(px(24.))
                         .px_2()
                         .pt_1()
@@ -65,6 +69,11 @@ impl Menu {
                 );
             }
             let is_lit = lit_row == Some(ix);
+            // Provider headings are children too. Use the rendered index,
+            // including when the search has hidden the previous selection.
+            if reveal && target == Some(ix) {
+                scroll.scroll_to_item(rows.len());
+            }
             let is_chosen = self.chosen == Some(ix);
             let row_id = row_id(self.id.clone(), &model.id);
             let wash = look::hover_fade(row_id.clone(), self.active == Some(ix), window, cx);
@@ -75,6 +84,7 @@ impl Menu {
             };
             rows.push(
                 h_flex()
+                    .flex_none()
                     .id(row_id.clone())
                     .test_support()
                     .role(Role::ListBoxOption)
@@ -350,6 +360,8 @@ impl Menu {
         let hint = |keys: &'static str| Keystroke::parse(keys).ok().map(KeyHint::new);
 
         v_flex()
+            // Leave room for the popover's window margins and border.
+            .max_h((window.viewport_size().height - px(18.)).max(px(0.)))
             .track_focus(&self.focus)
             .on_key_down(cx.listener({
                 let menu = self.clone();
@@ -360,7 +372,7 @@ impl Menu {
             .line_height(relative(1.4))
             .text_color(ink)
             .children(self.search.as_ref().map(|search| {
-                div().p_1().pb_0().child(
+                div().flex_none().p_1().pb_0().child(
                     Input::new(search)
                         .small()
                         .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
@@ -369,10 +381,7 @@ impl Menu {
             }))
             .child(
                 v_flex()
-                    .id(list_id(self.id.clone()))
-                    .test_support()
-                    .role(Role::ListBox)
-                    .aria_label("Models")
+                    .min_h_0()
                     .p_1()
                     .when_some(self.look.row_gap, |this, gap| this.gap(gap))
                     .when(
@@ -382,6 +391,7 @@ impl Menu {
                         |this| {
                             this.child(
                                 h_flex()
+                                    .flex_none()
                                     .h(px(24.))
                                     .px_2()
                                     // Small capitals over the list, as a
@@ -416,11 +426,23 @@ impl Menu {
                             )
                         },
                     )
-                    .children(rows),
+                    .child(
+                        v_flex()
+                            .id(list_id(self.id.clone()))
+                            .test_support()
+                            .role(Role::ListBox)
+                            .aria_label("Models")
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .when_some(self.look.row_gap, |this, gap| this.gap(gap))
+                            .children(rows),
+                    ),
             )
             .when(!settings.is_empty(), |this| {
                 this.child(
                     v_flex()
+                        .flex_none()
                         .p_1()
                         .border_t_1()
                         .border_color(line)
@@ -432,8 +454,9 @@ impl Menu {
                 let is_active = self.active == Some(more_at);
                 // The ring is for the keyboard; the pointer gets the wash.
                 let ring = is_active && window.last_input_was_keyboard();
+                let section = div().flex_none().p_1().border_t_1().border_color(line);
                 this.child(
-                    div().p_1().border_t_1().border_color(line).child(
+                    section.child(
                         h_flex()
                             .id(ElementId::NamedChild(self.id.clone().into(), "more".into()))
                             .test_support()
@@ -480,6 +503,7 @@ impl Menu {
             .when(footer_shows(&self.look, self.more.is_some()), |this| {
                 this.child(
                     h_flex()
+                        .flex_none()
                         .gap_1()
                         .h(px(34.))
                         .px_3()

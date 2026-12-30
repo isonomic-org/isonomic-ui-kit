@@ -307,3 +307,71 @@ fn live_status_rows_expose_their_names_and_displayed_words(cx: &mut TestAppConte
     })
     .unwrap();
 }
+
+struct LongPicker;
+
+impl Render for LongPicker {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let mut picker = ModelPicker::new("long")
+            .header("Models")
+            .footer(true)
+            .default_value("model-99");
+        for ix in 0..100 {
+            picker = picker.model(
+                ModelOption::new(format!("model-{ix}"), format!("Model {ix}"))
+                    .provider(format!("Group {}", ix / 5))
+                    .tagline("Balanced"),
+            );
+        }
+        div().size_full().child(picker)
+    }
+}
+
+#[isonomic_ui::test]
+fn long_picker_reveals_selection_and_keyboard_targets(cx: &mut TestAppContext) {
+    cx.update(isonomic_ui::init);
+    let window = cx.update(|cx| {
+        isonomic_ui::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: Point::default(),
+                    size: size(px(640.), px(320.)),
+                })),
+                ..Default::default()
+            },
+            cx,
+            |_, cx| cx.new(|_| LongPicker),
+        )
+        .expect("open test window")
+        .0
+    });
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(
+            ElementId::NamedChild(ElementId::from("long").into(), "trigger".into()),
+            cx,
+        );
+    })
+    .unwrap();
+    for (id, next) in [
+        ("model-99", "home"),
+        ("model-0", "end"),
+        ("model-99", "escape"),
+    ] {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let list = window.find(model_picker::list_id("long")).bounds();
+            let row = window.find(model_picker::row_id("long", id)).bounds();
+            assert!(list.top() >= px(0.) && list.bottom() <= window.viewport_size().height);
+            assert!(row.size.height >= px(48.));
+            assert!(
+                row.top() >= list.top() && row.bottom() <= list.bottom(),
+                "{id}: {row:?} in {list:?}"
+            );
+            window.press(next, cx);
+        })
+        .unwrap();
+    }
+}
