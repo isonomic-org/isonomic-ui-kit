@@ -133,6 +133,49 @@ def centre(p: dict, scale: float) -> tuple[int, int]:
     return round((p["x"] + p["w"] / 2) / scale), round((p["y"] + p["h"] / 2) / scale)
 
 
+def in_frame(img, p):
+    if img is None or not p or any(p.get(k) is None for k in ("x", "y", "w", "h")):
+        return False
+    return (p["w"] > 0 and p["h"] > 0 and 0 <= p["x"] <= img.width - p["w"]
+            and 0 <= p["y"] <= img.height - p["h"])
+
+
+def painted(img, part):
+    """Platform bounds can extend past a nested viewport into blank space."""
+    if not in_frame(img, part):
+        return False
+    tile = crop(img, part, 1, pad=0)
+    return any(high - low > NOTICEABLE for low, high in tile.convert("RGB").getextrema())
+
+
+def reacquire(nodes, part):
+    matches = [n for n in nodes if n and same_role(n.get("role"), part["role"])
+               and n.get("name") == part.get("name") and disabled(n) == part["disabled"]
+               and (not part.get("id") or n.get("id") == part["id"])]
+    return {**matches[0], "kind": part["kind"], "disabled": part["disabled"]} if len(matches) == 1 else None
+
+
+def reveal(app, part, parts, img, scale):
+    """Scroll over a painted peer in the same column, never over the blank target."""
+    if not in_frame(img, part):
+        return None, img, False
+    peers = [p for p in parts if same_role(p["role"], part["role"]) and p["y"] < part["y"]
+             and p["x"] <= part["x"] + part["w"] / 2 < p["x"] + p["w"] and painted(img, p)]
+    if not peers:
+        return None, img, False
+    anchor = max(peers, key=lambda p: p["y"])
+    x, y = centre(anchor, scale)
+    distance = max(1, round((part["y"] - anchor["y"]) / scale))
+    app.send(f"scroll {x} {y} 0 -{distance}")
+    if not app.settle():
+        return None, None, True
+    fresh = reacquire(app.atspi(), part)
+    img = app.grab()
+    if fresh and painted(img, fresh) and fresh["y"] < part["y"]:
+        return fresh, img, True
+    return None, img, True
+
+
 def cursor_is(cur: str, rest: str, want: str) -> str:
     """pass, warn or info for a cursor reading.
 
@@ -286,11 +329,25 @@ def _run(holder, open_app, focused, kb, out, width, height):
     park = (width - 4, height - 4)
     rest_cursor = app.cursor_at(*park)
     parts = pick_parts(app.atspi(), round(width * scale), round(height * scale))
-    baseline = app.grab()
     rows, restarts = [], 0
-    for i, p in enumerate(parts):
+    scrolled = False
+    for i, original in enumerate(parts):
+        nodes = app.atspi() if scrolled else None
+        p = reacquire(nodes, original) if scrolled else original
+        baseline = app.grab()
+        if p and p["kind"] == "action" and not painted(baseline, p):
+            peers = pick_parts(nodes, baseline.width, baseline.height) if scrolled and baseline else parts
+            p, baseline, attempted = reveal(app, p, peers, baseline, scale)
+            scrolled |= attempted
+        if not in_frame(baseline, p):
+            note = f"{original.get('name') or original['role']!r} unreachable: no verified visible bounds"
+            facets = ("disabled",) if original["disabled"] else ("hover", "pressed", "cursor")
+            rows.append({"name": original.get("name") or "", "role": original["role"], "kind": original["kind"],
+                         "disabled": original["disabled"], "unreachable": True, "strip": None,
+                         "facets": {f: {"status": "warn", "note": note} for f in facets}})
+            continue
         x, y = centre(p, scale)
-        rest = crop(app.grab(), p, scale)
+        rest = crop(baseline, p, scale)
         cur = app.cursor_at(x, y)
         hover = crop(app.grab(), p, scale)
         app.send(f"down {x} {y}")
@@ -314,6 +371,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
                 app.close()
                 app = holder["app"] = open_app()
                 app.hover_at(*park)
+                scrolled = False
                 restarts += 1
         if not app.alive():
             break
@@ -357,5 +415,6 @@ def summarise(rows: list[dict], keys: list[dict], kb: dict, parts: list[dict]) -
     overall = worst(*(v["status"] for v in facets.values()))
     status = overall if overall in ("warn", "fail") else ("pass" if overall == "pass" else "info")
     notes = [f"{f}: {facets[f]['note']}" for f in FACETS if facets[f]["status"] == "warn"]
-    return {"status": status, "facets": facets, "parts": rows, "keyboard": keys, "checked_parts": len(parts),
+    return {"status": status, "facets": facets, "parts": rows, "keyboard": keys,
+            "checked_parts": sum(not r.get("unreachable") for r in rows),
             "note": "; ".join(notes) or f"{len(parts)} part(s) and {len(keys)} tab stop(s): every state answers"}

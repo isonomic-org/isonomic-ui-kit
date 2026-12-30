@@ -658,19 +658,39 @@ def _pil_montage(tiles: list[tuple[str, Path]], dest: Path):
     sheet.save(dest)
 
 
-def off_screen(nodes: list[dict], label: str) -> bool:
-    """Whether every on-screen element with this name lies outside the test window."""
-    if not label:
+def focus_box(nodes, focus):
+    """Use platform focus to distinguish controls sharing a label."""
+    if not focus:
+        return None
+    candidates = [n for n in nodes if n and n.get("role") not in ("frame", "window", "application")]
+    active = [n for n in candidates if "focused" in (n.get("states") or [])]
+    matches = [n for n in active or candidates if
+               (focus.get("label") and n.get("name") == focus["label"]) or
+               (focus.get("element_id") and n.get("id") == focus["element_id"])]
+    if not matches and len(active) == 1 and not focus.get("label"):
+        return active[0]
+    return matches[0] if len(matches) == 1 else None
+
+
+def focus_changed(before, after, box, previous=None):
+    """Compare only the destination, excluding the departing ring at shared edges."""
+    if not interaction.in_frame(before, box) or not interaction.in_frame(after, box):
         return False
-    boxes = [n for n in nodes if n.get("name") == label and n.get("h", 0) > 0]
-    return bool(boxes) and all(n["y"] >= HEIGHT or n["y"] + n["h"] <= 0 for n in boxes)
+    a, b = interaction.crop(before, box, 1), interaction.crop(after, box, 1)
+    if interaction.in_frame(before, previous) and any(previous[k] != box[k] for k in ("x", "y", "w", "h")):
+        x = previous["x"] - max(0, box["x"] - 2)
+        y = previous["y"] - max(0, box["y"] - 2)
+        old = (x - 2, y - 2, x + previous["w"] + 2, y + previous["h"] + 2)
+        a.paste(0, old)
+        b.paste(0, old)
+    return interaction.screen_changed(a, b)
 
 
 def keyboard_walk(app: App) -> dict:
     """C6: walk the story with Tab and Shift+Tab from a fresh start."""
     tree = app.tree()
     stops = (tree[0].get("frame", {}) if tree else {}).get("tab_stop_count", 0) or 0
-    actionable = [n["element_id"] for n in tree if set(n.get("on_action") or []) & {"Click", "Focus"}]
+    previous, below = None, []
     seq, ring, names, labels = [], [], {}, {}
     sequence_labels = []
     prev = app.grab()
@@ -689,14 +709,17 @@ def keyboard_walk(app: App) -> dict:
         if f:
             names[f["key"]] = f["element_id"]
             labels[f["key"]] = f.get("label") or ""
-        ring.append(prev is not None and cur is not None and ImageChops.difference(prev, cur).getbbox() is not None)
-        prev = cur
+        box = focus_box(app.atspi(), f) if f else None
+        if box and cur is not None and box.get("y") is not None and box.get("h") is not None:
+            if box["y"] >= cur.height or box["y"] + box["h"] <= 0:
+                below.append(f["key"])
+        ring.append(focus_changed(prev, cur, box, previous))
+        prev, previous = cur, box
     back = None
     if len(seq) >= 2 and seq[-1] is not None:
         app.key("shift+Tab")
         f = focused(app)
         back = f["key"] if f else None
-    on_screen = app.atspi()
     app.key("Escape")
     reached = [x for x in dict.fromkeys(seq) if x]
     # The first stop is given focus without a key press, which does not count as
@@ -707,9 +730,7 @@ def keyboard_walk(app: App) -> dict:
     # back round to the only stop there is.
     shown = {seq[i] for i in range(1, len(seq)) if seq[i] and ring[i]}
     no_ring = list(dict.fromkeys(seq[i] for i in arrivals if not ring[i] and seq[i] not in shown))
-    # A control below the bottom of the test window cannot show anything, so it is not judged.
-    below = [k for k in no_ring if off_screen(on_screen, labels.get(k, ""))]
-    no_ring = [k for k in no_ring if k not in below]
+    below = list(dict.fromkeys(below))
     wraps = len(seq) > 1 and seq[0] is not None and seq[0] in seq[1:]
     nm = lambda k: names.get(k, k) if k else None
     res = {"tab_stops": stops, "sequence": [nm(k) for k in seq], "reached": [nm(k) for k in reached],

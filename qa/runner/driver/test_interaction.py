@@ -45,6 +45,67 @@ class PickParts(unittest.TestCase):
         self.assertFalse(I.disabled(node("push button", states=("enabled", "focusable"))))
 
 
+class Viewport(unittest.TestCase):
+    def setUp(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("image checks require Pillow")
+        self.blank = Image.new("RGB", (960, 600), "white")
+        self.peer = node("button", "Invite", 41, 345, 57, 28)
+        self.target = node("button", "Export", 41, 483, 62, 28)
+        self.parts = I.pick_parts([self.peer, self.target], 960, 600)
+        self.before = self.blank.copy()
+        self.before.putpixel((45, 355), (0, 0, 0))
+
+    def test_old_ring_disappearing_is_not_focus_on_export(self):
+        import qa_driver as driver
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        app.atspi.return_value = [self.peer, self.target]
+        app.grab.side_effect = [self.blank, self.before, self.blank, self.before, self.blank]
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        with patch.object(driver, "focused", side_effect=[invite, export, invite, export, invite]):
+            result = driver.keyboard_walk(app)
+        self.assertEqual(result["no_visible_change"], ["Export"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_adjacent_ring_and_ambiguous_bounds(self):
+        import qa_driver as driver
+        peer = dict(self.peer, y=455)
+        before = self.blank.copy()
+        before.putpixel((45, 483), (0, 0, 0))
+        self.assertFalse(driver.focus_changed(before, self.blank, self.target, peer))
+        after = self.blank.copy()
+        after.putpixel((45, 495), (0, 0, 0))
+        self.assertTrue(driver.focus_changed(before, after, self.target, peer))
+        self.assertIsNone(driver.focus_box([self.target, self.target], {"label": "Export"}))
+
+    def test_scroll_reacquires_device_pixel_bounds_before_press(self):
+        app = Mock()
+        fresh = dict(self.target, y=355)
+        after = self.blank.copy()
+        after.putpixel((50, 365), (0, 0, 0))
+        app.atspi.return_value = [fresh]
+        app.grab.return_value = after
+        found, _, attempted = I.reveal(app, self.parts[1], self.parts, self.before, 2)
+        self.assertTrue(attempted)
+        app.send.assert_called_once_with("scroll 35 180 0 -69")
+        self.assertEqual(I.centre(found, 2), (36, 184))
+        app.atspi.return_value = [fresh, fresh]
+        self.assertIsNone(I.reveal(app, self.parts[1], self.parts, self.before, 2)[0])
+
+    def test_unreachable_action_warns_without_pressing_blank_space(self):
+        app = Mock(scale=1)
+        app.atspi.return_value = [self.target]
+        app.grab.return_value = self.blank
+        result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+        app.send.assert_not_called()
+        self.assertEqual(result["status"], "warn")
+        self.assertIn("unreachable", result["note"])
+        self.assertEqual(result["checked_parts"], 0)
+
+
 class Cursor(unittest.TestCase):
     def test_named_and_fingerprinted_readings(self):
         self.assertEqual(I.cursor_is("pointing_hand", "arrow", "pointing_hand"), "pass")
