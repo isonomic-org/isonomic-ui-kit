@@ -139,9 +139,6 @@ where
                                                             cx,
                                                         )
                                                         .relative()
-                                                        .child(table.measure_render_td(
-                                                            row_ix, col_ix, window, cx,
-                                                        ))
                                                         .when(is_cell_selected, |this| {
                                                             this.child(
                                                                 div()
