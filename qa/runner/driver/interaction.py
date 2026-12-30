@@ -121,12 +121,19 @@ def crop(img, p: dict, scale: float, pad: int = 2):
     return img.crop((x0, y0, x1, y1)) if x1 > x0 and y1 > y0 else None
 
 
-def moved(a, b) -> float:
+def moved(a, b, *, luminance_only=False) -> float:
     """Share of pixels that differ noticeably between two crops of the same box."""
     from PIL import ImageChops
     if a is None or b is None or a.size != b.size:
         return 0.0
-    d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > NOTICEABLE else 0)
+    delta = ImageChops.difference(a, b)
+    if luminance_only:
+        strength = delta.convert("L")
+    else:
+        # A tint can change noticeably in one channel but average below the cutoff.
+        red, green, blue = delta.convert("RGB").split()
+        strength = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    d = strength.point(lambda v: 255 if v > NOTICEABLE else 0)
     return d.histogram()[255] / max(1, a.width * a.height)
 
 
@@ -265,9 +272,45 @@ def worst(*s: str) -> str:
     return max(s, key=lambda v: ORDER.get(v, 0)) if s else "n/a"
 
 
+def walk_to_stop(app, focused, i):
+    app.key("Escape")
+    app.send("blur")
+    # Gallery commands and native keys arrive on separate queues. Wait for
+    # each focus change to reach a frame before sending the next key.
+    ready = app.ping()
+    if ready:
+        app.send("tabstart")
+        ready = app.ping()
+    for _ in range(i):
+        if not ready:
+            break
+        app.key("Tab", settle=False)
+        ready = app.ping()
+    app.settle()
+    return ready, focused(app) if ready else None
+
+
+def focused_selection(app, target):
+    """Require the same uniquely identifiable control and a single focus owner."""
+    if not target.get("label") or not isinstance((target.get("aria") or {}).get("selected"), bool):
+        return None
+    tree = app.tree()
+    # Different meters can reuse the same row ID. A tree key alone can also
+    # refer to a different control after a layout change.
+    matches = [n for n in tree if all(n.get(k) == target.get(k)
+                                      for k in ("role", "label", "element_id"))]
+    if len(matches) != 1 or matches[0].get("key") != target.get("key"):
+        return None
+    if not matches[0].get("focused") or sum(bool(n.get("focused")) for n in tree) != 1:
+        return None
+    selected = (matches[0].get("aria") or {}).get("selected")
+    return selected if isinstance(selected, bool) else None
+
+
 def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict]:
     """Activate each Tab stop from the keyboard, from a fresh walk each time."""
     rows = []
+    mutated = False
     for i in range(min(stops, MAX_KEYS)):
         if i and reopen is not None:
             # Activation can remove a stop and shift every later C6 ordinal.
@@ -279,24 +322,19 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
                 break
             if count is not None and count != stops:
                 app = reopen()
+                mutated = False
                 if not app.alive():
                     break
-        app.key("Escape")
-        app.send("blur")
-        # Gallery commands and native keys arrive on separate queues. Wait for
-        # each focus change to reach a frame before sending the next key.
-        ready = app.ping()
-        if ready:
-            app.send("tabstart")
-            ready = app.ping()
-        for _ in range(i):
-            if not ready:
-                break
-            app.key("Tab", settle=False)
-            ready = app.ping()
-        app.settle()
-        f = focused(app) if ready else None
+        ready, f = walk_to_stop(app, focused, i)
         target = expected[i] if i < len(expected) else ""
+        # An earlier activation can change labels without changing the count.
+        # Replay once on a clean window, then apply the same exact label guard.
+        if mutated and reopen is not None and f and target and f.get("label") != target:
+            app = reopen()
+            mutated = False
+            if not app.alive():
+                break
+            ready, f = walk_to_stop(app, focused, i)
         if not f or (target and f.get("label") != target):
             actual = (f.get("label") or f.get("element_id")) if f else None
             note = f"stop {i + 1}: expected {target or 'focus'!r}, reached {actual!r}"
@@ -308,6 +346,7 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
         if key is None:
             rows.append({"n": i + 1, "name": name, "role": f.get("role"), "status": "info", "note": "no activation key"})
             continue
+        selected = focused_selection(app, f)
         before = app.grab()
         if key == "type":
             app.type("a")
@@ -316,8 +355,26 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
         after = app.grab()
         ok = screen_changed(before, after)
         what = "typing" if key == "type" else key
-        rows.append({"n": i + 1, "name": name, "role": f.get("role"), "key": what, "status": "pass" if ok else "warn",
-                     "note": "" if ok else f"{what} on {name!r} changes nothing on screen"})
+        status = "pass" if ok else "warn"
+        note = "" if ok else f"{what} on {name!r} changes nothing on screen"
+        radio = (f.get("role") or "").lower() in ("radiobutton", "radio button", "radio")
+        current = None
+        if (radio or not ok) and selected is not None and app.alive():
+            current = focused_selection(app, f)
+        if radio:
+            if selected is False and current is True:
+                status, note = "pass", f"{what} selected {name!r}"
+            elif selected is True and current is True:
+                status, note = "info", "already selected radio remains selected"
+            elif selected is True and current is False:
+                status, note = "warn", f"{what} deselected {name!r}"
+            else:
+                status, note = "warn", f"{what} did not confirm selection of {name!r}"
+        elif current is not None and current != selected:
+            status, note = "pass", f"{what} changed selection from {selected} to {current}"
+        mutated = mutated or ok or (current is not None and current != selected)
+        rows.append({"n": i + 1, "name": name, "role": f.get("role"), "key": what,
+                     "status": status, "note": note})
         if key == "type":
             app.key("BackSpace")
         if not app.alive():
@@ -377,7 +434,9 @@ def verified_action(app, part, scale, baseline, hovered):
     rx, ry = int(part["w"] / 4), int(part["h"] / 4)
     for dx, dy in ((rx, 0), (0, ry)):
         line = {"x": cx - dx, "y": cy - dy, "w": 2 * dx + 1, "h": 2 * dy + 1}
-        if moved(crop(baseline, line, scale, 0), crop(hovered, line, scale, 0)) <= CHANGED_FRAC:
+        before = crop(baseline, line, scale, 0)
+        after = crop(hovered, line, scale, 0)
+        if moved(before, after, luminance_only=True) <= CHANGED_FRAC:
             return False
     return True
 

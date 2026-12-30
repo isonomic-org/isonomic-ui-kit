@@ -393,6 +393,24 @@ class Judge(unittest.TestCase):
         p = node(role, "X")
         return {**p, "kind": I.kind_of(role), "disabled": disabled}
 
+    def test_press_feedback_counts_tint_changes_above_noise_and_area_cutoffs(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("image checks require Pillow")
+        hover = Image.new("RGB", (10, 10), (242, 251, 246))
+        for color, pixels, expected in [
+            ((242, 242, 242), 100, "pass"),
+            ((236, 245, 240), 100, "warn"),  # Six levels of noise in every channel.
+            ((242, 242, 242), 1, "warn"),    # Exactly one percent of the control.
+        ]:
+            with self.subTest(color=color, pixels=pixels):
+                press = hover.copy()
+                press.paste(color, (0, 0, 10, 10) if pixels == 100 else (0, 0, 1, 1))
+                verdict = I.judge_part(self.part("button"), "pointing_hand", "arrow",
+                                       0.2, 0.2, I.moved(hover, press))
+                self.assertEqual(verdict["pressed"][0], expected)
+
     def test_button_with_every_state(self):
         v = I.judge_part(self.part("push button"), "pointing_hand", "arrow", 0.2, 0.3, 0.1)
         self.assertEqual({k: s for k, (s, _) in v.items()}, {"cursor": "pass", "hover": "pass", "pressed": "pass"})
@@ -523,6 +541,84 @@ class KeyboardWalk(unittest.TestCase):
         self.assertEqual(len(windows), 2)
         for app in windows:
             app.close.assert_called_once_with()
+
+    def test_same_count_label_change_replays_once_and_checks_again(self):
+        for replay, verdict in (("Invoices: 10", "pass"), ("Invoices: 3", "warn")):
+            with self.subTest(replay=replay):
+                original, fresh = Mock(), Mock()
+                radio = {"role": "RadioButton", "label": "Last month", "focused": True,
+                         "aria": {"selected": False}}
+                original.tree.side_effect = [[radio], [dict(radio, aria={"selected": True})],
+                                             [{"frame": {"tab_stop_count": 2}}]]
+                reopen = Mock(return_value=fresh)
+                focused = Mock(side_effect=[
+                    radio,
+                    {"role": "Button", "label": "Invoices: 3", "element_id": "row-0"},
+                    {"role": "Button", "label": replay, "element_id": "row-0"},
+                ])
+                with patch.object(I, "screen_changed", return_value=True):
+                    rows = I.keyboard(original, focused, 2, ["Last month", "Invoices: 10"], reopen=reopen)
+                reopen.assert_called_once_with()
+                self.assertEqual([r["status"] for r in rows], ["pass", verdict])
+                self.assertEqual(original.key.call_args_list,
+                                 [call("Escape"), call("space"), call("Escape"), call("Tab", settle=False)])
+                replay_keys = [call("Escape"), call("Tab", settle=False)]
+                if verdict == "pass":
+                    replay_keys.append(call("Return"))
+                else:
+                    self.assertIn("Invoices: 3", rows[1]["note"])
+                self.assertEqual(fresh.key.call_args_list, replay_keys)
+
+    def test_unchanged_pixels_require_confirmed_focused_selection(self):
+        for role, before, after, verdict in (
+            ("Button", False, True, "pass"), ("Button", True, False, "pass"),
+            ("Button", True, True, "warn"), ("RadioButton", True, True, "info"),
+            ("RadioButton", False, False, "warn"), ("RadioButton", True, None, "warn"),
+            ("RadioButton", False, "true", "warn"),
+        ):
+            with self.subTest(role=role, before=before, after=after):
+                target = {"role": role, "label": "Period", "focused": True, "aria": {"selected": before}}
+                app = Mock()
+                app.tree.side_effect = [[target], [dict(target, aria={"selected": after})]]
+                with patch.object(I, "screen_changed", return_value=False):
+                    row, = I.keyboard(app, lambda _: target, 1, ["Period"])
+                self.assertEqual(row["status"], verdict)
+
+    def test_radio_requires_selection_even_when_pixels_change(self):
+        for pixels in (False, True):
+            for before, after, verdict in (
+                (False, True, "pass"), (True, True, "info"),
+                (True, False, "warn"), (False, False, "warn"), (True, None, "warn"),
+            ):
+                with self.subTest(pixels=pixels, before=before, after=after):
+                    target = {"role": "RadioButton", "label": "Period", "focused": True,
+                              "aria": {"selected": before}}
+                    app = Mock()
+                    app.tree.side_effect = [[target], [dict(target, aria={"selected": after})]]
+                    with patch.object(I, "screen_changed", return_value=pixels):
+                        row, = I.keyboard(app, lambda _: target, 1, ["Period"])
+                    self.assertEqual(row["status"], verdict)
+
+    def test_selection_evidence_cannot_come_from_another_meter(self):
+        target = {"role": "Button", "label": "Invoices", "element_id": "row-0", "key": "d",
+                  "focused": True, "aria": {"selected": False}}
+        changed = dict(target, aria={"selected": True})
+        other = dict(changed, label="Large", key="o")
+        for before, after, verdict in (
+            ([target, dict(other, focused=False)], [changed, dict(other, focused=False)], "pass"),
+            ([target], [dict(target, focused=False), other], "warn"),
+            ([target], [changed, other], "warn"),
+            ([target], [dict(changed, key="o")], "warn"),
+            ([target], [changed, dict(changed, key="o", focused=False)], "warn"),
+            ([target, other], [changed], "warn"),
+            ([target], [], "warn"),
+        ):
+            with self.subTest(before=before, after=after):
+                app = Mock()
+                app.tree.side_effect = [before, after]
+                with patch.object(I, "screen_changed", return_value=False):
+                    row, = I.keyboard(app, lambda _: target, 1, ["Invoices"])
+                self.assertEqual(row["status"], verdict)
 
     def test_wrong_or_missing_focus_and_unchanged_screen_warn(self):
         app = Mock()
