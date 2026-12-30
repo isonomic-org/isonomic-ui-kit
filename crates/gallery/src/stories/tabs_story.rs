@@ -205,7 +205,7 @@ impl Render for TabsStory {
                                 .label("Account")
                                 .when(cfg!(test), |this| {
                                     this.debug_selector(|| "tabs-account".into())
-                                })
+                                }),
                         )
                         .child(Tab::new().label("Profile").disabled(true))
                         .child(Tab::new().label("Documents"))
