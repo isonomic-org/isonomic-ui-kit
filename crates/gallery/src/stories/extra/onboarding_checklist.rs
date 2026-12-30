@@ -20,7 +20,7 @@ impl OnboardingChecklistStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
-            last: "Nothing ticked yet".into(),
+            last: "No changes yet".into(),
         })
     }
 

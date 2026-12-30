@@ -118,9 +118,11 @@ impl Render for FolderTreeStory {
         let quiet = cx.theme().muted_foreground;
         let picked = self.tree.read(cx).picked().cloned();
         h_flex()
+            .w_full()
             .items_start()
+            .flex_wrap()
             .gap_6()
-            .child(div().w(px(364.)).child(self.tree.clone()))
+            .child(div().w(px(364.)).max_w_full().child(self.tree.clone()))
             .child(
                 v_flex()
                     .gap_1()

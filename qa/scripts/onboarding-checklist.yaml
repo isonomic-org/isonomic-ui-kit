@@ -3,7 +3,7 @@ steps:
   - name: ticking a step fills the check and moves the count
     check: C4
     click: {name: "Import last year's ledger", index: 0}
-    expect: [{text: "2/4"}, {no_text: "Nothing ticked yet"}]
+    expect: [{text: "2/4"}, {no_text: "No changes yet"}]
     shot: ticked
   - name: unticking in any order
     check: C4
