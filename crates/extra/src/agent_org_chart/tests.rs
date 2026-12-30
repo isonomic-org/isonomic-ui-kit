@@ -51,6 +51,16 @@ fn an_escalation_goes_to_the_nearest_person_above() {
 }
 
 #[test]
+fn highlighting_keeps_the_root_visible_and_lifts_lower_cards() {
+    let lay = layout(&team(), false);
+    let root = lay.at[0].1;
+    let child = lay.at[1].1;
+    assert_eq!(render_card::card_top(root, 1., 1.), 0.);
+    assert_eq!(render_card::card_top(root, 1., 0.5), 1.);
+    assert_eq!(render_card::card_top(child, 1., 1.), child - 1.);
+}
+
+#[test]
 fn the_tree_centres_each_card_over_the_ones_under_it() {
     let nodes = team();
     let lay = layout(&nodes, false);
