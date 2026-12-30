@@ -25,8 +25,9 @@ use isonomic_ui::component::{
 use isonomic_ui::component::{PressTintExt as _, ThemeStyled as _, press_fills};
 use isonomic_ui::{
     App, Div, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, TextRun, Window, div, prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, Pixels, Refineable as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, TextRun, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{lifted_shadow, resting_shadow};
@@ -977,7 +978,11 @@ impl RenderOnce for StackedBreakdownChart {
             }));
 
         let segments = segment.map_or(0, |dimension| dimension.values.len());
-        let font = isonomic_ui::font(cx.theme().font_family.clone());
+        let mut card = card.refine_style(&self.style);
+        let mut value_style = window.text_style();
+        value_style.refine(card.text_style());
+        let value_size = value_style.font_size.to_pixels(window.rem_size());
+        let font = value_style.font();
         let total_font = isonomic_ui::Font {
             weight: isonomic_ui::FontWeight::MEDIUM,
             ..font.clone()
@@ -1025,7 +1030,7 @@ impl RenderOnce for StackedBreakdownChart {
         for row in &figures {
             for (column, words) in row.iter().enumerate() {
                 let font = if column == 0 { &total_font } else { &font };
-                widths[column] = widths[column].max(text_width(words, font, px(13.)));
+                widths[column] = widths[column].max(text_width(words, font, value_size));
             }
         }
         let number = |column: usize, words: String| {
@@ -1034,6 +1039,7 @@ impl RenderOnce for StackedBreakdownChart {
                 .w(widths[column])
                 .max_w_full()
                 .text_right()
+                .truncate()
                 .child(words)
         };
         let heading = table_line(div(), 32.)
@@ -1219,7 +1225,6 @@ impl RenderOnce for StackedBreakdownChart {
             .child(heading)
             .children(rows)
             .children(legend)
-            .refine_style(&self.style)
     }
 }
 
