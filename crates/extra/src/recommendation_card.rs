@@ -405,13 +405,19 @@ impl RenderOnce for RecommendationCard {
                         .on_click(decide(false, self.on_undo)),
                 )
         } else {
-            h_flex().gap_2().min_w_0().children(alternatives).child(
-                Button::new((self.id.clone(), "accept"))
-                    .primary()
-                    .label(format!("Accept {}", lower_first(&current.label)))
-                    .disabled(writing)
-                    .when(!writing, |this| this.on_click(decide(true, self.on_accept))),
-            )
+            h_flex()
+                .gap_2()
+                .min_w_0()
+                .max_w_full()
+                .flex_wrap()
+                .children(alternatives)
+                .child(
+                    Button::new((self.id.clone(), "accept"))
+                        .primary()
+                        .label(format!("Accept {}", lower_first(&current.label)))
+                        .disabled(writing)
+                        .when(!writing, |this| this.on_click(decide(true, self.on_accept))),
+                )
         };
 
         // Every option, the recommended one first, each a choice of its own
@@ -577,18 +583,21 @@ impl RenderOnce for RecommendationCard {
             .child(
                 h_flex()
                     .flex_wrap()
-                    .justify_between()
                     .gap_2()
                     .px_4()
                     .py_2p5()
                     .border_t_1()
                     .border_color(line)
                     .child(
+                        // Let the confidence label use the space left by the buttons.
+                        // Wrap the actions only when the indicator would be squeezed out.
                         h_flex()
+                            .flex_1()
+                            .min_w(px(96.))
                             .gap_2()
                             .text_color(quiet)
                             .child(bars(level, quiet, line))
-                            .child(current.confidence.label()),
+                            .child(div().min_w_0().truncate().child(current.confidence.label())),
                     )
                     .child(actions),
             )
