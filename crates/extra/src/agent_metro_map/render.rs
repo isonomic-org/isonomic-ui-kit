@@ -1,5 +1,14 @@
 use super::*;
 
+pub(super) fn station_label() -> isonomic_ui::Div {
+    div()
+        .h(px(LABEL_H))
+        .text_body()
+        .line_height(px(LABEL_H))
+        .text_center()
+        .truncate()
+}
+
 impl RenderOnce for AgentMetroMap {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
@@ -289,9 +298,10 @@ impl RenderOnce for AgentMetroMap {
             }
         };
 
+        let keyboard_stop = focused.filter(|_| keyboard);
         ui.read(cx)
             .viewport
-            .reveal(focused.filter(|_| keyboard).map(|ix| {
+            .reveal(keyboard_stop.map(|ix| {
                 let x = geometry.stations[ix].0;
                 let label = geometry.labels[ix];
                 (
@@ -301,11 +311,18 @@ impl RenderOnce for AgentMetroMap {
                 )
             }));
 
+        let station_radius = |ix: usize| {
+            if through[ix].len() > 1 {
+                HUB_R
+            } else {
+                STOP_R
+            }
+        };
         let station = |ix: usize| -> AnyElement {
             let s = &stations[ix];
             let (x, y) = geometry.stations[ix];
             let hub = through[ix].len() > 1;
-            let r = if hub { HUB_R } else { STOP_R };
+            let r = station_radius(ix);
             let dim = lit_stations.as_ref().is_some_and(|l| !l[ix]);
             let ring = match s.status {
                 Some(StationStatus::Waiting) => amber,
@@ -327,7 +344,6 @@ impl RenderOnce for AgentMetroMap {
             };
             let toggle = toggle.clone();
             let hover = hover.clone();
-            let here = focused == Some(ix) && keyboard;
             let stop = stops[ix].clone();
             let key_stop = stop.clone();
             let key_toggle = toggle.clone();
@@ -374,29 +390,16 @@ impl RenderOnce for AgentMetroMap {
             };
             let label = geometry.labels[ix];
             div()
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(x - r - 4.))
-                        .top(px(y - r - 4.))
-                        .size(px(r * 2. + 8.))
-                        .rounded_full_style(cx)
-                        .when(here, |this| this.border_2().border_color(blue)),
-                )
                 .child(dot)
                 .child(
-                    div()
+                    station_label()
                         .absolute()
                         .left(px(label.left))
                         .top(px(label.top))
                         .w(px(label.width))
-                        .h(px(LABEL_H))
                         .px_1()
                         .rounded(corner::sm(cx))
                         .bg(card_bg)
-                        .text_body()
-                        .text_center()
-                        .truncate()
                         // Names sit quietly beside the lines, as the original
                         // has them; only a stop that needs someone is coloured.
                         .text_color(match s.status {
@@ -434,11 +437,7 @@ impl RenderOnce for AgentMetroMap {
                             && other.at.map(|a| other.stops[a]) == Some(stop)
                     })
                     .count() as f32;
-                let radius = if through[stop].len() > 1 {
-                    HUB_R
-                } else {
-                    STOP_R
-                };
+                let radius = station_radius(stop);
                 let gap = radius + TRAIN / 2. + 2. + queue * (TRAIN + 3.);
                 let approach = if at > 0 {
                     track(&geometry.legs, r, at - 1, at)
@@ -539,6 +538,20 @@ impl RenderOnce for AgentMetroMap {
             })
             .collect();
 
+        // Nearby trains overlap the outer edge of the keyboard focus ring.
+        let focus_ring = keyboard_stop.map(|ix| {
+            let (x, y) = geometry.stations[ix];
+            let radius = station_radius(ix) + 4.;
+            div()
+                .absolute()
+                .left(px(x - radius))
+                .top(px(y - radius))
+                .size(px(radius * 2.))
+                .rounded_full_style(cx)
+                .border_2()
+                .border_color(blue)
+        });
+
         let map = {
             let ui = ui.clone();
             let select = select.clone();
@@ -596,7 +609,8 @@ impl RenderOnce for AgentMetroMap {
                         .child(measure)
                         .child(lines_layer)
                         .child(stations_layer)
-                        .children(trains),
+                        .children(trains)
+                        .children(focus_ring),
                 )
         };
 

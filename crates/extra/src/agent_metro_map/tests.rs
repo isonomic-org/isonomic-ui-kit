@@ -111,3 +111,12 @@ fn edge_labels_stay_on_the_grid_and_use_the_requested_side_when_it_fits() {
     assert!(wide.labels[0].left + wide.labels[0].width < wide.stations[0].0);
     assert!(wide.labels[1].left > wide.stations[1].0);
 }
+
+#[test]
+fn station_label_fits_the_body_font_in_one_line() {
+    let mut label = render::station_label();
+    let style = label.style();
+    assert_eq!(style.size.height, Some(px(LABEL_H).into()));
+    assert_eq!(style.text.line_height, Some(px(LABEL_H).into()));
+    assert_eq!(style.text.font_size, div().text_body().style().text.font_size);
+}
