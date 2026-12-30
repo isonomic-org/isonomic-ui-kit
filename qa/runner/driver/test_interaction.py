@@ -78,6 +78,7 @@ class Viewport(unittest.TestCase):
         import qa_driver as driver
         app = Mock()
         app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        app.settle.return_value = True
         original = [self.peer, self.target]
         shifted = [dict(n, y=n["y"] - 110) for n in original]
         ordinary = self.blank.copy()
@@ -91,6 +92,7 @@ class Viewport(unittest.TestCase):
         walk = [invite, export, invite, export, invite]
         with patch.object(driver, "focused", side_effect=walk + [invite, export, invite, export]):
             result = driver.keyboard_walk(app)
+        self.assertEqual(result["focus_evidence"][1], "blur comparison: no change")
         self.assertIn("Export", result["no_visible_change"])
         self.assertEqual(result["status"], "warn")
 
@@ -107,7 +109,7 @@ class Viewport(unittest.TestCase):
             with self.subTest(case=case):
                 app = Mock()
                 app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
-                app.settle.side_effect = [True, case != "forward timeout", True, case != "timeout"]
+                app.settle.side_effect = [True] * 5 + [case != "forward timeout", True, case != "timeout"]
                 away = shifted + [shifted[1]] if case == "duplicate" else shifted
                 back = [shifted[0], dict(shifted[1], y=391)] if case == "moved" else shifted
                 app.atspi.side_effect = [original, original, shifted, original, shifted, shifted, away, back]
@@ -126,9 +128,119 @@ class Viewport(unittest.TestCase):
                 self.assertEqual(result["status"], "pass" if case == "visible" else "warn")
                 self.assertEqual(result["no_visible_change"], [] if case == "visible" else ["Export"])
                 if case == "visible":
-                    self.assertEqual(app.key.call_args_list, [call("Tab")] * 3 + [
-                        call("shift+Tab"), call("Tab", settle=False), call("Tab", settle=False),
+                    self.assertEqual(app.key.call_args_list, [call("Tab", settle=False)] * 3 + [
+                        call("shift+Tab", settle=False), call("Tab", settle=False), call("Tab", settle=False),
                         call("shift+Tab", settle=False), call("Escape")])
+
+    def test_filled_perimeter_needs_contrast_and_quiet_surroundings(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        tile = self.blank.copy()
+        draw = ImageDraw.Draw(tile)
+        draw.rectangle((41, 483, 102, 510), fill="lightgray")
+
+        def evidence():
+            return driver.focus_evidence(self.blank, tile, self.target)
+
+        self.assertEqual(evidence(), "no distinct perimeter")
+        draw.line((41, 483, 102, 483), fill="blue")
+        draw.line((41, 510, 102, 510), fill="blue")
+        self.assertEqual(evidence(), "no distinct perimeter")
+        draw.rectangle((38, 480, 105, 513), outline="blue", width=3)
+        self.assertEqual(evidence(), "filled outline")
+        self.assertFalse(driver.focus_changed(self.blank, tile, self.target))
+        tile.putpixel((36, 495), (0, 0, 0))
+        self.assertEqual(evidence(), "surroundings changed")
+        tile = self.blank.copy()
+        ImageDraw.Draw(tile).rectangle((41, 483, 102, 510), outline="blue")
+        tile.putpixel((60, 495), (0, 0, 0))
+        self.assertEqual(evidence(), "irregular interior change")
+
+    def test_shrinking_fill_exposes_background_even_after_scroll_and_replay(self):
+        import qa_driver as driver
+        dark = self.before.copy()
+        dark.paste("black", (41, 483, 103, 511))
+        smaller = self.blank.copy()
+        smaller.paste("gray", (43, 485, 101, 509))
+        self.assertEqual(driver.focus_evidence(dark, smaller, self.target), "no distinct perimeter")
+
+        # Scrolling into view bypasses the first comparison. Even a perfectly
+        # repeatable resize on every blur and return must fail during replay.
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        app.settle.return_value = True
+        offscreen = [self.peer, dict(self.target, y=700)]
+        nodes = [self.peer, self.target]
+        app.atspi.side_effect = [offscreen] * 2 + [nodes] * 8
+        app.grab.side_effect = [self.blank, self.before, smaller, dark, smaller,
+                                smaller, dark, smaller, dark, smaller]
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        with patch.object(driver, "focused", side_effect=[invite, export] * 2 + [invite] + [invite, export] * 3):
+            result = driver.keyboard_walk(app)
+        self.assertEqual(result["status"], "warn")
+        self.assertIn("Export", result["no_visible_change"])
+        self.assertEqual(result["focus_evidence"][1], "blur comparison: no distinct perimeter")
+
+    def test_transient_traversal_or_reversal_blocks_focus_and_replay(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        for fill in (None, "lightgray"):
+            ring = self.blank.copy()
+            ImageDraw.Draw(ring).rectangle((41, 483, 102, 510), outline="blue", fill=fill)
+            for failed in range(5):
+                with self.subTest(fill=fill, failed=failed):
+                    app = Mock()
+                    app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+                    app.settle.side_effect = [i != failed for i in range(5)]
+                    app.atspi.return_value = [self.peer, self.target]
+                    app.grab.side_effect = [self.blank, self.before, ring, self.before, ring]
+                    with patch.object(driver, "focused", side_effect=[invite, export] * 2 + [invite]):
+                        result = driver.keyboard_walk(app)
+                    self.assertEqual(result["status"], "warn")
+                    self.assertIn("Shift+Tab did not settle" if failed == 4 else "Tab traversal did not settle",
+                                  result["note"])
+                    self.assertIn("Export", result["no_visible_change"])
+                    self.assertEqual(result["shift_tab_back"], None if failed == 4 else "Invite")
+                    self.assertEqual(app.key.call_count, 5)
+
+    def test_filled_focus_requires_repeatable_focus_and_blur(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        ring = self.blank.copy()
+        ImageDraw.Draw(ring).rectangle((38, 480, 105, 513), outline="blue", width=3, fill="lightgray")
+        noisy = self.before.copy()
+        noisy.putpixel((65, 490), (0, 0, 0))
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        nodes = [self.peer, self.target]
+        for case in ("visible", "duplicate", "moved", "timeout", "lost ring", "blur changed",
+                     "wrong return", "failed reverse", "scroll"):
+            with self.subTest(case=case):
+                app = Mock()
+                app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+                app.settle.side_effect = [True] * 9 + [case != "timeout"]
+                initial = [self.peer, dict(self.target, y=700)] if case == "scroll" else nodes
+                away = nodes
+                if case == "duplicate":
+                    away = nodes + [self.target]
+                if case == "moved":
+                    away = [self.peer, dict(self.target, y=484)]
+                app.atspi.side_effect = [initial, initial, nodes, nodes, nodes, nodes, nodes, nodes, away, nodes]
+                app.grab.side_effect = [
+                    self.blank, self.before, ring, self.before, ring,
+                    self.blank if case == "lost ring" else ring, self.before, ring,
+                    noisy if case == "blur changed" else self.before, ring,
+                ]
+                walk = [invite, export, invite, export, export if case == "failed reverse" else invite]
+                replay = [invite, export, invite, export, invite,
+                          dict(export, key="other") if case == "wrong return" else export]
+                with patch.object(driver, "focused", side_effect=walk + replay):
+                    result = driver.keyboard_walk(app)
+                passed = case in ("visible", "scroll")
+                self.assertEqual(result["no_visible_change"], [] if passed else ["Export"])
+                self.assertEqual(result["focus_evidence"][1] == "verified filled outline", passed)
+                if case == "blur changed":
+                    self.assertEqual(result["focus_evidence"][1], "blur pixels or bounds changed")
 
     def test_adjacent_ring_and_ambiguous_bounds(self):
         import qa_driver as driver
