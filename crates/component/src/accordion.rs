@@ -404,7 +404,7 @@ impl RenderOnce for AccordionItem {
                     .child(self.title),
             )
             .when(!self.disabled, |this| {
-                let (hover, held) = crate::press_fills(gpui::transparent_black(), cx);
+                let (hover, held) = crate::press_fills(cx.theme().transparent, cx);
                 this.hover(|style| self.hover_style.unwrap_or_else(|| style.bg(hover)))
                     .active(|style| style.bg(held))
                     .child(
