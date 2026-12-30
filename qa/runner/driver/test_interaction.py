@@ -117,6 +117,12 @@ class Viewport(unittest.TestCase):
         self.assertIn("Shift+Tab does not move focus back", result["note"])
         self.assertEqual(result["status"], "warn")
 
+    def test_focus_movement_ignores_adjacent_pixel(self):
+        import qa_driver as driver
+        adjacent = self.before.copy()
+        adjacent.putpixel((self.peer["x"] + self.peer["w"], self.peer["y"]), (0, 0, 0))
+        self.assertFalse(driver.focus_pixels_moved(self.before, adjacent, self.peer))
+
     def test_composite_reverse_requires_visible_movement(self):
         invite = {"key": 7, "element_id": "invite", "label": "Invite"}
         export = {"key": 7, "element_id": "export", "label": "Export"}

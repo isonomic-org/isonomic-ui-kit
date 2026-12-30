@@ -854,7 +854,9 @@ def check_revealed_focus(app, walk, candidates, ring, reasons):
 def focus_pixels_moved(before, after, box):
     """Compare only the visible pixels of a stationary target."""
     return (interaction.in_frame(before, box) and interaction.in_frame(after, box)
-            and interaction.screen_changed(interaction.crop(before, box, 1), interaction.crop(after, box, 1)))
+            and interaction.screen_changed(
+                interaction.crop(before, box, 1, pad=0),
+                interaction.crop(after, box, 1, pad=0)))
 
 
 def keyboard_walk(app: App) -> dict:
