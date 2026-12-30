@@ -167,7 +167,7 @@ def reacquire(nodes, part):
     return {**matches[0], "kind": kind_of(part["role"]), "disabled": disabled(part)}
 
 
-def reveal(app, part, parts, img, scale):
+def reveal(app, part, parts, img, scale, park):
     """Scroll over a painted peer in the same column, never over the blank target."""
     if not in_frame(img, part):
         return None, img, False
@@ -179,6 +179,9 @@ def reveal(app, part, parts, img, scale):
     x, y = centre(anchor, scale)
     distance = max(1, round((part["y"] - anchor["y"]) / scale))
     app.send(f"scroll {x} {y} 0 -{distance}")
+    # The wheel event can leave the gallery hovering the newly exposed
+    # control even when the platform pointer is elsewhere.
+    app.send(f"move {park[0]} {park[1]}")
     if not app.settle():
         return None, None, True
     fresh = reacquire(app.atspi(), part)
@@ -262,9 +265,45 @@ def worst(*s: str) -> str:
     return max(s, key=lambda v: ORDER.get(v, 0)) if s else "n/a"
 
 
+def walk_to_stop(app, focused, i):
+    app.key("Escape")
+    app.send("blur")
+    # Gallery commands and native keys arrive on separate queues. Wait for
+    # each focus change to reach a frame before sending the next key.
+    ready = app.ping()
+    if ready:
+        app.send("tabstart")
+        ready = app.ping()
+    for _ in range(i):
+        if not ready:
+            break
+        app.key("Tab", settle=False)
+        ready = app.ping()
+    app.settle()
+    return ready, focused(app) if ready else None
+
+
+def focused_selection(app, target):
+    """Require the same uniquely identifiable control and a single focus owner."""
+    if not target.get("label") or not isinstance((target.get("aria") or {}).get("selected"), bool):
+        return None
+    tree = app.tree()
+    # Different meters can reuse the same row ID. A tree key alone can also
+    # refer to a different control after a layout change.
+    matches = [n for n in tree if all(n.get(k) == target.get(k)
+                                      for k in ("role", "label", "element_id"))]
+    if len(matches) != 1 or matches[0].get("key") != target.get("key"):
+        return None
+    if not matches[0].get("focused") or sum(bool(n.get("focused")) for n in tree) != 1:
+        return None
+    selected = (matches[0].get("aria") or {}).get("selected")
+    return selected if isinstance(selected, bool) else None
+
+
 def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict]:
     """Activate each Tab stop from the keyboard, from a fresh walk each time."""
     rows = []
+    mutated = False
     for i in range(min(stops, MAX_KEYS)):
         if i and reopen is not None:
             # Activation can remove a stop and shift every later C6 ordinal.
@@ -276,24 +315,19 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
                 break
             if count is not None and count != stops:
                 app = reopen()
+                mutated = False
                 if not app.alive():
                     break
-        app.key("Escape")
-        app.send("blur")
-        # Gallery commands and native keys arrive on separate queues. Wait for
-        # each focus change to reach a frame before sending the next key.
-        ready = app.ping()
-        if ready:
-            app.send("tabstart")
-            ready = app.ping()
-        for _ in range(i):
-            if not ready:
-                break
-            app.key("Tab", settle=False)
-            ready = app.ping()
-        app.settle()
-        f = focused(app) if ready else None
+        ready, f = walk_to_stop(app, focused, i)
         target = expected[i] if i < len(expected) else ""
+        # An earlier activation can change labels without changing the count.
+        # Replay once on a clean window, then apply the same exact label guard.
+        if mutated and reopen is not None and f and target and f.get("label") != target:
+            app = reopen()
+            mutated = False
+            if not app.alive():
+                break
+            ready, f = walk_to_stop(app, focused, i)
         if not f or (target and f.get("label") != target):
             actual = (f.get("label") or f.get("element_id")) if f else None
             note = f"stop {i + 1}: expected {target or 'focus'!r}, reached {actual!r}"
@@ -305,6 +339,7 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
         if key is None:
             rows.append({"n": i + 1, "name": name, "role": f.get("role"), "status": "info", "note": "no activation key"})
             continue
+        selected = focused_selection(app, f)
         before = app.grab()
         if key == "type":
             app.type("a")
@@ -313,8 +348,17 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
         after = app.grab()
         ok = screen_changed(before, after)
         what = "typing" if key == "type" else key
-        rows.append({"n": i + 1, "name": name, "role": f.get("role"), "key": what, "status": "pass" if ok else "warn",
-                     "note": "" if ok else f"{what} on {name!r} changes nothing on screen"})
+        status = "pass" if ok else "warn"
+        note = "" if ok else f"{what} on {name!r} changes nothing on screen"
+        if not ok and selected is not None and app.alive():
+            current = focused_selection(app, f)
+            if current is not None and current != selected:
+                status, note = "pass", f"{what} changed selection from {selected} to {current}"
+            elif current is True and selected and f["role"].lower() in ("radiobutton", "radio button", "radio"):
+                status, note = "info", "already selected radio remains selected"
+        mutated = mutated or status == "pass"
+        rows.append({"n": i + 1, "name": name, "role": f.get("role"), "key": what,
+                     "status": status, "note": note})
         if key == "type":
             app.key("BackSpace")
         if not app.alive():
@@ -417,7 +461,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
                 p = None
                 break
             peers = pick_parts(nodes, baseline.width, baseline.height) if scrolled else parts
-            p, baseline, attempted = reveal(app, p, peers, baseline, scale)
+            p, baseline, attempted = reveal(app, p, peers, baseline, scale, park)
             scrolled |= attempted
         if not p:
             rows.append(unreachable(original))
