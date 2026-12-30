@@ -1,9 +1,10 @@
 # Repo map
 
 `RepoMap` shows open files and edits on a repository treemap.
-Every file is a tile sized by its line count and grouped by folder. Each
-agent's mark sits on the file it has open, and the files it changed take
-on its colour.
+Each file has a tile sized by line count and grouped by folder. Markers
+show who has the file open. A single editor tints the tile in their colour.
+Multiple editors trigger a conflict highlight. When nobody is editing,
+the tile shows the last editor's tint only if they are still listed.
 
 ## When to use
 

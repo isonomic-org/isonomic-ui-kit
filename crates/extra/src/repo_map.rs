@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A repository treemap that shows active work and file edits. Each tile
-//! is sized by line count and grouped by folder. Markers show open files,
-//! and tile colours show the active editor when present, otherwise
-//! the last recorded editor.
+//! is sized by line count and grouped by folder. Markers show open files.
+//! A single editor tints the tile in their colour. Multiple editors trigger
+//! a conflict highlight. With no active editor, the tile takes the last
+//! editor's tint only if they are still in the participant list.
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
