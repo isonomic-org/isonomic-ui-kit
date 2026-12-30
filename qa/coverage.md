@@ -7,7 +7,7 @@ disabled and keyboard for every interactive part, data grid rows, cells and head
 
 - Components and pieces: 387 (14 modules exempt: they draw nothing)
 - Covered by a story, so by C1 to C12: **387 of 387 (100%)**
-- With their own script (C4, C5): 66
+- With their own script (C4, C5): 68
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
 The run's own copy of this report, with each check's and each C12
@@ -287,7 +287,7 @@ Each component's story has its name, with `-` for `_`.
 | form_card | C1–C12 |
 | form_select | C1–C12 |
 | gradient_floor | C1–C12 |
-| gradient_text | C1–C12 |
+| gradient_text | C1–C12 S |
 | grid_background | C1–C12 |
 | grouped_setup_checklist | C1–C12 S |
 | guardrail_funnel | C1–C12 |
@@ -370,7 +370,7 @@ Each component's story has its name, with `-` for `_`.
 | sent_message | C1–C12 |
 | sequence_diagram | C1–C12 |
 | setting_toggle_row | C1–C12 |
-| shortcut_keys | C1–C12 |
+| shortcut_keys | C1–C12 S |
 | sortable_table | C1–C12 |
 | sourced_answer | C1–C12 S |
 | split_view | C1–C12 |

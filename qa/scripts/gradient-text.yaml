@@ -1,0 +1,7 @@
+component: gradient-text
+steps:
+  - name: each gradient label exposes its full text exactly once
+    check: C9
+    expect:
+      - depth: 2
+        platform_labels: ["feel.", "alive.", "effortless.", "Ship on Friday"]

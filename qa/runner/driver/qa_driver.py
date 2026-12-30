@@ -1277,6 +1277,16 @@ def run_step(app: App, step: dict, ctx: dict) -> tuple[bool, str]:
 
 
 def check(app: App, c: dict, before, after) -> tuple[bool, str]:
+    if "platform_labels" in c:
+        # Inspect one snapshot, including unnamed and nested labels. A missing
+        # platform tree cannot satisfy a nonempty list of expected names.
+        expected = c["platform_labels"]
+        labels = [node for node in app.atspi() if node.get("role") == "label"]
+        if not expected or [node.get("name") for node in labels] != expected:
+            return False, f"expected {len(expected)} platform labels in order, found {len(labels)} with different names or count"
+        if sys.platform == "linux" and any(node.get("depth") != c["depth"] for node in labels):
+            return False, "a platform label appeared at the wrong depth"
+        return True, ""
     if "changed" in c:
         changed = before is not None and after is not None and ImageChops.difference(before, after).getbbox() is not None
         return (changed == bool(c["changed"])), ("" if changed == bool(c["changed"]) else

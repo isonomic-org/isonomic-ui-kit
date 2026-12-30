@@ -1,0 +1,7 @@
+component: shortcut-keys
+steps:
+  - name: each shortcut exposes one spoken phrase without decorative caps
+    check: C9
+    expect:
+      - depth: 2
+        platform_labels: ["Control K", "Control Shift I", "G, then I", "A, or Enter", "Alt Down", "Escape", "?"]
