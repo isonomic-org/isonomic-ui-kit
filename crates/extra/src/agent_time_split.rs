@@ -263,6 +263,15 @@ fn purple(cx: &App) -> Hsla {
     cx.theme().magenta
 }
 
+fn duration_row() -> isonomic_ui::Div {
+    h_flex().flex_wrap()
+}
+
+fn duration_cell() -> isonomic_ui::Div {
+    // Include the colour rule and padding when fitting a two-unit duration.
+    h_flex().flex_1().flex_basis(px(108.)).min_w_0()
+}
+
 impl RenderOnce for AgentTimeSplit {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let corner_hair = corner::hair(cx);
@@ -422,7 +431,7 @@ impl RenderOnce for AgentTimeSplit {
             }));
         // Under the strip, one column per part: a rule of its colour, its
         // time and its share. Pointing at one, or pressing it, picks it.
-        let columns = h_flex()
+        let columns = duration_row()
             .gap_1()
             .children(parts.iter().enumerate().map(|(ix, slice)| {
                 let strength = strengths[ix];
@@ -431,7 +440,7 @@ impl RenderOnce for AgentTimeSplit {
                 let label: SharedString = format!("{}, {time}, {share}", slice.label).into();
                 let active = active.clone();
                 let pinned = pinned.clone();
-                h_flex()
+                duration_cell()
                     .id(part(format!("part-{ix}")))
                     .role(Role::Button)
                     .aria_label(label)
@@ -441,8 +450,6 @@ impl RenderOnce for AgentTimeSplit {
                         Toggled::False
                     })
                     .track_focus(&focus[ix])
-                    .flex_1()
-                    .min_w_0()
                     .gap_2()
                     .px_1()
                     .py_1()
@@ -482,14 +489,7 @@ impl RenderOnce for AgentTimeSplit {
                     .child(
                         v_flex()
                             .min_w_0()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_body()
-                                    .font_medium()
-                                    .text_color(ink)
-                                    .child(time),
-                            )
+                            .child(div().text_body().font_medium().text_color(ink).child(time))
                             .child(div().text_caption().text_color(quiet).child(share)),
                     )
             }));
@@ -544,6 +544,17 @@ impl RenderOnce for AgentTimeSplit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_unit_durations_reflow_before_they_are_squeezed() {
+        assert_eq!(
+            duration_row().style().flex_wrap,
+            Some(isonomic_ui::FlexWrap::Wrap)
+        );
+        let mut cell = duration_cell();
+        assert_eq!(cell.style().flex_basis, Some(px(108.).into()));
+        assert_eq!(cell.style().flex_grow, Some(1.));
+    }
 
     #[test]
     fn durations_read_in_the_largest_two_units() {
