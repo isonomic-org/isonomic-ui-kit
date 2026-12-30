@@ -130,6 +130,68 @@ class Viewport(unittest.TestCase):
                         call("shift+Tab"), call("Tab", settle=False), call("Tab", settle=False),
                         call("shift+Tab", settle=False), call("Escape")])
 
+    def test_filled_perimeter_needs_contrast_and_quiet_surroundings(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        tile = self.blank.copy()
+        draw = ImageDraw.Draw(tile)
+        draw.rectangle((41, 483, 102, 510), fill="lightgray")
+
+        def evidence():
+            return driver.focus_evidence(self.blank, tile, self.target)
+
+        self.assertEqual(evidence(), "no distinct perimeter")
+        draw.line((41, 483, 102, 483), fill="blue")
+        draw.line((41, 510, 102, 510), fill="blue")
+        self.assertEqual(evidence(), "no distinct perimeter")
+        draw.rectangle((38, 480, 105, 513), outline="blue", width=3)
+        self.assertEqual(evidence(), "filled outline")
+        self.assertFalse(driver.focus_changed(self.blank, tile, self.target))
+        tile.putpixel((36, 495), (0, 0, 0))
+        self.assertEqual(evidence(), "surroundings changed")
+        tile = self.blank.copy()
+        ImageDraw.Draw(tile).rectangle((41, 483, 102, 510), outline="blue")
+        tile.putpixel((60, 495), (0, 0, 0))
+        self.assertEqual(evidence(), "irregular interior change")
+
+    def test_filled_focus_requires_repeatable_focus_and_blur(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        ring = self.blank.copy()
+        ImageDraw.Draw(ring).rectangle((38, 480, 105, 513), outline="blue", width=3, fill="lightgray")
+        noisy = self.before.copy()
+        noisy.putpixel((65, 490), (0, 0, 0))
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        nodes = [self.peer, self.target]
+        for case in ("visible", "duplicate", "moved", "timeout", "lost ring", "blur changed",
+                     "wrong return", "failed reverse", "scroll"):
+            with self.subTest(case=case):
+                app = Mock()
+                app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+                app.settle.side_effect = [True] * 5 + [case != "timeout"]
+                initial = [self.peer, dict(self.target, y=700)] if case == "scroll" else nodes
+                away = nodes
+                if case == "duplicate":
+                    away = nodes + [self.target]
+                if case == "moved":
+                    away = [self.peer, dict(self.target, y=484)]
+                app.atspi.side_effect = [initial, initial, nodes, nodes, nodes, nodes, nodes, nodes, away, nodes]
+                app.grab.side_effect = [
+                    self.blank, self.before, ring, self.before, ring,
+                    self.blank if case == "lost ring" else ring, self.before, ring,
+                    noisy if case == "blur changed" else self.before, ring,
+                ]
+                walk = [invite, export, invite, export, export if case == "failed reverse" else invite]
+                replay = [invite, export, invite, export, invite,
+                          dict(export, key="other") if case == "wrong return" else export]
+                with patch.object(driver, "focused", side_effect=walk + replay):
+                    result = driver.keyboard_walk(app)
+                passed = case in ("visible", "scroll")
+                self.assertEqual(result["no_visible_change"], [] if passed else ["Export"])
+                self.assertEqual(result["focus_evidence"][1] == "verified filled outline", passed)
+                if case == "blur changed":
+                    self.assertEqual(result["focus_evidence"][1], "blur pixels or bounds changed")
+
     def test_adjacent_ring_and_ambiguous_bounds(self):
         import qa_driver as driver
         peer = dict(self.peer, y=455)
