@@ -351,17 +351,19 @@ mod tests {
 
     #[isonomic_ui::test]
     fn pills_shrink_to_the_row_but_keep_their_natural_width(cx: &mut isonomic_ui::TestAppContext) {
-        use isonomic_ui::{point, size};
+        use isonomic_ui::{Context, Pixels, Render};
         use std::cell::Cell;
 
-        cx.update(isonomic_ui::init);
-        let cx = cx.add_empty_window();
-        let mut measure = |width| {
-            let measured = Rc::new(Cell::new(px(0.)));
-            let result = measured.clone();
-            cx.draw(point(px(0.), px(0.)), size(px(width), px(80.)), |_, _| {
+        struct Row {
+            width: Pixels,
+            measured: Rc<Cell<Pixels>>,
+        }
+
+        impl Render for Row {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let measured = self.measured.clone();
                 h_flex()
-                    .w(px(width))
+                    .w(self.width)
                     .on_children_prepainted(move |bounds, _, _| {
                         measured.set(bounds[0].size.width);
                     })
@@ -379,8 +381,23 @@ mod tests {
                         .pills(),
                     )
                     .child(div().w(px(40.)).flex_none())
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let measured = Rc::new(Cell::new(px(0.)));
+        let (row, cx) = cx.add_window_view(|_, _| Row {
+            width: px(960.),
+            measured: measured.clone(),
+        });
+        let mut measure = |width| {
+            measured.set(px(0.));
+            row.update(cx, |row, cx| {
+                row.width = px(width);
+                cx.notify();
             });
-            result.get()
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            measured.get()
         };
         let wide = measure(960.);
         assert!(wide > px(200.) && wide < px(920.));
