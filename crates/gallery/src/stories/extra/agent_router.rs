@@ -108,6 +108,10 @@ impl AgentRouterStory {
     /// Create the story view.
     pub fn view(window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx: &mut Context<Self>| {
+            // Sample the settled queues without moving requests between input and capture.
+            let sampling = std::env::var("ISONOMIC_UI_ROUTER_SNAPSHOT").as_deref() == Ok("1");
+            let steps = script();
+            let initial = if sampling { steps.len() - 1 } else { 0 };
             let build = |id: &str, window: &mut Window, cx: &mut Context<AgentRouter>| {
                 let agents = agents(cx);
                 AgentRouter::new(
@@ -118,14 +122,16 @@ impl AgentRouterStory {
                     cx,
                 )
                 .agents(agents)
-                .requests(script()[0].clone())
+                .requests(steps[initial].clone())
             };
             let wide = cx.new(|cx| build("desk", window, cx));
             let narrow = cx.new(|cx| build("desk-narrow", window, cx));
             let (w, n) = (wide.downgrade(), narrow.downgrade());
             let run = cx.spawn(async move |_, cx| {
-                let steps = script();
-                let mut step = 0;
+                if sampling {
+                    return;
+                }
+                let mut step = initial;
                 loop {
                     cx.background_executor()
                         .timer(Duration::from_millis(2600))
