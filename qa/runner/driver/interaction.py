@@ -121,12 +121,19 @@ def crop(img, p: dict, scale: float, pad: int = 2):
     return img.crop((x0, y0, x1, y1)) if x1 > x0 and y1 > y0 else None
 
 
-def moved(a, b) -> float:
+def moved(a, b, *, luminance_only=False) -> float:
     """Share of pixels that differ noticeably between two crops of the same box."""
     from PIL import ImageChops
     if a is None or b is None or a.size != b.size:
         return 0.0
-    d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > NOTICEABLE else 0)
+    delta = ImageChops.difference(a, b)
+    if luminance_only:
+        strength = delta.convert("L")
+    else:
+        # A tint can change noticeably in one channel but average below the cutoff.
+        red, green, blue = delta.convert("RGB").split()
+        strength = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    d = strength.point(lambda v: 255 if v > NOTICEABLE else 0)
     return d.histogram()[255] / max(1, a.width * a.height)
 
 
@@ -159,12 +166,18 @@ def same_bounds(a, b):
 
 
 def reacquire(nodes, part):
+    return resolve_part(nodes, part)[0]
+
+
+def resolve_part(nodes, part):
     matches = [n for n in nodes if n and same_role(n.get("role"), part["role"])
                and n.get("name") == part.get("name") and disabled(n) == disabled(part)
                and (not part.get("id") or n.get("id") == part["id"])]
-    if len(matches) != 1:
-        return None
-    return {**matches[0], "kind": kind_of(part["role"]), "disabled": disabled(part)}
+    if not matches:
+        return None, "missing bounds"
+    if len(matches) > 1:
+        return None, "ambiguous bounds"
+    return {**matches[0], "kind": kind_of(part["role"]), "disabled": disabled(part)}, None
 
 
 def reveal(app, part, parts, img, scale, park):
@@ -265,9 +278,45 @@ def worst(*s: str) -> str:
     return max(s, key=lambda v: ORDER.get(v, 0)) if s else "n/a"
 
 
+def walk_to_stop(app, focused, i):
+    app.key("Escape")
+    app.send("blur")
+    # Gallery commands and native keys arrive on separate queues. Wait for
+    # each focus change to reach a frame before sending the next key.
+    ready = app.ping()
+    if ready:
+        app.send("tabstart")
+        ready = app.ping()
+    for _ in range(i):
+        if not ready:
+            break
+        app.key("Tab", settle=False)
+        ready = app.ping()
+    app.settle()
+    return ready, focused(app) if ready else None
+
+
+def focused_selection(app, target):
+    """Require the same uniquely identifiable control and a single focus owner."""
+    if not target.get("label") or not isinstance((target.get("aria") or {}).get("selected"), bool):
+        return None
+    tree = app.tree()
+    # Different meters can reuse the same row ID. A tree key alone can also
+    # refer to a different control after a layout change.
+    matches = [n for n in tree if all(n.get(k) == target.get(k)
+                                      for k in ("role", "label", "element_id"))]
+    if len(matches) != 1 or matches[0].get("key") != target.get("key"):
+        return None
+    if not matches[0].get("focused") or sum(bool(n.get("focused")) for n in tree) != 1:
+        return None
+    selected = (matches[0].get("aria") or {}).get("selected")
+    return selected if isinstance(selected, bool) else None
+
+
 def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict]:
     """Activate each Tab stop from the keyboard, from a fresh walk each time."""
     rows = []
+    mutated = False
     for i in range(min(stops, MAX_KEYS)):
         if i and reopen is not None:
             # Activation can remove a stop and shift every later C6 ordinal.
@@ -279,24 +328,19 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
                 break
             if count is not None and count != stops:
                 app = reopen()
+                mutated = False
                 if not app.alive():
                     break
-        app.key("Escape")
-        app.send("blur")
-        # Gallery commands and native keys arrive on separate queues. Wait for
-        # each focus change to reach a frame before sending the next key.
-        ready = app.ping()
-        if ready:
-            app.send("tabstart")
-            ready = app.ping()
-        for _ in range(i):
-            if not ready:
-                break
-            app.key("Tab", settle=False)
-            ready = app.ping()
-        app.settle()
-        f = focused(app) if ready else None
+        ready, f = walk_to_stop(app, focused, i)
         target = expected[i] if i < len(expected) else ""
+        # An earlier activation can change labels without changing the count.
+        # Replay once on a clean window, then apply the same exact label guard.
+        if mutated and reopen is not None and f and target and f.get("label") != target:
+            app = reopen()
+            mutated = False
+            if not app.alive():
+                break
+            ready, f = walk_to_stop(app, focused, i)
         if not f or (target and f.get("label") != target):
             actual = (f.get("label") or f.get("element_id")) if f else None
             note = f"stop {i + 1}: expected {target or 'focus'!r}, reached {actual!r}"
@@ -308,6 +352,7 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
         if key is None:
             rows.append({"n": i + 1, "name": name, "role": f.get("role"), "status": "info", "note": "no activation key"})
             continue
+        selected = focused_selection(app, f)
         before = app.grab()
         if key == "type":
             app.type("a")
@@ -316,8 +361,26 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
         after = app.grab()
         ok = screen_changed(before, after)
         what = "typing" if key == "type" else key
-        rows.append({"n": i + 1, "name": name, "role": f.get("role"), "key": what, "status": "pass" if ok else "warn",
-                     "note": "" if ok else f"{what} on {name!r} changes nothing on screen"})
+        status = "pass" if ok else "warn"
+        note = "" if ok else f"{what} on {name!r} changes nothing on screen"
+        radio = (f.get("role") or "").lower() in ("radiobutton", "radio button", "radio")
+        current = None
+        if (radio or not ok) and selected is not None and app.alive():
+            current = focused_selection(app, f)
+        if radio:
+            if selected is False and current is True:
+                status, note = "pass", f"{what} selected {name!r}"
+            elif selected is True and current is True:
+                status, note = "info", "already selected radio remains selected"
+            elif selected is True and current is False:
+                status, note = "warn", f"{what} deselected {name!r}"
+            else:
+                status, note = "warn", f"{what} did not confirm selection of {name!r}"
+        elif current is not None and current != selected:
+            status, note = "pass", f"{what} changed selection from {selected} to {current}"
+        mutated = mutated or ok or (current is not None and current != selected)
+        rows.append({"n": i + 1, "name": name, "role": f.get("role"), "key": what,
+                     "status": status, "note": note})
         if key == "type":
             app.key("BackSpace")
         if not app.alive():
@@ -351,35 +414,42 @@ def run(open_app, focused, kb: dict, out: Path, width: int, height: int) -> dict
             holder["app"].close()
 
 
-def unreachable(part):
-    note = f"{part.get('name') or part['role']!r} unreachable: could not verify target at center"
+def unreachable(part, reason):
+    note = f"{part.get('name') or part['role']!r} unreachable: could not verify target at center ({reason})"
     facets = ("disabled",) if part["disabled"] else ("hover", "pressed", "cursor")
     return {"name": part.get("name") or "", "role": part["role"], "kind": part["kind"],
-            "disabled": part["disabled"], "unreachable": True, "strip": None,
+            "disabled": part["disabled"], "unreachable": True, "reason": reason, "strip": None,
             "facets": {f: {"status": "warn", "note": note} for f in facets}}
 
 
-def verified_action(app, part, scale, baseline, hovered):
+def action_rejection(app, part, scale, baseline, hovered) -> str | None:
     # Accessibility bounds can extend beyond a nested clip. Require both a
     # matching hit and a local response around the actual rounded input point.
     x, y = centre(part, scale)
     hit = getattr(app, "hit_target", None)
     node = hit(x, y) if callable(hit) else None
     if not isinstance(node, dict) or not same_bounds(part, reacquire([node], part)):
-        return False
-    if not same_bounds(part, reacquire(app.atspi(), part)):
-        return False
+        return "hit mismatch"
+    fresh, reason = resolve_part(app.atspi(), part)
+    if reason:
+        return reason
+    if not same_bounds(part, fresh):
+        return "stale bounds"
     if part["disabled"]:
-        return True
+        return None
     cx, cy = round(x * scale), round(y * scale)
     # Text may cover the exact pixel. Check the central row and column,
     # keeping both samples inside the control.
     rx, ry = int(part["w"] / 4), int(part["h"] / 4)
-    for dx, dy in ((rx, 0), (0, ry)):
+    for dx, dy, axis in ((rx, 0, "horizontal"), (0, ry, "vertical")):
         line = {"x": cx - dx, "y": cy - dy, "w": 2 * dx + 1, "h": 2 * dy + 1}
-        if moved(crop(baseline, line, scale, 0), crop(hovered, line, scale, 0)) <= CHANGED_FRAC:
-            return False
-    return True
+        before = crop(baseline, line, scale, 0)
+        after = crop(hovered, line, scale, 0)
+        if before is None or after is None or before.size != after.size:
+            return "missing tile"
+        if moved(before, after, luminance_only=True) <= CHANGED_FRAC:
+            return f"missing {axis} response"
+    return None
 
 
 def _run(holder, open_app, focused, kb, out, width, height):
@@ -401,10 +471,13 @@ def _run(holder, open_app, focused, kb, out, width, height):
     scrolled = False
     for i, original in enumerate(parts):
         nodes = app.atspi() if scrolled else None
-        p = reacquire(nodes, original) if scrolled else original
+        p, reason = resolve_part(nodes, original) if scrolled else (original, None)
         baseline = app.grab()
         for attempt in range(2):
+            if not p:
+                break
             if not in_frame(baseline, p):
+                reason = "missing tile"
                 p = None
                 break
             if p["kind"] != "action" or painted(baseline, p):
@@ -413,9 +486,14 @@ def _run(holder, open_app, focused, kb, out, width, height):
                 cur = app.cursor_at(x, y)
                 hovered = app.grab()
                 hover = crop(hovered, p, scale)
-                if p["kind"] != "action" or verified_action(app, p, scale, baseline, hovered):
+                if p["kind"] != "action":
+                    break
+                reason = action_rejection(app, p, scale, baseline, hovered)
+                if reason is None:
                     break
                 app.hover_at(*park)
+            else:
+                reason = "unpainted tile"
             if attempt:
                 p = None
                 break
@@ -423,7 +501,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
             p, baseline, attempted = reveal(app, p, peers, baseline, scale, park)
             scrolled |= attempted
         if not p:
-            rows.append(unreachable(original))
+            rows.append(unreachable(original, reason))
             continue
         app.send(f"down {x} {y}")
         app.settle()
@@ -453,7 +531,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
     keys = []
     if stops and not exited:
         keys = keyboard(app, focused, stops, kb.get("sequence_labels", ()), reopen=reopen)
-    rows.extend(unreachable(p) for p in clipped)
+    rows.extend(unreachable(p, "outside frame") for p in clipped)
     res = summarise(rows, keys, kb or {}, parts)
     res["restarts"] = restarts
     if exited or not app.alive():

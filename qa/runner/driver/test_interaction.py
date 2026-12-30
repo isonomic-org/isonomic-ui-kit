@@ -326,12 +326,17 @@ class Viewport(unittest.TestCase):
         app.atspi.return_value = [fresh]
         app.hit_target.return_value = fresh
         part = I.reacquire([fresh], self.parts[1])
-        for bounds, verified in [((41, 367, 103, 368), False), ((71, 355, 72, 383), False),
-                                 ((41, 355, 103, 383), True)]:
+        # At scale 2 the sampled center rounds to (72, 368). The stripe at x=71
+        # changes one of 31 horizontal pixels and misses the vertical column.
+        for bounds, reason in [((41, 367, 103, 368), "missing horizontal response"),
+                               ((71, 355, 72, 383), "missing vertical response"),
+                               ((41, 368, 72, 369), "missing vertical response"),
+                               ((72, 355, 73, 368), "missing horizontal response"),
+                               ((41, 355, 103, 383), None)]:
             with self.subTest(bounds=bounds):
                 hover = self.blank.copy()
                 hover.paste("black", bounds)
-                self.assertEqual(I.verified_action(app, part, 2, self.blank, hover), verified)
+                self.assertEqual(I.action_rejection(app, part, 2, self.blank, hover), reason)
 
     def test_window_clipping_is_reported_without_pressing(self):
         app = Mock(scale=1)
@@ -357,6 +362,10 @@ class Viewport(unittest.TestCase):
                 app.grab.side_effect = [rest, hovered]
                 result = I.run(lambda: app, None, {}, Path("."), 960, 600)
                 self.assertEqual(result["status"], "warn")
+                reason = "missing horizontal response" if hit == self.target else "hit mismatch"
+                self.assertEqual(result["parts"][0]["reason"], reason)
+                self.assertIn(reason, result["note"])
+                self.assertNotIn("Close", result["note"])
                 self.assertEqual(result["checked_parts"], 0)
                 app.send.assert_not_called()
 
@@ -368,7 +377,9 @@ class Viewport(unittest.TestCase):
         draw = ImageDraw.Draw(rest)
         draw.rounded_rectangle((41, 483, 102, 510), radius=4, fill="navy")
         draw.text((54, 491), "Export", fill="white")
-        for nodes in [[self.target], [self.target, self.target], [dict(self.target, y=400)]]:
+        for nodes, reason in [([self.target], None), ([], "missing bounds"),
+                              ([self.target, self.target], "ambiguous bounds"),
+                              ([dict(self.target, y=400)], "stale bounds")]:
             with self.subTest(nodes=nodes):
                 app.reset_mock()
                 app.atspi.side_effect = [[self.target], nodes]
@@ -381,7 +392,20 @@ class Viewport(unittest.TestCase):
                     self.assertEqual(result["checked_parts"], 1)
                 else:
                     app.send.assert_not_called()
+                    self.assertEqual(result["parts"][0]["reason"], reason)
                     self.assertEqual(result["checked_parts"], 0)
+
+    def test_missing_hover_tile_never_authorizes_press(self):
+        app = Mock(scale=1)
+        app.atspi.return_value = [self.target]
+        app.hit_target.return_value = self.target
+        rest = self.blank.copy()
+        rest.putpixel((50, 490), (0, 0, 0))
+        app.grab.side_effect = [rest, None]
+        result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+        self.assertEqual(result["status"], "warn")
+        self.assertEqual(result["parts"][0]["reason"], "missing tile")
+        app.send.assert_not_called()
 
     def test_unreachable_action_warns_without_pressing_blank_space(self):
         app = Mock(scale=1)
@@ -391,6 +415,7 @@ class Viewport(unittest.TestCase):
         app.send.assert_not_called()
         self.assertEqual(result["status"], "warn")
         self.assertIn("unreachable", result["note"])
+        self.assertIn("unpainted tile", result["note"])
         self.assertEqual(result["checked_parts"], 0)
 
 
@@ -410,6 +435,24 @@ class Judge(unittest.TestCase):
     def part(self, role, disabled=False):
         p = node(role, "X")
         return {**p, "kind": I.kind_of(role), "disabled": disabled}
+
+    def test_press_feedback_counts_tint_changes_above_noise_and_area_cutoffs(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("image checks require Pillow")
+        hover = Image.new("RGB", (10, 10), (242, 251, 246))
+        for color, pixels, expected in [
+            ((242, 242, 242), 100, "pass"),
+            ((236, 245, 240), 100, "warn"),  # Six levels of noise in every channel.
+            ((242, 242, 242), 1, "warn"),    # Exactly one percent of the control.
+        ]:
+            with self.subTest(color=color, pixels=pixels):
+                press = hover.copy()
+                press.paste(color, (0, 0, 10, 10) if pixels == 100 else (0, 0, 1, 1))
+                verdict = I.judge_part(self.part("button"), "pointing_hand", "arrow",
+                                       0.2, 0.2, I.moved(hover, press))
+                self.assertEqual(verdict["pressed"][0], expected)
 
     def test_button_with_every_state(self):
         v = I.judge_part(self.part("push button"), "pointing_hand", "arrow", 0.2, 0.3, 0.1)
@@ -541,6 +584,84 @@ class KeyboardWalk(unittest.TestCase):
         self.assertEqual(len(windows), 2)
         for app in windows:
             app.close.assert_called_once_with()
+
+    def test_same_count_label_change_replays_once_and_checks_again(self):
+        for replay, verdict in (("Invoices: 10", "pass"), ("Invoices: 3", "warn")):
+            with self.subTest(replay=replay):
+                original, fresh = Mock(), Mock()
+                radio = {"role": "RadioButton", "label": "Last month", "focused": True,
+                         "aria": {"selected": False}}
+                original.tree.side_effect = [[radio], [dict(radio, aria={"selected": True})],
+                                             [{"frame": {"tab_stop_count": 2}}]]
+                reopen = Mock(return_value=fresh)
+                focused = Mock(side_effect=[
+                    radio,
+                    {"role": "Button", "label": "Invoices: 3", "element_id": "row-0"},
+                    {"role": "Button", "label": replay, "element_id": "row-0"},
+                ])
+                with patch.object(I, "screen_changed", return_value=True):
+                    rows = I.keyboard(original, focused, 2, ["Last month", "Invoices: 10"], reopen=reopen)
+                reopen.assert_called_once_with()
+                self.assertEqual([r["status"] for r in rows], ["pass", verdict])
+                self.assertEqual(original.key.call_args_list,
+                                 [call("Escape"), call("space"), call("Escape"), call("Tab", settle=False)])
+                replay_keys = [call("Escape"), call("Tab", settle=False)]
+                if verdict == "pass":
+                    replay_keys.append(call("Return"))
+                else:
+                    self.assertIn("Invoices: 3", rows[1]["note"])
+                self.assertEqual(fresh.key.call_args_list, replay_keys)
+
+    def test_unchanged_pixels_require_confirmed_focused_selection(self):
+        for role, before, after, verdict in (
+            ("Button", False, True, "pass"), ("Button", True, False, "pass"),
+            ("Button", True, True, "warn"), ("RadioButton", True, True, "info"),
+            ("RadioButton", False, False, "warn"), ("RadioButton", True, None, "warn"),
+            ("RadioButton", False, "true", "warn"),
+        ):
+            with self.subTest(role=role, before=before, after=after):
+                target = {"role": role, "label": "Period", "focused": True, "aria": {"selected": before}}
+                app = Mock()
+                app.tree.side_effect = [[target], [dict(target, aria={"selected": after})]]
+                with patch.object(I, "screen_changed", return_value=False):
+                    row, = I.keyboard(app, lambda _: target, 1, ["Period"])
+                self.assertEqual(row["status"], verdict)
+
+    def test_radio_requires_selection_even_when_pixels_change(self):
+        for pixels in (False, True):
+            for before, after, verdict in (
+                (False, True, "pass"), (True, True, "info"),
+                (True, False, "warn"), (False, False, "warn"), (True, None, "warn"),
+            ):
+                with self.subTest(pixels=pixels, before=before, after=after):
+                    target = {"role": "RadioButton", "label": "Period", "focused": True,
+                              "aria": {"selected": before}}
+                    app = Mock()
+                    app.tree.side_effect = [[target], [dict(target, aria={"selected": after})]]
+                    with patch.object(I, "screen_changed", return_value=pixels):
+                        row, = I.keyboard(app, lambda _: target, 1, ["Period"])
+                    self.assertEqual(row["status"], verdict)
+
+    def test_selection_evidence_cannot_come_from_another_meter(self):
+        target = {"role": "Button", "label": "Invoices", "element_id": "row-0", "key": "d",
+                  "focused": True, "aria": {"selected": False}}
+        changed = dict(target, aria={"selected": True})
+        other = dict(changed, label="Large", key="o")
+        for before, after, verdict in (
+            ([target, dict(other, focused=False)], [changed, dict(other, focused=False)], "pass"),
+            ([target], [dict(target, focused=False), other], "warn"),
+            ([target], [changed, other], "warn"),
+            ([target], [dict(changed, key="o")], "warn"),
+            ([target], [changed, dict(changed, key="o", focused=False)], "warn"),
+            ([target, other], [changed], "warn"),
+            ([target], [], "warn"),
+        ):
+            with self.subTest(before=before, after=after):
+                app = Mock()
+                app.tree.side_effect = [before, after]
+                with patch.object(I, "screen_changed", return_value=False):
+                    row, = I.keyboard(app, lambda _: target, 1, ["Invoices"])
+                self.assertEqual(row["status"], verdict)
 
     def test_wrong_or_missing_focus_and_unchanged_screen_warn(self):
         app = Mock()
