@@ -33,7 +33,7 @@ LABELS = {
     "Tests": (-26, -31, 52),
     "Sum it up": (-31, 13, 62),
     "Review": (-30, 13, 60),
-    "Ship": (-23, 13, 46),
+    "Ship": (-22, 13, 44),
 }
 
 
@@ -160,6 +160,27 @@ def measure_ring(image, cx, cy, radius, step):
     step["ring_paint"] = "pass" if min(sectors) >= 2 else "incomplete_or_occluded"
 
 
+def measure_root_border(shot, step):
+    image = Image.open(shot).convert("RGB")
+    window, target = step["window"], step["target"]
+    if image.size != (window["w"], window["h"]) or not contains(window, target):
+        raise ValueError("Unverified root card screenshot bounds")
+
+    # Sample the straight span of the two-pixel focus border. Start at the
+    # card's own top, even when the tree clips the first row.
+    left = target["x"] + 16
+    right = target["x"] + target["w"] - 16
+    if right <= left or target["h"] < 2:
+        raise ValueError("Invalid root card dimensions")
+    rows = step["top_border_rows"] = []
+    for y in range(target["y"], target["y"] + 2):
+        pixels = (image.getpixel((x, y)) for x in range(left, right))
+        count = sum(b > r + 45 and b > g + 25 for r, g, b in pixels)
+        rows.append(dict(y=y, blue_pixels=count, expected=right - left))
+    step["top_border_paint"] = "pass" if all(
+        row["blue_pixels"] == row["expected"] for row in rows) else "incomplete_or_occluded"
+
+
 def landings(metro):
     if metro:
         # Start on Lead. Cross the other two lines before the first station.
@@ -192,6 +213,7 @@ def run(app, result):
     app.send("tabstart")
     app.settle()
     for index, (keys, name) in enumerate(landings(metro), 1):
+        root_return = not metro and keys == ["Up"] and name == "Lena Okafor"
         departure = None
         for key in keys:
             app.key(key)
@@ -208,6 +230,8 @@ def run(app, result):
             step.update(expected_accessible_name=STATION_NAMES[name], accessible_name="fail",
                         ring_viewport="unverified", label_viewport="unverified",
                         ring_paint="unverified", label_scroll_fidelity="unverified")
+        elif root_return:
+            step["top_border_paint"] = "unverified"
         steps.append(step)
         try:
             frame = tree[0]["frame"]["viewport_size"]
@@ -244,12 +268,16 @@ def run(app, result):
                     if any(step[key] != "pass" for key in (
                             "ring_viewport", "label_viewport", "ring_paint", "label_scroll_fidelity")):
                         continue
+                elif root_return:
+                    measure_root_border(shot, step)
+                    if step["top_border_paint"] != "pass":
+                        continue
                 if contains(window, target) and contains(view, target):
                     step["status"] = "pass"
         except (KeyError, IndexError, OSError, StopIteration, TypeError, ValueError) as error:
             step["error"] = f"Missing or ambiguous landing: {type(error).__name__} {error}"
         finally:
-            if metro:
+            if metro or root_return:
                 evidence["landing"] = step
             (app.out / step["evidence"]).write_text(json.dumps(evidence, indent=1))
 
