@@ -308,8 +308,10 @@ class Viewport(unittest.TestCase):
         app.atspi.return_value = [fresh]
         app.hit_target.return_value = fresh
         part = I.reacquire([fresh], self.parts[1])
+        # At scale 2 the sampled center rounds to (72, 368). The stripe at x=71
+        # changes one of 31 horizontal pixels and misses the vertical column.
         for bounds, reason in [((41, 367, 103, 368), "missing horizontal response"),
-                               ((71, 355, 72, 383), "missing horizontal response"),
+                               ((71, 355, 72, 383), "missing vertical response"),
                                ((41, 368, 72, 369), "missing vertical response"),
                                ((72, 355, 73, 368), "missing horizontal response"),
                                ((41, 355, 103, 383), None)]:
