@@ -5,7 +5,12 @@ steps:
     expect: [{text: "behind"}]
   - name: finished steps show the signed difference
     check: C4
-    expect: [{text: "+12s"}]
+    shot: finished-steps
+    expect:
+      - present: {name: "Fetch statements: done in 0:16, −4s against the plan"}
+      - present: {name: "Import bank lines: done in 0:42, +12s against the plan"}
+      - present: {name: "Match receipts: done in 0:33, −2s against the plan"}
+      - present: {name: "Reconcile accounts: done in 0:46, +6s against the plan"}
   - name: pointing at a step highlights linked steps
     check: C4
     hover: {at: [120, 230]}
