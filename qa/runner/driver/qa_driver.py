@@ -1119,21 +1119,48 @@ def render_matrix(app, themes, widths):
         for width in widths:
             app.set_width(width)
             key = f"{theme}-{width}"
-            p = app.shot(key)
-            renders[key] = p
-            if p:
-                img = Image.open(p).convert("RGB")
-                box = content_box(img)
-                renders[key + ":blank"] = 0.0 if box is None else (box[2] - box[0]) * (box[3] - box[1])
-                bands[key] = luminance_bands(img, box)
+            try:
+                p = app.shot(key)
+                img = Image.open(p).convert("RGB") if p else None
+            except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+                img = None
+            if img is None:
                 if theme == themes[0]:
-                    # The requested width is logical. The capture and tree share device pixels.
-                    ov = overflow_nodes(app.atspi(), img.width)
-                    if ov:
-                        overflow[width] = ov[:6]
-            elif theme == themes[0]:
-                missing.append(width)
+                    missing.append(width)
+                continue
+            renders[key] = p
+            box = content_box(img)
+            renders[key + ":blank"] = 0.0 if box is None else (box[2] - box[0]) * (box[3] - box[1])
+            bands[key] = luminance_bands(img, box)
+            if theme == themes[0]:
+                # The requested width is logical. The capture and tree share device pixels.
+                ov = overflow_nodes(app.atspi(), img.width)
+                if ov:
+                    overflow[width] = ov[:6]
     return renders, bands, overflow, missing
+
+
+def render_check(renders, themes, widths, alive, panics):
+    """C1 requires a decoded, nonblank capture for every requested pair."""
+    if not alive or any("panicked" in p for p in panics):
+        return {"status": "fail", "note": "panicked: " + "; ".join(panics[:3])}
+    expected = [f"{theme}-{width}" for theme in themes for width in widths]
+    missing = []
+    blank = []
+    for key in expected:
+        area = renders.get(key + ":blank")
+        if not renders.get(key) or area is None:
+            missing.append(key)
+        elif area < 400:
+            blank.append(key)
+    failures = []
+    if missing:
+        failures.append("missing or unreadable capture: " + ", ".join(missing))
+    if blank:
+        failures.append("blank render: " + ", ".join(blank))
+    if failures:
+        return {"status": "fail", "note": "; ".join(failures)}
+    return {"status": "pass", "note": "renders: " + ", ".join(expected)}
 
 
 def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
@@ -1164,13 +1191,7 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
 
     # C1 renders
     panics = panic_lines(app.stderr_path)
-    blank = [k for k in renders if k.endswith(":blank") and renders[k] < 400]
-    if not app.alive() or any("panicked" in p for p in panics):
-        result["checks"]["C1"] = {"status": "fail", "note": "panicked: " + "; ".join(panics[:3])}
-    elif blank:
-        result["checks"]["C1"] = {"status": "fail", "note": "blank render: " + ", ".join(b.split(":")[0] for b in blank)}
-    else:
-        result["checks"]["C1"] = {"status": "pass", "note": "renders in both themes at 360, 960 and 1440"}
+    result["checks"]["C1"] = render_check(renders, themes, widths, app.alive(), panics)
     if panics:
         result["log"] = panics
 

@@ -5,6 +5,7 @@
 anywhere: python3 -m unittest qa/runner/driver/test_interaction.py"""
 import json
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -124,6 +125,50 @@ class Viewport(unittest.TestCase):
                 result = driver.keyboard_walk(app)
                 self.assertEqual(result["no_visible_change"], ["Export"] if scroll else [])
                 self.assertEqual(result["status"], "warn" if scroll else "pass")
+
+    def test_render_check_requires_each_requested_capture(self):
+        import qa_driver as driver
+        app = Mock()
+        app.atspi.return_value = []
+        themes, widths = ["light", "dark"], [480, 720]
+        with TemporaryDirectory() as folder:
+            good = Path(folder) / "good.png"
+            self.before.save(good)
+            corrupt = Path(folder) / "corrupt.png"
+            corrupt.write_bytes(b"invalid image")
+            for index, shot in [(0, None), (2, None), (3, corrupt), (3, Path(folder) / "absent.png")]:
+                key = f"{themes[index // 2]}-{widths[index % 2]}"
+                with self.subTest(key=key, shot=shot):
+                    shots = [good] * 4
+                    shots[index] = shot
+                    app.shot.side_effect = shots
+                    renders, bands, _, missing = driver.render_matrix(app, themes, widths)
+                    check = driver.render_check(renders, themes, widths, True, [])
+                    self.assertEqual(check["status"], "fail")
+                    self.assertIn(key, check["note"])
+                    self.assertNotIn(key, renders)
+                    self.assertNotIn(key, bands)
+                    self.assertEqual(missing, [480] if index == 0 else [])
+
+    def test_render_check_custom_matrix_and_failures(self):
+        import qa_driver as driver
+        app = Mock()
+        app.atspi.return_value = []
+        themes, widths = ["dark"], [480, 720]
+        with TemporaryDirectory() as folder:
+            app.shot.return_value = Path(folder) / "shot.png"
+            for image in (self.before, self.blank):
+                image.save(app.shot.return_value)
+                renders, _, _, _ = driver.render_matrix(app, themes, widths)
+                check = driver.render_check(renders, themes, widths, True, [])
+                if image is self.before:
+                    self.assertEqual(check, {"status": "pass", "note": "renders: dark-480, dark-720"})
+                else:
+                    self.assertEqual(check, {"status": "fail", "note": "blank render: dark-480, dark-720"})
+                for alive, log in [(False, []), (True, ["panicked at startup"])]:
+                    panic = driver.render_check(renders, themes, widths, alive, log)
+                    self.assertEqual(panic["status"], "fail")
+                    self.assertIn("panicked", panic["note"])
 
     def test_windows_layout_uses_current_capture_width_for_physical_bounds(self):
         import qa_driver as driver
