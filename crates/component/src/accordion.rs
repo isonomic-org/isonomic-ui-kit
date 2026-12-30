@@ -418,9 +418,8 @@ impl RenderOnce for AccordionItem {
                     .when_some(self.on_toggle_click, |this, on_toggle_click| {
                         this.on_change(move |open, event, window, cx| {
                             if matches!(event, ClickEvent::Keyboard(_)) {
-                                keyboard_toggles.update(cx, |count, _| {
-                                    *count = count.wrapping_add(1)
-                                });
+                                keyboard_toggles
+                                    .update(cx, |count, _| *count = count.wrapping_add(1));
                             }
                             on_toggle_click(&open, window, cx);
                         })
