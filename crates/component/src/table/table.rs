@@ -183,6 +183,57 @@ mod tests {
         assert_eq!(first.column_index(), 1);
     }
 
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn rendered_invoice_cells_expose_names_and_spanned_columns(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, Render, Role};
+        use isonomic_ui_base::test_support::find;
+
+        struct Invoices;
+
+        impl Render for Invoices {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                Table::new()
+                    .child(
+                        TableHeader::new().child(
+                            TableRow::new()
+                                .child(TableHead::new().child("Invoice"))
+                                .child(TableHead::new().col_span(2).child("Status"))
+                                .child(TableHead::new().child("Amount"))
+                                .child(TableHead::new().child("Date")),
+                        ),
+                    )
+                    .child(TableBody::new().child(TableRow::new().children([
+                        TableCell::new().child("INV001"),
+                        TableCell::new().col_span(2).child("Paid"),
+                        TableCell::new().child("$250.00"),
+                        TableCell::new().child("2024-01-15"),
+                    ])))
+            }
+        }
+
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Invoices);
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            for (ix, column, heading, value) in [
+                (1usize, 2, "Status", "Paid"),
+                (2, 4, "Amount", "$250.00"),
+                (3, 5, "Date", "2024-01-15"),
+            ] {
+                for (id, role, label) in [
+                    ("table-head", Role::ColumnHeader, heading),
+                    ("table-cell", Role::Cell, value),
+                ] {
+                    let node = find(window, &[], &(id, ix).into()).expect("rendered invoice cell");
+                    assert_eq!(node.role(), Some(role));
+                    assert_eq!(node.label(), Some(label));
+                    assert_eq!(node.column_index(), Some(column), "{label}");
+                }
+            }
+        });
+    }
+
     #[test]
     fn stores_an_explicit_row_id() {
         assert_eq!(TableRow::new().id, None);
