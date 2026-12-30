@@ -7,7 +7,8 @@ use crate::Story;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::v_flex;
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Window,
+    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    Window, px,
 };
 use isonomic_ui_extra::stacked_breakdown_chart::{
     BreakdownDimension, BreakdownMeasure, BreakdownRecord, StackedBreakdownChart,
@@ -61,34 +62,55 @@ impl Render for StackedBreakdownChartStory {
             })
         });
 
-        v_flex().child(
-            StackedBreakdownChart::new("invoices", "Invoices this quarter")
-                .records(records)
-                .dimension(
-                    BreakdownDimension::new("state", "State")
-                        .value("Draft")
-                        .icon(CatalogIcon::DocumentBlank)
-                        .value("Scheduled")
-                        .icon(CatalogIcon::Calendar)
-                        .value("Sent")
-                        .icon(CatalogIcon::Send)
-                        .value("Overdue")
-                        .icon(CatalogIcon::Time)
-                        .value("Disputed")
-                        .icon(CatalogIcon::Flag)
-                        .value("Paid")
-                        .icon(CatalogIcon::CheckboxCheckedFilled),
-                )
-                .dimension(
-                    BreakdownDimension::new("group", "Customer group")
-                        .value("Retail")
-                        .value("Wholesale")
-                        .value("Subscription")
-                        .value("Direct")
-                        .value("Partner"),
-                )
-                .measure(BreakdownMeasure::count("Invoices", "invoices"))
-                .measure(BreakdownMeasure::sum("Amount", "billed", "amount")),
-        )
+        let large_values = StackedBreakdownChart::new("large-values", "Large values")
+            .records([
+                BreakdownRecord::new()
+                    .field("state", "Fits")
+                    .number("amount", 12345.6),
+                BreakdownRecord::new()
+                    .field("state", "Oversized")
+                    .number("amount", 1e18),
+            ])
+            .dimension(
+                BreakdownDimension::new("state", "State")
+                    .value("Fits")
+                    .value("Oversized"),
+            )
+            .measure(BreakdownMeasure::sum("Amount", "billed", "amount"))
+            .max_w(px(180.))
+            .text_size(px(26.));
+
+        v_flex()
+            .gap_4()
+            .child(
+                StackedBreakdownChart::new("invoices", "Invoices this quarter")
+                    .records(records)
+                    .dimension(
+                        BreakdownDimension::new("state", "State")
+                            .value("Draft")
+                            .icon(CatalogIcon::DocumentBlank)
+                            .value("Scheduled")
+                            .icon(CatalogIcon::Calendar)
+                            .value("Sent")
+                            .icon(CatalogIcon::Send)
+                            .value("Overdue")
+                            .icon(CatalogIcon::Time)
+                            .value("Disputed")
+                            .icon(CatalogIcon::Flag)
+                            .value("Paid")
+                            .icon(CatalogIcon::CheckboxCheckedFilled),
+                    )
+                    .dimension(
+                        BreakdownDimension::new("group", "Customer group")
+                            .value("Retail")
+                            .value("Wholesale")
+                            .value("Subscription")
+                            .value("Direct")
+                            .value("Partner"),
+                    )
+                    .measure(BreakdownMeasure::count("Invoices", "invoices"))
+                    .measure(BreakdownMeasure::sum("Amount", "billed", "amount")),
+            )
+            .child(large_values)
     }
 }
