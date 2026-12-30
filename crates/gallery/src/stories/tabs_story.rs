@@ -126,6 +126,7 @@ impl Render for TabsStory {
 
         v_flex()
             .w_full()
+            .min_w_0()
             .gap_3()
             .on_action(cx.listener(|this, action: &ChangeStorySize, _, cx| {
                 this.size = action.0;
@@ -172,6 +173,7 @@ impl Render for TabsStory {
             .child(
                 section("Tabs").w_full().child(
                     TabBar::new("tabs")
+                        .min_w_0()
                         .w_full()
                         .with_size(self.size)
                         .menu(self.menu)
@@ -198,7 +200,13 @@ impl Render for TabsStory {
                                         .icon(IconName::ArrowRight),
                                 ),
                         )
-                        .child(Tab::new().label("Account"))
+                        .child(
+                            Tab::new()
+                                .label("Account")
+                                .when(cfg!(test), |this| {
+                                    this.debug_selector(|| "tabs-account".into())
+                                }),
+                        )
                         .child(Tab::new().label("Profile").disabled(true))
                         .child(Tab::new().label("Documents"))
                         .child(Tab::new().label("Mail"))
@@ -208,6 +216,9 @@ impl Render for TabsStory {
                         .child(Tab::new().label("License"))
                         .suffix(
                             h_flex()
+                                .when(cfg!(test), |this| {
+                                    this.debug_selector(|| "tabs-suffix".into())
+                                })
                                 .mx_1()
                                 .child(Button::new("inbox").ghost().xsmall().icon(IconName::Inbox))
                                 .child(
@@ -222,6 +233,7 @@ impl Render for TabsStory {
             .child(
                 section("Underline Tabs").w_full().child(
                     TabBar::new("underline")
+                        .min_w_0()
                         .w_full()
                         .underline()
                         .with_size(self.size)
@@ -244,6 +256,7 @@ impl Render for TabsStory {
             .child(
                 section("Pill Tabs").w_full().child(
                     TabBar::new("pill")
+                        .min_w_0()
                         .w_full()
                         .pill()
                         .with_size(self.size)
@@ -266,6 +279,7 @@ impl Render for TabsStory {
             .child(
                 section("Outline Tabs").w_full().child(
                     TabBar::new("outline")
+                        .min_w_0()
                         .w_full()
                         .outline()
                         .with_size(self.size)
@@ -288,6 +302,7 @@ impl Render for TabsStory {
             .child(
                 section("Segmented Tabs").w_full().child(
                     TabBar::new("segmented")
+                        .min_w_0()
                         .w_full()
                         .segmented()
                         .with_size(self.size)
@@ -306,6 +321,7 @@ impl Render for TabsStory {
             .child(
                 section("Segmented Tabs, outlined").w_full().child(
                     TabBar::new("segmented-outlined")
+                        .min_w_0()
                         .w_full()
                         .segmented_outlined()
                         .with_size(self.size)
@@ -326,6 +342,7 @@ impl Render for TabsStory {
                         .overflow_hidden()
                         .child(
                             TabBar::new("window-tabs")
+                                .min_w_0()
                                 .w_full()
                                 .window()
                                 .px_2()
@@ -370,6 +387,7 @@ impl Render for TabsStory {
                         .overflow_hidden()
                         .child(
                             TabBar::new("folder")
+                                .min_w_0()
                                 .w_full()
                                 .folder()
                                 .with_size(self.size)
@@ -436,6 +454,7 @@ impl Render for TabsStory {
                     )
                     .child(
                         TabBar::new("segmented-dynamic")
+                            .min_w_0()
                             .track_scroll(&self.dynamic_scroll_handle)
                             .w_full()
                             .segmented()
@@ -474,6 +493,7 @@ impl Render for TabsStory {
                             .gap_3()
                             .child(
                                 TabBar::new("inbox-tabs")
+                                    .min_w_0()
                                     .underline()
                                     .with_size(self.size)
                                     .selected_index(self.inbox_tab_ix)
@@ -488,6 +508,7 @@ impl Render for TabsStory {
                             )
                             .child(
                                 TabBar::new("inbox-tabs-segmented")
+                                    .min_w_0()
                                     .segmented()
                                     .with_size(self.size)
                                     .selected_index(self.inbox_tab_ix)
@@ -529,6 +550,7 @@ impl Render for TabsStory {
                     .w_full()
                     .child(
                         TabBar::new("flex tabs")
+                            .min_w_0()
                             .w_full()
                             .segmented()
                             .with_size(self.size)
@@ -541,5 +563,50 @@ impl Render for TabsStory {
                             .child(Tab::new().flex_1().label("Profile")),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TabsStory;
+    use isonomic_ui::{
+        Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, ParentElement as _, Render,
+        Styled as _, TestAppContext, Window, div, px,
+    };
+
+    struct Panel(Entity<TabsStory>);
+
+    impl Render for Panel {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(454.)).child(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn narrow_panel_keeps_one_keyboard_sequence() {
+        crate::stories::in_app(check_keyboard_sequence);
+    }
+
+    fn check_keyboard_sequence(cx: &mut TestAppContext) {
+        let (panel, cx) = cx.add_window_view(|window, cx| Panel(TabsStory::view(window, cx)));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        let account = cx.debug_bounds("tabs-account").unwrap();
+        let suffix = cx.debug_bounds("tabs-suffix").unwrap();
+        assert!(suffix.right() <= px(454.));
+        assert!(suffix.top() < account.bottom() && suffix.bottom() > account.top());
+        cx.simulate_click(account.center(), Modifiers::default());
+
+        // Profile is disabled. Arrows move focus and Enter commits the selection.
+        for (key, expected) in [("right", 2), ("end", 7), ("home", 0)] {
+            cx.simulate_keystrokes(key);
+            cx.simulate_keystrokes("enter");
+            cx.simulate_event(KeyUpEvent {
+                keystroke: Keystroke::parse("enter").unwrap(),
+            });
+            cx.run_until_parked();
+            let selected = panel.read_with(cx, |panel, cx| panel.0.read(cx).active_tab_ix);
+            assert_eq!(selected, expected, "after {key}");
+        }
     }
 }
