@@ -80,6 +80,7 @@ impl RenderOnce for ModelPicker {
                     .or_else(|| self.models.first().map(|model| model.id.clone())),
                 active: None,
                 scroll: ScrollHandle::new(),
+                panel_scroll: ScrollHandle::new(),
                 reveal: Cell::new(false),
                 settings: Vec::new(),
                 open: false,

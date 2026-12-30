@@ -220,6 +220,7 @@ struct PickerState {
     /// The row the pointer or the arrows are on.
     active: Option<usize>,
     scroll: ScrollHandle,
+    panel_scroll: ScrollHandle,
     // Reveal once after opening, filtering or navigating. Hover and wheel
     // scrolling must leave the viewport under the pointer's control.
     reveal: Cell<bool>,

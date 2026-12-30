@@ -1,5 +1,22 @@
 use super::*;
 
+// Apply the smallest vertical adjustment in the current frame's coordinates.
+// An outer scroll moves the list origin, so a queued inner scroll could use
+// stale bounds on the next frame.
+fn reveal_range(handle: &ScrollHandle, top: Pixels, bottom: Pixels) -> bool {
+    let viewport = handle.bounds();
+    let mut offset = handle.offset();
+    if top < viewport.top() || bottom - top > viewport.size.height {
+        offset.y += viewport.top() - top;
+    } else if bottom > viewport.bottom() {
+        offset.y += viewport.bottom() - bottom;
+    } else {
+        return false;
+    }
+    handle.set_offset(offset);
+    true
+}
+
 impl Menu {
     pub(super) fn render(
         self: &Rc<Self>,
@@ -51,6 +68,7 @@ impl Menu {
 
         let state = self.state.read(cx);
         let scroll = state.scroll.clone();
+        let panel_scroll = state.panel_scroll.clone();
         let reveal = state.reveal.take();
         let mut target_child = None;
         let mut rows = Vec::new();
@@ -387,28 +405,38 @@ impl Menu {
         }
         let settings_max = (available - reserved).max(px(41.));
 
+        let previous_panel = panel_scroll.bounds();
         let previous = scroll.bounds();
         let measured = scroll.clone();
+        let panel = panel_scroll.clone();
         let view = cx.entity_id();
         v_flex()
             .on_children_prepainted(move |_, window, cx| {
-                // The list consumes scroll requests using the previous viewport.
-                // Retry once with its measured bounds on first layout or resize.
-                // Unchanged bounds leave wheel and pointer scrolling alone.
+                let list = measured.bounds();
+                // Wheel and hover can move either viewport without resizing it.
                 if let Some(index) = target_child
-                    && (measured.bounds().size != previous.size
-                        || (reveal && measured.bounds().origin != previous.origin))
+                    && (reveal
+                        || list.size != previous.size
+                        || panel.bounds().size != previous_panel.size)
+                    && let Some(row) = measured.bounds_for_item(index)
                 {
-                    measured.scroll_to_item(index);
-                    window.defer(cx, move |_, cx| cx.notify(view));
+                    // Child bounds include the panel offset, but not the list's own scroll.
+                    let y = measured.offset().y;
+                    let moved_row = reveal_range(&measured, row.top() + y, row.bottom() + y);
+                    let moved_list = reveal_range(&panel, list.top(), list.bottom());
+                    if moved_row || moved_list {
+                        window.defer(cx, move |_, cx| cx.notify(view));
+                    }
                 }
             })
             .id(ElementId::NamedChild(
                 self.id.clone().into(),
                 "panel".into(),
             ))
+            .test_support()
             .max_h(available)
             .overflow_y_scroll()
+            .track_scroll(&panel_scroll)
             .track_focus(&self.focus)
             .on_key_down(cx.listener({
                 let menu = self.clone();

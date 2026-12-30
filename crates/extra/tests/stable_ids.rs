@@ -377,6 +377,11 @@ fn open_long_picker(cx: &mut TestAppContext, settings: bool) -> isonomic_ui::Any
 fn assert_visible(window: &Window, id: &str) {
     let list = window.find(model_picker::list_id("long")).bounds();
     let row = window.find(model_picker::row_id("long", id)).bounds();
+    let panel = window.find(long_panel_id()).bounds();
+    assert!(
+        row.top() >= panel.top() && row.bottom() <= panel.bottom(),
+        "{id}: {row:?} in panel {panel:?}"
+    );
     assert!(list.top() >= px(0.) && list.bottom() <= window.viewport_size().height);
     assert!(row.size.height >= px(48.));
     assert!(
@@ -466,6 +471,58 @@ fn long_picker_leaves_wheel_scroll_in_place(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_visible(window, "model-0");
+    })
+    .unwrap();
+}
+
+fn long_panel_id() -> ElementId {
+    ElementId::NamedChild(ElementId::from("long").into(), "panel".into())
+}
+
+#[isonomic_ui::test]
+fn compact_picker_reveals_list_after_scrolling_to_settings(cx: &mut TestAppContext) {
+    let window = open_long_picker(cx, true);
+    cx.simulate_window_resize(window, size(px(640.), px(120.)));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_visible(window, "model-99");
+        window.scroll(
+            long_panel_id(),
+            isonomic_ui::ScrollDelta::Pixels(isonomic_ui::point(px(0.), px(-10000.))),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let panel = window.find(long_panel_id()).bounds();
+        let list = window.find(model_picker::list_id("long")).bounds();
+        let row = window
+            .find(model_picker::row_id("long", "model-99"))
+            .bounds();
+        assert!(list.top() < panel.top() && row.top() < panel.top());
+        let settings = window
+            .find(ElementId::NamedChild(
+                ElementId::from("long").into(),
+                "settings".into(),
+            ))
+            .bounds();
+        assert!(settings.top() >= panel.top() && settings.bottom() <= panel.bottom());
+        window.press("up", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_visible(window, "model-98");
     })
     .unwrap();
 }
