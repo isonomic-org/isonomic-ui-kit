@@ -3,6 +3,7 @@ steps:
   - name: clicking a step focuses the list; Down selects the next
     check: C6
     click: {at: [200, 115]}
+    expect: [{focused: "plan-editor"}]
   - name: down
     check: C6
     key: Down
