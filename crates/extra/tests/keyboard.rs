@@ -761,6 +761,73 @@ impl Render for VoiceHarness {
 }
 
 #[isonomic_ui::test]
+fn completed_voice_pauses_toggle_while_the_live_timer_stays_passive(cx: &mut TestAppContext) {
+    use isonomic_ui_extra::voice_call_monitor::{
+        VoiceCallMonitor, VoiceLatency, VoiceStatus, VoiceTurn,
+    };
+
+    let window = open_view(cx, |cx| {
+        let view = cx.new(|cx| {
+            let mut monitor = VoiceCallMonitor::new("voice", "Agent", cx).turns(vec![
+                VoiceTurn::agent("a", "Hello").response(VoiceLatency {
+                    model: 300,
+                    ..Default::default()
+                }),
+            ]);
+            monitor.set_status(VoiceStatus::Speaking, cx);
+            // Move the completed pause away from the next live timer.
+            monitor = monitor.history(vec![(0.5, 0.); 60]);
+            monitor.set_status(VoiceStatus::Thinking, cx);
+            monitor
+        });
+        cx.new(|_| VoiceHarness { view })
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        let label = "voice-voice-pause-0";
+        let timer =
+            isonomic_ui::ElementId::Name(format!("voice-voice-pause-{}", usize::MAX).into());
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let live = window.find(timer.clone());
+        assert_ne!(live.role(), Some(Role::Button));
+        assert!(!live.shows_pointer());
+        assert_eq!(live.focused(), None);
+        let pause = window.find(label);
+        assert_eq!(pause.role(), Some(Role::Button));
+        assert!(pause.shows_pointer());
+        assert_eq!(pause.expanded(), Some(false));
+
+        window.focus_next(cx);
+        for _ in 0..4 {
+            window.render_frame(cx);
+            if window.find(label).focused() == Some(true) {
+                break;
+            }
+            window.press("tab", cx);
+        }
+        assert_eq!(window.find(label).focused(), Some(true));
+        window.press("enter", cx);
+        assert_eq!(window.find(label).expanded(), Some(true));
+        window.press("space", cx);
+        assert_eq!(window.find(label).expanded(), Some(false));
+
+        window.hover(label, cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(label).expanded(), Some(true));
+        window.click(label, cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(label).expanded(), Some(false));
+        window.click(label, cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(label).expanded(), Some(true));
+        window.hover(timer, cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(label).expanded(), Some(false));
+    })
+    .unwrap();
+}
+
+#[isonomic_ui::test]
 fn the_voice_answer_parts_light_up_as_tab_reaches_them(cx: &mut TestAppContext) {
     use isonomic_ui_extra::voice_call_monitor::{
         VoiceCallMonitor, VoiceLatency, VoiceStatus, VoiceTurn,

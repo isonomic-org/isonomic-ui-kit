@@ -157,7 +157,7 @@ that is on or off, `checked`. The helpers `p50`, `ms`, `call_time`,
 
 | Key | Action |
 | --- | --- |
-| `Tab` | Visits the settings icon, every latency part (lighting up its share), then the two call buttons |
+| `Tab` | Visits the settings icon, completed pause labels, every latency part (lighting up its share), then the two call buttons |
 | `Enter` or `Space` | Presses a button, opens the settings or picks an item |
 | `Up` or `Down` | Moves through the open settings menu |
 | `Escape` | Closes the settings menu |
@@ -168,7 +168,8 @@ that is on or off, `checked`. The helpers `p50`, `ms`, `call_time`,
 - The status badge is a status region, so changes such as "Thinking" are
   read out, and a hidden status region announces what just happened
 - Every pause label with a breakdown is a button; its name gives the
-  agent's reply time and how that time divides up
+  agent's reply time and how that time divides up. Hover to preview the breakdown,
+  or toggle it with a click, Enter or Space. The live timer is passive.
 - The latency bar is an image whose name carries its numbers, and each of
   its parts is labelled with its name and time
 

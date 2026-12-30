@@ -206,6 +206,7 @@ fn unsaid(text: &str, spoken: usize) -> Option<std::ops::Range<usize>> {
 /// A gap the agent took to answer, between two bars.
 #[derive(Debug, Clone)]
 struct Pause {
+    focus: FocusHandle,
     from: u64,
     to: u64,
     turn: SharedString,
@@ -233,7 +234,7 @@ pub struct VoiceCallMonitor {
     elapsed_ms: u64,
     settings: Vec<(Option<SharedString>, Vec<VoiceSetting>)>,
     hot: Option<usize>,
-    open_pause: Option<usize>,
+    open_pause: Option<FocusHandle>,
     focus: FocusHandle,
     part_focus: Vec<FocusHandle>,
     width: Rc<std::cell::Cell<f32>>,
