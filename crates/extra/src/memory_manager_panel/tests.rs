@@ -208,3 +208,112 @@ fn a_bare_panel_draws_without_its_own_chrome(cx: &mut isonomic_ui::TestAppContex
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
+
+#[isonomic_ui::test]
+fn dismissing_a_refusal_keeps_the_filtered_draft_and_restores_counts(
+    cx: &mut isonomic_ui::TestAppContext,
+) {
+    use isonomic_ui::test::TestWindowExt as _;
+
+    let (panel, cx) = page(cx, |panel| panel.bare(true).footer(false));
+    let seen = events(&panel, cx);
+    let retained = vec![
+        MemoryItem::new("b", "Window shades", "Setup").scope("About you"),
+        MemoryItem::new("c", "Desk", "Setup").scope("About you"),
+    ];
+    let editor = panel.update_in(cx, |panel, window, cx| {
+        window.activate_window();
+        panel.remove(&"a".into(), cx);
+        let mut reserved = retained.clone();
+        reserved.push(MemoryItem::new("a", "", ""));
+        panel.set_items(reserved, cx);
+        panel.set_scope(Some("About you".into()), cx);
+        panel.set_query("Window", window, cx);
+        panel.start_edit(&"b".into(), window, cx);
+        panel.editing.as_ref().unwrap().1.clone()
+    });
+    editor.update_in(cx, |field, window, cx| {
+        field.set_value("Window blinds", window, cx)
+    });
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(editor.focus_handle(cx).is_focused(window));
+        assert!(window.try_find("memory-undo").is_none());
+    });
+    panel.update(cx, |panel, cx| {
+        assert_eq!(panel.items.len(), 3);
+        panel.dismiss_removal("a", cx);
+        assert!(panel.removed.is_none());
+        assert!(panel._undo_timer.is_none());
+        assert_eq!(
+            panel.items.len(),
+            3,
+            "only the owner releases the reservation"
+        );
+        panel.set_items(retained, cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let panel = panel.read(cx);
+        assert_eq!(panel.items.len(), 2);
+        assert_eq!(
+            scopes_of(&panel.items),
+            [(SharedString::from("About you"), 2usize)]
+        );
+        assert_eq!(panel.scope.as_deref(), Some("About you"));
+        assert_eq!(panel.edit_scope.as_deref(), Some("About you"));
+        assert_eq!(panel.search.read(cx).value().as_str(), "Window");
+        let (id, field) = panel.editing.as_ref().expect("still editing");
+        assert_eq!(id.as_ref(), "b");
+        assert_eq!(field.entity_id(), editor.entity_id());
+        assert_eq!(field.read(cx).value().as_str(), "Window blinds");
+        assert!(field.focus_handle(cx).is_focused(window));
+        assert!(window.try_find("memory-undo").is_none());
+    });
+    assert_eq!(*seen.borrow(), [MemoryEvent::Removed("a".into())]);
+}
+
+#[isonomic_ui::test]
+fn a_late_refusal_and_cancelled_timer_leave_a_newer_undo_alone(
+    cx: &mut isonomic_ui::TestAppContext,
+) {
+    use isonomic_ui::test::TestWindowExt as _;
+
+    let (panel, cx) = page(cx, |panel| panel.footer(false));
+    let seen = events(&panel, cx);
+    panel.update(cx, |panel, cx| panel.remove(&"a".into(), cx));
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(2));
+    panel.update(cx, |panel, cx| {
+        panel.dismiss_removal("a", cx);
+        panel.remove(&"b".into(), cx);
+        panel.set_items(vec![panel.items[0].clone()], cx);
+        panel.dismiss_removal("a", cx);
+        assert_eq!(panel.removed.as_ref().unwrap().id.as_ref(), "b");
+        assert!(panel._undo_timer.is_some());
+    });
+    cx.run_until_parked();
+    // Past the first deadline but still inside the second undo window.
+    cx.executor()
+        .advance_clock(UNDO_WINDOW - Duration::from_secs(1));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(window.try_find("memory-undo").is_some());
+    });
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    panel.update(cx, |panel, cx| {
+        assert!(panel.removed.is_none());
+        panel.dismiss_removal("b", cx);
+        assert_eq!(panel.items.len(), 1);
+    });
+    assert_eq!(
+        *seen.borrow(),
+        [
+            MemoryEvent::Removed("a".into()),
+            MemoryEvent::Removed("b".into()),
+        ]
+    );
+}

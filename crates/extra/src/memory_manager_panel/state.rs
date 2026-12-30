@@ -99,6 +99,21 @@ impl MemoryManagerPanel {
         }
     }
 
+    /// Dismiss a refused removal before refreshing the list with [`Self::set_items`].
+    /// Only the pending ID matches. This leaves the items and editor intact
+    /// and does not emit [`MemoryEvent::Undo`].
+    pub fn dismiss_removal(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self
+            .removed
+            .as_ref()
+            .is_some_and(|item| item.id.as_ref() == id)
+        {
+            self.removed = None;
+            self._undo_timer = None;
+            cx.notify();
+        }
+    }
+
     /// Show these items.
     pub fn set_items(&mut self, items: Vec<MemoryItem>, cx: &mut Context<Self>) {
         self.items = items;
