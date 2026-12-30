@@ -57,6 +57,10 @@ in (`StyledText::with_base_direction`,
 `TextSystem::shape_text_in_direction`). Its examples, tests and benches are
 left out.
 
+On Linux, Anud Inc. modified `src/window.rs` and `src/window/a11y.rs` and
+added `src/window/a11y/atspi.rs` to expose named labels without an explicit
+value to the platform accessibility service.
+
 Copyright Zed Industries, Inc. Licensed under the Apache License, Version 2.0.
 
 License text: [vendor/gpui-pre-macros/LICENSE-APACHE](vendor/gpui-pre-macros/LICENSE-APACHE),

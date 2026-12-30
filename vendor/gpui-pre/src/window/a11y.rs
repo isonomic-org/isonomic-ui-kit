@@ -1,3 +1,4 @@
+// Modified by Anud Inc. to adapt label values after internal tree capture.
 //! Accessibility support, provided by [AccessKit][accesskit].
 //!
 //! There are user-facing guide-level docs [here](crate::_accessibility).
@@ -115,17 +116,13 @@ use std::sync::{
 /// The fixed AccessKit node ID used for the root of every window's a11y tree.
 pub(crate) const ROOT_NODE_ID: NodeId = NodeId(0);
 
-// AT-SPI takes a Label's accessible name from its value. Adapt only the
-// outgoing update so the captured tree keeps the original properties.
+#[cfg(target_os = "linux")]
+mod atspi;
+
 #[cfg(target_os = "linux")]
 pub(super) fn prepare_atspi_update(mut update: TreeUpdate) -> TreeUpdate {
     for (_, node) in &mut update.nodes {
-        if node.role() != accesskit::Role::Label || node.value().is_some() {
-            continue;
-        }
-        if let Some(label) = node.label().filter(|label| !label.is_empty()) {
-            node.set_value(label.to_owned());
-        }
+        atspi::prepare_label(node);
     }
     update
 }
@@ -671,60 +668,6 @@ mod tests {
         let mut a11y = A11y::new(Arc::new(AtomicBool::new(true)), false, None);
         a11y.begin_frame();
         a11y
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn atspi_names_leaf_and_nested_labels_without_changing_capture() {
-        let mut a11y = new_a11y();
-        let mut shortcut = accesskit::Node::new(Role::Label);
-        shortcut.set_label("Control K");
-        assert!(a11y.nodes.push(NodeId(1), shortcut));
-        let mut cap = accesskit::Node::new(Role::Label);
-        cap.set_label("K");
-        assert!(a11y.nodes.push_leaf(NodeId(2), cap));
-        a11y.nodes.pop();
-
-        let update = a11y.end_frame(Default::default());
-        let captured = a11y.debug_tree_json().unwrap();
-        assert!(update.nodes.iter().all(|(_, node)| node.value().is_none()));
-        let outgoing = super::prepare_atspi_update(update);
-        for (id, name) in [(NodeId(1), "Control K"), (NodeId(2), "K")] {
-            let (_, node) = outgoing.nodes.iter().find(|(key, _)| *key == id).unwrap();
-            assert_eq!(node.label(), Some(name));
-            assert_eq!(node.value(), Some(name));
-            if id == NodeId(1) {
-                assert_eq!(node.children(), &[NodeId(2)]);
-            }
-        }
-        assert_eq!(a11y.debug_tree_json().unwrap(), captured);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn atspi_preserves_explicit_values_unnamed_labels_and_other_roles() {
-        for (role, label, value) in [
-            (Role::Label, Some("Title"), Some("Provided")),
-            (Role::Label, Some("Title"), Some("")),
-            (Role::Label, Some(""), None),
-            (Role::Label, None, None),
-            (Role::Button, Some("Save"), None),
-        ] {
-            let mut builder = new_builder();
-            let mut node = accesskit::Node::new(role);
-            if let Some(label) = label {
-                node.set_label(label);
-            }
-            if let Some(value) = value {
-                node.set_value(value);
-            }
-            assert!(builder.push_leaf(NodeId(1), node));
-            let update = super::prepare_atspi_update(builder.finalize());
-            let (_, node) = update.nodes.iter().find(|(id, _)| *id == NodeId(1)).unwrap();
-            assert_eq!(node.role(), role);
-            assert_eq!(node.label(), label);
-            assert_eq!(node.value(), value);
-        }
     }
 
     #[test]
