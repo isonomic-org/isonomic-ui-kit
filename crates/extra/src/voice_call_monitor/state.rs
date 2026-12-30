@@ -140,6 +140,8 @@ impl VoiceCallMonitor {
             hot: None,
             open_pause: None,
             focus: cx.focus_handle(),
+            pause_button: cx.focus_handle().tab_stop(true),
+            rendered_details: Vec::new(),
             part_focus: (0..5).map(|_| cx.focus_handle().tab_stop(true)).collect(),
             width: Rc::new(std::cell::Cell::new(0.)),
             _tick: tick,

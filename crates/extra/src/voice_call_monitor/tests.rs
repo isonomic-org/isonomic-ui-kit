@@ -91,3 +91,123 @@ fn unsaid_words_start_after_the_spoken_ones() {
     assert_eq!(unsaid("one two", 2), None);
     assert_eq!(unsaid("one two", 0), Some(0..7));
 }
+
+struct LiveCall(Entity<VoiceCallMonitor>, FocusHandle);
+
+impl Render for LiveCall {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .w(px(400.))
+            .child(self.0.clone())
+            .child(div().id("other").track_focus(&self.1).child("Other"))
+    }
+}
+
+fn live_call(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<VoiceCallMonitor>,
+    FocusHandle,
+    &mut isonomic_ui::VisualTestContext,
+) {
+    cx.update(isonomic_ui::init);
+    let (page, cx) = cx.add_window_view(|window, cx| {
+        window.activate_window();
+        let call = cx.new(|cx| {
+            let mut call = VoiceCallMonitor::new("agent", "Agent", cx)
+                .turns(vec![VoiceTurn::agent("1", "Hello").response(lat(210))]);
+            call.set_status(VoiceStatus::Speaking, cx);
+            call
+        });
+        LiveCall(call, cx.focus_handle())
+    });
+    // Measure the track, then draw the completed pause.
+    for _ in 0..2 {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    let (call, other) = page.read_with(cx, |page, _| (page.0.clone(), page.1.clone()));
+    (call, other, cx)
+}
+
+#[isonomic_ui::test]
+fn replacing_a_focused_pause_moves_focus_to_pause_button(cx: &mut TestAppContext) {
+    let (call, _, cx) = live_call(cx);
+    cx.update(|window, cx| {
+        call.read(cx).pauses[0].focus.clone().focus(window, cx);
+        window.draw(cx).clear(cx);
+    });
+    call.update(cx, |call, cx| {
+        call.set_status(VoiceStatus::Listening, cx);
+        call.set_turns(vec![VoiceTurn::agent("2", "Hi").response(lat(100))], cx);
+        call.set_status(VoiceStatus::Speaking, cx);
+    });
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(call.read(cx).pause_button.is_focused(window));
+    });
+}
+
+#[isonomic_ui::test]
+fn latency_focus_survives_updates_and_moves_on_reset(cx: &mut TestAppContext) {
+    let (call, _, cx) = live_call(cx);
+    let part = call.read_with(cx, |call, _| call.part_focus[2].clone());
+    cx.update(|window, cx| part.focus(window, cx));
+    call.update(cx, |call, cx| {
+        call.set_turns(vec![VoiceTurn::agent("2", "Hi").response(lat(100))], cx);
+    });
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(part.is_focused(window));
+    });
+    call.update(cx, |call, cx| call.set_turns(Vec::new(), cx));
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(call.read(cx).pause_button.is_focused(window));
+    });
+}
+
+#[isonomic_ui::test]
+fn resetting_the_call_leaves_another_control_focused(cx: &mut TestAppContext) {
+    let (call, other, cx) = live_call(cx);
+    cx.update(|window, cx| other.focus(window, cx));
+    call.update(cx, |call, cx| call.set_turns(Vec::new(), cx));
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(other.is_focused(window));
+    });
+}
+
+#[isonomic_ui::test]
+fn evicting_a_focused_pause_before_render_keeps_focus_in_the_call(cx: &mut TestAppContext) {
+    let (call, _, cx) = live_call(cx);
+    cx.update(|window, cx| {
+        call.read(cx).pauses[0].focus.clone().focus(window, cx);
+        window.draw(cx).clear(cx);
+    });
+    call.update(cx, |call, cx| {
+        for _ in 0..400 {
+            call.push((0., 0.));
+        }
+        assert!(call.pauses.is_empty());
+        cx.notify();
+    });
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(call.read(cx).pause_button.is_focused(window));
+    });
+}
+
+#[isonomic_ui::test]
+fn removing_the_last_detail_after_hangup_focuses_the_monitor(cx: &mut TestAppContext) {
+    let (call, _, cx) = live_call(cx);
+    let part = call.read_with(cx, |call, _| call.part_focus[0].clone());
+    cx.update(|window, cx| part.focus(window, cx));
+    call.update(cx, |call, cx| {
+        call.set_status(VoiceStatus::Ended, cx);
+        call.set_turns(Vec::new(), cx);
+    });
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(call.read(cx).focus.is_focused(window));
+    });
+}

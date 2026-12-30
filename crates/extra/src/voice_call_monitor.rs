@@ -236,7 +236,9 @@ pub struct VoiceCallMonitor {
     hot: Option<usize>,
     open_pause: Option<FocusHandle>,
     focus: FocusHandle,
+    pause_button: FocusHandle,
     part_focus: Vec<FocusHandle>,
+    rendered_details: Vec<FocusHandle>,
     width: Rc<std::cell::Cell<f32>>,
     _tick: Task<()>,
 }

@@ -242,6 +242,7 @@ impl VoiceCallMonitor {
             if mid < 30. || mid > track_w {
                 continue;
             }
+            self.rendered_details.push(pause.focus.clone());
             let slow = total > self.budget;
             labels.push(self.render_pause_label(
                 ix,
