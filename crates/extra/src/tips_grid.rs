@@ -16,8 +16,8 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
-    div, prelude::FluentBuilder as _, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::resting_shadow;
@@ -168,8 +168,10 @@ fn keys(ids: &[SharedString]) -> Vec<SharedString> {
     let mut out: Vec<SharedString> = Vec::with_capacity(ids.len());
     for (ix, id) in ids.iter().enumerate() {
         let earlier = ids[..ix].iter().filter(|other| *other == id).count();
+        // Escape the separator so a literal "a#1" cannot match the second "a".
+        let id = id.replace('#', "##");
         out.push(match earlier {
-            0 => id.clone(),
+            0 => id.into(),
             n => format!("{id}#{n}").into(),
         });
     }
@@ -195,13 +197,19 @@ impl RenderOnce for TipsGrid {
         let done = state.read(cx).done.clone();
         // Only tips still in the list count.
         let done_count = keys.iter().filter(|key| done.contains(key)).count();
-        let total = self.tips.len();
+        let progress = SharedString::from(format!("{done_count}/{} done", self.tips.len()));
         let grid_id = self.id.clone();
 
         let cells = self.tips.into_iter().zip(keys).map(|(tip, key)| {
             let is_done = done.contains(&key);
+            let part = |name: &str| {
+                ElementId::NamedChild(grid_id.clone().into(), format!("{name}:{key}").into())
+            };
             let action = if is_done {
                 h_flex()
+                    .id(part("done"))
+                    .role(Role::Group)
+                    .aria_label(format!("{}: {}", tip.title, tip.done_label))
                     .h(px(32.))
                     .gap_1p5()
                     .font_medium()
@@ -212,8 +220,7 @@ impl RenderOnce for TipsGrid {
             } else {
                 let state = state.clone();
                 let on_action = tip.on_action;
-                let button_id = ElementId::NamedChild(grid_id.clone().into(), key.clone());
-                Button::new(button_id)
+                Button::new(part("action"))
                     .map(|this| {
                         if tip.primary {
                             this.primary()
@@ -265,13 +272,25 @@ impl RenderOnce for TipsGrid {
                     .px_4()
                     .border_b_1()
                     .border_color(line)
-                    .child(div().min_w_0().truncate().text_title().child(self.title))
+                    .child(
+                        div()
+                            .id((self.id.clone(), "heading"))
+                            .role(Role::Heading)
+                            .aria_label(self.title.clone())
+                            .min_w_0()
+                            .truncate()
+                            .text_title()
+                            .child(self.title),
+                    )
                     .child(
                         div()
                             .flex_none()
+                            .id((self.id.clone(), "progress"))
+                            .role(Role::Status)
+                            .aria_label(progress.clone())
                             .text_body()
                             .text_color(quiet)
-                            .child(format!("{done_count}/{total} done")),
+                            .child(progress),
                     ),
             )
             .child(
@@ -316,6 +335,12 @@ mod tests {
     fn repeated_ids_get_separate_keys() {
         let ids: Vec<SharedString> = vec!["a".into(), "b".into(), "a".into(), "a".into()];
         assert_eq!(keys(&ids), ["a", "b", "a#1", "a#2"]);
+    }
+
+    #[test]
+    fn literal_suffixes_do_not_alias_repeated_ids() {
+        let ids: Vec<SharedString> = vec!["a".into(), "a".into(), "a#1".into()];
+        assert_eq!(keys(&ids), ["a", "a#1", "a##1"]);
     }
 
     #[test]
