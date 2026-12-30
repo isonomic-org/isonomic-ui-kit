@@ -51,7 +51,12 @@ def scoped(nodes, field, title, name):
         if node["role"] in control_roles:
             controls.append(node)
     position, = [i for i, node in enumerate(controls, 1) if node[field] == name]
-    return group, controls[position - 1], position
+    target = controls[position - 1]
+    if title == DASHBOARD and field == "name":
+        selected = [tab for tab in controls if "selected" in tab["states"]]
+        require(len(selected) == 1 and selected[0] is target,
+                "Expected only the focused Dashboard tab to be selected")
+    return group, target, position
 
 
 def require(ok, reason):
@@ -127,8 +132,6 @@ def run(app, result, ocr):
                 require(position == (4 if dashboard else 13), "Unexpected control position")
             require(owner["role"] == "Group" and focus["role"] == ("Tab" if dashboard else "Button")
                     and [n for n in tree if n["focused"]] == [focus], "Wrong focus owner or control")
-            if dashboard:
-                require("selected" in target["states"], "Focused tab is not selected")
             x, y = target["x"], target["y"]
             r, b = x + target["w"], y + target["h"]
             rect = (x, y, r, b)
