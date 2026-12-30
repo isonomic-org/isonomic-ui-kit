@@ -20,6 +20,24 @@ def node(role, name="", x=10, y=10, w=80, h=24, states=("enabled",), actions=())
             "actions": list(actions)}
 
 
+class GallerySampling(unittest.TestCase):
+    def test_router_snapshot_is_scoped_to_interaction_children(self):
+        import qa_driver as driver
+
+        key = "ISONOMIC_UI_ROUTER_SNAPSHOT"
+        with TemporaryDirectory() as out, patch.dict(driver.os.environ, {key: "inherited"}), \
+                patch.object(driver, "story_name", side_effect=lambda slug: slug), \
+                patch.object(driver.subprocess, "Popen") as launch:
+            launch.return_value.poll.return_value = 0
+            for slug, sample, expected in [("agent-router", True, "1"), ("agent-router", False, None),
+                                           ("button", True, None)]:
+                with self.subTest(slug=slug, sample=sample):
+                    app = driver.App(slug, "light", 960, Path(out), interaction_sample=sample)
+                    app.close()
+                    self.assertEqual(launch.call_args.kwargs["env"].get(key), expected)
+                    self.assertEqual(driver.os.environ[key], "inherited")
+
+
 class PickParts(unittest.TestCase):
     def test_null_nodes_and_null_coordinates_are_skipped(self):
         # A platform tree can hold nulls; they must not stop the check.

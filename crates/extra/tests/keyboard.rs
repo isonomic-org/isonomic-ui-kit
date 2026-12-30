@@ -1401,6 +1401,11 @@ fn routed_requests_open_and_agents_take_the_spotlight(cx: &mut TestAppContext) {
                 .try_find_by_label("Why Refund went where it went")
                 .is_some()
         );
+        window.press("space", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).opened().is_none());
+        window.press("space", cx);
+        window.render_frame(cx);
     })
     .unwrap();
     assert_eq!(
