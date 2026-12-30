@@ -24,6 +24,7 @@ use std::{
 #[derive(Clone)]
 pub struct ElementSnapshot {
     role: Option<gpui::Role>,
+    column_index: Option<usize>,
     path: Vec<ElementId>,
     checked: Option<bool>,
     indeterminate: Option<bool>,
@@ -56,6 +57,7 @@ impl fmt::Debug for ElementSnapshot {
         };
         f.debug_struct("ElementSnapshot")
             .field("role", &self.role)
+            .field("column_index", &self.column_index)
             .field("path", &self.path)
             .field("checked", &self.checked)
             .field("indeterminate", &self.indeterminate)
@@ -79,6 +81,10 @@ impl fmt::Debug for ElementSnapshot {
 impl ElementSnapshot {
     pub fn role(&self) -> Option<gpui::Role> {
         self.role
+    }
+    /// Column index written to the rendered accessibility node.
+    pub fn column_index(&self) -> Option<usize> {
+        self.column_index
     }
     pub fn path(&self) -> &[ElementId] {
         &self.path
@@ -320,6 +326,7 @@ impl Registration {
             bounds: facts.bounds,
             visible: facts.visible,
             role: semantics.role,
+            column_index: semantics.column_index,
             checked: semantics.checked,
             indeterminate: semantics.indeterminate,
             selected: semantics.selected,
@@ -642,6 +649,7 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + InteractiveElement> Element fo
         let toggled = node.toggled();
         let facts = ElementSnapshot {
             role,
+            column_index: node.column_index(),
             path: global_id.to_vec(),
             checked: toggled.map(|value| value == gpui::accesskit::Toggled::True),
             indeterminate: toggled.map(|value| value == gpui::accesskit::Toggled::Mixed),
