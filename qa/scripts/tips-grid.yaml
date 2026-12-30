@@ -1,18 +1,35 @@
 component: tips-grid
 steps:
-  - name: taking an action flips the tip to done and moves the counter
+  - name: all nine tips start available
+    check: C4
+    expect:
+      - present: {name: "0/9 done"}
+      - present: {name: "Try it"}
+  - name: taking the ledger action completes one tip and reports its callback
     check: C4
     click: Try it
-    expect: [{text: "1/6"}, {no_text: "Nothing taken yet"}]
+    expect:
+      - changed: true
+      - present: {name: "1/9 done"}
+      - present: {name: "Find in ledger: Done"}
+      - absent: {name: "Try it"}
+      - present: {name: "Last action: Find in ledger"}
     shot: taken
-  - name: Close runs on_close
+  - name: Close runs on_close without taking another tip
     check: C4
     click: Close
-    expect: [{changed: true}]
+    expect:
+      - changed: true
+      - present: {name: "Close requested"}
+      - present: {name: "1/9 done"}
   - name: Enter on a focused tip action takes it
     check: C6
     tabstart: true
   - name: Return on focused action
     check: C6
     key: Return
-    expect: [{changed: true}]
+    expect:
+      - changed: true
+      - present: {name: "2/9 done"}
+      - present: {name: "Matching rules: Set up"}
+      - present: {name: "Last action: Matching rules"}
