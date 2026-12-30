@@ -1,4 +1,5 @@
 use super::*;
+use crate::common::KeyStopExt as _;
 
 impl RenderOnce for UsageMeter {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -356,7 +357,6 @@ impl RenderOnce for UsageMeter {
                 theme.chart_4,
                 theme.chart_5,
             ];
-            let ring = theme.ring;
             let model_colors: Vec<Hsla> = history
                 .models
                 .iter()
@@ -578,8 +578,7 @@ impl RenderOnce for UsageMeter {
                         .h(px(BARS))
                         .items_end()
                         .rounded(corner::sm(cx))
-                        .tab_index(0)
-                        .focus_visible(move |s| s.border_1().border_color(ring))
+                        .key_stop_inside(cx)
                         .role(Role::Group)
                         .aria_label(format!(
                             "{} by model over the period. {readout}",
