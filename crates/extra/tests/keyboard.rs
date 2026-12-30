@@ -5,6 +5,8 @@
 
 #[path = "keyboard/composer.rs"]
 mod composer;
+#[path = "keyboard/usage_meter.rs"]
+mod usage_meter;
 use isonomic_ui::{
     AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Point, Render, Role,
     Styled as _, TestAppContext, Window, WindowBounds, WindowHandle, WindowOptions,
