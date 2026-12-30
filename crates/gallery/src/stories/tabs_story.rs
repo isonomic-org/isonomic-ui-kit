@@ -6,7 +6,7 @@ use isonomic_ui::*;
 use serde::Deserialize;
 
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable, Size,
+    ActiveTheme as _, Icon, IconName, Sizable, Size,
     button::{Button, ButtonGroup, ButtonVariants},
     h_flex,
     tab::{Tab, TabBar, TabPanels},
@@ -25,6 +25,61 @@ struct SetMaxTabWidth(usize);
 
 /// The max tab widths to choose from in the story, `None` leaves tabs uncapped.
 const MAX_WIDTHS: [Option<f32>; 5] = [None, Some(60.), Some(90.), Some(120.), Some(160.)];
+
+fn tab_columns(width: Pixels) -> usize {
+    if width < px(720.) { 2 } else { usize::MAX }
+}
+
+// Keep each row a complete tab bar. Its local indices map back to the
+// original list so resizing does not change the selection.
+fn tab_rows(
+    id: &'static str,
+    tabs: Vec<Tab>,
+    selected: usize,
+    columns: usize,
+) -> impl Iterator<Item = (usize, TabBar)> {
+    let count = tabs.len();
+    let columns = columns.min(count.max(1));
+    let mut tabs = tabs.into_iter();
+    (0..count).step_by(columns).map(move |start| {
+        let bar = if count <= columns {
+            TabBar::new(id)
+        } else {
+            TabBar::new((id, start))
+        };
+        let mut bar = bar.children(tabs.by_ref().take(columns));
+        if (start..(start + columns).min(count)).contains(&selected) {
+            bar = bar.selected_index(selected - start);
+        }
+        (start, bar)
+    })
+}
+
+const LABELS: [&str; 8] = [
+    "Account",
+    "Profile",
+    "Documents",
+    "Mail",
+    "Appearance",
+    "Settings",
+    "About",
+    "License",
+];
+
+fn text_tabs(long_title: bool) -> Vec<Tab> {
+    LABELS
+        .into_iter()
+        .enumerate()
+        .map(|(ix, label)| {
+            let title = if long_title && ix == 2 {
+                "Documents & Files"
+            } else {
+                label
+            };
+            Tab::new().label(title).disabled(ix == 1)
+        })
+        .collect()
+}
 
 pub struct TabsStory {
     focus_handle: FocusHandle,
@@ -117,13 +172,273 @@ impl Focusable for TabsStory {
 }
 
 impl Render for TabsStory {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let max_width = MAX_WIDTHS[self.max_width_ix].map(px);
+        let columns = tab_columns(window.viewport_size().width);
+        let size = self.size;
+        let menu = self.menu;
+        let cx = &*cx;
+        let rows = |id, tabs, configurable: bool| {
+            tab_rows(id, tabs, self.active_tab_ix, columns).map(move |(start, bar)| {
+                let bar = bar
+                    .w_full()
+                    .with_size(size)
+                    .when(configurable, |bar| {
+                        bar.menu(menu)
+                            .when_some(max_width, |bar, width| bar.max_width(width))
+                    })
+                    .on_click(cx.listener(move |this, ix: &usize, window, cx| {
+                        this.set_active_tab(start + *ix, window, cx);
+                    }));
+                (start, bar)
+            })
+        };
+
+        let inbox_rows = |id| {
+            tab_rows(
+                id,
+                vec![
+                    Tab::new().label("To review").count(12),
+                    Tab::new().label("Waiting").count(3),
+                    Tab::new().label("Archived").count(1280),
+                    Tab::new().label("Drafts"),
+                ],
+                self.inbox_tab_ix,
+                columns,
+            )
+            .map(|(start, bar)| {
+                bar.with_size(size)
+                    .on_click(cx.listener(move |this, ix: &usize, _, cx| {
+                        this.inbox_tab_ix = start + *ix;
+                        cx.notify();
+                    }))
+            })
+        };
         let max_width_label = |width: Option<f32>| match width {
             Some(width) => format!("{width:.0}px"),
             None => "Unlimited".into(),
         };
 
+        let standard = section("Tabs")
+            .w_full()
+            .children(rows("tabs", text_tabs(false), true).map(|(start, bar)| {
+                bar.border_t_1()
+                    .border_color(cx.theme().border)
+                    .when(start == 0, |bar| {
+                        bar.prefix(
+                            h_flex()
+                                .mx_1()
+                                .child(
+                                    Button::new("back")
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::ArrowLeft),
+                                )
+                                .child(
+                                    Button::new("forward")
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::ArrowRight),
+                                ),
+                        )
+                    })
+                    .when(start + columns >= LABELS.len(), |bar| {
+                        bar.suffix(
+                            h_flex()
+                                .mx_1()
+                                .child(Button::new("inbox").ghost().xsmall().icon(IconName::Inbox))
+                                .child(
+                                    Button::new("more")
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::Ellipsis),
+                                ),
+                        )
+                    })
+            }));
+        let underline = section("Underline Tabs").w_full().children(
+            rows(
+                "underline",
+                LABELS.into_iter().map(Tab::from).collect(),
+                true,
+            )
+            .map(|(_, bar)| bar.underline()),
+        );
+        let pill = section("Pill Tabs")
+            .w_full()
+            .children(rows("pill", text_tabs(true), true).map(|(_, bar)| bar.pill()));
+        let outline = section("Outline Tabs")
+            .w_full()
+            .children(rows("outline", text_tabs(true), true).map(|(_, bar)| bar.outline()));
+        let segmented = section("Segmented Tabs").w_full().children(
+            rows(
+                "segmented",
+                vec![
+                    Tab::from(IconName::Bot).aria_label("Assistant"),
+                    Tab::from(IconName::Calendar).aria_label("Calendar"),
+                    Tab::from(IconName::Map).aria_label("Map"),
+                    Tab::from("Appearance"),
+                    Tab::from("Settings"),
+                    Tab::from("About"),
+                    Tab::from("License"),
+                ],
+                true,
+            )
+            .map(|(_, bar)| bar.segmented()),
+        );
+        let outlined = section("Segmented Tabs, outlined").w_full().children(
+            rows(
+                "segmented-outlined",
+                ["Account", "Workspace", "Billing", "Members"]
+                    .into_iter()
+                    .map(Tab::from)
+                    .collect(),
+                false,
+            )
+            .map(|(_, bar)| bar.segmented_outlined()),
+        );
+        let window_tabs = section("Window Tabs").w_full().child(
+            v_flex()
+                .w_full()
+                .border_1()
+                .border_color(cx.theme().border)
+                .rounded(cx.theme().radius_lg)
+                .overflow_hidden()
+                .children(
+                    tab_rows(
+                        "window-tabs",
+                        self.window_tabs.iter().copied().map(Tab::from).collect(),
+                        self.window_tab_ix,
+                        columns,
+                    )
+                    .map(|(start, bar)| {
+                        bar.w_full()
+                            .window()
+                            .px_2()
+                            .py(px(6.))
+                            .bg(cx.theme().title_bar)
+                            .with_size(self.size)
+                            .on_click(cx.listener(move |this, ix: &usize, _, cx| {
+                                this.window_tab_ix = start + *ix;
+                                cx.notify();
+                            }))
+                            .on_close(cx.listener(move |this, ix: &usize, _, cx| {
+                                if this.window_tabs.len() > 1 {
+                                    this.window_tabs.remove(start + *ix);
+                                    if this.window_tab_ix >= this.window_tabs.len()
+                                        || this.window_tab_ix > start + *ix
+                                    {
+                                        this.window_tab_ix = this.window_tab_ix.saturating_sub(1);
+                                    }
+                                    cx.notify();
+                                }
+                            }))
+                    }),
+                )
+                .child(
+                    div()
+                        .h(px(96.))
+                        .p_4()
+                        .bg(cx.theme().background)
+                        .child(self.window_tabs[self.window_tab_ix]),
+                ),
+        );
+        let folder = section("Folder Tabs").w_full().child(
+            v_flex()
+                .w_full()
+                .border_1()
+                .border_color(cx.theme().border)
+                .rounded(cx.theme().radius_lg)
+                .overflow_hidden()
+                .children(
+                    rows(
+                        "folder",
+                        LABELS
+                            .into_iter()
+                            .map(|label| {
+                                Tab::new().label(label).suffix(
+                                    Button::new(format!("folder-tab-close-{label}"))
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::Close),
+                                )
+                            })
+                            .collect(),
+                        true,
+                    )
+                    .map(|(start, bar)| {
+                        bar.folder().when(start + columns >= LABELS.len(), |bar| {
+                            bar.suffix(
+                                Button::new("folder-new-tab")
+                                    .ghost()
+                                    .xsmall()
+                                    .mx_1()
+                                    .icon(IconName::Plus),
+                            )
+                        })
+                    }),
+                )
+                .child(div().h_20().bg(cx.theme().tab_active)),
+        );
+        let dynamic = section("Dynamic Tabs")
+            .description("Tabs can be added, removed, and composed with prefix and suffix content.")
+            .w_full()
+            .child(
+                ButtonGroup::new("dynamic-tab-actions")
+                    .outline()
+                    .compact()
+                    .child(
+                        Button::new("add-tab")
+                            .label("Add Tab")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.add_dynamic_tab(window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("remove-tab")
+                            .label("Remove Last")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.remove_last_dynamic_tab(window, cx);
+                            })),
+                    ),
+            )
+            .children(
+                tab_rows(
+                    "segmented-dynamic",
+                    self.dynamic_tabs
+                        .iter()
+                        .map(|id| {
+                            let label = format!("Tab {id}");
+                            Tab::new()
+                                .px_2()
+                                .prefix(Icon::new(IconName::BookOpen))
+                                .label(label)
+                                .suffix(
+                                    Button::new(format!("dynamic-tab-close-{id}"))
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::Close),
+                                )
+                        })
+                        .collect(),
+                    self.dynamic_active_tab_ix,
+                    columns,
+                )
+                .map(|(start, bar)| {
+                    bar.when(self.dynamic_tabs.len() <= columns, |bar| {
+                        bar.track_scroll(&self.dynamic_scroll_handle)
+                    })
+                    .w_full()
+                    .segmented()
+                    .with_size(self.size)
+                    .when_some(max_width, |this, max_width| this.max_width(max_width))
+                    .on_click(cx.listener(
+                        move |this, ix: &usize, window, cx| {
+                            this.set_dynamic_active_tab(start + *ix, window, cx);
+                        },
+                    ))
+                }),
+            );
         v_flex()
             .w_full()
             .gap_3()
@@ -169,298 +484,15 @@ impl Render for TabsStory {
                         }
                     }),
             )
-            .child(
-                section("Tabs").w_full().child(
-                    TabBar::new("tabs")
-                        .w_full()
-                        .with_size(self.size)
-                        .menu(self.menu)
-                        .when_some(max_width, |this, max_width| this.max_width(max_width))
-                        .selected_index(self.active_tab_ix)
-                        .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                            this.set_active_tab(*ix, window, cx);
-                        }))
-                        .border_t_1()
-                        .border_color(cx.theme().border)
-                        .prefix(
-                            h_flex()
-                                .mx_1()
-                                .child(
-                                    Button::new("back")
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(IconName::ArrowLeft),
-                                )
-                                .child(
-                                    Button::new("forward")
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(IconName::ArrowRight),
-                                ),
-                        )
-                        .child(Tab::new().label("Account"))
-                        .child(Tab::new().label("Profile").disabled(true))
-                        .child(Tab::new().label("Documents"))
-                        .child(Tab::new().label("Mail"))
-                        .child(Tab::new().label("Appearance"))
-                        .child(Tab::new().label("Settings"))
-                        .child(Tab::new().label("About"))
-                        .child(Tab::new().label("License"))
-                        .suffix(
-                            h_flex()
-                                .mx_1()
-                                .child(Button::new("inbox").ghost().xsmall().icon(IconName::Inbox))
-                                .child(
-                                    Button::new("more")
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(IconName::Ellipsis),
-                                ),
-                        ),
-                ),
-            )
-            .child(
-                section("Underline Tabs").w_full().child(
-                    TabBar::new("underline")
-                        .w_full()
-                        .underline()
-                        .with_size(self.size)
-                        .menu(self.menu)
-                        .when_some(max_width, |this, max_width| this.max_width(max_width))
-                        .selected_index(self.active_tab_ix)
-                        .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                            this.set_active_tab(*ix, window, cx);
-                        }))
-                        .child("Account")
-                        .child("Profile")
-                        .child("Documents")
-                        .child("Mail")
-                        .child("Appearance")
-                        .child("Settings")
-                        .child("About")
-                        .child("License"),
-                ),
-            )
-            .child(
-                section("Pill Tabs").w_full().child(
-                    TabBar::new("pill")
-                        .w_full()
-                        .pill()
-                        .with_size(self.size)
-                        .menu(self.menu)
-                        .when_some(max_width, |this, max_width| this.max_width(max_width))
-                        .selected_index(self.active_tab_ix)
-                        .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                            this.set_active_tab(*ix, window, cx);
-                        }))
-                        .child(Tab::new().label("Account"))
-                        .child(Tab::new().label("Profile").disabled(true))
-                        .child(Tab::new().label("Documents & Files"))
-                        .child(Tab::new().label("Mail"))
-                        .child(Tab::new().label("Appearance"))
-                        .child(Tab::new().label("Settings"))
-                        .child(Tab::new().label("About"))
-                        .child(Tab::new().label("License")),
-                ),
-            )
-            .child(
-                section("Outline Tabs").w_full().child(
-                    TabBar::new("outline")
-                        .w_full()
-                        .outline()
-                        .with_size(self.size)
-                        .menu(self.menu)
-                        .when_some(max_width, |this, max_width| this.max_width(max_width))
-                        .selected_index(self.active_tab_ix)
-                        .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                            this.set_active_tab(*ix, window, cx);
-                        }))
-                        .child(Tab::new().label("Account"))
-                        .child(Tab::new().label("Profile").disabled(true))
-                        .child(Tab::new().label("Documents & Files"))
-                        .child(Tab::new().label("Mail"))
-                        .child(Tab::new().label("Appearance"))
-                        .child(Tab::new().label("Settings"))
-                        .child(Tab::new().label("About"))
-                        .child(Tab::new().label("License")),
-                ),
-            )
-            .child(
-                section("Segmented Tabs").w_full().child(
-                    TabBar::new("segmented")
-                        .w_full()
-                        .segmented()
-                        .with_size(self.size)
-                        .menu(self.menu)
-                        .when_some(max_width, |this, max_width| this.max_width(max_width))
-                        .selected_index(self.active_tab_ix)
-                        .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                            this.set_active_tab(*ix, window, cx);
-                        }))
-                        .child(Tab::from(IconName::Bot).aria_label("Assistant"))
-                        .child(Tab::from(IconName::Calendar).aria_label("Calendar"))
-                        .child(Tab::from(IconName::Map).aria_label("Map"))
-                        .children(vec!["Appearance", "Settings", "About", "License"]),
-                ),
-            )
-            .child(
-                section("Segmented Tabs, outlined").w_full().child(
-                    TabBar::new("segmented-outlined")
-                        .w_full()
-                        .segmented_outlined()
-                        .with_size(self.size)
-                        .selected_index(self.active_tab_ix)
-                        .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                            this.set_active_tab(*ix, window, cx);
-                        }))
-                        .children(vec!["Account", "Workspace", "Billing", "Members"]),
-                ),
-            )
-            .child(
-                section("Window Tabs").w_full().child(
-                    v_flex()
-                        .w_full()
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .rounded(cx.theme().radius_lg)
-                        .overflow_hidden()
-                        .child(
-                            TabBar::new("window-tabs")
-                                .w_full()
-                                .window()
-                                .px_2()
-                                .py(px(6.))
-                                .bg(cx.theme().title_bar)
-                                .with_size(self.size)
-                                .selected_index(self.window_tab_ix)
-                                .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                                    this.window_tab_ix = *ix;
-                                    cx.notify();
-                                }))
-                                .on_close(cx.listener(|this, ix: &usize, _, cx| {
-                                    if this.window_tabs.len() > 1 {
-                                        this.window_tabs.remove(*ix);
-                                        if this.window_tab_ix >= this.window_tabs.len()
-                                            || this.window_tab_ix > *ix
-                                        {
-                                            this.window_tab_ix =
-                                                this.window_tab_ix.saturating_sub(1);
-                                        }
-                                        cx.notify();
-                                    }
-                                }))
-                                .children(self.window_tabs.iter().map(|label| Tab::new().label(*label))),
-                        )
-                        .child(
-                            div()
-                                .h(px(96.))
-                                .p_4()
-                                .bg(cx.theme().background)
-                                .child(self.window_tabs[self.window_tab_ix]),
-                        ),
-                ),
-            )
-            .child(
-                section("Folder Tabs").w_full().child(
-                    v_flex()
-                        .w_full()
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .rounded(cx.theme().radius_lg)
-                        .overflow_hidden()
-                        .child(
-                            TabBar::new("folder")
-                                .w_full()
-                                .folder()
-                                .with_size(self.size)
-                                .menu(self.menu)
-                                .when_some(max_width, |this, max_width| this.max_width(max_width))
-                                .selected_index(self.active_tab_ix)
-                                .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                                    this.set_active_tab(*ix, window, cx);
-                                }))
-                                .children(
-                                    [
-                                        "Account",
-                                        "Profile",
-                                        "Documents",
-                                        "Mail",
-                                        "Appearance",
-                                        "Settings",
-                                        "About",
-                                        "License",
-                                    ]
-                                    .into_iter()
-                                    .map(|label| {
-                                        Tab::new().label(label).suffix(
-                                            Button::new(format!("folder-tab-close-{label}"))
-                                                .ghost()
-                                                .xsmall()
-                                                .icon(IconName::Close),
-                                        )
-                                    }),
-                                )
-                                .suffix(
-                                    Button::new("folder-new-tab")
-                                        .ghost()
-                                        .xsmall()
-                                        .mx_1()
-                                        .icon(IconName::Plus),
-                                ),
-                        )
-                        .child(div().h_20().bg(cx.theme().tab_active)),
-                ),
-            )
-            .child(
-                section("Dynamic Tabs")
-                    .description(
-                        "Tabs can be added, removed, and composed with prefix and suffix content.",
-                    )
-                    .w_full()
-                    .child(
-                        ButtonGroup::new("dynamic-tab-actions")
-                            .outline()
-                            .compact()
-                            .child(
-                                Button::new("add-tab")
-                                    .label("Add Tab")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.add_dynamic_tab(window, cx);
-                                    })),
-                            )
-                            .child(Button::new("remove-tab").label("Remove Last").on_click(
-                                cx.listener(|this, _, window, cx| {
-                                    this.remove_last_dynamic_tab(window, cx);
-                                }),
-                            )),
-                    )
-                    .child(
-                        TabBar::new("segmented-dynamic")
-                            .track_scroll(&self.dynamic_scroll_handle)
-                            .w_full()
-                            .segmented()
-                            .with_size(self.size)
-                            .when_some(max_width, |this, max_width| this.max_width(max_width))
-                            .selected_index(self.dynamic_active_tab_ix)
-                            .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                                this.set_dynamic_active_tab(*ix, window, cx);
-                            }))
-                            .children(self.dynamic_tabs.iter().enumerate().map(|(ix, id)| {
-                                let label = format!("Tab {id}");
-                                Tab::new()
-                                    .px_2()
-                                    .prefix(Icon::new(IconName::BookOpen))
-                                    .label(label)
-                                    .suffix(
-                                        Button::new(format!("dynamic-tab-close-{id}"))
-                                            .ghost()
-                                            .xsmall()
-                                            .icon(IconName::Close),
-                                    )
-                                    .selected(self.dynamic_active_tab_ix == ix)
-                            })),
-                    ),
-            )
+            .child(standard)
+            .child(underline)
+            .child(pill)
+            .child(outline)
+            .child(segmented)
+            .child(outlined)
+            .child(window_tabs)
+            .child(folder)
+            .child(dynamic)
             .child(
                 section("Counts and panels")
                     .description(
@@ -472,34 +504,8 @@ impl Render for TabsStory {
                         v_flex()
                             .w_full()
                             .gap_3()
-                            .child(
-                                TabBar::new("inbox-tabs")
-                                    .underline()
-                                    .with_size(self.size)
-                                    .selected_index(self.inbox_tab_ix)
-                                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                                        this.inbox_tab_ix = *ix;
-                                        cx.notify();
-                                    }))
-                                    .child(Tab::new().label("To review").count(12))
-                                    .child(Tab::new().label("Waiting").count(3))
-                                    .child(Tab::new().label("Archived").count(1280))
-                                    .child(Tab::new().label("Drafts")),
-                            )
-                            .child(
-                                TabBar::new("inbox-tabs-segmented")
-                                    .segmented()
-                                    .with_size(self.size)
-                                    .selected_index(self.inbox_tab_ix)
-                                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                                        this.inbox_tab_ix = *ix;
-                                        cx.notify();
-                                    }))
-                                    .child(Tab::new().label("To review").count(12))
-                                    .child(Tab::new().label("Waiting").count(3))
-                                    .child(Tab::new().label("Archived").count(1280))
-                                    .child(Tab::new().label("Drafts")),
-                            )
+                            .children(inbox_rows("inbox-tabs").map(TabBar::underline))
+                            .children(inbox_rows("inbox-tabs-segmented").map(TabBar::segmented))
                             .child(
                                 TabPanels::new("inbox-panels")
                                     .selected_index(self.inbox_tab_ix)
@@ -541,5 +547,23 @@ impl Render for TabsStory {
                             .child(Tab::new().flex_1().label("Profile")),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn narrow_rows_cover_every_pair_and_desktop_keeps_one_row() {
+        let rows = |width| {
+            tab_rows("tabs", text_tabs(false), 3, tab_columns(px(width)))
+                .map(|(start, _)| start)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rows(360.), vec![0, 2, 4, 6]);
+        assert_eq!(rows(960.), vec![0]);
+        assert_eq!(rows(1440.), vec![0]);
     }
 }
