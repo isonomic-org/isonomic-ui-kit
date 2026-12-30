@@ -3,8 +3,7 @@ use super::*;
 pub(super) fn station_label() -> isonomic_ui::Div {
     div()
         .h(px(LABEL_H))
-        .text_body()
-        .line_height(px(LABEL_H))
+        .text_body_compact()
         .text_center()
         .truncate()
 }
