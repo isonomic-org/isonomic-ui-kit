@@ -11,7 +11,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Window, prelude::FluentBuilder as _, px,
+    ParentElement, Render, Styled, Window, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::{ChangeStorySize, section, story_toolbar};
@@ -64,8 +64,16 @@ fn status_tag(status: &str) -> Tag {
     .xsmall()
 }
 
+fn column<T: Styled>(cell: T, compact: bool, fraction: f32) -> T {
+    if compact {
+        cell.min_w_0().w(relative(fraction))
+    } else {
+        cell
+    }
+}
+
 impl Render for TableStory {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let invoices: Vec<(&str, &str, &str, &str, &str)> = vec![
             ("INV001", "Paid", "Credit Card", "$250.00", "2024-01-15"),
             ("INV002", "Pending", "PayPal", "$150.00", "2024-02-01"),
@@ -88,6 +96,10 @@ impl Render for TableStory {
             ("INV007", "Unpaid", "Credit Card", "$300.00", "2024-04-15"),
         ];
         let hover = cx.theme().table_hover;
+        // Five 100 px columns plus the story and section insets. On narrow
+        // screens each invoice keeps Amount and Date together on a second line.
+        let compact = window.viewport_size().width < px(564.);
+        let row = || TableRow::new().when(compact, |row| row.flex_wrap());
 
         v_flex()
             .size_full()
@@ -103,35 +115,65 @@ impl Render for TableStory {
                         .with_size(self.size)
                         .child(
                             TableHeader::new().child(
-                                TableRow::new()
-                                    .child(TableHead::new().w(px(150.)).child("Invoice"))
-                                    .child(TableHead::new().col_span(2).child("Status"))
-                                    .child(TableHead::new().text_right().child("Amount"))
-                                    .child(TableHead::new().text_right().child("Date")),
+                                row()
+                                    .child(
+                                        column(TableHead::new().w(px(150.)), compact, 0.3)
+                                            .child("Invoice"),
+                                    )
+                                    .child(
+                                        column(TableHead::new().col_span(2), compact, 0.7)
+                                            .child("Status"),
+                                    )
+                                    .child(
+                                        column(TableHead::new(), compact, 0.5)
+                                            .text_right()
+                                            .child("Amount"),
+                                    )
+                                    .child(
+                                        column(TableHead::new(), compact, 0.5)
+                                            .text_right()
+                                            .child("Date"),
+                                    ),
                             ),
                         )
                         .child(TableBody::new().children(invoices.iter().map(
                             |(invoice, status, method, amount, date)| {
-                                TableRow::new()
+                                row()
                                     .hover(|this| this.bg(hover))
-                                    .child(TableCell::new().w(px(150.)).child(invoice.to_string()))
                                     .child(
-                                        TableCell::new()
+                                        column(TableCell::new().w(px(150.)), compact, 0.3)
+                                            .child(invoice.to_string()),
+                                    )
+                                    .child(
+                                        column(TableCell::new(), compact, 0.3)
                                             .accessibility_label(*status)
                                             .child(status_tag(status)),
                                     )
-                                    .child(TableCell::new().child(method.to_string()))
-                                    .child(TableCell::new().text_right().child(amount.to_string()))
-                                    .child(TableCell::new().text_right().child(date.to_string()))
+                                    .child(
+                                        column(TableCell::new(), compact, 0.4)
+                                            .child(method.to_string()),
+                                    )
+                                    .child(
+                                        column(TableCell::new(), compact, 0.5)
+                                            .text_right()
+                                            .child(amount.to_string()),
+                                    )
+                                    .child(
+                                        column(TableCell::new(), compact, 0.5)
+                                            .text_right()
+                                            .child(date.to_string()),
+                                    )
                             },
                         )))
                         .child(
                             TableFooter::new().child(
-                                TableRow::new()
-                                    .child(TableCell::new().col_span(3).child("Total"))
+                                row()
                                     .child(
-                                        TableCell::new()
-                                            .col_span(2)
+                                        column(TableCell::new().col_span(3), compact, 0.5)
+                                            .child("Total"),
+                                    )
+                                    .child(
+                                        column(TableCell::new().col_span(2), compact, 0.5)
                                             .text_right()
                                             .child("$2,250.00"),
                                     ),
@@ -149,28 +191,47 @@ impl Render for TableStory {
                         .rounded(cx.theme().radius)
                         .child(
                             TableHeader::new().child(
-                                TableRow::new()
-                                    .child(TableHead::new().w(px(100.)).child("Invoice"))
-                                    .child(TableHead::new().child("Method"))
-                                    .child(TableHead::new().text_right().child("Amount"))
-                                    .child(TableHead::new().text_right().child("Date")),
+                                row()
+                                    .child(
+                                        column(TableHead::new().w(px(100.)), compact, 0.3)
+                                            .child("Invoice"),
+                                    )
+                                    .child(column(TableHead::new(), compact, 0.7).child("Method"))
+                                    .child(
+                                        column(TableHead::new(), compact, 0.5)
+                                            .text_right()
+                                            .child("Amount"),
+                                    )
+                                    .child(
+                                        column(TableHead::new(), compact, 0.5)
+                                            .text_right()
+                                            .child("Date"),
+                                    ),
                             ),
                         )
                         .child(
                             TableBody::new().children(invoices.iter().enumerate().take(6).map(
                                 |(ix, (invoice, _, method, amount, date))| {
-                                    TableRow::new()
+                                    row()
                                         .when(ix % 2 != 0, |this| this.bg(cx.theme().table_even))
                                         .hover(|this| this.bg(hover))
                                         .child(
-                                            TableCell::new().w(px(100.)).child(invoice.to_string()),
-                                        )
-                                        .child(TableCell::new().child(method.to_string()))
-                                        .child(
-                                            TableCell::new().text_right().child(amount.to_string()),
+                                            column(TableCell::new().w(px(100.)), compact, 0.3)
+                                                .child(invoice.to_string()),
                                         )
                                         .child(
-                                            TableCell::new().text_right().child(date.to_string()),
+                                            column(TableCell::new(), compact, 0.7)
+                                                .child(method.to_string()),
+                                        )
+                                        .child(
+                                            column(TableCell::new(), compact, 0.5)
+                                                .text_right()
+                                                .child(amount.to_string()),
+                                        )
+                                        .child(
+                                            column(TableCell::new(), compact, 0.5)
+                                                .text_right()
+                                                .child(date.to_string()),
                                         )
                                 },
                             )),
