@@ -978,23 +978,34 @@ impl RenderOnce for StackedBreakdownChart {
 
         let segments = segment.map_or(0, |dimension| dimension.values.len());
         let font = isonomic_ui::font(cx.theme().font_family.clone());
-        let heading_width = |caption: &SharedString, extra: Pixels| {
-            let run = TextRun {
-                len: caption.len(),
-                font: font.clone(),
-                color: quiet,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let width = window
-                .text_system()
-                .shape_line(caption.clone(), px(12.), &[run], None)
-                .width;
-            (width + extra).max(px(number_column(segments)))
+        let total_font = isonomic_ui::Font {
+            weight: isonomic_ui::FontWeight::MEDIUM,
+            ..font.clone()
         };
-        let measure_heading: SharedString = measure.label.clone();
-        let widths: Vec<_> = std::iter::once(heading_width(&measure_heading, px(0.)))
+        let text_width = |text: &str, font: &isonomic_ui::Font, size: Pixels| {
+            text.lines()
+                .map(|line| {
+                    let run = TextRun {
+                        len: line.len(),
+                        font: font.clone(),
+                        color: quiet,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    window
+                        .text_system()
+                        .shape_line(line.to_owned().into(), size, &[run], None)
+                        .width
+                        .ceil()
+                })
+                .fold(px(0.), |width, line| width.max(line))
+        };
+        let heading_width = |caption: &str, extra: Pixels| {
+            (text_width(caption, &font, px(12.)) + extra).max(px(number_column(segments)))
+        };
+        let measure_heading = measure.label.clone();
+        let mut widths: Vec<_> = std::iter::once(heading_width(&measure_heading, px(0.)))
             .chain(
                 segment
                     .into_iter()
@@ -1002,6 +1013,21 @@ impl RenderOnce for StackedBreakdownChart {
                     .map(|(name, _)| heading_width(name, px(12.))),
             )
             .collect();
+        let figures: Vec<Vec<String>> = table
+            .iter()
+            .zip(&totals)
+            .map(|(row, total)| {
+                std::iter::once(amount_words(*total))
+                    .chain(row.iter().take(segments).map(|value| amount_words(*value)))
+                    .collect()
+            })
+            .collect();
+        for row in &figures {
+            for (column, words) in row.iter().enumerate() {
+                let font = if column == 0 { &total_font } else { &font };
+                widths[column] = widths[column].max(text_width(words, font, px(13.)));
+            }
+        }
         let number = |column: usize, words: String| {
             div()
                 .flex_none()
@@ -1043,7 +1069,7 @@ impl RenderOnce for StackedBreakdownChart {
                     }),
             );
         let (_, row_held) = press_fills(chip, cx);
-        let rows = table.iter().enumerate().map(|(ix, row)| {
+        let rows = figures.into_iter().enumerate().map(|(ix, row)| {
             let on_pin = pin(ix, None);
             let bar = bar_focus[ix].clone();
             let row_id = ElementId::NamedChild(
@@ -1081,15 +1107,17 @@ impl RenderOnce for StackedBreakdownChart {
                         .child(div().min_w_0().truncate().child(slice.values[ix].0.clone())),
                 )
                 .child(
-                    table_figures(&widths)
-                        .child(number(0, amount_words(totals[ix])).font_medium())
-                        .when(segment.is_some(), |this| {
-                            this.children(row.iter().enumerate().map(|(column, value)| {
-                                number(column + 1, amount_words(*value))
-                                    .text_color(quiet)
-                                    .when(hidden.contains(&column), |this| this.opacity(0.4))
-                            }))
-                        }),
+                    table_figures(&widths).children(row.into_iter().enumerate().map(
+                        |(column, words)| {
+                            let cell = number(column, words);
+                            if column == 0 {
+                                cell.font_medium()
+                            } else {
+                                cell.text_color(quiet)
+                                    .when(hidden.contains(&(column - 1)), |this| this.opacity(0.4))
+                            }
+                        },
+                    )),
                 )
         });
         let rows: Vec<_> = rows.collect();
