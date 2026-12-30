@@ -11,6 +11,8 @@ steps:
       - present: {name: "Import bank lines: done in 0:42, +12s against the plan"}
       - present: {name: "Match receipts: done in 0:33, −2s against the plan"}
       - present: {name: "Reconcile accounts: done in 0:46, +6s against the plan"}
+      - text: "+12s"
+        crop: [418, 135, 456, 155]
   - name: pointing at a step highlights linked steps
     check: C4
     hover: {at: [120, 230]}

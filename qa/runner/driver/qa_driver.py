@@ -38,7 +38,7 @@ import traceback
 from pathlib import Path
 
 import yaml
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -989,6 +989,20 @@ def check(app: App, c: dict, before, after) -> tuple[bool, str]:
         ok = f is not None and (want is True or str(want).lower() in str(f.get("element_id", "")).lower())
         return ok, ("" if ok else f"expected focus on {want}; focus is on {f.get('element_id') if f else 'nothing'}")
     if "text" in c:
+        if "crop" in c:
+            if after is None:
+                return False, "no screenshot for text check"
+            box = tuple(round(v * app.scale) for v in c["crop"])
+            word = ImageOps.autocontrast(after.crop(box).convert("L"))
+            # Enlarge small glyphs and leave a clear margin for segmentation.
+            word = ImageOps.expand(word.resize((word.width * 2, word.height * 2)), 5, "white")
+            readings = []
+            for mode in (7, 8):  # Single line, then single word.
+                text = ocr(word, psm=mode).strip()
+                if text == c["text"]:
+                    return True, ""
+                readings.append(text)
+            return False, f"expected {c['text']!r} in {box}, read {readings!r}"
         text = ocr(after)
         ok = ocr_has(text, c["text"])
         return ok, ("" if ok else f"expected the text {c['text']!r} on screen")
@@ -1022,13 +1036,13 @@ def ocr_has(text: str, want: str) -> bool:
     return want.lower() in text.lower() or squash(want) in squash(text)
 
 
-def ocr(img) -> str:
+def ocr(img, psm: int = 11) -> str:
     if img is None or not shutil.which("tesseract"):
         return ""
     tmp = Path(tempfile.gettempdir()) / "qa-ocr.png"
     big = img.resize((img.width * 2, img.height * 2))
     big.save(tmp)
-    r = subprocess.run(["tesseract", str(tmp), "-", "--psm", "11"], capture_output=True, text=True)
+    r = subprocess.run(["tesseract", str(tmp), "-", "--psm", str(psm)], capture_output=True, text=True)
     return r.stdout
 
 
