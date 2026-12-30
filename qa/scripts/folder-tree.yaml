@@ -1,0 +1,33 @@
+component: folder-tree
+width: 360
+steps:
+  - name: Tab reaches the tree before a row is picked
+    check: C6
+    tabstart: true
+    expect: [{focused: "folder-tree"}, {text: "Picked: nothing"}]
+    shot: tree-focus
+  - name: Down selects the first folder
+    check: C6
+    key: Down
+    expect: [{focused: "folder-tree"}, {text: "Picked: clients"}]
+    shot: clients
+  - name: Right enters the open Clients folder
+    check: C6
+    key: Right
+    expect: [{focused: "folder-tree"}, {text: "Picked: harbor"}]
+    shot: harbor
+  - name: End selects the last file
+    check: C6
+    key: End
+    expect: [{focused: "folder-tree"}, {text: "Picked: readme"}, {text: "Opened: nothing yet"}]
+    shot: last-file
+  - name: Enter opens the selected file
+    check: C4
+    key: Return
+    expect: [{focused: "folder-tree"}, {text: "Opened: readme"}]
+    shot: opened
+  - name: Home returns to the first folder without opening it
+    check: C6
+    key: Home
+    expect: [{focused: "folder-tree"}, {text: "Picked: clients"}, {text: "Opened: readme"}]
+    shot: first-folder

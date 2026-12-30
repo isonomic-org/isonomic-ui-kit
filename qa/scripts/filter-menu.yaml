@@ -10,7 +10,7 @@ steps:
     click: Clear all
     expect: [{absent: {contains: "Remove filter"}}]
     shot: cleared
-  - name: the list is one tab stop; Down and Enter pick
+  - name: start keyboard traversal after clearing the filters
     check: C6
     tabstart: true
   - name: the option list is a Tab stop
@@ -18,3 +18,16 @@ steps:
     tab: 4
     expect: [{focused: "list"}]
     shot: keyboard
+  - name: Down moves from Status to Draft without selecting it
+    check: C6
+    key: Down
+    expect: [{focused: "list"}, {changed: true}, {absent: {contains: "Remove filter"}}]
+    shot: draft-focus
+  - name: Enter selects Draft and adds its chip
+    check: C6
+    key: Return
+    expect:
+      - focused: "list"
+      - present: {name: "Remove filter Draft"}
+      - present: {name: "Status, 4 options, 1 filter picked"}
+    shot: draft-selected
