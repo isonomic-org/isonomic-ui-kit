@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The machines the component QA workflow runs on, and a guard on them.
 
-  runners.py machines [--first]     the self-hosted machines as a JSON list: the
+  runners.py machines [--first]     additional self-hosted jobs as a JSON list: the
                                     repository variable QA_RUNNERS (env MACHINES)
                                     if set, else the machines in machines.json
                                     marked "registered": true (none by default)
@@ -12,7 +12,8 @@
 
 Every macOS job runs on the project's own cloud Mac runners, which cost no
 Actions minutes. Linux and Windows run on GitHub's machines (free for a
-public repository) unless a self-hosted machine for them is listed.
+public repository). The hosted Linux shards also cover the linux-x64 entry
+at scales 1 and 2. Other configured machines keep their own jobs.
 
 The guard reads every line of the QA workflows that is not a comment, so a
 hosted macOS label is caught wherever it is: in runs-on, in a matrix value,
@@ -51,6 +52,19 @@ def machines() -> list[dict]:
         return json.loads(raw)
     listed = json.loads((HERE / "machines.json").read_text())
     return [m for m in listed if m.get("registered") is True]
+
+
+def additional_machines(listed: list[dict], *, first: bool = False) -> list[dict]:
+    """Select the PR slot before folding duplicate work into the Ubuntu shards."""
+    selected = listed[:1] if first else listed
+    return [
+        machine for machine in selected
+        if not (
+            machine.get("os") == "linux"
+            and machine.get("name") == "linux-x64"
+            and set(str(machine.get("scales") or "1").split()) <= {"1", "2"}
+        )
+    ]
 
 
 def strip_comment(line: str) -> str:
@@ -110,7 +124,7 @@ def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else ""
     listed = machines()
     if cmd == "machines":
-        print(json.dumps(listed[:1] if "--first" in argv else listed))
+        print(json.dumps(additional_machines(listed, first="--first" in argv)))
         return 0
     if cmd == "check":
         # Every machines.json entry is checked too, registered or not.
@@ -119,7 +133,7 @@ def main(argv: list[str]) -> int:
         for b in bad:
             print("::error::" + b)
         if not bad:
-            print(f"{len(listed)} self-hosted machine(s) in use; no QA job uses GitHub's macOS machines")
+            print(f"{len(listed)} self-hosted machine(s) configured; no QA job uses GitHub's macOS machines")
         return 1 if bad else 0
     print(__doc__, file=sys.stderr)
     return 2
