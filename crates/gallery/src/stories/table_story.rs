@@ -101,17 +101,19 @@ impl Render for TableStory {
         let hover = cx.theme().table_hover;
         let compact = self.compact;
         let story = cx.entity();
-        let invoices_section = section("Default").w_full().on_prepaint(move |bounds, _, cx| {
-            // Measure inside the section, after sidebar and host padding.
-            // The first column requests 150 px and the other four need 100 each.
-            let narrow = bounds.size.width < px(550.);
-            if narrow != compact {
-                story.update(cx, |story, cx| {
-                    story.compact = narrow;
-                    cx.notify();
-                });
-            }
-        });
+        let invoices_section = section("Default")
+            .w_full()
+            .on_prepaint(move |bounds, _, cx| {
+                // Measure inside the section, after sidebar and host padding.
+                // The first column requests 150 px and the other four need 100 each.
+                let narrow = bounds.size.width < px(550.);
+                if narrow != compact {
+                    story.update(cx, |story, cx| {
+                        story.compact = narrow;
+                        cx.notify();
+                    });
+                }
+            });
         let row = || TableRow::new().when(compact, |row| row.flex_wrap());
 
         v_flex()
