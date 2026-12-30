@@ -3,9 +3,10 @@
 
 //! Keyboard reach for extra components, checked in a headless window.
 
-use isonomic_ui::Entity;
+#[path = "keyboard/composer.rs"]
+mod composer;
 use isonomic_ui::{
-    AppContext as _, Bounds, Context, IntoElement, ParentElement as _, Point, Render, Role,
+    AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Point, Render, Role,
     Styled as _, TestAppContext, Window, WindowBounds, WindowHandle, WindowOptions,
     base::Root,
     div, px, size,

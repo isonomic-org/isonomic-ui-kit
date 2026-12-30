@@ -104,7 +104,10 @@ impl PromptComposer {
             listening: false,
             disabled: false,
             dictation: true,
-            attach: true,
+            attach: AttachKinds {
+                files: true,
+                images: true,
+            },
             comfortable: false,
             min_height: None,
             apps_below: false,
@@ -349,7 +352,13 @@ impl PromptComposer {
     /// and [`PromptComposerEvent::PasteImages`] are never sent. Use it where
     /// nothing can be attached.
     pub fn set_attach(&mut self, attach: bool, cx: &mut Context<Self>) {
-        self.attach = attach;
+        self.set_attach_kinds(attach, attach, cx);
+    }
+
+    /// Choose which entries to offer and accept on paste and drop.
+    /// Picture paths are identified by extension. Both kinds default to on.
+    pub fn set_attach_kinds(&mut self, files: bool, images: bool, cx: &mut Context<Self>) {
+        self.attach = AttachKinds { files, images };
         cx.notify();
     }
 
