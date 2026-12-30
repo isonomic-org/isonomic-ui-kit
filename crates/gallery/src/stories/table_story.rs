@@ -1,6 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use isonomic_ui::base::ElementExt as _;
 use isonomic_ui::component::{
     ActiveTheme, Sizable, Size,
     table::{
@@ -19,6 +20,7 @@ use crate::{ChangeStorySize, section, story_toolbar};
 pub struct TableStory {
     focus_handle: FocusHandle,
     size: Size,
+    compact: bool,
 }
 
 impl TableStory {
@@ -26,6 +28,7 @@ impl TableStory {
         Self {
             focus_handle: cx.focus_handle(),
             size: Size::default(),
+            compact: false,
         }
     }
 
@@ -73,7 +76,7 @@ fn column<T: Styled>(cell: T, compact: bool, fraction: f32) -> T {
 }
 
 impl Render for TableStory {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let invoices: Vec<(&str, &str, &str, &str, &str)> = vec![
             ("INV001", "Paid", "Credit Card", "$250.00", "2024-01-15"),
             ("INV002", "Pending", "PayPal", "$150.00", "2024-02-01"),
@@ -96,9 +99,19 @@ impl Render for TableStory {
             ("INV007", "Unpaid", "Credit Card", "$300.00", "2024-04-15"),
         ];
         let hover = cx.theme().table_hover;
-        // Five 100 px columns plus the story and section insets. On narrow
-        // screens each invoice keeps Amount and Date together on a second line.
-        let compact = window.viewport_size().width < px(564.);
+        let compact = self.compact;
+        let story = cx.entity();
+        let invoices_section = section("Default").w_full().on_prepaint(move |bounds, _, cx| {
+            // Measure inside the section, after sidebar and host padding.
+            // The first column requests 150 px and the other four need 100 each.
+            let narrow = bounds.size.width < px(550.);
+            if narrow != compact {
+                story.update(cx, |story, cx| {
+                    story.compact = narrow;
+                    cx.notify();
+                });
+            }
+        });
         let row = || TableRow::new().when(compact, |row| row.flex_wrap());
 
         v_flex()
@@ -110,7 +123,7 @@ impl Render for TableStory {
             }))
             .child(story_toolbar(self.size))
             .child(
-                section("Default").w_full().child(
+                invoices_section.child(
                     Table::new()
                         .with_size(self.size)
                         .child(
@@ -238,5 +251,57 @@ impl Render for TableStory {
                         ),
                 ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isonomic_ui::{Pixels, TestAppContext, VisualTestContext, div};
+    use std::{cell::RefCell, ops::Deref as _, rc::Rc};
+
+    struct Panel {
+        width: Pixels,
+        story: Entity<TableStory>,
+    }
+
+    impl Render for Panel {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(self.width).h_full().child(self.story.clone())
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn invoices_follow_panel_resizes_in_the_same_window(cx: &mut TestAppContext) {
+        cx.update(isonomic_ui::init);
+        let mounted = Rc::new(RefCell::new(None));
+        let capture = mounted.clone();
+        let window = cx.add_window(move |window, cx| {
+            let story = TableStory::view(window, cx);
+            let panel = cx.new(|_| Panel {
+                width: px(360.),
+                story,
+            });
+            capture.replace(Some(panel.clone()));
+            isonomic_ui::component::Root::new(panel, window, cx)
+        });
+        let panel = mounted.take().unwrap();
+        let mut visual = VisualTestContext::from_window(*window.deref(), cx);
+        for (width, compact) in [(360., true), (800., false), (360., true)] {
+            visual.update(|_, cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.width = px(width);
+                    cx.notify();
+                });
+            });
+            visual.run_until_parked();
+            visual.update(|window, cx| window.draw(cx).clear(cx));
+            visual.run_until_parked();
+            assert_eq!(
+                panel.read_with(&visual, |panel, cx| panel.story.read(cx).compact),
+                compact,
+                "panel width {width}"
+            );
+        }
     }
 }
