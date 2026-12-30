@@ -3,7 +3,10 @@
 
 """Checks C12's part picking and verdicts without a window, so it runs
 anywhere: python3 -m unittest qa/runner/driver/test_interaction.py"""
+import json
 import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 from pathlib import Path
@@ -43,6 +46,273 @@ class PickParts(unittest.TestCase):
     def test_disabled_needs_states_without_enabled(self):
         self.assertTrue(I.disabled(node("push button", states=("focusable",))))
         self.assertFalse(I.disabled(node("push button", states=("enabled", "focusable"))))
+
+
+class Viewport(unittest.TestCase):
+    def setUp(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("image checks require Pillow")
+        self.blank = Image.new("RGB", (960, 600), "white")
+        self.peer = node("button", "Invite", 41, 345, 57, 28)
+        self.target = node("button", "Export", 41, 483, 62, 28)
+        self.parts = I.pick_parts([self.peer, self.target], 960, 600)
+        self.before = self.blank.copy()
+        from PIL import ImageDraw
+        ImageDraw.Draw(self.before).rectangle((41, 345, 97, 372), outline="blue")
+
+    def test_old_ring_disappearing_is_not_focus_on_export(self):
+        import qa_driver as driver
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        app.atspi.return_value = [self.peer, self.target]
+        app.grab.side_effect = [self.blank, self.before, self.blank, self.before, self.blank]
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        with patch.object(driver, "focused", side_effect=[invite, export, invite, export, invite]):
+            result = driver.keyboard_walk(app)
+        self.assertEqual(result["no_visible_change"], ["Export"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_scroll_into_view_without_a_ring_warns(self):
+        import qa_driver as driver
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        original = [self.peer, self.target]
+        shifted = [dict(n, y=n["y"] - 110) for n in original]
+        ordinary = self.blank.copy()
+        ordinary.paste("black", (41, 373, 103, 401))
+        app.atspi.side_effect = [original, original, shifted, original, shifted]
+        app.grab.side_effect = [self.blank, self.before, ordinary, self.before, ordinary]
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        with patch.object(driver, "focused", side_effect=[invite, export, invite, export, invite]):
+            result = driver.keyboard_walk(app)
+        self.assertIn("Export", result["no_visible_change"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_adjacent_ring_and_ambiguous_bounds(self):
+        import qa_driver as driver
+        peer = dict(self.peer, y=455)
+        before = self.blank.copy()
+        before.putpixel((45, 483), (0, 0, 0))
+        self.assertFalse(driver.focus_changed(before, self.blank, self.target, peer))
+        after = self.blank.copy()
+        after.putpixel((45, 495), (0, 0, 0))
+        self.assertFalse(driver.focus_changed(before, after, self.target, peer))
+        from PIL import ImageDraw
+        after = self.blank.copy()
+        ImageDraw.Draw(after).rectangle((41, 483, 102, 510), outline="blue")
+        self.assertTrue(driver.focus_changed(before, after, self.target, peer))
+        self.assertIsNone(driver.focus_box([self.target, self.target], {"label": "Export"}))
+
+    def test_scroll_beneath_stationary_action_is_not_a_focus_ring(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        app.atspi.return_value = [self.peer, self.target]
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        for scroll in (True, False):
+            after = self.blank.copy()
+            if scroll:
+                # Content moves under the fixed action, including its padded crop.
+                after.paste("black", (20, 482, 120, 489))
+            else:
+                ImageDraw.Draw(after).rectangle((40, 482, 103, 511), outline="blue")
+            app.grab.side_effect = [self.blank, self.before, after, self.before, after]
+            with self.subTest(scroll=scroll), patch.object(driver, "focused", side_effect=[
+                    invite, export, invite, export, invite]):
+                result = driver.keyboard_walk(app)
+                self.assertEqual(result["no_visible_change"], ["Export"] if scroll else [])
+                self.assertEqual(result["status"], "warn" if scroll else "pass")
+
+    def test_render_check_requires_each_requested_capture(self):
+        import qa_driver as driver
+        app = Mock()
+        app.atspi.return_value = []
+        themes, widths = ["light", "dark"], [480, 720]
+        with TemporaryDirectory() as folder:
+            good = Path(folder) / "good.png"
+            self.before.save(good)
+            corrupt = Path(folder) / "corrupt.png"
+            corrupt.write_bytes(b"invalid image")
+            for index, shot in [(0, None), (2, None), (3, corrupt), (3, Path(folder) / "absent.png")]:
+                key = f"{themes[index // 2]}-{widths[index % 2]}"
+                with self.subTest(key=key, shot=shot):
+                    shots = [good] * 4
+                    shots[index] = shot
+                    app.shot.side_effect = shots
+                    renders, bands, _, missing = driver.render_matrix(app, themes, widths)
+                    check = driver.render_check(renders, themes, widths, True, [])
+                    self.assertEqual(check["status"], "fail")
+                    self.assertIn(key, check["note"])
+                    self.assertNotIn(key, renders)
+                    self.assertNotIn(key, bands)
+                    theme = driver.theme_check(bands, themes, widths, [])
+                    self.assertEqual(theme["status"], "warn")
+                    self.assertIn(key, theme["note"])
+                    self.assertEqual(missing, [480] if index == 0 else [])
+
+    def test_theme_check_reports_only_requested_captures(self):
+        import qa_driver as driver
+        for themes in (["dark"], ["light", "dark"]):
+            with self.subTest(themes=themes):
+                bands = {f"{theme}-{width}": (0.35, 0.35) for theme in themes for width in [480, 720]}
+                check = driver.theme_check(bands, themes, [480, 720], [])
+                self.assertEqual(check["status"], "pass")
+                self.assertEqual(check["note"], "theme colours only; captures read: " + ", ".join(bands))
+
+    def test_theme_check_keeps_colour_warnings_with_missing_captures(self):
+        import qa_driver as driver
+        literals = [{"line": 1}]
+        bands = {"dark-480": (0.36, 0), "light-480": (0, 0.36)}
+        check = driver.theme_check(bands, ["light", "dark"], [480, 720], literals)
+        self.assertEqual(check["status"], "warn")
+        self.assertEqual(check["literals"], literals)
+        for warning in ("1 colour literal", "large light areas in the dark theme",
+                        "large dark areas in the light theme", "light-720", "dark-720"):
+            self.assertIn(warning, check["note"])
+
+    def test_render_check_custom_matrix_and_failures(self):
+        import qa_driver as driver
+        app = Mock()
+        app.atspi.return_value = []
+        themes, widths = ["dark"], [480, 720]
+        with TemporaryDirectory() as folder:
+            app.shot.return_value = Path(folder) / "shot.png"
+            for image in (self.before, self.blank):
+                image.save(app.shot.return_value)
+                renders, _, _, _ = driver.render_matrix(app, themes, widths)
+                check = driver.render_check(renders, themes, widths, True, [])
+                if image is self.before:
+                    self.assertEqual(check, {"status": "pass", "note": "renders: dark-480, dark-720"})
+                else:
+                    self.assertEqual(check, {"status": "fail", "note": "blank render: dark-480, dark-720"})
+                for alive, log in [(False, []), (True, ["panicked at startup"])]:
+                    panic = driver.render_check(renders, themes, widths, alive, log)
+                    self.assertEqual(panic["status"], "fail")
+                    self.assertIn("panicked", panic["note"])
+
+    def test_windows_layout_uses_current_capture_width_for_physical_bounds(self):
+        import qa_driver as driver
+        from PIL import Image
+        app = Mock(scale=1.5)
+        app.shot.side_effect = [Path("light-960.png"), None]
+        app.atspi.return_value = [node("button", "Fits", x=1120), node("button", "Overflow", x=1380)]
+        with patch.object(driver.Image, "open", return_value=Image.new("RGB", (1440, 900), "white")):
+            _, _, overflow, missing = driver.render_matrix(app, ["light"], [960, 360])
+        self.assertEqual(overflow, {960: [{"role": "button", "name": "Overflow", "x": 1380,
+                                          "w": 80, "right": 1460}]})
+        self.assertEqual(missing, [360])
+        app.atspi.assert_called_once_with()
+
+    def test_windows_tree_crop_input_and_hit_share_one_scale_conversion(self):
+        import hit_target
+        import qa_driver as driver
+        import uia_probe
+        win = {"x": -300, "y": 125, "scale": 1.5}
+        button = SimpleNamespace(ProcessId=7, ControlTypeName="ButtonControl", Name="Export",
+                                 AutomationId="export", HelpText="", HasKeyboardFocus=False,
+                                 IsEnabled=True, IsKeyboardFocusable=True, GetChildren=lambda: [],
+                                 BoundingRectangle=SimpleNamespace(left=-239, top=200, right=-145, bottom=242))
+        nodes = []
+        uia_probe.walk(button, 0, win, nodes)
+        auto = Mock()
+        auto.ControlFromPoint.return_value = button
+        app = Mock(scale=1.5)
+        app.proc.pid = 7
+        with patch.object(driver, "MAC", False), patch.object(driver, "NATIVE", True), \
+                patch.object(driver.subprocess, "run") as run:
+            run.return_value.stdout = json.dumps(nodes)
+            part, = driver.App.atspi(app)
+            self.assertEqual(I.crop(self.blank, part, app.scale, 0).size, (94, 42))
+            point = I.centre(part, app.scale)
+            self.assertEqual(point, (72, 64))
+            self.assertEqual(driver.node_center(app, part), point)
+            driver.App.hover_at(app, *point)
+            app.send.assert_called_once_with("move 72 64")
+            with patch.object(sys, "platform", "win32"), patch.dict(sys.modules, uiautomation=auto), \
+                    patch.object(uia_probe, "dpi_aware"), patch.object(uia_probe, "window", return_value=win):
+                run.return_value.stdout = json.dumps(hit_target.hit_target(7, 108, 96))
+            auto.ControlFromPoint.assert_called_once_with(-192, 221)
+            hit = driver.App.hit_target(app, *point)
+            self.assertEqual(run.call_args.args[0][-3:], ["7", "108", "96"])
+            self.assertTrue(I.same_bounds(part, hit))
+            self.assertEqual((hit["x"], hit["y"]), (61, 75))
+
+    def test_scroll_reacquires_device_pixel_bounds_before_press(self):
+        app = Mock()
+        fresh = dict(self.target, y=355)
+        after = self.blank.copy()
+        after.putpixel((50, 365), (0, 0, 0))
+        app.atspi.return_value = [fresh]
+        app.grab.return_value = after
+        found, _, attempted = I.reveal(app, self.parts[1], self.parts, self.before, 2)
+        self.assertTrue(attempted)
+        app.send.assert_called_once_with("scroll 35 180 0 -69")
+        self.assertEqual(I.centre(found, 2), (36, 184))
+        app.atspi.return_value = [fresh, fresh]
+        self.assertIsNone(I.reveal(app, self.parts[1], self.parts, self.before, 2)[0])
+
+    def test_window_clipping_is_reported_without_pressing(self):
+        app = Mock(scale=1)
+        app.atspi.return_value = [dict(self.target, y=590), dict(self.peer, x=-10),
+                                  node("button", "Below", y=620)]
+        app.grab.return_value = self.blank
+        result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+        self.assertEqual({p["name"] for p in result["parts"] if p["unreachable"]}, {"Export", "Invite", "Below"})
+        self.assertEqual(result["checked_parts"], 0)
+        self.assertEqual(result["status"], "warn")
+        app.send.assert_not_called()
+
+    def test_clipped_edge_and_unrelated_footer_never_authorize_down(self):
+        rest = self.blank.copy()
+        rest.paste("black", (41, 483, 103, 486))
+        footer = self.blank.copy()
+        footer.paste("gray", (41, 483, 103, 511))
+        for hit, hovered in [(self.target, rest), (dict(self.target, name="Close"), footer), (None, footer)]:
+            with self.subTest(hit=hit):
+                app = Mock(scale=1)
+                app.hit_target.return_value = hit
+                app.atspi.return_value = [self.target]
+                app.grab.side_effect = [rest, hovered]
+                result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+                self.assertEqual(result["status"], "warn")
+                self.assertEqual(result["checked_parts"], 0)
+                app.send.assert_not_called()
+
+    def test_verified_center_allows_press_and_rejects_stale_or_duplicate_bounds(self):
+        app = Mock(scale=1)
+        app.hit_target.return_value = self.target
+        rest = self.blank.copy()
+        from PIL import ImageDraw
+        draw = ImageDraw.Draw(rest)
+        draw.rounded_rectangle((41, 483, 102, 510), radius=4, fill="navy")
+        draw.text((54, 491), "Export", fill="white")
+        for nodes in [[self.target], [self.target, self.target], [dict(self.target, y=400)]]:
+            with self.subTest(nodes=nodes):
+                app.reset_mock()
+                app.atspi.side_effect = [[self.target], nodes]
+                app.grab.side_effect = [rest, self.blank, self.blank, rest]
+                with patch.object(I, "save_strip"):
+                    result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+                app.hit_target.assert_called_once_with(72, 497)
+                if nodes == [self.target]:
+                    app.send.assert_any_call("down 72 497")
+                    self.assertEqual(result["checked_parts"], 1)
+                else:
+                    app.send.assert_not_called()
+                    self.assertEqual(result["checked_parts"], 0)
+
+    def test_unreachable_action_warns_without_pressing_blank_space(self):
+        app = Mock(scale=1)
+        app.atspi.return_value = [self.target]
+        app.grab.return_value = self.blank
+        result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+        app.send.assert_not_called()
+        self.assertEqual(result["status"], "warn")
+        self.assertIn("unreachable", result["note"])
+        self.assertEqual(result["checked_parts"], 0)
 
 
 class Cursor(unittest.TestCase):
@@ -150,14 +420,61 @@ class KeyboardWalk(unittest.TestCase):
         self.assertEqual([row["name"] for row in rows], labels)
         self.assertEqual([row["status"] for row in rows], ["pass"] * 3)
 
+    def test_removing_first_stop_preserves_original_activation_order(self):
+        labels = ["Try it", "Set up", "Turn on", "Invite", "Get the app", "See plans",
+                  "Export", "Connect", "Import", "Close"]
+        activated, windows = [], []
+
+        def open_app():
+            live = labels.copy()
+            position = 0
+            app = Mock(scale=1)
+            app.atspi.return_value = []
+            app.alive.return_value = True
+            app.tree.side_effect = lambda: [{"frame": {"tab_stop_count": len(live)}}]
+            app.focused.side_effect = lambda: {"label": live[position], "role": "Button"}
+
+            def key(name, **kwargs):
+                nonlocal position
+                if name == "Tab":
+                    position = (position + 1) % len(live)
+                elif name == "Return":
+                    activated.append(live[position])
+                    if live[position] == "Try it":
+                        live.pop(position)
+
+            def send(command):
+                nonlocal position
+                if command == "tabstart":
+                    position = 0
+
+            app.key.side_effect = key
+            app.send.side_effect = send
+            windows.append(app)
+            return app
+
+        kb = {"tab_stops": len(labels), "sequence_labels": labels}
+        with patch.object(I, "screen_changed", return_value=True):
+            result = I.run(open_app, lambda app: app.focused(), kb, Path("."), 960, 720)
+        self.assertEqual(activated, labels)
+        self.assertEqual(result["facets"]["keyboard"]["status"], "pass")
+        self.assertEqual(result["restarts"], 1)
+        self.assertEqual(len(windows), 2)
+        for app in windows:
+            app.close.assert_called_once_with()
+
     def test_wrong_or_missing_focus_and_unchanged_screen_warn(self):
         app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 3}}]
+        reopen = Mock()
         first = {"label": "Search", "role": "Button"}
         with patch.object(I, "screen_changed", return_value=False):
             rows = I.keyboard(app, Mock(side_effect=[first, first, None]), 3,
-                              ["Search", "Password", "Favorite website"])
+                              ["Search", "Password", "Favorite website"], reopen=reopen)
         self.assertEqual([row["status"] for row in rows], ["warn"] * 3)
         self.assertIn("changes nothing", rows[0]["note"])
+        reopen.assert_not_called()
+        self.assertEqual([c.args[0] for c in app.key.call_args_list].count("Return"), 1)
         self.assertIn("Password", rows[1]["note"])
         self.assertIn("Favorite website", rows[2]["note"])
 
