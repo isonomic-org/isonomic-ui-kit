@@ -49,11 +49,16 @@ fn charts_are_named_images(cx: &mut TestAppContext) {
             ("bar", "Sales", Some("Highest in February")),
             ("line", "Chart", None),
         ] {
+            assert_eq!(window.find_all(id).len(), 1, "{id}");
             let chart = window.find(id);
             assert_eq!(chart.role(), Some(Role::Image), "{id}");
             assert_eq!(chart.label(), Some(label), "{id}");
             assert_eq!(chart.description(), description, "{id}");
             assert_eq!(chart.bounds().size.height, px(100.), "{id}");
+        }
+        window.render_frame(cx);
+        for id in ["area", "bar", "line"] {
+            assert_eq!(window.find(id).role(), Some(Role::Image), "{id}");
         }
     })
     .unwrap();

@@ -16,7 +16,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
     div, prelude::FluentBuilder as _, px,
 };
 
@@ -195,13 +195,15 @@ impl RenderOnce for TipsGrid {
         let done = state.read(cx).done.clone();
         // Only tips still in the list count.
         let done_count = keys.iter().filter(|key| done.contains(key)).count();
-        let total = self.tips.len();
+        let progress = SharedString::from(format!("{done_count}/{} done", self.tips.len()));
         let grid_id = self.id.clone();
 
         let cells = self.tips.into_iter().zip(keys).map(|(tip, key)| {
             let is_done = done.contains(&key);
             let action = if is_done {
                 h_flex()
+                    .role(Role::Group)
+                    .aria_label(format!("{}: {}", tip.title, tip.done_label))
                     .h(px(32.))
                     .gap_1p5()
                     .font_medium()
@@ -265,13 +267,23 @@ impl RenderOnce for TipsGrid {
                     .px_4()
                     .border_b_1()
                     .border_color(line)
-                    .child(div().min_w_0().truncate().text_title().child(self.title))
+                    .child(
+                        div()
+                            .role(Role::Heading)
+                            .aria_label(self.title.clone())
+                            .min_w_0()
+                            .truncate()
+                            .text_title()
+                            .child(self.title),
+                    )
                     .child(
                         div()
                             .flex_none()
+                            .role(Role::Status)
+                            .aria_label(progress.clone())
                             .text_body()
                             .text_color(quiet)
-                            .child(format!("{done_count}/{total} done")),
+                            .child(progress),
                     ),
             )
             .child(
