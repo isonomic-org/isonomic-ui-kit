@@ -83,7 +83,10 @@ class Viewport(unittest.TestCase):
         ordinary = self.blank.copy()
         ordinary.paste("black", (41, 373, 103, 401))
         app.atspi.side_effect = [original, original, shifted, original, shifted, shifted, shifted, shifted]
-        app.grab.side_effect = [self.blank, self.before, ordinary, self.before, ordinary, ordinary, ordinary]
+        app.grab.side_effect = [
+            self.blank, self.before, ordinary, self.before, ordinary,
+            ordinary, ordinary, ordinary,  # Settled forward, away, and back without a ring.
+        ]
         invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
         walk = [invite, export, invite, export, invite]
         with patch.object(driver, "focused", side_effect=walk + [invite, export, invite, export]):
