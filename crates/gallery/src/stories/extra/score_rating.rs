@@ -57,6 +57,7 @@ impl Render for ScoreRatingStory {
             .gap_4()
             .child(
                 RatingCard::new("close-card", "Bookkeeping agent")
+                    .max_w_full()
                     .when("2m")
                     .body(
                         "The March close is done: 412 transactions matched, three invoices \

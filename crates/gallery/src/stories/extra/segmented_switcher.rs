@@ -125,8 +125,7 @@ impl Render for SegmentedSwitcherStory {
             })
         });
 
-        v_flex()
-            .w(px(440.))
+        super::story_card(440.)
             .gap_4()
             .p_5()
             .rounded(cx.theme().radius_lg)
