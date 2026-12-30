@@ -5,6 +5,7 @@
 anywhere: python3 -m unittest qa/runner/driver/test_interaction.py"""
 import json
 import sys
+from itertools import repeat
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -70,8 +71,10 @@ class Viewport(unittest.TestCase):
         app.grab.return_value = self.blank
         app.grab.side_effect = frames
         app.settle.return_value = True
+        if isinstance(evidence, str):
+            evidence = repeat(evidence)
         with patch.object(driver, "focused", side_effect=samples), \
-                patch.object(driver, "focus_evidence", return_value=evidence):
+                patch.object(driver, "focus_evidence", side_effect=evidence):
             return driver.keyboard_walk(app)
 
     def test_reused_key_keeps_each_stop_and_reverse_sample(self):
@@ -89,7 +92,11 @@ class Viewport(unittest.TestCase):
         invite = {"key": 7, "element_id": "invite", "label": "Invite"}
         export = {"key": 7, "element_id": "export", "label": "Export"}
         other = dict(invite, key=8)
-        result = self.walk_samples([invite, export, other, export, other])
+        # Export shares the key and the other Invite shares the local ID.
+        # Neither outline belongs to the first Invite.
+        evidence = ["no change", "outline", "outline", "outline"]
+        result = self.walk_samples([invite, export, other, export, other], evidence=evidence)
+        self.assertEqual(result["focus_evidence"], evidence)
         self.assertFalse(result["wraps"])
         self.assertEqual(result["no_visible_change"], ["invite"])
         self.assertEqual(result["status"], "warn")
