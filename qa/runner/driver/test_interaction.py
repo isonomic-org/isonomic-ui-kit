@@ -99,17 +99,21 @@ class Viewport(unittest.TestCase):
         ring = self.blank.copy()
         ImageDraw.Draw(ring).rectangle((41, 390, 102, 417), outline="blue")
         invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
-        for case in ("visible", "different key", "duplicate", "moved", "timeout", "reverse only", "no return"):
+        for case in ("visible", "different key", "duplicate", "moved", "timeout",
+                     "forward timeout", "forward ring lost", "reverse only", "no return"):
             with self.subTest(case=case):
                 app = Mock()
                 app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
-                app.settle.side_effect = [True, True, True, case != "timeout"]
+                app.settle.side_effect = [True, case != "forward timeout", True, case != "timeout"]
                 away = shifted + [shifted[1]] if case == "duplicate" else shifted
                 back = [shifted[0], dict(shifted[1], y=391)] if case == "moved" else shifted
                 app.atspi.side_effect = [original, original, shifted, original, shifted, shifted, away, back]
                 shown = self.blank if case == "reverse only" else ring
-                app.grab.side_effect = [self.blank, self.before, shown, self.before, shown,
-                                        self.blank, self.blank if case == "no return" else ring]
+                # Select by key press so skipping a capture cannot shift later frames.
+                forward = self.blank if case == "forward ring lost" else shown
+                frames = [self.before, shown, self.before, shown, self.blank, forward,
+                          self.blank, self.blank if case == "no return" else ring]
+                app.grab.side_effect = lambda: frames[app.key.call_count] if app.send.called else self.blank
                 returned = dict(export, key="other") if case == "different key" else export
                 walk = [invite, export, invite, export, invite]
                 with patch.object(driver, "focused", side_effect=walk + [invite, export, invite, returned]):

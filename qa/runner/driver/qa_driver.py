@@ -753,6 +753,10 @@ def check_revealed_focus(app, walk, candidates, ring):
         nodes = app.atspi()
         if not stable(nodes) or not interaction.same_bounds(box, focus_box(nodes, current)):
             return
+        forward = app.grab()
+        if not interaction.in_frame(forward, box):
+            return
+        forward_tile = interaction.crop(forward, box, 1, 6)
         if not step("Tab"):
             return
         away = focused(app)
@@ -774,7 +778,9 @@ def check_revealed_focus(app, walk, candidates, ring):
         if interaction.in_frame(returned, box):
             # A ring appearing only on the reverse trip cannot certify Tab.
             tile = interaction.crop(returned, box, 1, 6)
-            ring[i] = (original.size == tile.size and not ImageChops.difference(original, tile).getbbox()
+            ring[i] = (original.size == forward_tile.size == tile.size
+                       and not ImageChops.difference(original, tile).getbbox()
+                       and not ImageChops.difference(forward_tile, tile).getbbox()
                        and focus_changed(rest, returned, box, other))
 
 
