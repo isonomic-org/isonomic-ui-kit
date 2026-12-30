@@ -1,6 +1,8 @@
 use super::*;
 use crate::common::focus_ring_shadow;
 
+const GATE_LABEL_W: f32 = 160.;
+
 impl Ui {
     fn reveal_focus(&self, focused: Option<(Target, f32, f32)>, width: f32) {
         // Leave manual scrolling alone until focus or its layout changes.
@@ -502,9 +504,22 @@ impl RenderOnce for HandoffSwimlanes {
                     TaskStatus::Active => color,
                     _ => ink,
                 };
+                // Reveal the centered caption as well as the diamond and its ring.
+                let focus_w = if task.kind == TaskKind::Gate {
+                    w.max(GATE_LABEL_W)
+                } else {
+                    w
+                };
+                let focus_left = left + (w - focus_w) / 2.;
                 let base = div()
                     .id(part(format!("task-{ix}")))
-                    .track_focus(&focus_for(Target::Task(ix), left, w, window, cx))
+                    .track_focus(&focus_for(
+                        Target::Task(ix),
+                        focus_left,
+                        focus_w,
+                        window,
+                        cx,
+                    ))
                     .debug_selector(|| format!("swim-task-{ix}"))
                     .tab_index(0)
                     .absolute()
@@ -690,12 +705,13 @@ impl RenderOnce for HandoffSwimlanes {
                                 div()
                                     .absolute()
                                     .top(px(h + LABEL_GAP))
-                                    .left(px(w / 2. - 80.))
-                                    .w(px(160.))
+                                    .left(px((w - GATE_LABEL_W) / 2.))
+                                    .w(px(GATE_LABEL_W))
                                     .flex()
                                     .justify_center()
                                     .child(
                                         div()
+                                            .debug_selector(|| format!("swim-caption-{ix}"))
                                             .px_1p5()
                                             .rounded(corner::md(cx))
                                             .border_1()

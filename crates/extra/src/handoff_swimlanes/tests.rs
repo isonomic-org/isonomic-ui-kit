@@ -100,8 +100,10 @@ mod viewport {
                     SwimTask::new("build", "lane", "Build"),
                     SwimTask::new("check", "lane", "Check"),
                     SwimTask::new("test", "lane", "Test"),
-                    SwimTask::new("gate", "lane", "Sign off").kind(TaskKind::Gate),
+                    SwimTask::new("gate", "lane", "Sign off build").kind(TaskKind::Gate),
                     SwimTask::new("deploy", "lane", "Deploy"),
+                    SwimTask::new("verify", "lane", "Verify"),
+                    SwimTask::new("publish", "lane", "Publish"),
                     SwimTask::new("end", "lane", "End").kind(TaskKind::End),
                 ],
             ))
@@ -146,6 +148,8 @@ mod viewport {
             "swim-task-3",
             "swim-task-4",
             "swim-task-5",
+            "swim-task-6",
+            "swim-task-7",
         ];
         cx.update(|window, cx| window.focus_next(cx)); // Lane
         for task in tasks {
@@ -154,22 +158,32 @@ mod viewport {
                 window.draw(cx).clear(cx);
             });
             visible(cx, task);
+            if task == tasks[3] {
+                visible(cx, "swim-caption-3");
+                resize(cx, 960.);
+                resize(cx, 360.);
+                visible(cx, task);
+                visible(cx, "swim-caption-3");
+            }
         }
-        resize(cx, 820.);
+        resize(cx, 960.);
         assert_eq!(
             cx.debug_bounds("swim-lane-0").unwrap().size.width,
             px(NAMES_W - 28.)
         );
         visible(cx, tasks[0]);
-        visible(cx, tasks[5]);
+        visible(cx, tasks[7]);
         resize(cx, 360.);
-        visible(cx, tasks[5]);
-        for task in tasks[..5].iter().rev() {
+        visible(cx, tasks[7]);
+        for task in tasks[..7].iter().rev() {
             cx.update(|window, cx| {
                 window.focus_prev(cx);
                 window.draw(cx).clear(cx);
             });
             visible(cx, task);
+            if *task == tasks[3] {
+                visible(cx, "swim-caption-3");
+            }
         }
     }
 
