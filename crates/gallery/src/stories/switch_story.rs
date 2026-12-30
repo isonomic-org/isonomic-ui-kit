@@ -79,6 +79,7 @@ impl Render for SwitchStory {
                 section("Default")
                     .description("Switches work well in a compact settings list.")
                     .w_128()
+                    .max_w_full()
                     .items_stretch()
                     .child(
                         v_flex()
@@ -95,6 +96,8 @@ impl Render for SwitchStory {
                                     .p_4()
                                     .child(
                                         v_flex()
+                                            .min_w_0()
+                                            .flex_1()
                                             .gap_1()
                                             .child(div().font_medium().child("Product updates"))
                                             .child(
@@ -125,6 +128,8 @@ impl Render for SwitchStory {
                                     .p_4()
                                     .child(
                                         v_flex()
+                                            .min_w_0()
+                                            .flex_1()
                                             .gap_1()
                                             .child(div().font_medium().child("Security alerts"))
                                             .child(
@@ -153,6 +158,8 @@ impl Render for SwitchStory {
                     .child(
                         v_flex()
                             .w(px(320.))
+                            .max_w_full()
+                            .min_w_0()
                             .border_1()
                             .border_color(theme.border)
                             .rounded(theme.radius_lg)
@@ -182,6 +189,7 @@ impl Render for SwitchStory {
                 section("Disabled")
                     .description("Unavailable switches preserve their current value.")
                     .w_128()
+                    .max_w_full()
                     .child(
                         Switch::new("switch3")
                             .with_size(self.size)

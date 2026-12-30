@@ -178,7 +178,9 @@ impl RenderOnce for Tab {
         self.base
             .id(self.id)
             .test_support()
-            .when_some(focus_handle, |this, handle| this.track_focus(&handle))
+            .when_some(focus_handle.as_ref(), |this, handle| {
+                this.track_focus(handle)
+            })
             .role(Role::Tab)
             // Match Button's neutral control geometry: a fixed-size tab
             // centers ordinary content, while callers still own its size,
@@ -196,7 +198,17 @@ impl RenderOnce for Tab {
                 this.aria_position_in_set(position.saturating_sub(1))
             })
             .when_some(self.size_of_set, |this, size| this.aria_size_of_set(size))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                // Stopping the bubble also skips the default focus handler.
+                // Start keyboard navigation at the tab the user pressed.
+                if !disabled
+                    && !window.default_prevented()
+                    && let Some(handle) = &focus_handle
+                {
+                    window.focus(handle, cx);
+                }
+                cx.stop_propagation();
+            })
             .when_some(
                 (!disabled).then_some(self.on_click).flatten(),
                 |this, on_click| {
