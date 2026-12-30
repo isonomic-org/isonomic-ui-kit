@@ -725,36 +725,37 @@ def focus_evidence(before, after, box, previous=None):
         if count < inside.width * inside.height * 0.5:
             return "irregular interior change"
 
-    # Orient each edge outside-in. With a fill, count only changed strokes
-    # contrasting with the inner surface, in the same color on three sides.
-    edges = (((x, y - 4, r, y + 4), None),
-             ((x, btm - 4, r, btm + 4), Image.Transpose.FLIP_TOP_BOTTOM),
-             ((x - 4, y, x + 4, btm), Image.Transpose.TRANSPOSE),
-             ((r - 4, y, r + 4, btm), Image.Transpose.ROTATE_90))
+    # Orient each edge outside-in. Sample beyond the four-pixel outline
+    # allowance so exposed background cannot pass as a stroke.
+    edges = (((x, y - 5, r, y + 4), None),
+             ((x, btm - 4, r, btm + 5), Image.Transpose.FLIP_TOP_BOTTOM),
+             ((x - 5, y, x + 4, btm), Image.Transpose.TRANSPOSE),
+             ((r - 4, y, r + 5, btm), Image.Transpose.ROTATE_90))
     sides = Counter()
     for strip, transform in edges:
+        if strip[0] < 0 or strip[1] < 0 or strip[2] > b.width or strip[3] > b.height:
+            continue  # Outside the frame, crop would invent black pixels.
+
         def orient(image):
             band = image.crop(strip)
             return band.transpose(transform) if transform is not None else band
 
         mask = orient(diff)
-        if filled:
-            surface = orient(b)
-            inner = surface.crop((0, 7, mask.width, 8))
+        surface = orient(b)
+        outer = surface.crop((0, 0, mask.width, 1))
+        inner = surface.crop((0, 8, mask.width, 9))
         colors = set()
-        for row in range(7):
+        for row in range(1, 8):
             line = (0, row, mask.width, row + 1)
             changed = mask.crop(line)
             if changed.histogram()[255] < mask.width * 0.5:
                 continue
-            if not filled:
-                colors.add(None)
-                break
             pixels = surface.crop(line)
-            contrast = ImageChops.difference(pixels, inner).convert("L")
-            counts = Counter(color for color, delta, moved in zip(
+            contrast = ImageChops.darker(ImageChops.difference(pixels, inner).convert("L"),
+                                         ImageChops.difference(pixels, outer).convert("L"))
+            counts = Counter(color if filled else None for color, delta, moved in zip(
                 pixels.getdata(), contrast.getdata(), changed.getdata())
-                if moved and color != fill and delta > interaction.NOTICEABLE)
+                if moved and (not filled or color != fill) and delta > interaction.NOTICEABLE)
             colors.update(color for color, count in counts.items() if count >= mask.width * 0.5)
         sides.update(colors)
     if max(sides.values(), default=0) >= 3:
@@ -766,16 +767,17 @@ def focus_identity(node):
     return tuple(node.get(k) for k in ("key", "element_id", "role", "label")) if node else None
 
 
+def focus_step(app, key):
+    app.key(key, settle=False)
+    return app.settle()
+
+
 def check_revealed_focus(app, walk, candidates, ring, reasons):
     """Replay from the wrap point only after recording both traversal directions."""
-    def step(key):
-        app.key(key, settle=False)
-        return app.settle()
-
     for index in candidates:
         reasons[index] = "replay interrupted before target"
     for i in range(max(candidates) + 1):
-        if i and not step("Tab"):
+        if i and not focus_step(app, "Tab"):
             return
         current = focused(app)
         if focus_identity(current) != walk[i]:
@@ -810,10 +812,10 @@ def check_revealed_focus(app, walk, candidates, ring, reasons):
             continue
         blur = None
         for attempt in range(2):
-            if not step("Tab"):
+            if not focus_step(app, "Tab"):
                 return
             away = capture(walk[i + 1], False)
-            if not away or not step("shift+Tab"):
+            if not away or not focus_step(app, "shift+Tab"):
                 return
             back = capture(walk[i], True)
             if not back:
@@ -849,15 +851,18 @@ def keyboard_walk(app: App) -> dict:
     seq, ring, names, labels = [], [], {}, {}
     sequence_labels, motion = [], []
     walk, revealed, reasons = [], {}, []
+    problems = []
     prev = app.grab()
     prior_nodes = app.atspi()
     for i in range(stops + 2):
         if i == 0:
             # Nothing has focus in a fresh window; start where an app's initial focus would.
             app.send("tabstart")
-            app.settle()
+            settled = app.settle()
         else:
-            app.key("Tab")
+            settled = focus_step(app, "Tab")
+        if not settled:
+            problems.append(f"Tab traversal did not settle at step {i + 1}")
         f = focused(app)
         cur = app.grab()
         # Identify stops by their node key: two copies of a component reuse the same local element ids.
@@ -898,13 +903,20 @@ def keyboard_walk(app: App) -> dict:
         prev, previous = cur, box
     back = None
     if len(seq) >= 2 and seq[-1] is not None:
-        app.key("shift+Tab")
+        reversed_ok = focus_step(app, "shift+Tab")
+        if not reversed_ok:
+            problems.append("Shift+Tab did not settle")
         f = focused(app)
-        back = f["key"] if f else None
+        back = f["key"] if reversed_ok and f else None
         # Only revisit a complete, unambiguous cycle with a known start.
-        if (revealed and None not in seq and len(set(seq[:stops])) == stops
+        if (not problems and revealed and None not in seq and len(set(seq[:stops])) == stops
                 and walk[-2:] == walk[:2] and focus_identity(f) == walk[0]):
             check_revealed_focus(app, walk, revealed, ring, reasons)
+    if problems:
+        # Preserve the observed sequence for diagnostics. A later arrival
+        # cannot certify a cycle containing a transient frame.
+        ring = [False] * len(seq)
+        reasons = ["unsettled traversal"] * len(seq)
     app.key("Escape")
     reached = [x for x in dict.fromkeys(seq) if x]
     # The first stop is given focus without a key press, which does not count as
@@ -931,7 +943,6 @@ def keyboard_walk(app: App) -> dict:
         if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not motion[i] or run > 6):
             stuck = seq[i]
             break
-    problems = []
     if stops and not reached:
         problems.append(f"Tab reaches none of the {stops} tab stops")
     elif stuck:
