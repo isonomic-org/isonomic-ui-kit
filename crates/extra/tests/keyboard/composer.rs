@@ -22,21 +22,24 @@ fn paste_shortcut_routes_attachments_and_inserts_plain_text(cx: &mut TestAppCont
     let events = Rc::new(RefCell::new(Vec::new()));
     let received = events.clone();
     let _subscription = cx.update(|cx| {
-        cx.subscribe(&composer, move |_, event: &PromptComposerEvent, _| match event {
-            PromptComposerEvent::PasteImages(images) => {
-                assert_eq!(images.len(), 1);
-                received.borrow_mut().push("image");
-            }
-            PromptComposerEvent::DropFiles(paths) => {
-                if paths == &[PathBuf::from("photo.PNG")] {
-                    received.borrow_mut().push("picture");
-                } else {
-                    assert_eq!(paths, &[PathBuf::from("report.pdf")]);
-                    received.borrow_mut().push("file");
+        cx.subscribe(
+            &composer,
+            move |_, event: &PromptComposerEvent, _| match event {
+                PromptComposerEvent::PasteImages(images) => {
+                    assert_eq!(images.len(), 1);
+                    received.borrow_mut().push("image");
                 }
-            }
-            _ => {}
-        })
+                PromptComposerEvent::DropFiles(paths) => {
+                    if paths == &[PathBuf::from("photo.PNG")] {
+                        received.borrow_mut().push("picture");
+                    } else {
+                        assert_eq!(paths, &[PathBuf::from("report.pdf")]);
+                        received.borrow_mut().push("file");
+                    }
+                }
+                _ => {}
+            },
+        )
     });
     cx.update_window(window.into(), |_, window, cx| {
         window.activate_window();
