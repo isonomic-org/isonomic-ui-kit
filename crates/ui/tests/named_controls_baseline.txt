@@ -65,7 +65,7 @@ id 1 extra/src/path_breadcrumb.rs::render
 id 2 extra/src/plan_editor.rs::render
 id 2 extra/src/profile_menu.rs::render
 id 2 extra/src/project_summary_card.rs::render
-id 5 extra/src/prompt_composer/render.rs::render
+id 3 extra/src/prompt_composer/render.rs::render
 id 1 extra/src/prompt_composer/tray.rs::render_modes
 id 2 extra/src/prompt_template_library.rs::render
 id 1 extra/src/question_card.rs::render
@@ -159,7 +159,7 @@ role 1 extra/src/path_breadcrumb.rs::render
 role 1 extra/src/plan_editor.rs::render
 role 1 extra/src/profile_menu.rs::render
 role 2 extra/src/project_summary_card.rs::render
-role 5 extra/src/prompt_composer/render.rs::render
+role 3 extra/src/prompt_composer/render.rs::render
 role 1 extra/src/prompt_composer/tray.rs::render_modes
 role 1 extra/src/quick_decision_list.rs::render
 role 2 extra/src/reasoning_steps_panel.rs::render
@@ -276,7 +276,7 @@ name 1 extra/src/path_breadcrumb.rs::render
 name 1 extra/src/permission_prompt/render.rs::render
 name 3 extra/src/plan_editor.rs::render
 name 2 extra/src/project_summary_card.rs::render
-name 5 extra/src/prompt_composer/render.rs::render
+name 3 extra/src/prompt_composer/render.rs::render
 name 1 extra/src/prompt_composer/tray.rs::render_modes
 name 2 extra/src/prompt_template_library.rs::render
 name 1 extra/src/question_card.rs::render
