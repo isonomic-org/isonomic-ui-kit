@@ -422,7 +422,80 @@ def unreachable(part, reason):
             "facets": {f: {"status": "warn", "note": note} for f in facets}}
 
 
-def action_rejection(app, part, scale, baseline, hovered) -> str | None:
+def perimeter_feedback(part, unit, baseline, hovered, pad):
+    """Require a painted rim that strengthens continuously on all four sides."""
+    from PIL import ImageChops
+    w, h = part["w"], part["h"]
+    if (min(w, h) < 12 * unit or not painted(baseline, part) or not painted(hovered, part)
+            or baseline.size != hovered.size):
+        return False
+    rest = crop(baseline, part, unit, pad)
+    hover = crop(hovered, part, unit, pad)
+    if rest.size != (w + 2 * pad, h + 2 * pad):
+        return False
+
+    # Leave room for rounded corners and the soft tail of a shadow. Neither
+    # the interior nor the surrounding guard may change noticeably.
+    delta = ImageChops.difference(rest, hover)
+    right, bottom = pad + w, pad + h
+    inset = 2 * unit
+    interior = (pad + inset, pad + inset, right - inset, bottom - inset)
+    if any(high > NOTICEABLE for _, high in delta.crop(interior).getextrema()):
+        return False
+    delta.paste(0, (pad - inset, pad - inset, right + inset, bottom + inset))
+    if any(high > NOTICEABLE for _, high in delta.getextrema()):
+        return False
+
+    # A hairline can lie just inside or outside the accessibility bounds.
+    # Sample the middle half of each side, excluding the rounded ends.
+    before, after = rest.convert("L"), hover.convert("L")
+
+    def stronger(edge, inside):
+        a, b = before.crop(edge), after.crop(edge)
+        face = before.crop(inside)
+        for light, mid, dark in ((face, a, b), (b, a, face)):
+            if (ImageChops.subtract(light, mid).getextrema()[0] > NOTICEABLE
+                    and ImageChops.subtract(mid, dark).getextrema()[0] > NOTICEABLE):
+                return True
+        return False
+
+    for vertical, end, length in ((True, right, h), (False, bottom, w)):
+        lo, hi = pad + length // 4, pad + length - length // 4
+
+        def line(pos):
+            return (pos, lo, pos + 1, hi) if vertical else (lo, pos, hi, pos + 1)
+
+        for edge, direction in ((pad, 1), (end - 1, -1)):
+            inside = line(edge + direction * inset)
+            if not any(stronger(line(edge + direction * offset), inside)
+                       for offset in range(-unit, unit)):
+                return False
+    return True
+
+
+def exact_target(part, node):
+    return (isinstance(node, dict) and (node.get("id") or "") == (part.get("id") or "")
+            and same_bounds(part, reacquire([node], part)))
+
+
+def repeat_perimeter(app, part, scale, baseline, hovered, park):
+    unit = max(1, round(scale))
+    pad = 6 * unit
+    if not perimeter_feedback(part, unit, baseline, hovered, pad):
+        return False
+    for point, expected in ((park, baseline), (centre(part, scale), hovered)):
+        if app.hover_at(*point) is False:
+            return False
+        frame = app.grab()
+        if (frame is None or frame.size != expected.size
+                or crop(frame, part, scale, pad) != crop(expected, part, scale, pad)
+                or not exact_target(part, reacquire(app.atspi(), part))):
+            return False
+    hit = app.hit_target(*centre(part, scale))
+    return exact_target(part, hit)
+
+
+def action_rejection(app, part, scale, baseline, hovered, park=None) -> str | None:
     # Accessibility bounds can extend beyond a nested clip. Require both a
     # matching hit and a local response around the actual rounded input point.
     x, y = centre(part, scale)
@@ -448,6 +521,10 @@ def action_rejection(app, part, scale, baseline, hovered) -> str | None:
         if before is None or after is None or before.size != after.size:
             return "missing tile"
         if moved(before, after, luminance_only=True) <= CHANGED_FRAC:
+            if (park is not None and (part.get("id") or part.get("name"))
+                    and exact_target(part, node) and exact_target(part, fresh)
+                    and repeat_perimeter(app, part, scale, baseline, hovered, park)):
+                return None
             return f"missing {axis} response"
     return None
 
@@ -488,7 +565,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
                 hover = crop(hovered, p, scale)
                 if p["kind"] != "action":
                     break
-                reason = action_rejection(app, p, scale, baseline, hovered)
+                reason = action_rejection(app, p, scale, baseline, hovered, park)
                 if reason is None:
                     break
                 app.hover_at(*park)
