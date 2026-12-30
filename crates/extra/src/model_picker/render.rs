@@ -61,6 +61,7 @@ impl RenderOnce for ModelPicker {
                     InputEvent::Change => {
                         // A new search starts at the top of what is left.
                         state.active = None;
+                        state.reveal.set(true);
                         cx.notify();
                     }
                     InputEvent::PressEnter { .. } => {
@@ -78,6 +79,9 @@ impl RenderOnce for ModelPicker {
                     .clone()
                     .or_else(|| self.models.first().map(|model| model.id.clone())),
                 active: None,
+                scroll: ScrollHandle::new(),
+                panel_scroll: ScrollHandle::new(),
+                reveal: Cell::new(false),
                 settings: Vec::new(),
                 open: false,
                 focus: cx.focus_handle(),
@@ -236,6 +240,7 @@ impl RenderOnce for ModelPicker {
                 state.update(cx, |state, cx| {
                     state.open = true;
                     state.active = chosen;
+                    state.reveal.set(true);
                     cx.notify();
                 });
                 match &search {
@@ -256,6 +261,7 @@ impl RenderOnce for ModelPicker {
                 state.update(cx, |state, cx| {
                     state.open = true;
                     state.active = chosen;
+                    state.reveal.set(true);
                     cx.notify();
                 });
                 if let Some(search) = &search_for_arrow {

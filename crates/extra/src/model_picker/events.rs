@@ -59,6 +59,7 @@ impl Menu {
             key => match list::step_visible(at, &visible, key) {
                 Some(next) => self.state.update(cx, |state, cx| {
                     state.active = Some(next);
+                    state.reveal.set(true);
                     cx.notify();
                 }),
                 None => return,

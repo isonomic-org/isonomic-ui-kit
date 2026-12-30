@@ -1,5 +1,22 @@
 use super::*;
 
+// Apply the smallest vertical adjustment in the current frame's coordinates.
+// An outer scroll moves the list origin, so a queued inner scroll could use
+// stale bounds on the next frame.
+fn reveal_range(handle: &ScrollHandle, top: Pixels, bottom: Pixels) -> bool {
+    let viewport = handle.bounds();
+    let mut offset = handle.offset();
+    if top < viewport.top() || bottom - top > viewport.size.height {
+        offset.y += viewport.top() - top;
+    } else if bottom > viewport.bottom() {
+        offset.y += viewport.bottom() - bottom;
+    } else {
+        return false;
+    }
+    handle.set_offset(offset);
+    true
+}
+
 impl Menu {
     pub(super) fn render(
         self: &Rc<Self>,
@@ -26,15 +43,15 @@ impl Menu {
             .unwrap_or(0);
         let context_heading = self.look.context_column.clone();
 
+        let target = lit_row
+            .filter(|ix| visible.contains(ix) || Some(*ix) == self.more_at())
+            .or(visible.first().copied());
+
         // Enter in the search picks the model the arrows are on, or the first
         // one left, and closes the menu.
         if self.search.is_some() {
             let menu = self.clone();
             let popover = cx.entity();
-            let steps = self.steps(cx);
-            let target = lit_row
-                .filter(|ix| steps.contains(ix))
-                .or(visible.first().copied());
             let enter: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
                 if target.is_some() && target == menu.more_at() {
                     let menu = menu.clone();
@@ -49,12 +66,18 @@ impl Menu {
             *self.state.read(cx).enter.borrow_mut() = Some(enter);
         }
 
+        let state = self.state.read(cx);
+        let scroll = state.scroll.clone();
+        let panel_scroll = state.panel_scroll.clone();
+        let reveal = state.reveal.take();
+        let mut target_child = None;
         let mut rows = Vec::new();
         for (at, &ix) in visible.iter().enumerate() {
             let model = &self.models[ix];
             if list::starts_group(&self.models, &visible, at) {
                 rows.push(
                     div()
+                        .flex_none()
                         .h(px(24.))
                         .px_2()
                         .pt_1()
@@ -65,6 +88,14 @@ impl Menu {
                 );
             }
             let is_lit = lit_row == Some(ix);
+            // Provider headings are children too. Use the rendered index,
+            // including when the search has hidden the previous selection.
+            if target == Some(ix) {
+                target_child = Some(rows.len());
+                if reveal {
+                    scroll.scroll_to_item(rows.len());
+                }
+            }
             let is_chosen = self.chosen == Some(ix);
             let row_id = row_id(self.id.clone(), &model.id);
             let wash = look::hover_fade(row_id.clone(), self.active == Some(ix), window, cx);
@@ -75,6 +106,7 @@ impl Menu {
             };
             rows.push(
                 h_flex()
+                    .flex_none()
                     .id(row_id.clone())
                     .test_support()
                     .role(Role::ListBoxOption)
@@ -295,7 +327,7 @@ impl Menu {
                 .child(setting.label.clone());
             if !setting.switchable {
                 // Always on: the label and its levels share one row.
-                return v_flex().child(
+                return v_flex().flex_none().child(
                     h_flex()
                         .gap_2p5()
                         .h(px(32.))
@@ -308,6 +340,7 @@ impl Menu {
                 );
             }
             v_flex()
+                .flex_none()
                 .child(
                     h_flex()
                         .gap_2p5()
@@ -349,7 +382,75 @@ impl Menu {
         let note = lit_row.and_then(|ix| self.models.get(ix)?.note.clone());
         let hint = |keys: &'static str| Keystroke::parse(keys).ok().map(KeyHint::new);
 
+        // Reserve a full row before giving the settings their own scrollbar.
+        // At very small sizes even the fixed controls need to scroll together.
+        let available = (window.viewport_size().height - px(18.)).max(px(0.));
+        let header =
+            !self.columns.is_empty() || self.look.header.is_some() || context_heading.is_some();
+        let footer = footer_shows(&self.look, self.more.is_some());
+        let has_tagline = visible.iter().any(|&ix| self.models[ix].tagline.is_some());
+        let mut list_min = px(row_height(has_tagline) + 8.);
+        if header {
+            list_min += px(24.) + self.look.row_gap.unwrap_or_default();
+        }
+        let mut reserved = list_min;
+        if self.search.is_some() {
+            reserved += px(40.);
+        }
+        if self.more.is_some() {
+            reserved += px(41.);
+        }
+        if footer {
+            reserved += px(34.);
+        }
+        let settings_max = (available - reserved).max(px(41.));
+
+        // More follows the optional search, the list and the optional settings.
+        let more_child = (target.is_some() && target == self.more_at())
+            .then_some(usize::from(self.search.is_some()) + 1 + usize::from(!settings.is_empty()));
+        let previous_panel = panel_scroll.bounds();
+        let previous = scroll.bounds();
+        let measured = scroll.clone();
+        let panel = panel_scroll.clone();
+        let view = cx.entity_id();
         v_flex()
+            .on_children_prepainted(move |_, window, cx| {
+                let list = measured.bounds();
+                // Wheel and hover can move either viewport without resizing it.
+                if !reveal
+                    && list.size == previous.size
+                    && panel.bounds().size == previous_panel.size
+                {
+                    return;
+                }
+                let moved = if let Some(index) = more_child
+                    && let Some(section) = panel.bounds_for_item(index)
+                {
+                    let y = panel.offset().y;
+                    reveal_range(&panel, section.top() + y, section.bottom() + y)
+                } else if let Some(index) = target_child
+                    && let Some(row) = measured.bounds_for_item(index)
+                {
+                    // Child bounds include the panel offset, but not the list's own scroll.
+                    let y = measured.offset().y;
+                    let moved_row = reveal_range(&measured, row.top() + y, row.bottom() + y);
+                    let moved_list = reveal_range(&panel, list.top(), list.bottom());
+                    moved_row || moved_list
+                } else {
+                    false
+                };
+                if moved {
+                    window.defer(cx, move |_, cx| cx.notify(view));
+                }
+            })
+            .id(ElementId::NamedChild(
+                self.id.clone().into(),
+                "panel".into(),
+            ))
+            .test_support()
+            .max_h(available)
+            .overflow_y_scroll()
+            .track_scroll(&panel_scroll)
             .track_focus(&self.focus)
             .on_key_down(cx.listener({
                 let menu = self.clone();
@@ -360,7 +461,7 @@ impl Menu {
             .line_height(relative(1.4))
             .text_color(ink)
             .children(self.search.as_ref().map(|search| {
-                div().p_1().pb_0().child(
+                div().flex_none().p_1().pb_0().child(
                     Input::new(search)
                         .small()
                         .prefix(Icon::new(IconName::Search).xsmall().text_color(quiet))
@@ -369,58 +470,70 @@ impl Menu {
             }))
             .child(
                 v_flex()
-                    .id(list_id(self.id.clone()))
-                    .test_support()
-                    .role(Role::ListBox)
-                    .aria_label("Models")
+                    .min_h(list_min)
                     .p_1()
                     .when_some(self.look.row_gap, |this, gap| this.gap(gap))
-                    .when(
-                        !self.columns.is_empty()
-                            || self.look.header.is_some()
-                            || context_heading.is_some(),
-                        |this| {
-                            this.child(
-                                h_flex()
-                                    .h(px(24.))
-                                    .px_2()
-                                    // Small capitals over the list, as a
-                                    // table's headings.
-                                    .text_eyebrow()
-                                    .text_color(quiet)
-                                    .child(
-                                        div().flex_1().child(
-                                            self.look
-                                                .header
-                                                .as_deref()
-                                                .unwrap_or("Model")
-                                                .to_uppercase(),
-                                        ),
-                                    )
-                                    .children(self.columns.iter().map(|column| {
-                                        div()
-                                            .flex_none()
-                                            .w(px(COLUMN))
-                                            .truncate()
-                                            .text_center()
-                                            .child(column.to_uppercase())
-                                    }))
-                                    .children(context_heading.clone().map(|heading| {
-                                        div()
-                                            .flex_none()
-                                            .w(px(CONTEXT_COLUMN))
-                                            .truncate()
-                                            .text_right()
-                                            .child(heading.to_uppercase())
-                                    })),
-                            )
-                        },
-                    )
-                    .children(rows),
+                    .when(header, |this| {
+                        this.child(
+                            h_flex()
+                                .flex_none()
+                                .h(px(24.))
+                                .px_2()
+                                // Small capitals over the list, as a
+                                // table's headings.
+                                .text_eyebrow()
+                                .text_color(quiet)
+                                .child(
+                                    div().flex_1().child(
+                                        self.look
+                                            .header
+                                            .as_deref()
+                                            .unwrap_or("Model")
+                                            .to_uppercase(),
+                                    ),
+                                )
+                                .children(self.columns.iter().map(|column| {
+                                    div()
+                                        .flex_none()
+                                        .w(px(COLUMN))
+                                        .truncate()
+                                        .text_center()
+                                        .child(column.to_uppercase())
+                                }))
+                                .children(context_heading.clone().map(|heading| {
+                                    div()
+                                        .flex_none()
+                                        .w(px(CONTEXT_COLUMN))
+                                        .truncate()
+                                        .text_right()
+                                        .child(heading.to_uppercase())
+                                })),
+                        )
+                    })
+                    .child(
+                        v_flex()
+                            .id(list_id(self.id.clone()))
+                            .test_support()
+                            .role(Role::ListBox)
+                            .aria_label("Models")
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .when_some(self.look.row_gap, |this, gap| this.gap(gap))
+                            .children(rows),
+                    ),
             )
             .when(!settings.is_empty(), |this| {
                 this.child(
                     v_flex()
+                        .flex_none()
+                        .id(ElementId::NamedChild(
+                            self.id.clone().into(),
+                            "settings".into(),
+                        ))
+                        .test_support()
+                        .max_h(settings_max)
+                        .overflow_y_scroll()
                         .p_1()
                         .border_t_1()
                         .border_color(line)
@@ -432,8 +545,9 @@ impl Menu {
                 let is_active = self.active == Some(more_at);
                 // The ring is for the keyboard; the pointer gets the wash.
                 let ring = is_active && window.last_input_was_keyboard();
+                let section = div().flex_none().p_1().border_t_1().border_color(line);
                 this.child(
-                    div().p_1().border_t_1().border_color(line).child(
+                    section.child(
                         h_flex()
                             .id(ElementId::NamedChild(self.id.clone().into(), "more".into()))
                             .test_support()
@@ -477,9 +591,10 @@ impl Menu {
                     ),
                 )
             })
-            .when(footer_shows(&self.look, self.more.is_some()), |this| {
+            .when(footer, |this| {
                 this.child(
                     h_flex()
+                        .flex_none()
                         .gap_1()
                         .h(px(34.))
                         .px_3()
