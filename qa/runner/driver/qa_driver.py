@@ -42,6 +42,7 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import dashboard_approval  # noqa: E402 (beside this file)
 import interaction  # noqa: E402 (beside this file)
 import story_list  # noqa: E402 (beside this file)
 QA = HERE.parent.parent  # qa/
@@ -1277,6 +1278,17 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
     if script:
         play_script(app, script, result, out, only_step)
     app.close()
+
+    if sys.platform == "linux" and slug in {"segmented-switcher", "handoff-swimlanes"}:
+        try:
+            app = App(slug, "light", 360, out)
+            try:
+                result["checks"]["Keyboard360"] = dashboard_approval.run(app, result, ocr)
+            finally:
+                app.close()
+        except Exception as err:
+            result["checks"]["Keyboard360"] = {"status": "fail", "note": str(err),
+                                               "traceback": traceback.format_exc()}
 
     sheet = contact_sheet({k: v for k, v in renders.items() if isinstance(v, Path)}, out / "contact.png")
     if sheet:
