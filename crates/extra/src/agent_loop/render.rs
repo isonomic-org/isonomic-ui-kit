@@ -1,5 +1,14 @@
 use super::*;
 
+fn header_row() -> isonomic_ui::Div {
+    h_flex().flex_wrap().min_w_0().gap_3()
+}
+
+fn title_row() -> isonomic_ui::Div {
+    // Reserve the title's natural width when deciding where to wrap.
+    h_flex().flex_auto().min_w_0().gap_2()
+}
+
 impl RenderOnce for AgentLoop {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let part = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
@@ -924,10 +933,7 @@ impl RenderOnce for AgentLoop {
             }
         });
 
-        let head = h_flex()
-            .flex_1()
-            .min_w_0()
-            .gap_2()
+        let head = title_row()
             .child(
                 div()
                     .flex_none()
@@ -969,11 +975,9 @@ impl RenderOnce for AgentLoop {
             .iter()
             .filter_map(|step| step.time.filter(|t| t.is_finite()))
             .sum();
-        let aside = h_flex()
-            .gap_3()
+        let aside = header_row()
             .child(
-                h_flex()
-                    .gap_3()
+                header_row()
                     .text_body()
                     .text_color(quiet)
                     .child(format!("Iteration {iteration}"))
@@ -1007,8 +1011,7 @@ impl RenderOnce for AgentLoop {
             .w_full()
             .id(self.id.clone())
             .child(
-                h_flex()
-                    .gap_3()
+                header_row()
                     .pl(px(22.))
                     .pr(px(18.))
                     .pt(px(18.))
@@ -1028,5 +1031,21 @@ impl RenderOnce for AgentLoop {
                     .children(details),
             )
             .refine_style(&self.style)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_wraps_before_metrics_can_displace_the_title() {
+        let mut title = title_row();
+        assert_eq!(title.style().flex_basis, Some(isonomic_ui::Length::Auto));
+        assert_eq!(title.style().flex_grow, Some(1.));
+        assert_eq!(
+            header_row().style().flex_wrap,
+            Some(isonomic_ui::FlexWrap::Wrap)
+        );
     }
 }
