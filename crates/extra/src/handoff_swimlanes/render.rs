@@ -36,7 +36,9 @@ impl RenderOnce for HandoffSwimlanes {
                     .all(|p| self.tasks[p.source].kind != TaskKind::Task)
             })
             .collect();
-        let (lefts, box_w) = fitted_columns(&mark_cols, (width - names_w - PAD * 2.).max(0.));
+        let inset = names_w + PAD * 2.;
+        let room = diagram_room(&mark_cols, width - inset);
+        let (lefts, box_w) = fitted_columns(&mark_cols, room);
         // An approval carries its name under it; every lane is tall enough
         // for the tallest marker and its name to sit inside it.
         let stack_of = |task: &SwimTask| marker_stack(task.kind, !task.title.is_empty());
@@ -740,9 +742,16 @@ impl RenderOnce for HandoffSwimlanes {
             })
             .collect();
 
-        let measure = canvas(move |bounds, _, _| area.set(bounds), |_, _, _, _| {})
-            .absolute()
-            .inset_0();
+        let measure = canvas(
+            |bounds, _, _| bounds,
+            move |_, bounds, window, _| {
+                if area.replace(bounds).size.width != bounds.size.width {
+                    window.refresh();
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
 
         let diagram = {
             let ui = ui.clone();
@@ -758,6 +767,7 @@ impl RenderOnce for HandoffSwimlanes {
                 ))
                 .relative()
                 .w_full()
+                .min_w(px(room + inset))
                 .h(px(height))
                 .overflow_hidden()
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
@@ -770,7 +780,6 @@ impl RenderOnce for HandoffSwimlanes {
                         cx.stop_propagation();
                     }
                 })
-                .child(measure)
                 .children(stripes)
                 .when(lanes == 0, |this| {
                     this.child(
@@ -991,7 +1000,16 @@ impl RenderOnce for HandoffSwimlanes {
                     .pt_2()
                     .pb_4()
                     .gap_3()
-                    .child(diagram)
+                    .child(
+                        div()
+                            .id(part("scroll".into()))
+                            .relative()
+                            .w_full()
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .child(measure)
+                            .child(diagram),
+                    )
                     .children(details),
             )
             .refine_style(&self.style)

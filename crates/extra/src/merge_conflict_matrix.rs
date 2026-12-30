@@ -427,6 +427,7 @@ impl RenderOnce for MergeConflictMatrix {
             .shadow(resting_shadow(cx))
             .child(
                 h_flex()
+                    .flex_wrap()
                     .gap_2()
                     .px_4()
                     .py_2p5()
@@ -438,7 +439,7 @@ impl RenderOnce for MergeConflictMatrix {
                             .flex_none()
                             .text_color(quiet),
                     )
-                    .child(div().flex_1().font_medium().child(format!(
+                    .child(div().flex_grow(1.).font_medium().child(format!(
                         "{} files across {} branches",
                         self.files.len(),
                         self.branches.len()

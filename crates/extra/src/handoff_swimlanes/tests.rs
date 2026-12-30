@@ -1,5 +1,16 @@
 use super::*;
 
+#[test]
+fn diagram_scrolls_before_task_labels_collapse() {
+    let markers = [true, false, false, false, false, false, true, false, true];
+    let room = diagram_room(&markers, 296. - MARKS_W - 2. * PAD);
+    let (lefts, w) = fitted_columns(&markers, room);
+    assert_eq!(w, BOX_MIN);
+    assert_eq!(lefts[8] + MARK_COL, room);
+    assert_eq!(diagram_room(&markers, 1200.), 1200.);
+    assert_eq!(diagram_room(&[], 0.), 0.);
+}
+
 fn run() -> (Vec<SwimLane>, Vec<SwimTask>) {
     (
         vec![
