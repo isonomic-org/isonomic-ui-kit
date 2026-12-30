@@ -77,11 +77,13 @@ impl InputGroupStory {
             let shortcut = cx.new(|cx| InputState::new(window, cx).placeholder("Search…"));
             let notes = cx.new(|cx| {
                 TextareaState::new(window, cx)
+                    .tab_moves_focus(true)
                     .default_value("console.log('Hello, Isonomic UI!');")
                     .rows(4)
             });
             let message = cx.new(|cx| {
                 TextareaState::new(window, cx)
+                    .tab_moves_focus(true)
                     .placeholder("Write a message…")
                     .auto_grow(2, 6)
             });

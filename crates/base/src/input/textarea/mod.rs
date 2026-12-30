@@ -12,6 +12,15 @@ use super::{InputBaseState, TextareaMode};
 /// this type — those methods live on [`super::EditorState`].
 pub type TextareaState = InputBaseState<TextareaMode>;
 
+impl InputBaseState<TextareaMode> {
+    /// Let Tab and Shift+Tab move between form controls. By default they
+    /// indent and outdent. Explicit block indentation shortcuts stay available.
+    pub fn tab_moves_focus(mut self, enabled: bool) -> Self {
+        self.tab_moves_focus = enabled;
+        self
+    }
+}
+
 /// An unstyled ordinary multi-line text input.
 #[derive(IntoElement)]
 pub struct Textarea {
