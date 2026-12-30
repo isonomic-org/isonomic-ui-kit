@@ -148,7 +148,30 @@ class Viewport(unittest.TestCase):
                     self.assertIn(key, check["note"])
                     self.assertNotIn(key, renders)
                     self.assertNotIn(key, bands)
+                    theme = driver.theme_check(bands, themes, widths, [])
+                    self.assertEqual(theme["status"], "warn")
+                    self.assertIn(key, theme["note"])
                     self.assertEqual(missing, [480] if index == 0 else [])
+
+    def test_theme_check_reports_only_requested_captures(self):
+        import qa_driver as driver
+        for themes in (["dark"], ["light", "dark"]):
+            with self.subTest(themes=themes):
+                bands = {f"{theme}-{width}": (0.35, 0.35) for theme in themes for width in [480, 720]}
+                check = driver.theme_check(bands, themes, [480, 720], [])
+                self.assertEqual(check["status"], "pass")
+                self.assertEqual(check["note"], "theme colours only; captures read: " + ", ".join(bands))
+
+    def test_theme_check_keeps_colour_warnings_with_missing_captures(self):
+        import qa_driver as driver
+        literals = [{"line": 1}]
+        bands = {"dark-480": (0.36, 0), "light-480": (0, 0.36)}
+        check = driver.theme_check(bands, ["light", "dark"], [480, 720], literals)
+        self.assertEqual(check["status"], "warn")
+        self.assertEqual(check["literals"], literals)
+        for warning in ("1 colour literal", "large light areas in the dark theme",
+                        "large dark areas in the light theme", "light-720", "dark-720"):
+            self.assertIn(warning, check["note"])
 
     def test_render_check_custom_matrix_and_failures(self):
         import qa_driver as driver

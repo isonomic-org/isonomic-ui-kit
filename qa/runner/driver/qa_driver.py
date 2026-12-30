@@ -1163,6 +1163,26 @@ def render_check(renders, themes, widths, alive, panics):
     return {"status": "pass", "note": "renders: " + ", ".join(expected)}
 
 
+def theme_check(bands, themes, widths, lits):
+    """C3 checks colours and reports coverage of the requested captures."""
+    expected = [f"{theme}-{width}" for theme in themes for width in widths]
+    missing = [key for key in expected if key not in bands]
+    dark_light = [k for k, (light, dark) in bands.items() if k.startswith("dark") and light > 0.35]
+    light_dark = [k for k, (light, dark) in bands.items() if k.startswith("light") and dark > 0.35]
+    notes = []
+    if lits:
+        notes.append(f"{len(lits)} colour literal(s) in the component file")
+    if dark_light:
+        notes.append("large light areas in the dark theme")
+    if light_dark:
+        notes.append("large dark areas in the light theme")
+    if missing:
+        notes.append("missing or unreadable capture: " + ", ".join(missing))
+    return {"status": "warn" if notes else "pass",
+            "note": "; ".join(notes) or "theme colours only; captures read: " + ", ".join(expected),
+            "literals": lits}
+
+
 def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
     out = out_root / slug
     if out.exists() and only_step is None:
@@ -1207,19 +1227,7 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
         result["checks"]["C2"] = {"status": "pass", "note": "nothing reaches past the window edge"}
 
     # C3 theme
-    lits = color_literals(comp)
-    dark_light = [k for k, (light, dark) in bands.items() if k.startswith("dark") and light > 0.35]
-    light_dark = [k for k, (light, dark) in bands.items() if k.startswith("light") and dark > 0.35]
-    notes = []
-    if lits:
-        notes.append(f"{len(lits)} colour literal(s) in the component file")
-    if dark_light:
-        notes.append("large light areas in the dark theme")
-    if light_dark:
-        notes.append("large dark areas in the light theme")
-    result["checks"]["C3"] = {"status": "warn" if notes else "pass",
-                              "note": "; ".join(notes) or "theme colours only; both themes read",
-                              "literals": lits}
+    result["checks"]["C3"] = theme_check(bands, themes, widths, color_literals(comp))
 
     # C8: does the story come to rest after it loads?
     if app.settled_at_load is not None:
