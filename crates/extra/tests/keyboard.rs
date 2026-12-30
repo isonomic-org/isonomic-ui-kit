@@ -1561,7 +1561,9 @@ fn picker_toggles_only_on_plain_enter_in_search_and_on_the_picker(cx: &mut TestA
 
 #[isonomic_ui::test]
 fn integration_time_zone_cancels_then_confirms_from_the_keyboard(cx: &mut TestAppContext) {
-    use isonomic_ui_extra::integration_settings_card::{IntegrationSettingsCard, IntegrationValues};
+    use isonomic_ui_extra::integration_settings_card::{
+        IntegrationSettingsCard, IntegrationValues,
+    };
     use std::{cell::RefCell, rc::Rc};
 
     let slot = Rc::new(RefCell::new(None));
