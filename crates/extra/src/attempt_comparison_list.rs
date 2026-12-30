@@ -253,7 +253,12 @@ fn description_group() -> isonomic_ui::Div {
 }
 
 fn result_group() -> isonomic_ui::Div {
-    h_flex().flex_1().flex_basis(px(220.)).min_w_0().gap_3()
+    h_flex()
+        .flex_1()
+        .flex_grow(5.)
+        .flex_basis(px(220.))
+        .min_w_0()
+        .gap_3()
 }
 
 impl RenderOnce for AttemptComparisonList {
@@ -374,7 +379,7 @@ impl RenderOnce for AttemptComparisonList {
                         .opacity(fade)
                         .flex_1()
                         .min_w_0()
-                        .max_w(px(240.))
+                        .max_w(px(244.))
                         .h_2()
                         .rounded(corner::xs(cx))
                         .bg(chip)
@@ -389,7 +394,7 @@ impl RenderOnce for AttemptComparisonList {
                 .child(
                     v_flex()
                         .flex_none()
-                        .min_w(px(112.))
+                        .min_w(px(96.))
                         .items_end()
                         .gap_0p5()
                         .child(
@@ -561,7 +566,7 @@ mod tests {
         assert_eq!(description.style().flex_basis, Some(px(300.).into()));
         assert_eq!(result.style().flex_basis, Some(px(220.).into()));
         assert_eq!(description.style().flex_grow, Some(1.));
-        assert_eq!(result.style().flex_grow, Some(1.));
+        assert_eq!(result.style().flex_grow, Some(5.));
     }
 
     #[test]

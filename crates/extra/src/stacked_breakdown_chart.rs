@@ -57,13 +57,16 @@ fn table_label() -> Div {
     h_flex().flex_1().flex_basis(px(112.)).min_w_0().gap_2()
 }
 
+fn number_column(segments: usize) -> f32 {
+    if segments >= 5 { 60. } else { NUMBER_COLUMN }
+}
+
 fn table_figures(segments: usize) -> Div {
+    let column = number_column(segments);
     // The total comes first. Wrap additional columns at the same positions
     // in the heading and every row, regardless of the number of digits.
     h_flex()
-        .w(px(
-            NUMBER_COLUMN + segments as f32 * (NUMBER_COLUMN + COLUMN_GAP)
-        ))
+        .w(px(column + segments as f32 * (column + COLUMN_GAP)))
         .max_w_full()
         .min_w_0()
         .flex_wrap()
@@ -973,14 +976,15 @@ impl RenderOnce for StackedBreakdownChart {
                     })
             }));
 
+        let segments = segment.map_or(0, |dimension| dimension.values.len());
+        let column_width = number_column(segments);
         let number = |words: String| {
             div()
                 .flex_none()
-                .w(px(NUMBER_COLUMN))
+                .w(px(column_width))
                 .text_right()
                 .child(words)
         };
-        let segments = segment.map_or(0, |dimension| dimension.values.len());
         let heading = table_line(div(), 32.)
             .border_t_1()
             .border_color(line)
@@ -992,7 +996,7 @@ impl RenderOnce for StackedBreakdownChart {
                     .child(
                         div()
                             .flex_none()
-                            .w(px(NUMBER_COLUMN))
+                            .w(px(column_width))
                             .text_right()
                             .child(measure.label.to_uppercase()),
                     )
@@ -1001,7 +1005,7 @@ impl RenderOnce for StackedBreakdownChart {
                             |(column, (name, _))| {
                                 h_flex()
                                     .flex_none()
-                                    .w(px(NUMBER_COLUMN))
+                                    .w(px(column_width))
                                     .justify_end()
                                     .gap_1()
                                     .when(hidden.contains(&column), |this| this.opacity(0.4))
@@ -1177,6 +1181,7 @@ mod tests {
         let mut figures = table_figures(3);
         assert_eq!(figures.style().size.width, Some(px(280.).into()));
         assert_eq!(figures.style().flex_wrap, wrap);
+        assert_eq!(table_figures(5).style().size.width, Some(px(400.).into()));
     }
 
     fn records() -> Vec<BreakdownRecord> {

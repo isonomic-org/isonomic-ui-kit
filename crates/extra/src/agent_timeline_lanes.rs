@@ -398,7 +398,7 @@ impl RenderOnce for AgentTimelineLanes {
         // Ticks step back from now, so each reads as a round time ago.
         let ticks: Vec<u32> = (1..)
             .map(|n| n * tick_every)
-            .take_while(|back| *back <= self.now.saturating_sub(start))
+            .take_while(|back| *back < self.now.saturating_sub(start))
             .map(|back| self.now - back)
             .collect();
 
