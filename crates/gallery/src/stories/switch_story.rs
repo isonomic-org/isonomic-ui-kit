@@ -158,6 +158,8 @@ impl Render for SwitchStory {
                     .child(
                         v_flex()
                             .w(px(320.))
+                            .max_w_full()
+                            .min_w_0()
                             .border_1()
                             .border_color(theme.border)
                             .rounded(theme.radius_lg)
