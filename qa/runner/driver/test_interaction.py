@@ -125,6 +125,19 @@ class Viewport(unittest.TestCase):
                 self.assertEqual(result["no_visible_change"], ["Export"] if scroll else [])
                 self.assertEqual(result["status"], "warn" if scroll else "pass")
 
+    def test_windows_layout_uses_current_capture_width_for_physical_bounds(self):
+        import qa_driver as driver
+        from PIL import Image
+        app = Mock(scale=1.5)
+        app.shot.side_effect = [Path("light-960.png"), None]
+        app.atspi.return_value = [node("button", "Fits", x=1120), node("button", "Overflow", x=1380)]
+        with patch.object(driver.Image, "open", return_value=Image.new("RGB", (1440, 900), "white")):
+            _, _, overflow, missing = driver.render_matrix(app, ["light"], [960, 360])
+        self.assertEqual(overflow, {960: [{"role": "button", "name": "Overflow", "x": 1380,
+                                          "w": 80, "right": 1460}]})
+        self.assertEqual(missing, [360])
+        app.atspi.assert_called_once_with()
+
     def test_windows_tree_crop_input_and_hit_share_one_scale_conversion(self):
         import hit_target
         import qa_driver as driver
@@ -204,7 +217,10 @@ class Viewport(unittest.TestCase):
         app = Mock(scale=1)
         app.hit_target.return_value = self.target
         rest = self.blank.copy()
-        rest.paste("black", (41, 483, 103, 511))
+        from PIL import ImageDraw
+        draw = ImageDraw.Draw(rest)
+        draw.rounded_rectangle((41, 483, 102, 510), radius=4, fill="navy")
+        draw.text((54, 491), "Export", fill="white")
         for nodes in [[self.target], [self.target, self.target], [dict(self.target, y=400)]]:
             with self.subTest(nodes=nodes):
                 app.reset_mock()

@@ -558,7 +558,7 @@ def color_literals(path: Path) -> list[dict]:
 def overflow_nodes(nodes: list[dict], width: int) -> list[dict]:
     """On-screen elements that reach past the window's right edge or start left of it.
 
-    The window sits at (0, 0), so AT-SPI bounds are window coordinates.
+    Both the client width and the window-relative bounds are in device pixels.
     """
     out = []
     for n in nodes:
@@ -1108,24 +1108,10 @@ def ocr(img) -> str:
 # ---------------------------------------------------------------- one component
 
 
-def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
-    out = out_root / slug
-    if out.exists() and only_step is None:
-        shutil.rmtree(out)
-    (out / "shots").mkdir(parents=True, exist_ok=True)
-    result = {"slug": slug, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": {},
-              "shots": {}, "steps": [], "notes": []}
-    comp = component_file(slug)
-
-    app = App(slug, themes[0], widths[0], out)
+def render_matrix(app, themes, widths):
+    """Measure each render and check layout in the first theme."""
     renders = {}
-    if not app.wid:
-        result["checks"]["C1"] = {"status": "fail", "note": "no window appeared within 60 s"}
-        result["panic"] = panic_lines(app.stderr_path)
-        app.close()
-        return finish(result, out)
-
-    # Render matrix: both themes at all three widths.
+    missing = []
     overflow = {}
     bands = {}
     for theme in themes:
@@ -1139,11 +1125,34 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
                 img = Image.open(p).convert("RGB")
                 box = content_box(img)
                 renders[key + ":blank"] = 0.0 if box is None else (box[2] - box[0]) * (box[3] - box[1])
-                bands[key] = luminance_bands(img, content_box(img))
-            if theme == themes[0]:
-                ov = overflow_nodes(app.atspi(), width)
-                if ov:
-                    overflow[width] = ov[:6]
+                bands[key] = luminance_bands(img, box)
+                if theme == themes[0]:
+                    # The requested width is logical. The capture and tree share device pixels.
+                    ov = overflow_nodes(app.atspi(), img.width)
+                    if ov:
+                        overflow[width] = ov[:6]
+            elif theme == themes[0]:
+                missing.append(width)
+    return renders, bands, overflow, missing
+
+
+def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
+    out = out_root / slug
+    if out.exists() and only_step is None:
+        shutil.rmtree(out)
+    (out / "shots").mkdir(parents=True, exist_ok=True)
+    result = {"slug": slug, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": {},
+              "shots": {}, "steps": [], "notes": []}
+    comp = component_file(slug)
+
+    app = App(slug, themes[0], widths[0], out)
+    if not app.wid:
+        result["checks"]["C1"] = {"status": "fail", "note": "no window appeared within 60 s"}
+        result["panic"] = panic_lines(app.stderr_path)
+        app.close()
+        return finish(result, out)
+
+    renders, bands, overflow, missing = render_matrix(app, themes, widths)
     result["shots"] = {k: str(v.relative_to(out_root)) for k, v in renders.items() if isinstance(v, Path)}
 
     # Accessibility snapshot at the default width.
@@ -1170,6 +1179,9 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
         worst = min(overflow)
         result["checks"]["C2"] = {"status": "warn", "note": f"content reaches past the window edge at {worst} px",
                                   "detail": overflow}
+    elif missing:
+        result["checks"]["C2"] = {"status": "warn", "note": "no capture for layout at "
+                                  + ", ".join(f"{w} px" for w in missing)}
     else:
         result["checks"]["C2"] = {"status": "pass", "note": "nothing reaches past the window edge"}
 
