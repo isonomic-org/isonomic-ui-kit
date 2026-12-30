@@ -209,8 +209,18 @@ impl Styled for FindingsFeed {
 
 #[derive(Default)]
 struct FeedUi {
+    compact: bool,
     only: Option<SharedString>,
     ticker: Option<Task<()>>,
+}
+
+impl FeedUi {
+    fn resize(&mut self, width: isonomic_ui::Pixels) -> bool {
+        let compact = width < px(480.);
+        let changed = self.compact != compact;
+        self.compact = compact;
+        changed
+    }
 }
 
 /// How long ago, shortly: "now", "5s", "2m", "1h".
@@ -314,8 +324,10 @@ impl RenderOnce for FindingsFeed {
         };
         let (critical, warnings) = (count(Severity::Critical), count(Severity::Warning));
 
+        let compact = ui.read(cx).compact;
         let header = h_flex()
             .gap_2()
+            .when(compact, |this| this.flex_wrap())
             .px_4()
             .py_3()
             .border_b_1()
@@ -324,9 +336,8 @@ impl RenderOnce for FindingsFeed {
             .child(div().flex_none().font_medium().child(self.title))
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
+                    .when(compact, |this| this.flex_none())
+                    .when(!compact, |this| this.flex_1().min_w_0().truncate())
                     .text_caption()
                     .text_color(quiet)
                     .child(format!("{done} of {total} checks")),
@@ -386,6 +397,22 @@ impl RenderOnce for FindingsFeed {
                 window,
                 cx,
             );
+            let progress = || {
+                div()
+                    .flex_none()
+                    .when(compact, |this| this.w_full().mt_1())
+                    .when(!compact, |this| this.w(px(128.)))
+                    .h(px(6.))
+                    .rounded_full_style(cx)
+                    .bg(chip)
+                    .child(div().h_full().w(relative(share)).rounded_full_style(cx).bg(
+                        if worker.finished() {
+                            success
+                        } else {
+                            accent.opacity(0.7)
+                        },
+                    ))
+            };
             h_flex()
                 .id(("finding-worker", ix))
                 .role(Role::Button)
@@ -432,45 +459,40 @@ impl RenderOnce for FindingsFeed {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().font_medium().truncate().child(worker.name.clone()))
+                        .child(
+                            div()
+                                .font_medium()
+                                .when(!compact, |this| this.truncate())
+                                .child(worker.name.clone()),
+                        )
                         .children(worker.step.clone().map(|step| {
-                            div().text_caption().text_color(quiet).truncate().child(
-                                if worker.finished() {
+                            div()
+                                .text_caption()
+                                .text_color(quiet)
+                                .when(!compact, |this| this.truncate())
+                                .child(if worker.finished() {
                                     SharedString::from("Done")
                                 } else {
                                     step
-                                },
-                            )
-                        })),
+                                })
+                        }))
+                        .when(compact, |this| this.child(progress())),
                 )
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(128.))
-                        .h(px(6.))
-                        .rounded_full_style(cx)
-                        .bg(chip)
-                        .child(div().h_full().w(relative(share)).rounded_full_style(cx).bg(
-                            if worker.finished() {
-                                success
-                            } else {
-                                accent.opacity(0.7)
-                            },
-                        )),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(40.))
-                        .text_right()
-                        .text_caption()
-                        .text_color(quiet)
-                        .child(format!(
-                            "{}/{}",
-                            worker.done.min(worker.total),
-                            worker.total
-                        )),
-                )
+                .when(!compact, |this| {
+                    this.child(progress()).child(
+                        div()
+                            .flex_none()
+                            .w(px(40.))
+                            .text_right()
+                            .text_caption()
+                            .text_color(quiet)
+                            .child(format!(
+                                "{}/{}",
+                                worker.done.min(worker.total),
+                                worker.total
+                            )),
+                    )
+                })
                 .children([Severity::Critical, Severity::Warning].map(|severity| {
                     let found = found(severity);
                     h_flex()
@@ -503,6 +525,7 @@ impl RenderOnce for FindingsFeed {
                 .find(|worker| worker.id == finding.worker)
                 .map(|worker| worker.name.clone())
                 .unwrap_or_else(|| finding.worker.clone());
+            let location = finding.location.clone().filter(|_| !compact);
             let color = tones[finding.severity as usize];
             let open = self.on_open.clone();
             let finding_for_click = finding.clone();
@@ -551,20 +574,20 @@ impl RenderOnce for FindingsFeed {
                 .child(mark(color, true))
                 .child(
                     div()
-                        .flex_none()
-                        .max_w(relative(0.55))
+                        .when(compact, |this| this.flex_1().min_w_0())
+                        .when(!compact, |this| this.flex_none().max_w(relative(0.55)))
                         .truncate()
                         .child(finding.title.clone()),
                 )
                 .child(
                     h_flex()
-                        .flex_1()
-                        .min_w_0()
+                        .when(compact, |this| this.flex_none())
+                        .when(!compact, |this| this.flex_1().min_w_0())
                         .gap_1p5()
                         .text_caption()
                         .text_color(quiet)
                         .child(div().flex_none().child(who))
-                        .children(finding.location.clone().map(|location| {
+                        .children(location.map(|location| {
                             div()
                                 .min_w_0()
                                 .truncate()
@@ -583,7 +606,16 @@ impl RenderOnce for FindingsFeed {
         let feed_rows: Vec<_> = feed_rows.collect();
         let empty = feed_rows.is_empty();
 
+        // Measure the stretched header so narrow panels work in wide windows.
+        let measured = ui.clone();
         v_flex()
+            .on_children_prepainted(move |bounds, window, cx| {
+                if let Some(header) = bounds.first()
+                    && measured.update(cx, |ui, _| ui.resize(header.size.width))
+                {
+                    window.request_animation_frame();
+                }
+            })
             .id(self.id.clone())
             .role(Role::Group)
             .aria_label("Findings")
@@ -655,6 +687,19 @@ impl RenderOnce for FindingsFeed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn narrow_feed_reflows_only_when_crossing_the_breakpoint() {
+        let mut ui = FeedUi::default();
+        // A 360px panel with 16px gutters leaves less than the 336px
+        // occupied by the wide row before its worker text.
+        assert!(ui.resize(px(360. - 2. * 16.)));
+        assert!(ui.compact);
+        assert!(!ui.resize(px(479.)));
+        assert!(ui.resize(px(480.)));
+        assert!(!ui.compact);
+        assert!(!ui.resize(px(640.)));
+    }
 
     #[test]
     fn ages_read_short() {

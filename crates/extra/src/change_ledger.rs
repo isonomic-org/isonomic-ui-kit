@@ -18,12 +18,12 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonRounded, ButtonVariants as _},
     h_flex, v_flex,
 };
 use isonomic_ui::{
     App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Task, Window, div, prelude::FluentBuilder as _, px, relative,
     transparent_black,
 };
@@ -279,8 +279,58 @@ fn ago_words(ago: Duration) -> String {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowLayout {
+    Wide,
+    Narrow,
+}
+
+impl RowLayout {
+    fn for_width(width: Pixels) -> Self {
+        if width < px(480.) {
+            Self::Narrow
+        } else {
+            Self::Wide
+        }
+    }
+
+    fn for_viewport(viewport: Pixels, measured: Option<ListMeasurement>) -> Self {
+        // Keep a measured sidebar narrow while its host window resizes.
+        // A narrow window alone does not establish a sidebar.
+        measured
+            .filter(|last| {
+                last.viewport == viewport
+                    || (last.layout == Self::Narrow && Self::for_width(last.viewport) == Self::Wide)
+            })
+            .map(|last| last.layout)
+            .unwrap_or_else(|| Self::for_width(viewport))
+    }
+
+    fn timestamp(self, age: Duration, system: &str) -> String {
+        let time = ago_words(age);
+        match self {
+            Self::Narrow => time,
+            Self::Wide => format!("{time} · {system}"),
+        }
+    }
+
+    fn place_detail<T>(self, detail: Option<T>) -> (Option<T>, Option<T>) {
+        match self {
+            Self::Wide => (detail, None),
+            Self::Narrow => (None, detail),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ListMeasurement {
+    viewport: Pixels,
+    layout: RowLayout,
+}
+
 #[derive(Default)]
 struct LedgerUi {
+    measured: Option<ListMeasurement>,
     pointed: Option<SharedString>,
     /// The change a press on its row picked, which `pointed` falls back to
     /// once the pointer leaves an Undo button.
@@ -345,6 +395,10 @@ impl RenderOnce for ChangeLedger {
             .filter(|entry| undone.contains(&entry.id))
             .count();
 
+        let viewport = window.viewport_size().width;
+        let measured = ui.read(cx).measured;
+        let layout = RowLayout::for_viewport(viewport, measured);
+        let narrow = layout == RowLayout::Narrow;
         let rows = entries.iter().enumerate().map(|(ix, entry)| {
             let is_undone = undone.contains(&entry.id);
             let is_pointed = pointed.as_ref() == Some(&entry.id);
@@ -404,6 +458,15 @@ impl RenderOnce for ChangeLedger {
                 }
             };
 
+            let action_label = |button: Button, action: &'static str| {
+                if narrow {
+                    button
+                        .rounded(ButtonRounded::Large)
+                        .accessibility_label(format!("{action} {row_words}"))
+                } else {
+                    button.label(action)
+                }
+            };
             let button = if is_undone {
                 let ui = ui.clone();
                 let entries = entries.clone();
@@ -420,7 +483,7 @@ impl RenderOnce for ChangeLedger {
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::Redo2)
-                                .label("Redo")
+                                .map(|button| action_label(button, "Redo"))
                                 .on_click(move |_, window, cx| {
                                     cx.stop_propagation();
                                     let plan = redo_plan(&entries, &id, &undone);
@@ -467,7 +530,7 @@ impl RenderOnce for ChangeLedger {
                                 .outline()
                                 .xsmall()
                                 .icon(IconName::Undo2)
-                                .label("Undo")
+                                .map(|button| action_label(button, "Undo"))
                                 .on_click(move |_, window, cx| {
                                     cx.stop_propagation();
                                     let (goes, _) = undo_plan(&entries, &id, &undone);
@@ -514,11 +577,7 @@ impl RenderOnce for ChangeLedger {
                     .when(!entry.reversible, |this| {
                         this.child(Icon::new(IconName::Ban).xsmall())
                     })
-                    .child(format!(
-                        "{} \u{b7} {}",
-                        ago_words(now.saturating_duration_since(entry.at)),
-                        entry.system
-                    ))
+                    .child(layout.timestamp(now.saturating_duration_since(entry.at), &entry.system))
                     .into_any_element(),
             };
 
@@ -528,10 +587,16 @@ impl RenderOnce for ChangeLedger {
                         .gap_1p5()
                         .text_body()
                         .text_color(quiet)
-                        .child(div().line_through().child(before.clone()))
+                        .child(
+                            div()
+                                .when(narrow, |this| this.min_w_0().flex_1())
+                                .line_through()
+                                .child(before.clone()),
+                        )
                         .child(Icon::new(IconName::ArrowRight).xsmall())
                         .child(
                             div()
+                                .when(narrow, |this| this.min_w_0().flex_1())
                                 .when(!is_undone, |this| this.text_color(ink))
                                 .child(after.clone()),
                         )
@@ -569,26 +634,15 @@ impl RenderOnce for ChangeLedger {
             };
             let keyed = row_focus.is_focused(window) && window.last_input_was_keyboard();
 
-            h_flex()
-                .id(("ledger-row", ix))
-                .role(Role::ListItem)
-                .aria_label(row_words)
-                .aria_selected(picked.as_ref() == Some(&entry.id))
-                .track_focus(&row_focus)
-                .gap_3()
-                .h(px(64.))
-                .px_3p5()
-                .border_b_1()
-                .border_color(line)
-                .on_hover(hover_row)
-                // A press picks the change and lights what its undo takes
-                // with it; a second press lets it go.
-                .pressable(true)
-                .on_click(pick_row)
-                .bg(row_fill)
-                .press_tint_on(row_fill, cx)
-                .when(keyed, |this| this.shadow(vec![focus_ring_shadow(true, cx)]))
-                .when(is_undone, |this| this.opacity(0.55))
+            let (inline, below) = layout.place_detail(second);
+            let content = h_flex()
+                .map(|row| {
+                    if narrow {
+                        row.gap_2()
+                    } else {
+                        row.gap_3().h(px(64.))
+                    }
+                })
                 .child(
                     div()
                         .flex_none()
@@ -618,7 +672,13 @@ impl RenderOnce for ChangeLedger {
                                 .text_body_large()
                                 .child(
                                     div()
-                                        .flex_none()
+                                        .map(|this| {
+                                            if narrow {
+                                                this.min_w_0().truncate()
+                                            } else {
+                                                this.flex_none()
+                                            }
+                                        })
                                         .font_medium()
                                         .when(is_undone, |this| this.line_through())
                                         .child(entry.action.clone()),
@@ -627,15 +687,58 @@ impl RenderOnce for ChangeLedger {
                                     div().min_w_0().truncate().text_color(quiet).child(target)
                                 })),
                         )
-                        .children(second),
+                        .children(inline),
                 )
-                .child(div().flex_none().child(right))
+                .child(div().flex_none().child(right));
+            let row = if narrow {
+                v_flex()
+                    .min_h(px(64.))
+                    .py_1p5()
+                    .gap_1()
+                    .justify_center()
+                    .child(content)
+                    .children(below)
+            } else {
+                content
+            };
+            row.id(("ledger-row", ix))
+                .role(Role::ListItem)
+                .aria_label(row_words)
+                .aria_selected(picked.as_ref() == Some(&entry.id))
+                .track_focus(&row_focus)
+                .px_3p5()
+                .border_b_1()
+                .border_color(line)
+                .on_hover(hover_row)
+                // A press picks the change and lights what its undo takes
+                // with it; a second press lets it go.
+                .pressable(true)
+                .on_click(pick_row)
+                .bg(row_fill)
+                .press_tint_on(row_fill, cx)
+                .when(keyed, |this| this.shadow(vec![focus_ring_shadow(true, cx)]))
+                .when(is_undone, |this| this.opacity(0.55))
         });
         let rows: Vec<_> = rows.collect();
         let count = entries.len();
 
         let ledger_name = format!("{}, {count} changes", self.title);
         v_flex()
+            // Measure the list itself so a narrow sidebar works in a wide window.
+            .on_children_prepainted(move |bounds, window, cx| {
+                if let Some(list) = bounds.last() {
+                    let next = ListMeasurement {
+                        viewport,
+                        layout: RowLayout::for_width(list.size.width),
+                    };
+                    if measured != Some(next) {
+                        ui.update(cx, |state, _| state.measured = Some(next));
+                        if next.layout != layout {
+                            window.request_animation_frame();
+                        }
+                    }
+                }
+            })
             .id(self.id.clone())
             .role(Role::List)
             .aria_label(ledger_name)
@@ -690,6 +793,49 @@ impl RenderOnce for ChangeLedger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_frame_after_resize_uses_the_current_viewport() {
+        let mut measured = None;
+        for (viewport, list_width, expected) in [
+            (360., 328., RowLayout::Narrow),
+            (1440., 640., RowLayout::Wide),
+            (360., 328., RowLayout::Narrow),
+        ] {
+            let viewport = px(viewport);
+            assert!(RowLayout::for_viewport(viewport, measured) == expected);
+            measured = Some(ListMeasurement {
+                viewport,
+                layout: RowLayout::for_width(px(list_width)),
+            });
+        }
+    }
+
+    #[test]
+    fn narrow_panel_in_a_wide_window_uses_its_measured_layout() {
+        let viewport = px(1440.);
+        let measured = Some(ListMeasurement {
+            viewport,
+            layout: RowLayout::for_width(px(328.)),
+        });
+        for width in [1440., 1439., 1200., 1441.] {
+            assert!(RowLayout::for_viewport(px(width), measured) == RowLayout::Narrow);
+        }
+    }
+
+    #[test]
+    fn narrow_values_have_a_separate_line_from_the_timestamp() {
+        let age = Duration::from_secs(125);
+        let values = Some(("Rates from 2025", "Rates from April 2026"));
+        for width in [360., 479.] {
+            let layout = RowLayout::for_width(px(width));
+            assert_eq!(layout.place_detail(values), (None, values));
+            assert_eq!(layout.timestamp(age, "Documents"), "2m ago");
+        }
+        let wide = RowLayout::for_width(px(480.));
+        assert_eq!(wide.place_detail(values), (values, None));
+        assert_eq!(wide.timestamp(age, "Documents"), "2m ago · Documents");
+    }
 
     fn entries() -> Vec<LedgerEntry> {
         let at = Instant::now();
