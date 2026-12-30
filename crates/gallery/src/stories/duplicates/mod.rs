@@ -283,32 +283,9 @@ pub(crate) fn shell_sample(cx: &App) -> AnyElement {
 mod tests {
     // The glob also carries GPUI's `test` attribute; keep the built-in one for `#[test]`.
     use super::*;
+    use crate::stories::in_app;
     use core::prelude::v1::test;
-    use isonomic_ui::{TestAppContext, VisualTestContext};
-
-    /// Runs `body` in a test application on a thread with the room an
-    /// application's main thread has: whole stories draw deeper than a test
-    /// thread's stack allows in a debug build.
-    fn in_app(body: fn(&mut TestAppContext)) {
-        std::thread::Builder::new()
-            .stack_size(64 * 1024 * 1024)
-            .spawn(move || {
-                let mut cx = TestAppContext::single();
-                // `crate::init` without the translations, which a process can
-                // extend only once and another test already does.
-                cx.update(|cx| {
-                    isonomic_ui::init(cx);
-                    crate::AppState::init(cx);
-                    crate::themes::init(cx);
-                    crate::stories::init(cx);
-                });
-                body(&mut cx);
-                cx.quit();
-            })
-            .expect("the test thread starts")
-            .join()
-            .expect("the test passes");
-    }
+    use isonomic_ui::VisualTestContext;
 
     /// Which members of a page have a story view: `None` before the page
     /// built them.

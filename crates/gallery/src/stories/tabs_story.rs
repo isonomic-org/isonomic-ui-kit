@@ -582,9 +582,12 @@ mod tests {
         }
     }
 
-    #[isonomic_ui::test]
-    fn narrow_panel_keeps_one_keyboard_sequence(cx: &mut TestAppContext) {
-        cx.update(isonomic_ui::init);
+    #[test]
+    fn narrow_panel_keeps_one_keyboard_sequence() {
+        crate::stories::in_app(check_keyboard_sequence);
+    }
+
+    fn check_keyboard_sequence(cx: &mut TestAppContext) {
         let (panel, cx) = cx.add_window_view(|window, cx| Panel(TabsStory::view(window, cx)));
         cx.update(|window, cx| window.draw(cx).clear(cx));
 
