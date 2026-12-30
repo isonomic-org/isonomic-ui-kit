@@ -308,7 +308,9 @@ fn live_status_rows_expose_their_names_and_displayed_words(cx: &mut TestAppConte
     .unwrap();
 }
 
-struct LongPicker;
+struct LongPicker {
+    settings: bool,
+}
 
 impl Render for LongPicker {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -316,6 +318,19 @@ impl Render for LongPicker {
             .header("Models")
             .footer(true)
             .default_value("model-99");
+        if self.settings {
+            picker = picker.searchable("Filter models");
+            for ix in 0..3 {
+                picker = picker.setting(
+                    model_picker::PickerSetting::new(
+                        format!("setting-{ix}"),
+                        format!("Setting {ix}"),
+                    )
+                    .default_on(true)
+                    .levels(["Low", "High"]),
+                );
+            }
+        }
         for ix in 0..100 {
             picker = picker.model(
                 ModelOption::new(format!("model-{ix}"), format!("Model {ix}"))
@@ -327,8 +342,7 @@ impl Render for LongPicker {
     }
 }
 
-#[isonomic_ui::test]
-fn long_picker_reveals_selection_and_keyboard_targets(cx: &mut TestAppContext) {
+fn open_long_picker(cx: &mut TestAppContext, settings: bool) -> isonomic_ui::AnyWindowHandle {
     cx.update(isonomic_ui::init);
     let window = cx.update(|cx| {
         isonomic_ui::open_window(
@@ -340,7 +354,7 @@ fn long_picker_reveals_selection_and_keyboard_targets(cx: &mut TestAppContext) {
                 ..Default::default()
             },
             cx,
-            |_, cx| cx.new(|_| LongPicker),
+            |_, cx| cx.new(|_| LongPicker { settings }),
         )
         .expect("open test window")
         .0
@@ -354,6 +368,26 @@ fn long_picker_reveals_selection_and_keyboard_targets(cx: &mut TestAppContext) {
         );
     })
     .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    window
+}
+
+fn assert_visible(window: &Window, id: &str) {
+    let list = window.find(model_picker::list_id("long")).bounds();
+    let row = window.find(model_picker::row_id("long", id)).bounds();
+    assert!(list.top() >= px(0.) && list.bottom() <= window.viewport_size().height);
+    assert!(row.size.height >= px(48.));
+    assert!(
+        row.top() >= list.top() && row.bottom() <= list.bottom(),
+        "{id}: {row:?} in {list:?}"
+    );
+}
+
+#[isonomic_ui::test]
+fn long_picker_reveals_selection_and_keyboard_targets(cx: &mut TestAppContext) {
+    let window = open_long_picker(cx, false);
     for (id, next) in [
         ("model-99", "home"),
         ("model-0", "end"),
@@ -362,16 +396,76 @@ fn long_picker_reveals_selection_and_keyboard_targets(cx: &mut TestAppContext) {
         cx.run_until_parked();
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            let list = window.find(model_picker::list_id("long")).bounds();
-            let row = window.find(model_picker::row_id("long", id)).bounds();
-            assert!(list.top() >= px(0.) && list.bottom() <= window.viewport_size().height);
-            assert!(row.size.height >= px(48.));
-            assert!(
-                row.top() >= list.top() && row.bottom() <= list.bottom(),
-                "{id}: {row:?} in {list:?}"
-            );
+            assert_visible(window, id);
             window.press(next, cx);
         })
         .unwrap();
     }
+}
+
+#[isonomic_ui::test]
+fn expanded_picker_keeps_a_row_on_resize_and_tracks_filtered_arrows(cx: &mut TestAppContext) {
+    let window = open_long_picker(cx, true);
+    let settings = || ElementId::NamedChild(ElementId::from("long").into(), "settings".into());
+    for height in [560., 220.] {
+        cx.simulate_window_resize(window, size(px(640.), px(height)));
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert_visible(window, "model-99");
+            let list = window.find(model_picker::list_id("long")).bounds();
+            let controls = window.find(settings()).bounds();
+            assert!(controls.top() >= list.bottom() && controls.bottom() <= px(height));
+            assert!(controls.size.height >= px(32.));
+            if height > 500. {
+                assert!(controls.size.height >= px(192.));
+            }
+        })
+        .unwrap();
+    }
+    cx.simulate_input(window, "7");
+    for (id, key) in [
+        ("model-7", "down"),
+        ("model-7", "down"),
+        ("model-17", "up"),
+        ("model-7", "escape"),
+    ] {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(
+                window
+                    .find_all(model_picker::row_id("long", "model-99"))
+                    .is_empty()
+            );
+            assert_visible(window, id);
+            window.press(key, cx);
+        })
+        .unwrap();
+    }
+}
+
+#[isonomic_ui::test]
+fn long_picker_leaves_wheel_scroll_in_place(cx: &mut TestAppContext) {
+    let window = open_long_picker(cx, false);
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_visible(window, "model-99");
+        window.scroll(
+            model_picker::list_id("long"),
+            isonomic_ui::ScrollDelta::Pixels(isonomic_ui::point(px(0.), px(10000.))),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_visible(window, "model-0");
+    })
+    .unwrap();
 }

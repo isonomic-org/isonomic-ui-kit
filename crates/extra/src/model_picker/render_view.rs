@@ -52,6 +52,7 @@ impl Menu {
         let state = self.state.read(cx);
         let scroll = state.scroll.clone();
         let reveal = state.reveal.take();
+        let mut target_child = None;
         let mut rows = Vec::new();
         for (at, &ix) in visible.iter().enumerate() {
             let model = &self.models[ix];
@@ -71,8 +72,11 @@ impl Menu {
             let is_lit = lit_row == Some(ix);
             // Provider headings are children too. Use the rendered index,
             // including when the search has hidden the previous selection.
-            if reveal && target == Some(ix) {
-                scroll.scroll_to_item(rows.len());
+            if target == Some(ix) {
+                target_child = Some(rows.len());
+                if reveal {
+                    scroll.scroll_to_item(rows.len());
+                }
             }
             let is_chosen = self.chosen == Some(ix);
             let row_id = row_id(self.id.clone(), &model.id);
@@ -305,7 +309,7 @@ impl Menu {
                 .child(setting.label.clone());
             if !setting.switchable {
                 // Always on: the label and its levels share one row.
-                return v_flex().child(
+                return v_flex().flex_none().child(
                     h_flex()
                         .gap_2p5()
                         .h(px(32.))
@@ -318,6 +322,7 @@ impl Menu {
                 );
             }
             v_flex()
+                .flex_none()
                 .child(
                     h_flex()
                         .gap_2p5()
@@ -359,9 +364,51 @@ impl Menu {
         let note = lit_row.and_then(|ix| self.models.get(ix)?.note.clone());
         let hint = |keys: &'static str| Keystroke::parse(keys).ok().map(KeyHint::new);
 
+        // Reserve a full row before giving the settings their own scrollbar.
+        // At very small sizes even the fixed controls need to scroll together.
+        let available = (window.viewport_size().height - px(18.)).max(px(0.));
+        let header =
+            !self.columns.is_empty() || self.look.header.is_some() || context_heading.is_some();
+        let footer = footer_shows(&self.look, self.more.is_some());
+        let has_tagline = visible.iter().any(|&ix| self.models[ix].tagline.is_some());
+        let mut list_min = px(row_height(has_tagline) + 8.);
+        if header {
+            list_min += px(24.) + self.look.row_gap.unwrap_or_default();
+        }
+        let mut reserved = list_min;
+        if self.search.is_some() {
+            reserved += px(40.);
+        }
+        if self.more.is_some() {
+            reserved += px(41.);
+        }
+        if footer {
+            reserved += px(34.);
+        }
+        let settings_max = (available - reserved).max(px(41.));
+
+        let previous = scroll.bounds();
+        let measured = scroll.clone();
+        let view = cx.entity_id();
         v_flex()
-            // Leave room for the popover's window margins and border.
-            .max_h((window.viewport_size().height - px(18.)).max(px(0.)))
+            .on_children_prepainted(move |_, window, cx| {
+                // The list consumes scroll requests using the previous viewport.
+                // Retry once with its measured bounds on first layout or resize.
+                // Unchanged bounds leave wheel and pointer scrolling alone.
+                if let Some(index) = target_child
+                    && (measured.bounds().size != previous.size
+                        || (reveal && measured.bounds().origin != previous.origin))
+                {
+                    measured.scroll_to_item(index);
+                    window.defer(cx, move |_, cx| cx.notify(view));
+                }
+            })
+            .id(ElementId::NamedChild(
+                self.id.clone().into(),
+                "panel".into(),
+            ))
+            .max_h(available)
+            .overflow_y_scroll()
             .track_focus(&self.focus)
             .on_key_down(cx.listener({
                 let menu = self.clone();
@@ -381,51 +428,46 @@ impl Menu {
             }))
             .child(
                 v_flex()
-                    .min_h_0()
+                    .min_h(list_min)
                     .p_1()
                     .when_some(self.look.row_gap, |this, gap| this.gap(gap))
-                    .when(
-                        !self.columns.is_empty()
-                            || self.look.header.is_some()
-                            || context_heading.is_some(),
-                        |this| {
-                            this.child(
-                                h_flex()
-                                    .flex_none()
-                                    .h(px(24.))
-                                    .px_2()
-                                    // Small capitals over the list, as a
-                                    // table's headings.
-                                    .text_eyebrow()
-                                    .text_color(quiet)
-                                    .child(
-                                        div().flex_1().child(
-                                            self.look
-                                                .header
-                                                .as_deref()
-                                                .unwrap_or("Model")
-                                                .to_uppercase(),
-                                        ),
-                                    )
-                                    .children(self.columns.iter().map(|column| {
-                                        div()
-                                            .flex_none()
-                                            .w(px(COLUMN))
-                                            .truncate()
-                                            .text_center()
-                                            .child(column.to_uppercase())
-                                    }))
-                                    .children(context_heading.clone().map(|heading| {
-                                        div()
-                                            .flex_none()
-                                            .w(px(CONTEXT_COLUMN))
-                                            .truncate()
-                                            .text_right()
-                                            .child(heading.to_uppercase())
-                                    })),
-                            )
-                        },
-                    )
+                    .when(header, |this| {
+                        this.child(
+                            h_flex()
+                                .flex_none()
+                                .h(px(24.))
+                                .px_2()
+                                // Small capitals over the list, as a
+                                // table's headings.
+                                .text_eyebrow()
+                                .text_color(quiet)
+                                .child(
+                                    div().flex_1().child(
+                                        self.look
+                                            .header
+                                            .as_deref()
+                                            .unwrap_or("Model")
+                                            .to_uppercase(),
+                                    ),
+                                )
+                                .children(self.columns.iter().map(|column| {
+                                    div()
+                                        .flex_none()
+                                        .w(px(COLUMN))
+                                        .truncate()
+                                        .text_center()
+                                        .child(column.to_uppercase())
+                                }))
+                                .children(context_heading.clone().map(|heading| {
+                                    div()
+                                        .flex_none()
+                                        .w(px(CONTEXT_COLUMN))
+                                        .truncate()
+                                        .text_right()
+                                        .child(heading.to_uppercase())
+                                })),
+                        )
+                    })
                     .child(
                         v_flex()
                             .id(list_id(self.id.clone()))
@@ -443,6 +485,13 @@ impl Menu {
                 this.child(
                     v_flex()
                         .flex_none()
+                        .id(ElementId::NamedChild(
+                            self.id.clone().into(),
+                            "settings".into(),
+                        ))
+                        .test_support()
+                        .max_h(settings_max)
+                        .overflow_y_scroll()
                         .p_1()
                         .border_t_1()
                         .border_color(line)
@@ -500,7 +549,7 @@ impl Menu {
                     ),
                 )
             })
-            .when(footer_shows(&self.look, self.more.is_some()), |this| {
+            .when(footer, |this| {
                 this.child(
                     h_flex()
                         .flex_none()
