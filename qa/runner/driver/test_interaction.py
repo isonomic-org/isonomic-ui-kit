@@ -528,10 +528,13 @@ class KeyboardWalk(unittest.TestCase):
         for replay, verdict in (("Invoices: 10", "pass"), ("Invoices: 3", "warn")):
             with self.subTest(replay=replay):
                 original, fresh = Mock(), Mock()
-                original.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+                radio = {"role": "RadioButton", "label": "Last month", "focused": True,
+                         "aria": {"selected": False}}
+                original.tree.side_effect = [[radio], [dict(radio, aria={"selected": True})],
+                                             [{"frame": {"tab_stop_count": 2}}]]
                 reopen = Mock(return_value=fresh)
                 focused = Mock(side_effect=[
-                    {"role": "RadioButton", "label": "Last month"},
+                    radio,
                     {"role": "Button", "label": "Invoices: 3", "element_id": "row-0"},
                     {"role": "Button", "label": replay, "element_id": "row-0"},
                 ])
@@ -563,6 +566,21 @@ class KeyboardWalk(unittest.TestCase):
                     row, = I.keyboard(app, lambda _: target, 1, ["Period"])
                 self.assertEqual(row["status"], verdict)
 
+    def test_radio_requires_selection_even_when_pixels_change(self):
+        for pixels in (False, True):
+            for before, after, verdict in (
+                (False, True, "pass"), (True, True, "info"),
+                (True, False, "warn"), (False, False, "warn"), (True, None, "warn"),
+            ):
+                with self.subTest(pixels=pixels, before=before, after=after):
+                    target = {"role": "RadioButton", "label": "Period", "focused": True,
+                              "aria": {"selected": before}}
+                    app = Mock()
+                    app.tree.side_effect = [[target], [dict(target, aria={"selected": after})]]
+                    with patch.object(I, "screen_changed", return_value=pixels):
+                        row, = I.keyboard(app, lambda _: target, 1, ["Period"])
+                    self.assertEqual(row["status"], verdict)
+
     def test_selection_evidence_cannot_come_from_another_meter(self):
         target = {"role": "Button", "label": "Invoices", "element_id": "row-0", "key": "d",
                   "focused": True, "aria": {"selected": False}}
@@ -572,6 +590,7 @@ class KeyboardWalk(unittest.TestCase):
             ([target, dict(other, focused=False)], [changed, dict(other, focused=False)], "pass"),
             ([target], [dict(target, focused=False), other], "warn"),
             ([target], [changed, other], "warn"),
+            ([target], [dict(changed, key="o")], "warn"),
             ([target], [changed, dict(changed, key="o", focused=False)], "warn"),
             ([target, other], [changed], "warn"),
             ([target], [], "warn"),

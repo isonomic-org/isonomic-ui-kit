@@ -350,13 +350,22 @@ def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict
         what = "typing" if key == "type" else key
         status = "pass" if ok else "warn"
         note = "" if ok else f"{what} on {name!r} changes nothing on screen"
-        if not ok and selected is not None and app.alive():
+        radio = (f.get("role") or "").lower() in ("radiobutton", "radio button", "radio")
+        current = None
+        if (radio or not ok) and selected is not None and app.alive():
             current = focused_selection(app, f)
-            if current is not None and current != selected:
-                status, note = "pass", f"{what} changed selection from {selected} to {current}"
-            elif current is True and selected and f["role"].lower() in ("radiobutton", "radio button", "radio"):
+        if radio:
+            if selected is False and current is True:
+                status, note = "pass", f"{what} selected {name!r}"
+            elif selected is True and current is True:
                 status, note = "info", "already selected radio remains selected"
-        mutated = mutated or status == "pass"
+            elif selected is True and current is False:
+                status, note = "warn", f"{what} deselected {name!r}"
+            else:
+                status, note = "warn", f"{what} did not confirm selection of {name!r}"
+        elif current is not None and current != selected:
+            status, note = "pass", f"{what} changed selection from {selected} to {current}"
+        mutated = mutated or ok or (current is not None and current != selected)
         rows.append({"n": i + 1, "name": name, "role": f.get("role"), "key": what,
                      "status": status, "note": note})
         if key == "type":
