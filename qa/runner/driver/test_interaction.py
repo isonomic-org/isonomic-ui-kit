@@ -629,6 +629,74 @@ class Viewport(unittest.TestCase):
                 hover.paste("black", bounds)
                 self.assertEqual(I.action_rejection(app, part, 2, self.blank, hover), reason)
 
+    def test_only_reversible_four_sided_feedback_allows_press(self):
+        from PIL import ImageDraw
+        target = dict(self.target, id="export")
+        for offset in (0, 1):
+            box = (41 - offset, 483 - offset, 102 + offset, 510 + offset)
+            rest = self.blank.copy()
+            ImageDraw.Draw(rest).rounded_rectangle(box, radius=5, outline="#efefef")
+            rest.paste("black", (60, 494, 84, 500))
+            hover = rest.copy()
+            ImageDraw.Draw(hover).rounded_rectangle(box, radius=5, outline="#e5e5e5")
+            changed = hover.copy()
+            changed.putpixel((60, 494), (255, 255, 255))
+            for case, parked, repeated, nodes, hit in [
+                    ("stable", rest, hover, [target], target),
+                    ("persistent", hover, hover, [target], target),
+                    ("different", rest, changed, [target], target),
+                    ("missing", rest, None, [target], target),
+                    ("stale", rest, hover, [dict(target, x=42)], target),
+                    ("duplicate", rest, hover, [target, target], target),
+                    ("replacement", rest, hover, [dict(target, id="other")], target),
+                    ("overlay", rest, hover, [target], dict(target, name="Close"))]:
+                with self.subTest(offset=offset, case=case):
+                    app = Mock(scale=1)
+                    app.cursor_at.side_effect = ["arrow", "pointing_hand"]
+                    app.atspi.side_effect = [[target], [target], [target], nodes]
+                    app.hit_target.side_effect = [target, hit]
+                    app.grab.side_effect = [rest, hover, parked, repeated, self.blank, rest]
+                    with patch.object(I, "save_strip"):
+                        result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+                    if case == "stable":
+                        self.assertEqual(app.hit_target.call_args_list, [call(72, 497)] * 2)
+                        self.assertEqual(app.hover_at.call_args_list[:2], [call(956, 596), call(72, 497)])
+                        app.send.assert_any_call("down 72 497")
+                        self.assertEqual(result["checked_parts"], 1)
+                    else:
+                        app.send.assert_not_called()
+                        self.assertEqual(result["checked_parts"], 0)
+
+    def test_perimeter_rejects_clips_cursor_noise_and_surrounding_changes(self):
+        from PIL import ImageDraw
+        rest = self.blank.copy()
+        ImageDraw.Draw(rest).rectangle((40, 482, 103, 511), outline="gray")
+        rest.paste("black", (60, 494, 84, 500))
+        hover = rest.copy()
+        ImageDraw.Draw(hover).rectangle((40, 482, 103, 511), outline="black")
+        noise = rest.copy()
+        for point in ((40, 497), (103, 497), (72, 482), (72, 511)):
+            noise.putpixel(point, (0, 0, 0))
+        invalid = [rest, noise]
+        for box in ((40, 482, 41, 512), (103, 482, 104, 512),
+                    (40, 482, 104, 483), (40, 511, 104, 512)):
+            clipped = hover.copy()
+            clipped.paste(rest.crop(box), box)
+            invalid.append(clipped)
+        for point in ((36, 497), (51, 489)):
+            overlay = hover.copy()
+            overlay.putpixel(point, (0, 0, 0))
+            invalid.append(overlay)
+        for frame in invalid:
+            app = Mock(scale=1)
+            app.cursor_at.side_effect = ["arrow", "pointing_hand"]
+            app.atspi.return_value = [self.target]
+            app.hit_target.return_value = self.target
+            app.grab.side_effect = [rest, frame]
+            result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+            self.assertEqual(result["checked_parts"], 0)
+            app.send.assert_not_called()
+
     def test_window_clipping_is_reported_without_pressing(self):
         app = Mock(scale=1)
         app.atspi.return_value = [dict(self.target, y=590), dict(self.peer, x=-10),
