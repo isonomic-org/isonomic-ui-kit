@@ -393,6 +393,24 @@ class Judge(unittest.TestCase):
         p = node(role, "X")
         return {**p, "kind": I.kind_of(role), "disabled": disabled}
 
+    def test_press_feedback_counts_tint_changes_above_noise_and_area_cutoffs(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("image checks require Pillow")
+        hover = Image.new("RGB", (10, 10), (242, 251, 246))
+        for color, pixels, expected in [
+            ((242, 242, 242), 100, "pass"),
+            ((236, 245, 240), 100, "warn"),  # Six levels of noise in every channel.
+            ((242, 242, 242), 1, "warn"),    # Exactly one percent of the control.
+        ]:
+            with self.subTest(color=color, pixels=pixels):
+                press = hover.copy()
+                press.paste(color, (0, 0, 10, 10) if pixels == 100 else (0, 0, 1, 1))
+                verdict = I.judge_part(self.part("button"), "pointing_hand", "arrow",
+                                       0.2, 0.2, I.moved(hover, press))
+                self.assertEqual(verdict["pressed"][0], expected)
+
     def test_button_with_every_state(self):
         v = I.judge_part(self.part("push button"), "pointing_hand", "arrow", 0.2, 0.3, 0.1)
         self.assertEqual({k: s for k, (s, _) in v.items()}, {"cursor": "pass", "hover": "pass", "pressed": "pass"})
