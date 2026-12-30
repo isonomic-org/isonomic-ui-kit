@@ -83,6 +83,7 @@ impl VoiceCallMonitor {
             let mut items = Vec::new();
             for (i, (name, value)) in l.parts().into_iter().enumerate() {
                 let handle = self.part_focus[i].clone();
+                self.rendered_details.push(handle.clone());
                 let focused = handle.is_focused(window);
                 let entity = cx.entity().downgrade();
                 items.push(
@@ -270,6 +271,7 @@ impl VoiceCallMonitor {
                         .gap(px(6.))
                         .child(
                             Button::new(self.key("pause"))
+                                .track_focus(&self.pause_button)
                                 .small()
                                 .outline()
                                 .toggled(self.paused)

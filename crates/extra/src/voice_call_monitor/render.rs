@@ -29,8 +29,23 @@ impl Render for VoiceCallMonitor {
         let settings = self.settings.clone();
         let entity = cx.entity().downgrade();
         let words = self.render_words(still, cx);
+        // A tick may already have evicted a pause from history. Check ownership
+        // against the controls drawn last frame, then rebuild the list in place.
+        let focused_detail = window
+            .focused(cx)
+            .filter(|handle| self.rendered_details.contains(handle));
+        self.rendered_details.clear();
         let lanes = self.render_lanes(still, window, cx);
         let panel = self.render_panel(window, cx);
+        if let Some(handle) = focused_detail
+            && !self.rendered_details.contains(&handle)
+        {
+            if self.status == VoiceStatus::Ended {
+                self.focus.focus(window, cx);
+            } else {
+                self.pause_button.focus(window, cx);
+            }
+        }
         let foot = self.render_foot(cx);
         let measured = self.width.clone();
         let ruler_entity = entity.clone();
