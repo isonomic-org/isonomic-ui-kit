@@ -62,6 +62,52 @@ class Viewport(unittest.TestCase):
         from PIL import ImageDraw
         ImageDraw.Draw(self.before).rectangle((41, 345, 97, 372), outline="blue")
 
+    def walk_samples(self, samples, evidence="outline"):
+        import qa_driver as driver
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        app.atspi.return_value = [self.peer, self.target]
+        app.grab.return_value = self.blank
+        app.settle.return_value = True
+        with patch.object(driver, "focused", side_effect=samples), \
+                patch.object(driver, "focus_evidence", return_value=evidence):
+            return driver.keyboard_walk(app)
+
+    def test_reused_key_keeps_each_stop_and_reverse_sample(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        result = self.walk_samples([invite, export, invite, export, invite])
+        self.assertEqual(result["sequence"], ["invite", "export"] * 2)
+        self.assertEqual(result["reached"], ["invite", "export"])
+        self.assertEqual(result["reached_labels"], ["Invite", "Export"])
+        self.assertEqual(result["shift_tab_back"], "invite")
+        self.assertTrue(result["wraps"])
+        self.assertEqual(result["status"], "pass")
+
+    def test_reused_key_alone_cannot_prove_wrap_or_visible_focus(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        other = dict(invite, key=8)
+        result = self.walk_samples([invite, export, other, export, other])
+        self.assertFalse(result["wraps"])
+        self.assertEqual(result["no_visible_change"], ["invite"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_stationary_stop_still_reports_a_trap(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        result = self.walk_samples([invite] * 5, evidence="no change")
+        self.assertIn("Tab stops moving at invite", result["note"])
+        self.assertIn("Shift+Tab does not move focus back", result["note"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_incomplete_stop_cannot_borrow_a_known_identity(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        missing = {"key": 7, "label": "Export"}
+        result = self.walk_samples([invite, missing, invite, missing])
+        self.assertEqual(result["sequence"], ["invite", None] * 2)
+        self.assertEqual(result["reached_labels"], ["Invite"])
+        self.assertEqual(result["status"], "warn")
+
     def test_old_ring_disappearing_is_not_focus_on_export(self):
         import qa_driver as driver
         app = Mock()

@@ -767,6 +767,14 @@ def focus_identity(node):
     return tuple(node.get(k) for k in ("key", "element_id", "role", "label")) if node else None
 
 
+def focus_stop(node):
+    # Copies can share a local element ID, and a rebuilt tree can reuse a key.
+    # Labels can change while focus stays on the same control.
+    if not node or node.get("key") in (None, "") or not node.get("element_id"):
+        return None
+    return node["key"], node["element_id"]
+
+
 def focus_step(app, key):
     app.key(key, settle=False)
     return app.settle()
@@ -848,7 +856,7 @@ def keyboard_walk(app: App) -> dict:
     tree = app.tree()
     stops = (tree[0].get("frame", {}) if tree else {}).get("tab_stop_count", 0) or 0
     previous, below = None, []
-    seq, ring, names, labels = [], [], {}, {}
+    seq, ring, labels = [], [], {}
     sequence_labels, motion = [], []
     walk, revealed, reasons = [], {}, []
     problems = []
@@ -865,18 +873,17 @@ def keyboard_walk(app: App) -> dict:
             problems.append(f"Tab traversal did not settle at step {i + 1}")
         f = focused(app)
         cur = app.grab()
-        # Identify stops by their node key: two copies of a component reuse the same local element ids.
         walk.append(focus_identity(f))
-        seq.append(f["key"] if f else None)
+        stop = focus_stop(f)
+        seq.append(stop)
         sequence_labels.append((f.get("label") or "") if f else "")
-        if f:
-            names[f["key"]] = f["element_id"]
-            labels[f["key"]] = f.get("label") or ""
+        if stop:
+            labels.setdefault(stop, sequence_labels[-1])
         nodes = app.atspi()
         box = focus_box(nodes, f) if f else None
-        if box and cur is not None and box.get("y") is not None and box.get("h") is not None:
+        if stop and box and cur is not None and box.get("y") is not None and box.get("h") is not None:
             if box["y"] >= cur.height or box["y"] + box["h"] <= 0:
-                below.append(f["key"])
+                below.append(stop)
         # A scroll can replace blank pixels with the ordinary button. Only
         # compare a unique destination already at this position before Tab.
         prior = interaction.reacquire(prior_nodes, box) if box else None
@@ -907,7 +914,7 @@ def keyboard_walk(app: App) -> dict:
         if not reversed_ok:
             problems.append("Shift+Tab did not settle")
         f = focused(app)
-        back = f["key"] if reversed_ok and f else None
+        back = focus_stop(f) if reversed_ok else None
         # Only revisit a complete, unambiguous cycle with a known start.
         if (not problems and revealed and None not in seq and len(set(seq[:stops])) == stops
                 and walk[-2:] == walk[:2] and focus_identity(f) == walk[0]):
@@ -929,7 +936,7 @@ def keyboard_walk(app: App) -> dict:
     no_ring = list(dict.fromkeys(seq[i] for i in arrivals if not ring[i] and seq[i] not in shown))
     below = list(dict.fromkeys(below))
     wraps = len(seq) > 1 and seq[0] is not None and seq[0] in seq[1:]
-    nm = lambda k: names.get(k, k) if k else None
+    nm = lambda stop: stop[1] if stop else None
     res = {"tab_stops": stops, "sequence": [nm(k) for k in seq], "reached": [nm(k) for k in reached],
            "no_visible_change": [nm(k) for k in no_ring], "shift_tab_back": nm(back), "wraps": wraps}
     # One control can hold several Tab stops (the parts of a date, the cells of
