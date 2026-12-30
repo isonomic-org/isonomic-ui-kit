@@ -70,6 +70,22 @@ class Viewport(unittest.TestCase):
         self.assertEqual(result["no_visible_change"], ["Export"])
         self.assertEqual(result["status"], "warn")
 
+    def test_scroll_into_view_without_a_ring_warns(self):
+        import qa_driver as driver
+        app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        original = [self.peer, self.target]
+        shifted = [dict(n, y=n["y"] - 110) for n in original]
+        ordinary = self.blank.copy()
+        ordinary.paste("black", (41, 373, 103, 401))
+        app.atspi.side_effect = [original, original, shifted, original, shifted]
+        app.grab.side_effect = [self.blank, self.before, ordinary, self.before, ordinary]
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        with patch.object(driver, "focused", side_effect=[invite, export, invite, export, invite]):
+            result = driver.keyboard_walk(app)
+        self.assertIn("Export", result["no_visible_change"])
+        self.assertEqual(result["status"], "warn")
+
     def test_adjacent_ring_and_ambiguous_bounds(self):
         import qa_driver as driver
         peer = dict(self.peer, y=455)
@@ -94,6 +110,53 @@ class Viewport(unittest.TestCase):
         self.assertEqual(I.centre(found, 2), (36, 184))
         app.atspi.return_value = [fresh, fresh]
         self.assertIsNone(I.reveal(app, self.parts[1], self.parts, self.before, 2)[0])
+
+    def test_window_clipping_is_reported_without_pressing(self):
+        app = Mock(scale=1)
+        app.atspi.return_value = [dict(self.target, y=590), dict(self.peer, x=-10),
+                                  node("button", "Below", y=620)]
+        app.grab.return_value = self.blank
+        result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+        self.assertEqual({p["name"] for p in result["parts"] if p["unreachable"]}, {"Export", "Invite", "Below"})
+        self.assertEqual(result["checked_parts"], 0)
+        self.assertEqual(result["status"], "warn")
+        app.send.assert_not_called()
+
+    def test_clipped_edge_and_unrelated_footer_never_authorize_down(self):
+        rest = self.blank.copy()
+        rest.paste("black", (41, 483, 103, 486))
+        footer = self.blank.copy()
+        footer.paste("gray", (41, 483, 103, 511))
+        for hit, hovered in [(self.target, rest), (dict(self.target, name="Close"), footer), (None, footer)]:
+            with self.subTest(hit=hit):
+                app = Mock(scale=1)
+                app.hit_target.return_value = hit
+                app.atspi.return_value = [self.target]
+                app.grab.side_effect = [rest, hovered]
+                result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+                self.assertEqual(result["status"], "warn")
+                self.assertEqual(result["checked_parts"], 0)
+                app.send.assert_not_called()
+
+    def test_verified_center_allows_press_and_rejects_stale_or_duplicate_bounds(self):
+        app = Mock(scale=1)
+        app.hit_target.return_value = self.target
+        rest = self.blank.copy()
+        rest.paste("black", (41, 483, 103, 511))
+        for nodes in [[self.target], [self.target, self.target], [dict(self.target, y=400)]]:
+            with self.subTest(nodes=nodes):
+                app.reset_mock()
+                app.atspi.side_effect = [[self.target], nodes]
+                app.grab.side_effect = [rest, self.blank, self.blank, rest]
+                with patch.object(I, "save_strip"):
+                    result = I.run(lambda: app, None, {}, Path("."), 960, 600)
+                app.hit_target.assert_called_once_with(72, 497)
+                if nodes == [self.target]:
+                    app.send.assert_any_call("down 72 497")
+                    self.assertEqual(result["checked_parts"], 1)
+                else:
+                    app.send.assert_not_called()
+                    self.assertEqual(result["checked_parts"], 0)
 
     def test_unreachable_action_warns_without_pressing_blank_space(self):
         app = Mock(scale=1)

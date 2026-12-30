@@ -313,6 +313,21 @@ class App:
             time.sleep(0.05)
         return []
 
+    def hit_target(self, x, y):
+        """Hit-test logical input coordinates, returning device-pixel bounds."""
+        if not MAC:
+            x, y = round(x * self.scale), round(y * self.scale)
+        try:
+            result = subprocess.run([PY, "-I", str(HERE / "hit_target.py"), str(self.proc.pid), str(x), str(y)],
+                                    capture_output=True, text=True, timeout=5, check=True)
+            node = json.loads(result.stdout)
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+            return None
+        if MAC and node:
+            for key in ("x", "y", "w", "h"):
+                node[key] = round(node[key] * self.scale)
+        return node
+
     def atspi(self) -> list[dict]:
         """The tree as the platform's accessibility API reports it, with boxes."""
         args = ["tree", str(self.proc.pid)] if NATIVE else ["tree"]
@@ -694,6 +709,7 @@ def keyboard_walk(app: App) -> dict:
     seq, ring, names, labels = [], [], {}, {}
     sequence_labels = []
     prev = app.grab()
+    prior_nodes = app.atspi()
     for i in range(stops + 2):
         if i == 0:
             # Nothing has focus in a fresh window; start where an app's initial focus would.
@@ -709,11 +725,17 @@ def keyboard_walk(app: App) -> dict:
         if f:
             names[f["key"]] = f["element_id"]
             labels[f["key"]] = f.get("label") or ""
-        box = focus_box(app.atspi(), f) if f else None
+        nodes = app.atspi()
+        box = focus_box(nodes, f) if f else None
         if box and cur is not None and box.get("y") is not None and box.get("h") is not None:
             if box["y"] >= cur.height or box["y"] + box["h"] <= 0:
                 below.append(f["key"])
-        ring.append(focus_changed(prev, cur, box, previous))
+        # A scroll can replace blank pixels with the ordinary button. Only
+        # compare a unique destination already at this position before Tab.
+        prior = interaction.reacquire(prior_nodes, box) if box else None
+        aligned = interaction.same_bounds(prior, box)
+        ring.append(aligned and focus_changed(prev, cur, box, previous))
+        prior_nodes = nodes
         prev, previous = cur, box
     back = None
     if len(seq) >= 2 and seq[-1] is not None:
