@@ -576,6 +576,7 @@ impl RenderOnce for RecommendationCard {
             .when(open, |this| this.children(choices))
             .child(
                 h_flex()
+                    .flex_wrap()
                     .justify_between()
                     .gap_2()
                     .px_4()
