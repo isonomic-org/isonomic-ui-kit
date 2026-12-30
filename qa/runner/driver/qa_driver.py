@@ -729,7 +729,9 @@ def departing_ring(before, after, previous, guard, left, top):
             outer = (edge + step, pos) if vertical else (pos, edge + step)
             if not (0 <= outer[0] < before.width and 0 <= outer[1] < before.height):
                 continue
-            if new[px, py] != new[outer] or old[outer] != new[outer]:
+            # A resting shadow can shade adjacent pixels slightly. The outer
+            # sample must still be identical across frames.
+            if old[outer] != new[outer] or any(abs(u - v) > 2 for u, v in zip(new[px, py], new[outer])):
                 continue
             # At corners sample the control interior, clear of the perpendicular stroke.
             sample = min(max(pos, start), end - 1)
