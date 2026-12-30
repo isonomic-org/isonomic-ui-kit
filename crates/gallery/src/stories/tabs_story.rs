@@ -568,7 +568,11 @@ impl Render for TabsStory {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::TabsStory;
+    use isonomic_ui::{
+        Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, ParentElement as _, Render,
+        Styled as _, TestAppContext, Window, div, px,
+    };
 
     struct Panel(Entity<TabsStory>);
 
