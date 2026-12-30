@@ -62,12 +62,13 @@ class Viewport(unittest.TestCase):
         from PIL import ImageDraw
         ImageDraw.Draw(self.before).rectangle((41, 345, 97, 372), outline="blue")
 
-    def walk_samples(self, samples, evidence="outline", stops=2):
+    def walk_samples(self, samples, evidence="outline", stops=2, frames=None):
         import qa_driver as driver
         app = Mock()
         app.tree.return_value = [{"frame": {"tab_stop_count": stops}}]
         app.atspi.return_value = [self.peer, self.target]
         app.grab.return_value = self.blank
+        app.grab.side_effect = frames
         app.settle.return_value = True
         with patch.object(driver, "focused", side_effect=samples), \
                 patch.object(driver, "focus_evidence", return_value=evidence):
@@ -115,6 +116,20 @@ class Viewport(unittest.TestCase):
         self.assertEqual(result["shift_tab_back"], "export")
         self.assertIn("Shift+Tab does not move focus back", result["note"])
         self.assertEqual(result["status"], "warn")
+
+    def test_composite_reverse_requires_visible_movement(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        samples = [invite, invite, export, invite, invite, invite]
+        forward = [self.blank, self.blank, self.before, self.blank, self.blank, self.before]
+        for reverse, expected in ((self.blank, "pass"), (self.before, "warn")):
+            with self.subTest(expected=expected):
+                result = self.walk_samples(samples, stops=3, frames=forward + [reverse])
+                self.assertTrue(result["wraps"])
+                self.assertEqual(result["shift_tab_back"], "invite")
+                self.assertNotIn("Tab stops moving at", result["note"])
+                self.assertEqual(result["status"], expected)
+                self.assertEqual("Shift+Tab does not move focus back" in result["note"], expected == "warn")
 
     def test_single_stop_can_wrap_and_reverse_to_itself(self):
         invite = {"key": 7, "element_id": "invite", "label": "Invite"}

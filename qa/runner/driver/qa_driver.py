@@ -851,6 +851,12 @@ def check_revealed_focus(app, walk, candidates, ring, reasons):
             blur = away
 
 
+def focus_pixels_moved(before, after, box):
+    """Compare only the visible pixels of a stationary target."""
+    return (interaction.in_frame(before, box) and interaction.in_frame(after, box)
+            and interaction.screen_changed(interaction.crop(before, box, 1), interaction.crop(after, box, 1)))
+
+
 def keyboard_walk(app: App) -> dict:
     """C6: walk the story with Tab and Shift+Tab from a fresh start."""
     tree = app.tree()
@@ -904,17 +910,28 @@ def keyboard_walk(app: App) -> dict:
             revealed[i] = box, interaction.crop(cur, box, 1, 6), False
         # A composite can move between internal stops without a new outline.
         repeated = i and seq[i] and seq[i] == seq[i - 1]
-        motion.append(repeated and aligned and interaction.in_frame(prev, box) and interaction.in_frame(cur, box)
-                      and interaction.screen_changed(interaction.crop(prev, box, 1), interaction.crop(cur, box, 1)))
+        motion.append(repeated and aligned and focus_pixels_moved(prev, cur, box))
         prior_nodes = nodes
         prev, previous = cur, box
     back = None
+    reverse_motion = False
     if len(seq) >= 2 and seq[-1] is not None:
         reversed_ok = focus_step(app, "shift+Tab")
         if not reversed_ok:
             problems.append("Shift+Tab did not settle")
         f = focused(app)
         back = focus_stop(f) if reversed_ok else None
+        # A repeated composite needs its own evidence of reverse movement.
+        if stops > 1 and back == seq[-1] == seq[-2]:
+            reverse_frame = app.grab()
+            reverse_nodes = app.atspi()
+            reverse_box = focus_box(reverse_nodes, f)
+            reverse_motion = (
+                interaction.same_bounds(previous, reverse_box)
+                and interaction.same_bounds(previous, interaction.reacquire(prior_nodes, reverse_box))
+                and interaction.same_bounds(reverse_box, interaction.reacquire(reverse_nodes, reverse_box))
+                and focus_pixels_moved(prev, reverse_frame, reverse_box)
+            )
         # Only revisit a complete, unambiguous cycle with a known start.
         if (not problems and revealed and None not in seq and len(set(seq[:stops])) == stops
                 and walk[-2:] == walk[:2] and focus_identity(f) == walk[0]):
@@ -964,9 +981,7 @@ def keyboard_walk(app: App) -> dict:
         problems.append(f"{silent} Tab stop(s) are not in the accessibility tree")
     if no_ring:
         problems.append("no visible focus change on " + ", ".join(nm(k) for k in no_ring[:4]))
-    # A composite can advance internally without changing its reported identity.
-    changed_target = seq[-2] is not None and seq[-2] != seq[-1]
-    if stops > 1 and seq[-1] and back == seq[-1] and (stuck or changed_target):
+    if stops > 1 and seq[-1] and back == seq[-1] and (stuck or not reverse_motion):
         problems.append("Shift+Tab does not move focus back")
     res["focus_evidence"] = reasons
     res["below_window"] = [nm(k) for k in below]
