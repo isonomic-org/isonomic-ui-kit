@@ -13,6 +13,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::base::{PressableExt as _, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
@@ -28,7 +29,7 @@ use isonomic_ui::{
 };
 
 use super::{UsageHistory, UsageMetric, money_words, stack_days, step_day};
-use crate::common::{ease_out, over, panel, shell, shell_header};
+use crate::common::{KeyStopExt as _, ease_out, over, panel, shell, shell_header};
 
 type DayHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -364,7 +365,8 @@ impl RenderOnce for UsageSummary {
             .pt(px(56.))
             .pb_2()
             .gap(px(if dense { 3. } else { 8. }))
-            .tab_index(0)
+            .key_stop_inside(cx)
+            .test_support()
             .role(Role::Group)
             .aria_label(match active {
                 Some(ix) => describe(ix),
