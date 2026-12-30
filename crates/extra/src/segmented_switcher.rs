@@ -291,6 +291,9 @@ impl RenderOnce for SegmentedSwitcher {
         let pick = self.on_select.clone();
         let bar = TabBar::new(self.id.clone())
             .with_variant(look.variant())
+            // Let the tab bar's scroll viewport shrink below the labels' width.
+            .min_w_0()
+            .max_w_full()
             // Pills mark the chosen one with a gray fill, not a dark ring.
             .when(matches!(look, Look::Pills), |bar| bar.outline_filled())
             .activate_on_focus(true)
@@ -312,7 +315,8 @@ impl RenderOnce for SegmentedSwitcher {
                 "group".into(),
             ))
             .flex()
-            .when(!fill, |this| this.flex_none())
+            .min_w_0()
+            .max_w_full()
             .when(fill, |this| this.w_full())
             .role(Role::Group)
             .aria_label(self.label.clone())
@@ -344,6 +348,62 @@ impl RenderOnce for SegmentedSwitcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn pills_shrink_to_the_row_but_keep_their_natural_width(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{Context, Pixels, Render};
+        use std::cell::Cell;
+
+        struct Row {
+            width: Pixels,
+            measured: Rc<Cell<Pixels>>,
+        }
+
+        impl Render for Row {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let measured = self.measured.clone();
+                h_flex()
+                    .w(self.width)
+                    .on_children_prepainted(move |bounds, _, _| {
+                        measured.set(bounds[0].size.width);
+                    })
+                    .child(
+                        SegmentedSwitcher::new(
+                            "dashboard",
+                            vec![
+                                Segment::new("Overview"),
+                                Segment::new("Analytics"),
+                                Segment::new("Reports"),
+                                Segment::new("Notifications").count(3),
+                            ],
+                            1,
+                        )
+                        .pills(),
+                    )
+                    .child(div().w(px(40.)).flex_none())
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let measured = Rc::new(Cell::new(px(0.)));
+        let (row, cx) = cx.add_window_view(|_, _| Row {
+            width: px(960.),
+            measured: measured.clone(),
+        });
+        let mut measure = |width| {
+            measured.set(px(0.));
+            row.update(cx, |row, cx| {
+                row.width = px(width);
+                cx.notify();
+            });
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            measured.get()
+        };
+        let wide = measure(960.);
+        assert!(wide > px(200.) && wide < px(920.));
+        assert_eq!(measure(240.), px(200.));
+        assert_eq!(measure(960.), wide);
+    }
 
     #[test]
     fn counts_shorten_and_read_aloud() {

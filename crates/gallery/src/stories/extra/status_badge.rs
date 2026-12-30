@@ -8,7 +8,7 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window, div, px,
+    Styled as _, Window, div,
 };
 use isonomic_ui_extra::common::Tone;
 use isonomic_ui_extra::status_badge::StatusBadge;
@@ -123,8 +123,7 @@ impl Render for StatusBadgeStory {
                 4,
             ),
         ];
-        let card = v_flex()
-            .w(px(400.))
+        let card = super::story_card(400.)
             .rounded(theme.radius_lg)
             .border_1()
             .border_color(theme.border)
