@@ -175,3 +175,37 @@ fn labels_expose_their_text_to_assistive_technology(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[isonomic_ui::test]
+fn notification_alerts_name_their_text_and_keep_the_action_separate(cx: &mut TestAppContext) {
+    use isonomic_ui::Role;
+    use isonomic_ui_component::notification::Notification;
+
+    cx.update(isonomic_ui_component::init);
+    for (note, expected) in [
+        (
+            Notification::new().title("Network").message("Disconnected"),
+            Some("Network: Disconnected"),
+        ),
+        (Notification::new().message("Removed"), Some("Removed")),
+        (Notification::new().title("Saved"), Some("Saved")),
+        (
+            Notification::new()
+                .title(" ")
+                .content(|_, _, _| Label::new("Custom").into_any_element()),
+            None,
+        ),
+    ] {
+        let (handle, _) = common::open_window(cx, None, |_, cx| {
+            cx.new(|_| note.action(|_, _, _| Button::new("undo").label("Undo")))
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let alert = window.find("notification");
+            assert_eq!(alert.role(), Some(Role::Alert));
+            assert_eq!(alert.label(), expected);
+            assert_eq!(window.find("undo").label(), Some("Undo"));
+        })
+        .unwrap();
+    }
+}

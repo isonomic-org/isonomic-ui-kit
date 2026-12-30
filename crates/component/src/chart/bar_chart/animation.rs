@@ -275,8 +275,8 @@ where
 {
     type Element = AnyElement;
 
-    fn into_element(self) -> Self::Element {
-        let id = self.id.clone();
+    fn into_element(mut self) -> Self::Element {
+        let id = crate::chart::wrapper_id(&mut self.id);
         let label = self.accessibility_label.clone();
         let description = self.accessibility_description.clone();
         accessible_chart(self, id, label, description)
