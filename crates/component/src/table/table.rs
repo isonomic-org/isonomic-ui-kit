@@ -152,6 +152,89 @@ mod tests {
     }
 
     #[test]
+    fn header_columns_follow_spans_without_changing_element_indices() {
+        let mut row = TableRow::new();
+        let heads = [
+            TableHead::new().child("Invoice"),
+            TableHead::new().col_span(2).child("Status"),
+            TableHead::new().child("Amount"),
+            TableHead::new().child("Date"),
+        ];
+        let indices: Vec<_> = heads
+            .into_iter()
+            .enumerate()
+            .map(|(ix, head)| {
+                let head = row.position_child(head).with_ix(ix);
+                (head.ix, head.column_index())
+            })
+            .collect();
+        assert_eq!(indices, [(0, 1), (1, 2), (2, 4), (3, 5)]);
+    }
+
+    #[test]
+    fn body_columns_accumulate_spans_across_single_and_batch_children() {
+        let mut row = TableRow::new()
+            .child(TableCell::new().col_span(3))
+            .children([TableCell::new().col_span(0), TableCell::new().col_span(2)]);
+        let ix = row.children.len();
+        let amount = row.position_child(TableCell::new()).with_ix(ix);
+        assert_eq!((amount.ix, amount.column_index()), (3, 7));
+        let first = TableRow::new().position_child(TableCell::new());
+        assert_eq!(first.column_index(), 1);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn rendered_invoice_cells_expose_names_and_spanned_columns(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, Render, Role};
+        use isonomic_ui_base::test_support::find;
+
+        struct Invoices;
+
+        impl Render for Invoices {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                Table::new()
+                    .child(
+                        TableHeader::new().child(
+                            TableRow::new()
+                                .child(TableHead::new().child("Invoice"))
+                                .child(TableHead::new().col_span(2).child("Status"))
+                                .child(TableHead::new().child("Amount"))
+                                .child(TableHead::new().child("Date")),
+                        ),
+                    )
+                    .child(TableBody::new().child(TableRow::new().children([
+                        TableCell::new().child("INV001"),
+                        TableCell::new().col_span(2).child("Paid"),
+                        TableCell::new().child("$250.00"),
+                        TableCell::new().child("2024-01-15"),
+                    ])))
+            }
+        }
+
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Invoices);
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            for (ix, column, heading, value) in [
+                (1usize, 2, "Status", "Paid"),
+                (2, 4, "Amount", "$250.00"),
+                (3, 5, "Date", "2024-01-15"),
+            ] {
+                for (id, role, label) in [
+                    ("table-head", Role::ColumnHeader, heading),
+                    ("table-cell", Role::Cell, value),
+                ] {
+                    let node = find(window, &[], &(id, ix).into()).expect("rendered invoice cell");
+                    assert_eq!(node.role(), Some(role));
+                    assert_eq!(node.label(), Some(label));
+                    assert_eq!(node.column_index(), Some(column), "{label}");
+                }
+            }
+        });
+    }
+
+    #[test]
     fn stores_an_explicit_row_id() {
         assert_eq!(TableRow::new().id, None);
         assert_eq!(
@@ -380,6 +463,7 @@ pub struct TableRow {
     id: Option<ElementId>,
     ix: usize,
     style: StyleRefinement,
+    extra_columns: usize,
     hover_style: Option<Box<StyleRefinement>>,
     children: Vec<AnyChildElement>,
     size: Size,
@@ -391,6 +475,7 @@ impl TableRow {
             id: None,
             ix: 0,
             style: StyleRefinement::default(),
+            extra_columns: 0,
             hover_style: None,
             children: Vec::new(),
             size: Size::default(),
@@ -412,17 +497,35 @@ impl TableRow {
         self
     }
 
-    pub fn child(mut self, child: impl ChildElement + 'static) -> Self {
-        self.children.push(AnyChildElement::new(child));
-        self
+    // Capture the span before erasing the child type. The ordinal still
+    // identifies the element, even when a preceding cell spans more columns.
+    fn position_child<C: ChildElement + 'static>(&mut self, mut child: C) -> C {
+        let cell = &mut child as &mut dyn std::any::Any;
+        let span = if let Some(head) = cell.downcast_mut::<TableHead>() {
+            head.extra_columns = self.extra_columns;
+            head.col_span
+        } else if let Some(cell) = cell.downcast_mut::<TableCell>() {
+            cell.extra_columns = self.extra_columns;
+            cell.col_span
+        } else {
+            1
+        };
+        self.extra_columns = self.extra_columns.saturating_add(span - 1);
+        child
+    }
+
+    pub fn child(self, child: impl ChildElement + 'static) -> Self {
+        self.children(std::iter::once(child))
     }
 
     pub fn children<E: ChildElement + 'static>(
         mut self,
         children: impl IntoIterator<Item = E>,
     ) -> Self {
-        self.children
-            .extend(children.into_iter().map(AnyChildElement::new));
+        for child in children {
+            let child = self.position_child(child);
+            self.children.push(AnyChildElement::new(child));
+        }
         self
     }
 }
@@ -474,6 +577,7 @@ pub struct TableHead {
     children: Vec<AnyElement>,
     accessibility_label: Option<SharedString>,
     col_span: usize,
+    extra_columns: usize,
     align: TextAlign,
     size: Size,
 }
@@ -486,6 +590,7 @@ impl TableHead {
             children: Vec::new(),
             accessibility_label: None,
             col_span: 1,
+            extra_columns: 0,
             align: TextAlign::Left,
             size: Size::default(),
         }
@@ -495,6 +600,10 @@ impl TableHead {
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
+    }
+
+    fn column_index(&self) -> usize {
+        self.extra_columns.saturating_add(self.ix + 1)
     }
 
     /// Set the column span of this header cell.
@@ -546,7 +655,7 @@ impl RenderOnce for TableHead {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let paddings = self.size.table_cell_padding();
 
-        BaseTableHead::new(("table-head", self.ix), self.ix + 1)
+        BaseTableHead::new(("table-head", self.ix), self.column_index())
             .when_some(self.accessibility_label, |this, label| {
                 this.aria_label(label)
             })
@@ -578,6 +687,7 @@ pub struct TableCell {
     children: Vec<AnyElement>,
     accessibility_label: Option<SharedString>,
     col_span: usize,
+    extra_columns: usize,
     align: TextAlign,
     size: Size,
 }
@@ -590,6 +700,7 @@ impl TableCell {
             children: Vec::new(),
             accessibility_label: None,
             col_span: 1,
+            extra_columns: 0,
             align: TextAlign::Left,
             size: Size::default(),
         }
@@ -599,6 +710,10 @@ impl TableCell {
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
+    }
+
+    fn column_index(&self) -> usize {
+        self.extra_columns.saturating_add(self.ix + 1)
     }
 
     /// Set the column span of this cell.
@@ -650,7 +765,7 @@ impl RenderOnce for TableCell {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let paddings = self.size.table_cell_padding();
 
-        BaseTableCell::new(("table-cell", self.ix), self.ix + 1)
+        BaseTableCell::new(("table-cell", self.ix), self.column_index())
             .when_some(self.accessibility_label, |this, label| {
                 this.aria_label(label)
             })
