@@ -186,18 +186,37 @@ impl Story for AgentRouterStory {
     }
 }
 
+fn narrow_frame() -> isonomic_ui::Div {
+    div().w_full().max_w(px(360.))
+}
+
 impl Render for AgentRouterStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap(px(48.))
             .pb(px(160.))
             .child(div().max_w(px(880.)).child(self.wide.clone()))
-            .child(div().w(px(360.)).child(self.narrow.clone()))
+            .child(narrow_frame().child(self.narrow.clone()))
             .child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
                     .child(self.last.clone()),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn narrow_router_fills_available_space_up_to_360_pixels() {
+        let mut frame = narrow_frame();
+        assert_eq!(
+            frame.style().size.width,
+            Some(isonomic_ui::relative(1.).into())
+        );
+        assert_eq!(frame.style().max_size.width, Some(px(360.).into()));
     }
 }

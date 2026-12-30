@@ -930,6 +930,8 @@ impl Render for PlanEditor {
             .id("plan-editor")
             .key_context("PlanEditor")
             .track_focus(&self.focus)
+            .role(isonomic_ui::Role::Group)
+            .aria_label(format!("{}, {}", self.title, steps_words(total)))
             .on_key_down(cx.listener(Self::key_down))
             .w_full()
             .max_w(px(444.))
