@@ -144,6 +144,8 @@ def ensure_a11y():
 # ---------------------------------------------------------------- the app
 
 
+FINDINGS_STORY = "findings-feed"
+FINDINGS_SNAPSHOT = "ISONOMIC_UI_FINDINGS_SNAPSHOT"
 ROUTER_STORY = "agent-router"
 ROUTER_SNAPSHOT = "ISONOMIC_UI_ROUTER_SNAPSHOT"
 
@@ -151,7 +153,8 @@ ROUTER_SNAPSHOT = "ISONOMIC_UI_ROUTER_SNAPSHOT"
 class App:
     """One gallery process showing one story."""
 
-    def __init__(self, slug: str, theme: str, width: int, out: Path, *, interaction_sample: bool = False):
+    def __init__(self, slug: str, theme: str, width: int, out: Path, *,
+                 interaction_sample: bool = False, findings_sample: bool = False):
         self.slug, self.theme, self.width, self.out = slug, theme, width, out
         self.stderr_path = out / "gallery.log"
         self.err = open(self.stderr_path, "ab")
@@ -160,6 +163,10 @@ class App:
             env[ROUTER_SNAPSHOT] = "1"
         else:
             env.pop(ROUTER_SNAPSHOT, None)
+        if findings_sample and slug == FINDINGS_STORY:
+            env[FINDINGS_SNAPSHOT] = "1"
+        else:
+            env.pop(FINDINGS_SNAPSHOT, None)
         self.proc = subprocess.Popen([str(GALLERY), "--story", story_name(slug), "--theme", theme, "--width", str(width),
                                       "--height", str(HEIGHT)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                      stderr=self.err, env=env)
@@ -1440,6 +1447,79 @@ def theme_check(bands, themes, widths, lits):
             "literals": lits}
 
 
+def check_feed_state(tree, expected, message):
+    actual = [n["label"] for n in tree if interaction.same_role(n["role"], "button")]
+    if actual != expected:
+        raise ValueError(f"expected buttons {expected!r}, got {actual!r}")
+    statuses = [n["label"] for n in tree if interaction.same_role(n["role"], "status")]
+    if statuses != [message]:
+        raise ValueError(f"expected readout {message!r}, got {statuses!r}")
+
+
+def check_feed_focus(tree, target, ready, node):
+    owners = [n for n in tree if n["focused"]]
+    matches = [n for n in tree if n["label"] == target and interaction.same_role(n["role"], "button")]
+    if (not ready or not focus_stop(node) or len(matches) != 1 or owners != matches
+            or focus_identity(node) != focus_identity(matches[0])):
+        raise ValueError(f"expected unique focus on {target!r}, got {[n['label'] for n in owners]!r}")
+
+
+def probe_findings(app: App, steps: list[dict]):
+    """Exercise the fixed story separately from the live C6 and C12 walks."""
+    workers = [
+        "Controls, 7 of 20 done, 1 critical, 0 warnings",
+        "Duplicates, 5 of 16 done, 0 critical, 1 warnings",
+        "Dates, 3 of 12 done, 0 critical, 0 warnings",
+        "Rates, 4 of 10 done, 0 critical, 0 warnings",
+    ]
+    # Expected Tab order is newest first, independent of the fixture's insertion order.
+    findings = [
+        ("warning", "Same invoice paid twice", "Duplicates", "ap-2026-03.csv:88", "5s"),
+        ("critical", "Payment split to stay under a limit", "Controls", "ap-2026-03.csv:311", "8s"),
+        ("note", "Old rate used for one conversion", "Rates", "fx-rates.csv:3", "50s"),
+    ]
+    labels = [f"{level}: {title}, by {who} in {place}, {age}" for level, title, who, place, age in findings]
+    buttons = [worker + ". Show only theirs" for worker in workers] + labels
+    readout = "Nothing opened yet"
+
+    def activate(index, before, after, message):
+        target = before[index]
+        ready, node = interaction.walk_to_stop(app, focused, index)
+        check_feed_focus(app.tree(), target, ready, node)
+        app.key("Return")
+        check_feed_state(app.tree(), after, message)
+        steps.append({"n": len(steps) + 1, "check": "C4", "name": target, "pass": True, "note": message})
+
+    check_feed_state(app.tree(), buttons, readout)
+    for i, worker in enumerate(workers):
+        filtered = buttons[:len(workers)] + ["Show all findings"]
+        filtered[i] = worker + ", showing only theirs"
+        filtered.extend(label for label, row in zip(labels, findings) if row[2] == worker.split(",")[0])
+        activate(i, buttons, filtered, readout)
+        activate(len(workers), filtered, buttons, readout)
+    for i, row in enumerate(findings, len(workers)):
+        title = row[1]
+        activate(i, buttons, buttons, f"Opened: {title}")
+
+
+def check_findings(out: Path, result: dict):
+    steps = result["steps"]
+    sample = None
+    try:
+        sample = App(FINDINGS_STORY, "light", 960, out, findings_sample=True)
+        if not sample.wid:
+            raise RuntimeError("no sample window appeared")
+        probe_findings(sample, steps)
+        result["checks"]["C4"] = {"status": "pass", "note": "4 worker filters and 3 distinct findings verified"}
+    except Exception as err:
+        note = f"Findings sample step {len(steps) + 1}: {err}"
+        steps.append({"n": len(steps) + 1, "check": "C4", "name": "Findings sample", "pass": False, "note": note})
+        result["checks"]["C4"] = {"status": "fail", "note": note}
+    finally:
+        if sample is not None:
+            sample.close()
+
+
 def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
     out = out_root / slug
     if out.exists() and only_step is None:
@@ -1521,6 +1601,8 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
         result["checks"]["C12"] = {"status": "fail", "note": f"driver error: {type(err).__name__}: {err} "
                                    f"({Path(where.filename).name}:{where.lineno})",
                                    "traceback": traceback.format_exc()}
+    if slug == FINDINGS_STORY:
+        check_findings(out, result)
     app = App(slug, "light", 960, out)
 
     # Script steps (C4 and on)

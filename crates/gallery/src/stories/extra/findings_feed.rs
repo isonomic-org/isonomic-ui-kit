@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 use crate::Story;
 use isonomic_ui::component::{ActiveTheme as _, IconName, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Task, Window, div,
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Task, Window, div,
 };
 use isonomic_ui_extra::findings_feed::{Finding, FindingWorker, FindingsFeed, Severity};
 
@@ -62,6 +63,7 @@ pub struct FindingsFeedStory {
         Vec<SharedString>,
     )>,
     findings: Vec<Finding>,
+    snapshot: bool,
     beat: usize,
     last: SharedString,
     _beat: Task<()>,
@@ -71,8 +73,7 @@ impl FindingsFeedStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
-            let now = Instant::now();
-            let ago = |secs| now.checked_sub(Duration::from_secs(secs)).unwrap_or(now);
+            let snapshot = std::env::var("ISONOMIC_UI_FINDINGS_SNAPSHOT").as_deref() == Ok("1");
             let steps = |steps: &[&str]| {
                 steps
                     .iter()
@@ -80,6 +81,9 @@ impl FindingsFeedStory {
                     .collect()
             };
             let beat = cx.spawn(async move |this, cx| {
+                if snapshot {
+                    return;
+                }
                 loop {
                     cx.background_executor().timer(BEAT).await;
                     if this
@@ -136,37 +140,44 @@ impl FindingsFeedStory {
                         steps(&["Recomputing currency conversions", "Checking rounding"]),
                     ),
                 ],
-                findings: vec![
-                    Finding::new(
-                        "f1",
-                        "Payment split to stay under a limit",
-                        Severity::Critical,
-                        "controls",
-                        ago(8),
-                    )
-                    .location("ap-2026-03.csv:311"),
-                    Finding::new(
-                        "f2",
-                        "Same invoice paid twice",
-                        Severity::Warning,
-                        "duplicates",
-                        ago(5),
-                    )
-                    .location("ap-2026-03.csv:88"),
-                    Finding::new(
-                        "f3",
-                        "Old rate used for one conversion",
-                        Severity::Note,
-                        "rates",
-                        ago(50),
-                    )
-                    .location("fx-rates.csv:3"),
-                ],
+                snapshot,
+                findings: Self::initial_findings(),
                 beat: 0,
                 last: "Nothing opened yet".into(),
                 _beat: beat,
             }
         })
+    }
+
+    fn initial_findings() -> Vec<Finding> {
+        let now = Instant::now();
+        let ago = |secs| now.checked_sub(Duration::from_secs(secs)).unwrap_or(now);
+        vec![
+            Finding::new(
+                "f1",
+                "Payment split to stay under a limit",
+                Severity::Critical,
+                "controls",
+                ago(8),
+            )
+            .location("ap-2026-03.csv:311"),
+            Finding::new(
+                "f2",
+                "Same invoice paid twice",
+                Severity::Warning,
+                "duplicates",
+                ago(5),
+            )
+            .location("ap-2026-03.csv:88"),
+            Finding::new(
+                "f3",
+                "Old rate used for one conversion",
+                Severity::Note,
+                "rates",
+                ago(50),
+            )
+            .location("fx-rates.csv:3"),
+        ]
     }
 
     fn step(&mut self, cx: &mut Context<Self>) {
@@ -221,6 +232,10 @@ impl Render for FindingsFeedStory {
                     .step(step),
             );
         }
+        // Rebase the sample ages on each render, including the feed's own clock ticks.
+        if self.snapshot {
+            self.findings = Self::initial_findings();
+        }
         for finding in &self.findings {
             feed = feed.finding(finding.clone());
         }
@@ -231,11 +246,20 @@ impl Render for FindingsFeedStory {
             })
         });
 
-        v_flex().gap_3().child(feed).child(
-            div()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(self.last.clone()),
-        )
+        let readout = div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(self.last.clone());
+        let story = v_flex().gap_3().child(feed);
+        if self.snapshot {
+            story.child(
+                readout
+                    .id("finding-readout")
+                    .role(Role::Status)
+                    .aria_label(self.last.clone()),
+            )
+        } else {
+            story.child(readout)
+        }
     }
 }

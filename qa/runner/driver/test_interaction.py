@@ -38,6 +38,50 @@ class GallerySampling(unittest.TestCase):
                     self.assertEqual(launch.call_args.kwargs["env"].get(key), expected)
                     self.assertEqual(driver.os.environ[key], "inherited")
 
+    def test_findings_sample_is_separate_from_live_walks(self):
+        import qa_driver as driver
+
+        key = "ISONOMIC_UI_FINDINGS_SNAPSHOT"
+        with TemporaryDirectory() as out, patch.dict(driver.os.environ, {key: "1"}), \
+                patch.object(driver, "story_name", side_effect=lambda slug: slug), \
+                patch.object(driver.subprocess, "Popen") as launch:
+            launch.return_value.poll.return_value = 0
+            for slug, options, expected in [
+                ("findings-feed", {}, None),
+                ("findings-feed", {"interaction_sample": True}, None),
+                ("findings-feed", {"findings_sample": True}, "1"),
+                ("button", {"findings_sample": True}, None),
+            ]:
+                with self.subTest(slug=slug, options=options):
+                    app = driver.App(slug, "light", 960, Path(out), **options)
+                    app.close()
+                    self.assertEqual(launch.call_args.kwargs["env"].get(key), expected)
+                    self.assertEqual(driver.os.environ[key], "1")
+
+
+class FindingsProbe(unittest.TestCase):
+    def test_focus_must_be_unique_and_still_on_the_same_finding(self):
+        import qa_driver as driver
+
+        target = {"key": "a", "element_id": "row", "role": "Button", "label": "first", "focused": True}
+        other = dict(target, key="b", label="second")
+        driver.check_feed_focus([target], "first", True, target)
+        for tree in [[target, other], [other], [dict(target, key="c")],
+                     [target, dict(target, key="b", focused=False)]]:
+            with self.subTest(tree=tree), self.assertRaises(ValueError):
+                driver.check_feed_focus(tree, "first", True, target)
+
+    def test_filter_and_readout_must_match_exactly(self):
+        import qa_driver as driver
+
+        row = {"role": "Button", "label": "first"}
+        status = {"role": "Status", "label": "Opened: first"}
+        driver.check_feed_state([row, status], ["first"], "Opened: first")
+        for tree in [[row, row, status], [row, dict(row, label="second"), status],
+                     [row, dict(status, label="Opened: second")], [row, status, status]]:
+            with self.subTest(tree=tree), self.assertRaises(ValueError):
+                driver.check_feed_state(tree, ["first"], "Opened: first")
+
 
 class PickParts(unittest.TestCase):
     def test_null_nodes_and_null_coordinates_are_skipped(self):
