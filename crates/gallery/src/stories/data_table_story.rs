@@ -1455,6 +1455,9 @@ impl Render for DataTableStory {
             .gap_4()
             .child(
                 story_toolbar_group()
+                    .flex_wrap()
+                    .gap_y_1()
+                    .flex_shrink_0()
                     .dropdown_child(
                         Button::new("size").label(format!("Size: {:?}", self.size)),
                         move |menu, _, _| {
@@ -1675,6 +1678,8 @@ impl Render for DataTableStory {
                         h_flex()
                             .w_full()
                             .min_h_9()
+                            .flex_wrap()
+                            .flex_shrink_0()
                             .items_center()
                             .justify_between()
                             .gap_3()
@@ -1688,6 +1693,7 @@ impl Render for DataTableStory {
                             ))
                             .child(
                                 h_flex()
+                                    .flex_wrap()
                                     .items_center()
                                     .justify_end()
                                     .gap_2()
