@@ -1,5 +1,13 @@
 use super::*;
 
+#[test]
+fn narrow_bar_reserves_space_for_the_star() {
+    let path = ["Harbor".into(), "Checkout".into(), "Sprint".into()];
+    assert_eq!(visible_path(&path, 328.), &path[2..]);
+    assert_eq!(visible_path(&path, 840.), &path);
+    assert!(visible_path(&[], 328.).is_empty());
+}
+
 fn tasks() -> Vec<BoardTask> {
     vec![
         BoardTask::new("a", "NW-7", "Fix the banner", "todo")

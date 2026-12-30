@@ -76,7 +76,8 @@ impl TaskBoard {
 
     pub(super) fn render_bar(&self, shown: usize, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let last = self.path.len().saturating_sub(1);
+        let path = visible_path(&self.path, self.width.get());
+        let last = path.len().saturating_sub(1);
         let entity = cx.entity().downgrade();
         let labels = self.labels.clone();
         let people = self.people.clone();
@@ -89,7 +90,7 @@ impl TaskBoard {
             .gap(px(6.))
             .text_size(px(10.5))
             .line_height(px(16.));
-        for (ix, part) in self.path.iter().enumerate() {
+        for (ix, part) in path.iter().enumerate() {
             if ix > 0 {
                 crumbs = crumbs.child(
                     div()

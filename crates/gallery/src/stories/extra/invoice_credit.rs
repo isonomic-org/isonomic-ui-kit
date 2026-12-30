@@ -111,7 +111,7 @@ impl Render for InvoiceCreditStory {
             .gap(px(48.))
             .pb(px(160.))
             .child(div().max_w(px(720.)).child(self.wide.clone()))
-            .child(div().w(px(360.)).child(self.narrow.clone()))
+            .child(div().w(px(360.)).max_w_full().child(self.narrow.clone()))
             .child(
                 div()
                     .text_xs()

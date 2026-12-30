@@ -46,6 +46,16 @@ const PANEL_W: f32 = 360.;
 /// Below this width the bar folds its tools to icons.
 const NARROW: f32 = 600.;
 
+/// Keep the board name and star reachable when the search and tools leave
+/// too little room for the parent breadcrumbs.
+fn visible_path(path: &[SharedString], width: f32) -> &[SharedString] {
+    if width > 0. && width < 420. {
+        &path[path.len().saturating_sub(1)..]
+    } else {
+        path
+    }
+}
+
 /// A column of the board.
 #[derive(Debug, Clone)]
 pub struct BoardStatus {

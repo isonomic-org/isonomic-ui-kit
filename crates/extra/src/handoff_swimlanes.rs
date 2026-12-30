@@ -294,6 +294,16 @@ pub fn fitted_columns(narrow: &[bool], room: f32) -> (Vec<f32>, f32) {
     (lefts, w)
 }
 
+/// Scroll the diagram once fitting it would squeeze task labels below
+/// their two-line minimum. Marker columns only need room for the symbol.
+fn diagram_room(markers: &[bool], available: f32) -> f32 {
+    let columns: f32 = markers
+        .iter()
+        .map(|&marker| if marker { MARK_COL } else { BOX_MIN })
+        .sum();
+    available.max(columns + markers.len().saturating_sub(1) as f32 * GAP_MIN)
+}
+
 /// One run as swimlanes.
 #[derive(IntoElement)]
 pub struct HandoffSwimlanes {
@@ -318,6 +328,8 @@ enum Target {
 struct Ui {
     open: Option<Target>,
     hovered: Option<usize>,
+    scroll: isonomic_ui::ScrollHandle,
+    revealed: Cell<Option<(Target, f32, f32, f32)>>,
 }
 
 trait LineThrough {

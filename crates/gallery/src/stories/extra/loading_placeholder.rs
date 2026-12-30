@@ -86,6 +86,7 @@ impl Render for LoadingPlaceholderStory {
         });
         let card = v_flex()
             .w(px(424.))
+            .max_w_full()
             .rounded(px(12.))
             .bg(ground)
             .shadow(shadow)
@@ -210,6 +211,7 @@ impl Render for LoadingPlaceholderStory {
             .child(
                 v_flex()
                     .w(px(560.))
+                    .max_w_full()
                     .gap_2()
                     .child(caption("Monthly summaries"))
                     .child(

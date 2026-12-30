@@ -1,5 +1,16 @@
 use super::*;
 
+#[test]
+fn diagram_scrolls_before_task_labels_collapse() {
+    let markers = [true, false, false, false, false, false, true, false, true];
+    let room = diagram_room(&markers, 296. - MARKS_W - 2. * PAD);
+    let (lefts, w) = fitted_columns(&markers, room);
+    assert_eq!(w, BOX_MIN);
+    assert_eq!(lefts[8] + MARK_COL, room);
+    assert_eq!(diagram_room(&markers, 1200.), 1200.);
+    assert_eq!(diagram_room(&[], 0.), 0.);
+}
+
 fn run() -> (Vec<SwimLane>, Vec<SwimTask>) {
     (
         vec![
@@ -71,4 +82,118 @@ fn marker_columns_stay_narrow_and_boxes_get_the_room() {
     assert!(w > even, "boxes are wider than with even columns");
     assert!(lefts[5] + MARK_COL <= 700.5, "the last marker fits");
     assert_eq!(fitted_columns(&[false, false], 400.), columns(2, 400.));
+}
+
+#[cfg(debug_assertions)]
+mod viewport {
+    use super::*;
+    use isonomic_ui::{Context, Render, TestAppContext};
+
+    struct Page(f32);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(self.0)).child(HandoffSwimlanes::new(
+                "run",
+                [SwimLane::new("lane", "Release")],
+                [
+                    SwimTask::new("build", "lane", "Build"),
+                    SwimTask::new("check", "lane", "Check"),
+                    SwimTask::new("test", "lane", "Test"),
+                    SwimTask::new("gate", "lane", "Sign off build").kind(TaskKind::Gate),
+                    SwimTask::new("deploy", "lane", "Deploy"),
+                    SwimTask::new("verify", "lane", "Verify"),
+                    SwimTask::new("publish", "lane", "Publish"),
+                    SwimTask::new("end", "lane", "End").kind(TaskKind::End),
+                ],
+            ))
+        }
+    }
+
+    fn exercise(cx: &mut TestAppContext, reduced: bool) {
+        cx.update(isonomic_ui::init);
+        cx.update(|cx| cx.set_reduce_motion(reduced));
+        let (page, cx) = cx.add_window_view(|_, _| Page(720.));
+        let resize = |cx: &mut isonomic_ui::VisualTestContext, width| {
+            cx.update(|window, cx| {
+                window.simulate_next_frame(cx);
+                page.update(cx, |page, _| page.0 = width);
+                window.refresh();
+                window.draw(cx).clear(cx);
+                assert!(
+                    window.simulate_next_frame(cx) > 0,
+                    "missing measurement frame"
+                );
+            });
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        };
+        let visible = |cx: &mut isonomic_ui::VisualTestContext, selector: &'static str| {
+            let clip = cx.debug_bounds("swim-scroll").unwrap();
+            let task = cx.debug_bounds(selector).unwrap();
+            assert!(task.left() >= clip.left() + px(2.), "{selector} left ring");
+            assert!(
+                task.right() <= clip.right() - px(2.),
+                "{selector} right ring"
+            );
+        };
+        resize(cx, 360.);
+        assert_eq!(
+            cx.debug_bounds("swim-lane-0").unwrap().size.width,
+            px(MARKS_W)
+        );
+        let tasks = [
+            "swim-task-0",
+            "swim-task-1",
+            "swim-task-2",
+            "swim-task-3",
+            "swim-task-4",
+            "swim-task-5",
+            "swim-task-6",
+            "swim-task-7",
+        ];
+        cx.update(|window, cx| window.focus_next(cx)); // Lane
+        for task in tasks {
+            cx.update(|window, cx| {
+                window.focus_next(cx);
+                window.draw(cx).clear(cx);
+            });
+            visible(cx, task);
+            if task == tasks[3] {
+                visible(cx, "swim-caption-3");
+                resize(cx, 960.);
+                resize(cx, 360.);
+                visible(cx, task);
+                visible(cx, "swim-caption-3");
+            }
+        }
+        resize(cx, 960.);
+        assert_eq!(
+            cx.debug_bounds("swim-lane-0").unwrap().size.width,
+            px(NAMES_W - 28.)
+        );
+        visible(cx, tasks[0]);
+        visible(cx, tasks[7]);
+        resize(cx, 360.);
+        visible(cx, tasks[7]);
+        for task in tasks[..7].iter().rev() {
+            cx.update(|window, cx| {
+                window.focus_prev(cx);
+                window.draw(cx).clear(cx);
+            });
+            visible(cx, task);
+            if *task == tasks[3] {
+                visible(cx, "swim-caption-3");
+            }
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn static_diagram_reveals_tab_stops_after_resize(cx: &mut TestAppContext) {
+        exercise(cx, false);
+    }
+
+    #[isonomic_ui::test]
+    fn reduced_motion_reveals_tab_stops_after_resize(cx: &mut TestAppContext) {
+        exercise(cx, true);
+    }
 }
