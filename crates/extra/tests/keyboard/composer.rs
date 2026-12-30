@@ -44,7 +44,7 @@ fn paste_shortcut_routes_attachments_and_inserts_plain_text(cx: &mut TestAppCont
     cx.update_window(window.into(), |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
-        composer.read(cx).focus(window, cx);
+        composer.update(cx, |this, cx| this.focus(window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -113,7 +113,7 @@ fn paste_shortcut_routes_attachments_and_inserts_plain_text(cx: &mut TestAppCont
         events.borrow_mut().clear();
         // Rejected paths must never become literal input, even with both kinds off.
         cx.update_window(window.into(), |_, window, cx| {
-            composer.read(cx).focus(window, cx);
+            composer.update(cx, |this, cx| this.focus(window, cx));
             window.render_frame(cx);
             cx.write_to_clipboard(ClipboardItem {
                 entries: vec![ClipboardEntry::ExternalPaths(ExternalPaths(
@@ -128,7 +128,7 @@ fn paste_shortcut_routes_attachments_and_inserts_plain_text(cx: &mut TestAppCont
         assert_eq!(*events.borrow(), expected);
         events.borrow_mut().clear();
         cx.update_window(window.into(), |_, window, cx| {
-            composer.read(cx).focus(window, cx);
+            composer.update(cx, |this, cx| this.focus(window, cx));
             window.render_frame(cx);
             cx.write_to_clipboard(ClipboardItem {
                 entries: vec![
