@@ -365,6 +365,67 @@ class Viewport(unittest.TestCase):
         self.assertTrue(driver.focus_changed(before, after, self.target, peer))
         self.assertIsNone(driver.focus_box([self.target, self.target], {"label": "Export"}))
 
+    def test_departing_ring_at_guard_requires_stable_unique_neighbors(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        # Eight pixels between controls puts the third stroke pixel in the guard.
+        for peer in (dict(self.peer, y=447), dict(self.peer, x=111, y=483)):
+            nodes = [peer, self.target]
+            x, y = peer["x"], peer["y"]
+            before = self.blank.copy()
+            ImageDraw.Draw(before).rectangle((x - 3, y - 3, x + 59, y + 30), outline="blue", width=3)
+            for case in ("ring", "moved", "missing", "duplicate", "guard", "scroll", "outgoing only",
+                         "isolated pixel"):
+                with self.subTest(case=case, x=x):
+                    app = Mock()
+                    app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+                    current = nodes
+                    if case == "moved":
+                        current = [dict(peer, y=y + 1), self.target]
+                    elif case == "missing":
+                        current = [self.target]
+                    elif case == "duplicate":
+                        current = nodes + [dict(peer, x=x + 100)]
+                    old = before
+                    after = self.blank.copy()
+                    if case != "outgoing only":
+                        ImageDraw.Draw(after).rectangle((38, 480, 105, 513), outline="blue", width=3)
+                    if case == "guard":
+                        after.putpixel((60, 478), (0, 0, 0))
+                    elif case == "scroll":
+                        after.paste("black", (20, 477, 130, 479))
+                    elif case == "isolated pixel":
+                        old = self.blank.copy()
+                        old.putpixel((60, 477) if x == 41 else (108, 495), (0, 0, 255))
+                    app.atspi.side_effect = [nodes, nodes, current, nodes, current]
+                    app.grab.side_effect = [self.blank, old, after, old, after]
+                    with patch.object(driver, "focused", side_effect=[invite, export, invite, export, invite]):
+                        result = driver.keyboard_walk(app)
+                    self.assertEqual(result["focus_evidence"][1] == "outline", case == "ring")
+                    self.assertEqual("Export" in result["no_visible_change"], case != "ring")
+
+    def test_departing_ring_is_reacquired_on_replay(self):
+        import qa_driver as driver
+        from PIL import ImageDraw
+        peer = dict(self.peer, y=447)
+        nodes = [peer, self.target]
+        away, back = self.blank.copy(), self.blank.copy()
+        ImageDraw.Draw(away).rectangle((38, 444, 100, 477), outline="blue", width=3)
+        ImageDraw.Draw(back).rectangle((38, 480, 105, 513), outline="blue", width=3, fill="lightgray")
+        invite, export = [{"key": name, "label": name, "element_id": name} for name in ("Invite", "Export")]
+        for returned in (nodes, [self.target], [dict(peer, y=446), self.target], nodes + [peer]):
+            with self.subTest(returned=returned):
+                app = Mock()
+                app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+                app.atspi.side_effect = [nodes] * 9 + [returned]
+                app.grab.side_effect = [self.blank, away, back, away, back, back, away, back, away, back]
+                walk = [invite, export, invite, export, invite]
+                replay = [invite, export, invite, export, invite, export]
+                with patch.object(driver, "focused", side_effect=walk + replay):
+                    result = driver.keyboard_walk(app)
+                self.assertEqual(result["focus_evidence"][1] == "verified filled outline", returned is nodes)
+
     def test_scroll_beneath_stationary_action_is_not_a_focus_ring(self):
         import qa_driver as driver
         from PIL import ImageDraw

@@ -692,7 +692,51 @@ def focus_changed(before, after, box, previous=None):
     return focus_evidence(before, after, box, previous) == "outline"
 
 
-def focus_evidence(before, after, box, previous=None):
+def stationary_control(box, old_nodes, new_nodes):
+    return bool(box and all(interaction.same_bounds(box, interaction.reacquire(nodes, box))
+                            for nodes in (old_nodes, new_nodes)))
+
+
+def departing_ring(before, after, previous, guard, left, top):
+    """Account for guard changes only where a third stroke pixel returns to its backdrop."""
+    x, y = previous["x"], previous["y"]
+    r, b = x + previous["w"], y + previous["h"]
+    if min(previous["w"], previous["h"]) < 8:
+        return False
+    old, new = before.load(), after.load()
+
+    def distinct(a, b):
+        return max(abs(u - v) for u, v in zip(a, b)) > interaction.NOTICEABLE
+
+    sides = 0
+    # Include the corners in the mask, but count only the straight spans
+    # toward the same half-side coverage required for an incoming outline.
+    for start, end, edge, step, vertical in (
+            (x, r, y - 3, -1, False), (x, r, b + 2, 1, False),
+            (y, b, x - 3, -1, True), (y, b, r + 2, 1, True)):
+        covered = 0
+        overlap = []
+        for pos in range(start - 3, end + 3):
+            px, py = (edge, pos) if vertical else (pos, edge)
+            outer = (edge + step, pos) if vertical else (pos, edge + step)
+            if not (0 <= outer[0] < before.width and 0 <= outer[1] < before.height):
+                continue
+            if new[px, py] != new[outer] or old[outer] != new[outer]:
+                continue
+            inside = (edge - 6 * step, pos) if vertical else (pos, edge - 6 * step)
+            if not distinct(old[px, py], new[px, py]):
+                continue
+            covered += start <= pos < end and distinct(old[px, py], old[inside])
+            if 0 <= px - left < guard.width and 0 <= py - top < guard.height:
+                overlap.append((px - left, py - top))
+        if covered >= (end - start) * 0.5:
+            sides += 1
+            for point in overlap:
+                guard.putpixel(point, 0)
+    return sides >= 3 and not guard.getbbox()
+
+
+def focus_evidence(before, after, box, previous=None, *, stationary=False):
     """A filled outline is only a candidate until focus and blur repeat."""
     if not interaction.in_frame(before, box) or not interaction.in_frame(after, box):
         return "outside frame"
@@ -713,7 +757,13 @@ def focus_evidence(before, after, box, previous=None):
     if not bounds:
         return "no change"
     if bounds[0] < x - 4 or bounds[1] < y - 4 or bounds[2] > r + 4 or bounds[3] > btm + 4:
-        return "surroundings changed"
+        if not stationary or not interaction.in_frame(before, previous) or interaction.same_bounds(previous, box):
+            return "surroundings changed"
+        # Leave the target and its contrast samples untouched.
+        guard = diff.copy()
+        guard.paste(0, (x - 4, y - 4, r + 4, btm + 4))
+        if not departing_ring(before, after, previous, guard, left, top):
+            return "surroundings changed"
     interior = (x + 3, y + 3, r - 3, btm - 3)
     inside = diff.crop(interior)
     filled = bool(inside.getbbox())
@@ -810,7 +860,7 @@ def check_revealed_focus(app, walk, candidates, ring, reasons):
             image = app.grab()
             if not interaction.in_frame(image, box) or not interaction.in_frame(image, match):
                 return None
-            return image, match, interaction.crop(image, box, 1, 6)
+            return image, match, interaction.crop(image, box, 1, 6), nodes
 
         forward = capture(walk[i], True, current)
         if not forward:
@@ -831,7 +881,8 @@ def check_revealed_focus(app, walk, candidates, ring, reasons):
             if back[2].size != original.size or ImageChops.difference(original, back[2]).getbbox():
                 reasons[i] = "reverse pixels changed"
                 break
-            evidence = focus_evidence(away[0], back[0], box, away[1])
+            evidence = focus_evidence(away[0], back[0], box, away[1],
+                                      stationary=stationary_control(away[1], away[3], back[3]))
             if evidence == "outline" and not filled and not attempt:
                 ring[i] = True
                 reasons[i] = "verified outline"
@@ -896,7 +947,11 @@ def keyboard_walk(app: App) -> dict:
         # compare a unique destination already at this position before Tab.
         prior = interaction.reacquire(prior_nodes, box) if box else None
         aligned = interaction.same_bounds(prior, box)
-        evidence = focus_evidence(prev, cur, box, previous) if aligned else "missing or moved target"
+        evidence = "missing or moved target"
+        if aligned:
+            stationary = (stationary_control(previous, prior_nodes, nodes)
+                          and interaction.same_bounds(box, interaction.reacquire(nodes, box)))
+            evidence = focus_evidence(prev, cur, box, previous, stationary=stationary)
         reasons.append(evidence)
         ring.append(evidence == "outline")
         if evidence == "filled outline" and 0 < i <= stops:
