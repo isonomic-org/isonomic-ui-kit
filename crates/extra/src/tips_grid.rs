@@ -6,7 +6,7 @@
 //! Taking a tip's action turns it into a done state and moves the counter in
 //! the heading. Only the tips scroll; the heading and the close row stay put.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
@@ -15,9 +15,9 @@ use isonomic_ui::component::{
     h_flex, v_flex,
 };
 use isonomic_ui::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, TestSupportExt as _, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::resting_shadow;
@@ -160,6 +160,25 @@ impl Styled for TipsGrid {
 #[derive(Default)]
 struct GridState {
     done: Vec<SharedString>,
+    scroll: ScrollHandle,
+}
+
+// Both bounds are in window coordinates and already include the current scroll.
+fn reveal_action(scroll: &ScrollHandle, action: Bounds<Pixels>, window: &mut Window) {
+    let view = scroll.bounds();
+    // The focus ring extends beyond the button layout box.
+    let action = action.dilate(px(3.));
+    let delta = if action.top() < view.top() {
+        view.top() - action.top()
+    } else if action.bottom() > view.bottom() {
+        view.bottom() - action.bottom()
+    } else {
+        return;
+    };
+    let mut offset = scroll.offset();
+    offset.y = (offset.y + delta).clamp(-scroll.max_offset().y, px(0.));
+    scroll.set_offset(offset);
+    window.request_animation_frame();
 }
 
 /// A key for each tip that stays unique when two tips share an id, so marking
@@ -195,6 +214,7 @@ impl RenderOnce for TipsGrid {
         let ids: Vec<SharedString> = self.tips.iter().map(|tip| tip.id.clone()).collect();
         let keys = keys(&ids);
         let done = state.read(cx).done.clone();
+        let scroll = state.read(cx).scroll.clone();
         // Only tips still in the list count.
         let done_count = keys.iter().filter(|key| done.contains(key)).count();
         let progress = SharedString::from(format!("{done_count}/{} done", self.tips.len()));
@@ -205,6 +225,7 @@ impl RenderOnce for TipsGrid {
             let part = |name: &str| {
                 ElementId::NamedChild(grid_id.clone().into(), format!("{name}:{key}").into())
             };
+            let mut row = h_flex().mt_3();
             let action = if is_done {
                 h_flex()
                     .id(part("done"))
@@ -219,8 +240,23 @@ impl RenderOnce for TipsGrid {
                     .into_any_element()
             } else {
                 let state = state.clone();
+                let focus_state = window.use_keyed_state(part("focus"), cx, |_, cx| {
+                    (cx.focus_handle(), Cell::new(false))
+                });
+                let (focus, was_focused) = focus_state.read(cx);
+                let focused = focus.is_focused(window);
+                // Reveal on entry only, so manual scrolling still works while focused.
+                if !was_focused.replace(focused) && focused {
+                    let scroll = scroll.clone();
+                    row = row.on_children_prepainted(move |bounds, window, _| {
+                        if let Some(action) = bounds.first() {
+                            reveal_action(&scroll, *action, window);
+                        }
+                    });
+                }
                 let on_action = tip.on_action;
                 Button::new(part("action"))
+                    .track_focus(focus)
                     .map(|this| {
                         if tip.primary {
                             this.primary()
@@ -250,7 +286,7 @@ impl RenderOnce for TipsGrid {
                 .border_color(tile_line)
                 .child(div().font_medium().child(tip.title))
                 .child(div().flex_1().text_color(quiet).children(tip.description))
-                .child(h_flex().mt_3().child(action))
+                .child(row.child(action))
         });
         let cells: Vec<_> = cells.collect();
 
@@ -296,6 +332,9 @@ impl RenderOnce for TipsGrid {
             .child(
                 div()
                     .id("tips")
+                    .test_support()
+                    .track_scroll(&scroll)
+                    // Scrollable padding leaves room for the ring at both ends.
                     .p_3()
                     .max_h(self.max_height)
                     .overflow_y_scroll()
