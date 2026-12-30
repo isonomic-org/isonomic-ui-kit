@@ -5,6 +5,7 @@
 anywhere: python3 -m unittest qa/runner/driver/test_interaction.py"""
 import sys
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -111,8 +112,54 @@ class Summary(unittest.TestCase):
         self.assertEqual(I.activation_key("CheckBox"), "space")
         self.assertEqual(I.activation_key("Button"), "Return")
         self.assertEqual(I.activation_key("TextInput"), "type")
+        self.assertEqual(I.activation_key("PasswordInput"), "type")
         self.assertEqual(I.activation_key("Slider"), "Right")
         self.assertIsNone(I.activation_key("GenericContainer"))
+
+
+class KeyboardWalk(unittest.TestCase):
+    def test_each_native_tab_follows_a_rendered_focus_change(self):
+        app = Mock()
+        app.alive.return_value = True
+        pending = []
+        position = -1
+
+        def frame():
+            nonlocal position
+            self.assertLessEqual(len(pending), 1)
+            if pending:
+                command = pending.pop()
+                position = -1 if command == "blur" else position + 1
+            return True
+
+        def key(name, **kwargs):
+            if name == "Tab":
+                pending.append(name)
+
+        labels = ["Search", "Password", "Favorite website"]
+        app.send.side_effect = pending.append
+        app.ping.side_effect = frame
+        app.key.side_effect = key
+
+        def focused(_):
+            self.assertFalse(pending)
+            return {"label": labels[position], "role": "Button"}
+
+        with patch.object(I, "screen_changed", return_value=True):
+            rows = I.keyboard(app, focused, 3, labels)
+        self.assertEqual([row["name"] for row in rows], labels)
+        self.assertEqual([row["status"] for row in rows], ["pass"] * 3)
+
+    def test_wrong_or_missing_focus_and_unchanged_screen_warn(self):
+        app = Mock()
+        first = {"label": "Search", "role": "Button"}
+        with patch.object(I, "screen_changed", return_value=False):
+            rows = I.keyboard(app, Mock(side_effect=[first, first, None]), 3,
+                              ["Search", "Password", "Favorite website"])
+        self.assertEqual([row["status"] for row in rows], ["warn"] * 3)
+        self.assertIn("changes nothing", rows[0]["note"])
+        self.assertIn("Password", rows[1]["note"])
+        self.assertIn("Favorite website", rows[2]["note"])
 
 
 class SameRole(unittest.TestCase):

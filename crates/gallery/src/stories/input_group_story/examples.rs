@@ -73,6 +73,7 @@ pub(super) fn create_textareas(
     .map(|(id, placeholder, value)| {
         let state = cx.new(|cx| {
             let state = TextareaState::new(window, cx)
+                .tab_moves_focus(true)
                 .placeholder(placeholder)
                 .default_value(value)
                 .rows(3);

@@ -182,6 +182,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             touch_selection: Default::default(),
             disabled: false,
             readonly: false,
+            tab_moves_focus: false,
             text_align: TextAlign::Left,
             masked: false,
             clean_on_escape: false,

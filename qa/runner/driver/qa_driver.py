@@ -672,6 +672,7 @@ def keyboard_walk(app: App) -> dict:
     stops = (tree[0].get("frame", {}) if tree else {}).get("tab_stop_count", 0) or 0
     actionable = [n["element_id"] for n in tree if set(n.get("on_action") or []) & {"Click", "Focus"}]
     seq, ring, names, labels = [], [], {}, {}
+    sequence_labels = []
     prev = app.grab()
     for i in range(stops + 2):
         if i == 0:
@@ -684,6 +685,7 @@ def keyboard_walk(app: App) -> dict:
         cur = app.grab()
         # Identify stops by their node key: two copies of a component reuse the same local element ids.
         seq.append(f["key"] if f else None)
+        sequence_labels.append((f.get("label") or "") if f else "")
         if f:
             names[f["key"]] = f["element_id"]
             labels[f["key"]] = f.get("label") or ""
@@ -738,6 +740,7 @@ def keyboard_walk(app: App) -> dict:
         problems.append("Shift+Tab does not move focus back")
     res["below_window"] = [nm(k) for k in below]
     res["reached_labels"] = [labels.get(k, "") for k in reached]
+    res["sequence_labels"] = sequence_labels
     res["status"] = "warn" if problems else ("pass" if stops else "info")
     res["note"] = "; ".join(problems) or (("Tab reaches the one stop, focus is visible" if stops == 1 else
                                            f"Tab moves through all {stops} stops, focus is visible, Shift+Tab goes back")
