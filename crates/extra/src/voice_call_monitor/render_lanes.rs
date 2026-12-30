@@ -1,4 +1,5 @@
 use super::*;
+use isonomic_ui::base::PressableExt as _;
 
 impl VoiceSetting {
     /// Its icon.
@@ -231,9 +232,8 @@ impl VoiceCallMonitor {
                 ix,
                 mid,
                 total,
-                Some(latency),
+                Some((latency, pause.focus)),
                 slow,
-                false,
                 window,
                 cx,
             ));
@@ -250,7 +250,6 @@ impl VoiceCallMonitor {
                 live,
                 None,
                 live > self.budget,
-                true,
                 window,
                 cx,
             ));
@@ -299,27 +298,27 @@ impl VoiceCallMonitor {
         ix: usize,
         x: f32,
         total: u32,
-        latency: Option<VoiceLatency>,
+        breakdown: Option<(VoiceLatency, FocusHandle)>,
         slow: bool,
-        live: bool,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme().clone();
         let red = theme.danger;
         let blue = self.agent_color(cx);
-        let open = self.open_pause == Some(ix) && latency.is_some();
-        let entity = cx.entity().downgrade();
+        let open = breakdown
+            .as_ref()
+            .is_some_and(|(_, focus)| self.open_pause.as_ref() == Some(focus));
         let (fg, bg) = if slow {
             (red, red.opacity(0.14))
-        } else if live {
+        } else if breakdown.is_none() {
             (blue, theme.transparent)
         } else {
             (look::ink::muted(cx), theme.transparent)
         };
         let colors = self.part_colors(cx);
         let budget = self.budget;
-        let tag = latency.filter(|_| open).map(|latency| {
+        let tag = breakdown.as_ref().filter(|_| open).map(|(latency, _)| {
             let total = latency.total();
             let (verdict, _) = against(total, budget);
             deferred(
@@ -372,7 +371,6 @@ impl VoiceCallMonitor {
             )
             .with_priority(1)
         });
-        let hover_entity = entity;
         div()
             .absolute()
             .top(px((PERSON_Y + AGENT_Y) / 2. - 9.))
@@ -383,13 +381,7 @@ impl VoiceCallMonitor {
             .child(
                 div()
                     .id(self.key(format!("pause-{ix}")))
-                    .when(latency.is_some(), |this| {
-                        this.role(Role::Button).aria_label(
-                            latency
-                                .map(|l| spoken_pause(&l, budget))
-                                .unwrap_or_default(),
-                        )
-                    })
+                    .test_support()
                     .relative()
                     .h(px(18.))
                     .px(px(5.))
@@ -399,16 +391,29 @@ impl VoiceCallMonitor {
                     .text_size(px(11.))
                     .line_height(px(18.))
                     .font_weight(FontWeight::MEDIUM)
-                    .on_hover(move |hovered, _, cx| {
-                        let hovered = *hovered;
-                        _ = hover_entity.update(cx, |this, cx| {
-                            if hovered {
-                                this.open_pause = Some(ix);
-                            } else if this.open_pause == Some(ix) {
-                                this.open_pause = None;
-                            }
-                            cx.notify();
-                        });
+                    .when_some(breakdown, |this, (latency, focus)| {
+                        let hover_focus = focus.clone();
+                        this.track_focus(&focus)
+                            .role(Role::Button)
+                            .aria_label(spoken_pause(&latency, budget))
+                            .aria_expanded(open)
+                            .pressable(true)
+                            .when(focus.is_focused(window), |this| {
+                                this.focus_ring_style(window, cx)
+                            })
+                            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                                if *hovered {
+                                    this.open_pause = Some(hover_focus.clone());
+                                } else if this.open_pause.as_ref() == Some(&hover_focus) {
+                                    this.open_pause = None;
+                                }
+                                cx.notify();
+                            }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_pause = (this.open_pause.as_ref() != Some(&focus))
+                                    .then(|| focus.clone());
+                                cx.notify();
+                            }))
                     })
                     .child(ms(total))
                     .children(tag),

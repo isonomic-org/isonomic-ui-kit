@@ -225,6 +225,7 @@ impl VoiceCallMonitor {
                 .find(|t| t.speaker == Speaker::Agent)
         {
             self.pauses.push(Pause {
+                focus: cx.focus_handle().tab_stop(true),
                 from: self.last_voice,
                 to: self.ticks,
                 turn: turn.id.clone(),
