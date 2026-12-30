@@ -420,14 +420,61 @@ class KeyboardWalk(unittest.TestCase):
         self.assertEqual([row["name"] for row in rows], labels)
         self.assertEqual([row["status"] for row in rows], ["pass"] * 3)
 
+    def test_removing_first_stop_preserves_original_activation_order(self):
+        labels = ["Try it", "Set up", "Turn on", "Invite", "Get the app", "See plans",
+                  "Export", "Connect", "Import", "Close"]
+        activated, windows = [], []
+
+        def open_app():
+            live = labels.copy()
+            position = 0
+            app = Mock(scale=1)
+            app.atspi.return_value = []
+            app.alive.return_value = True
+            app.tree.side_effect = lambda: [{"frame": {"tab_stop_count": len(live)}}]
+            app.focused.side_effect = lambda: {"label": live[position], "role": "Button"}
+
+            def key(name, **kwargs):
+                nonlocal position
+                if name == "Tab":
+                    position = (position + 1) % len(live)
+                elif name == "Return":
+                    activated.append(live[position])
+                    if live[position] == "Try it":
+                        live.pop(position)
+
+            def send(command):
+                nonlocal position
+                if command == "tabstart":
+                    position = 0
+
+            app.key.side_effect = key
+            app.send.side_effect = send
+            windows.append(app)
+            return app
+
+        kb = {"tab_stops": len(labels), "sequence_labels": labels}
+        with patch.object(I, "screen_changed", return_value=True):
+            result = I.run(open_app, lambda app: app.focused(), kb, Path("."), 960, 720)
+        self.assertEqual(activated, labels)
+        self.assertEqual(result["facets"]["keyboard"]["status"], "pass")
+        self.assertEqual(result["restarts"], 1)
+        self.assertEqual(len(windows), 2)
+        for app in windows:
+            app.close.assert_called_once_with()
+
     def test_wrong_or_missing_focus_and_unchanged_screen_warn(self):
         app = Mock()
+        app.tree.return_value = [{"frame": {"tab_stop_count": 3}}]
+        reopen = Mock()
         first = {"label": "Search", "role": "Button"}
         with patch.object(I, "screen_changed", return_value=False):
             rows = I.keyboard(app, Mock(side_effect=[first, first, None]), 3,
-                              ["Search", "Password", "Favorite website"])
+                              ["Search", "Password", "Favorite website"], reopen=reopen)
         self.assertEqual([row["status"] for row in rows], ["warn"] * 3)
         self.assertIn("changes nothing", rows[0]["note"])
+        reopen.assert_not_called()
+        self.assertEqual([c.args[0] for c in app.key.call_args_list].count("Return"), 1)
         self.assertIn("Password", rows[1]["note"])
         self.assertIn("Favorite website", rows[2]["note"])
 
