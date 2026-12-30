@@ -344,6 +344,7 @@ impl RenderOnce for UsageMeter {
             });
 
         let history = self.history.as_ref().map(|history| {
+            let handle = keyed_focus("history-focus".into(), window, cx);
             let (day, metric) = {
                 let s = state.read(cx);
                 (s.day, s.metric.unwrap_or(history.metric))
@@ -356,7 +357,7 @@ impl RenderOnce for UsageMeter {
                 theme.chart_4,
                 theme.chart_5,
             ];
-            let ring = theme.ring;
+            let history_ring = theme.ring;
             let model_colors: Vec<Hsla> = history
                 .models
                 .iter()
@@ -579,7 +580,7 @@ impl RenderOnce for UsageMeter {
                         .items_end()
                         .rounded(corner::sm(cx))
                         .tab_index(0)
-                        .focus_visible(move |s| s.border_1().border_color(ring))
+                        .track_focus(&handle)
                         .role(Role::Group)
                         .aria_label(format!(
                             "{} by model over the period. {readout}",
@@ -600,7 +601,18 @@ impl RenderOnce for UsageMeter {
                             });
                             cx.stop_propagation();
                         })
-                        .children(bars),
+                        .children(bars)
+                        // Paint above even full-height bars without changing their bounds.
+                        .when(keyboard && handle.is_focused(window), |this| {
+                            this.child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .rounded(corner::sm(cx))
+                                    .border_1()
+                                    .border_color(history_ring),
+                            )
+                        }),
                 )
                 .child(
                     h_flex()

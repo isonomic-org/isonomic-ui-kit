@@ -219,9 +219,10 @@ impl RenderOnce for UsageSummary {
         let (warning, danger, success) = (theme.warning, theme.danger, theme.success);
         let tip_shadow = look::surface::floating(cx);
 
+        let plot_name = format!("Daily cost by model, {known}-day period.");
         let describe = |ix: usize| {
             let mut words = format!(
-                "{}: {}, {} tokens.",
+                "{plot_name} {}: {}, {} tokens.",
                 history.days.get(ix).cloned().unwrap_or_default(),
                 money(day_cost[ix]),
                 summary_tokens(tokens[ix].iter().sum())
@@ -370,7 +371,7 @@ impl RenderOnce for UsageSummary {
             .role(Role::Group)
             .aria_label(match active {
                 Some(ix) => describe(ix),
-                None => "Daily cost by model. Use arrow keys to move between days.".to_string(),
+                None => format!("{plot_name} Use arrow keys to move between days."),
             })
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 let at = key_state.read(cx).active;

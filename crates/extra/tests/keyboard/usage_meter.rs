@@ -108,6 +108,16 @@ fn usage_meter_month_announces_the_picked_day(cx: &mut TestAppContext) {
 fn check_readout(count: usize, cx: &mut TestAppContext) {
     let window = open_window_with(cx, move |_, cx| cx.new(|_| Summary(count)));
     start(window, cx);
+    let assert_plot = |readout: &str, cx: &mut TestAppContext| {
+        let label = format!("Daily cost by model, {count}-day period. {readout}");
+        cx.update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label(&label).role(), Some(Role::Group));
+        })
+        .unwrap();
+    };
+    let hint = "Use arrow keys to move between days.";
+    assert_plot(hint, cx);
     for (key, day) in [
         ("right", 1),
         ("right", 2),
@@ -118,15 +128,11 @@ fn check_readout(count: usize, cx: &mut TestAppContext) {
         ("end", count),
     ] {
         press(window, key, cx);
-        let label = format!("Day {day}: ${day}.00, 100 tokens. Base ${day}.00");
-        cx.update_window(window.into(), |_, window, cx| {
-            window.render_frame(cx);
-            assert_eq!(
-                window.find_by_label(&label).role(),
-                Some(Role::Group),
-                "{key}"
-            );
-        })
-        .unwrap();
+        assert_plot(
+            &format!("Day {day}: ${day}.00, 100 tokens. Base ${day}.00"),
+            cx,
+        );
     }
+    press(window, "escape", cx);
+    assert_plot(hint, cx);
 }
