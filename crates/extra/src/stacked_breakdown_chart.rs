@@ -928,6 +928,16 @@ impl RenderOnce for StackedBreakdownChart {
                     }))
                 })
         });
+        // Keep the magnitude readable when grouped digits would crowd the header.
+        let headline_total = if grand.abs() >= 1e6 {
+            if grand < 0. {
+                format!("-{}", axis_words(-grand))
+            } else {
+                axis_words(grand)
+            }
+        } else {
+            amount_words(grand)
+        };
         let axis_width = if top >= 1e15 { px(52.) } else { px(36.) };
         let plot = h_flex()
             .gap_2()
@@ -1215,8 +1225,7 @@ impl RenderOnce for StackedBreakdownChart {
                             .gap_y_1()
                             .child(
                                 div()
-                                    .flex_1()
-                                    .flex_basis(px(112.))
+                                    .flex_auto()
                                     .min_w_0()
                                     .truncate()
                                     .text_title()
@@ -1230,10 +1239,11 @@ impl RenderOnce for StackedBreakdownChart {
                                     .items_baseline()
                                     .child(
                                         div()
-                                            .min_w_0()
+                                            .flex_none()
+                                            .max_w_full()
                                             .truncate()
                                             .text_title()
-                                            .child(amount_words(grand)),
+                                            .child(headline_total),
                                     )
                                     .child(
                                         div()
