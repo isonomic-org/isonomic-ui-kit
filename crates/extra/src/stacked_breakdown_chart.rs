@@ -24,7 +24,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::component::{PressTintExt as _, ThemeStyled as _, press_fills};
 use isonomic_ui::{
-    App, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    App, Div, ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
@@ -35,6 +35,42 @@ use crate::common::{lifted_shadow, resting_shadow};
 const PLOT_HEIGHT: f32 = 180.;
 /// The width of a number column in the table.
 const NUMBER_COLUMN: f32 = 64.;
+
+const COLUMN_GAP: f32 = 8.;
+
+// Keep the label and the figures on separate lines when the icon and
+// name would otherwise be squeezed out. Both lines share one hit target.
+fn table_line<T: Styled>(line: T, height: f32) -> T {
+    line.flex()
+        .flex_row()
+        .items_center()
+        .justify_end()
+        .flex_wrap()
+        .gap_x(px(COLUMN_GAP))
+        .gap_y_1()
+        .px_4()
+        .py_1()
+        .min_h(px(height))
+}
+
+fn table_label() -> Div {
+    h_flex().flex_1().flex_basis(px(112.)).min_w_0().gap_2()
+}
+
+fn table_figures(segments: usize) -> Div {
+    // The total comes first. Wrap additional columns at the same positions
+    // in the heading and every row, regardless of the number of digits.
+    h_flex()
+        .w(px(
+            NUMBER_COLUMN + segments as f32 * (NUMBER_COLUMN + COLUMN_GAP)
+        ))
+        .max_w_full()
+        .min_w_0()
+        .flex_wrap()
+        .justify_end()
+        .gap_x(px(COLUMN_GAP))
+        .gap_y_1()
+}
 
 /// One thing that is counted: a task, a ticket, an order.
 #[derive(Debug, Clone, Default)]
@@ -944,99 +980,89 @@ impl RenderOnce for StackedBreakdownChart {
                 .text_right()
                 .child(words)
         };
-        let heading = h_flex()
-            .gap_2()
-            .h(px(32.))
-            .px_4()
+        let segments = segment.map_or(0, |dimension| dimension.values.len());
+        let heading = table_line(div(), 32.)
             .border_t_1()
             .border_color(line)
             .text_caption()
             .text_color(quiet)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(slice.label.to_uppercase()),
+                table_label().child(div().min_w_0().truncate().child(slice.label.to_uppercase())),
             )
             .child(
-                div()
-                    .flex_none()
-                    .w(px(NUMBER_COLUMN))
-                    .truncate()
-                    .text_right()
-                    .child(measure.label.to_uppercase()),
-            )
-            .when_some(segment, |this, segment| {
-                this.children(
-                    segment
-                        .values
-                        .iter()
-                        .enumerate()
-                        .map(|(column, (name, _))| {
-                            h_flex()
-                                .flex_none()
-                                .w(px(NUMBER_COLUMN))
-                                .justify_end()
-                                .gap_1()
-                                .when(hidden.contains(&column), |this| this.opacity(0.4))
-                                .child(swatch(colors[column]))
-                                .child(div().min_w_0().truncate().child(name.to_uppercase()))
-                        }),
-                )
-            });
+                table_figures(segments)
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(NUMBER_COLUMN))
+                            .truncate()
+                            .text_right()
+                            .child(measure.label.to_uppercase()),
+                    )
+                    .when_some(segment, |this, segment| {
+                        this.children(segment.values.iter().enumerate().map(
+                            |(column, (name, _))| {
+                                h_flex()
+                                    .flex_none()
+                                    .w(px(NUMBER_COLUMN))
+                                    .justify_end()
+                                    .gap_1()
+                                    .when(hidden.contains(&column), |this| this.opacity(0.4))
+                                    .child(swatch(colors[column]))
+                                    .child(div().min_w_0().truncate().child(name.to_uppercase()))
+                            },
+                        ))
+                    }),
+            );
         let (_, row_held) = press_fills(chip, cx);
         let rows = table.iter().enumerate().map(|(ix, row)| {
             let on_pin = pin(ix, None);
             let bar = bar_focus[ix].clone();
-            Toggle::new(ElementId::NamedChild(
+            let row_id = ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
                 format!("row-{ix}").into(),
-            ))
-            .pressed(pinned == Some((ix, None)))
-            .accessibility_label(format!(
-                "Pin {}, {} {}",
-                slice.values[ix].0,
-                amount_words(totals[ix]),
-                measure.unit
-            ))
-            // The bars above are the Tab stops for the same values; a click
-            // on a row hands focus to its bar, whose keys go on from there.
-            .tab_stop(false)
-            .focusable(false)
-            .on_change(move |_, _, window, cx| {
-                on_pin(cx);
-                window.focus(&bar, cx);
-            })
-            .h_flex()
-            .gap_2()
-            .h(px(34.))
-            .px_4()
-            .border_t_1()
-            .border_color(line)
-            .cursor_pointer()
-            .when(hovered == Some(ix), |this| this.bg(chip))
-            .hover(move |style| style.bg(chip))
-            .active(move |style| style.bg(row_held))
-            .on_hover(hover(ix))
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_2()
-                    .when_some(slice.icon_of(ix), |this, icon| {
-                        this.child(Icon::new(icon).size(px(14.)).text_color(quiet))
-                    })
-                    .child(div().min_w_0().truncate().child(slice.values[ix].0.clone())),
-            )
-            .child(number(amount_words(totals[ix])).font_medium())
-            .when(segment.is_some(), |this| {
-                this.children(row.iter().enumerate().map(|(column, value)| {
-                    number(amount_words(*value))
-                        .text_color(quiet)
-                        .when(hidden.contains(&column), |this| this.opacity(0.4))
-                }))
-            })
+            );
+            table_line(Toggle::new(row_id), 34.)
+                .pressed(pinned == Some((ix, None)))
+                .accessibility_label(format!(
+                    "Pin {}, {} {}",
+                    slice.values[ix].0,
+                    amount_words(totals[ix]),
+                    measure.unit
+                ))
+                // The bars above are the Tab stops for the same values; a click
+                // on a row hands focus to its bar, whose keys go on from there.
+                .tab_stop(false)
+                .focusable(false)
+                .on_change(move |_, _, window, cx| {
+                    on_pin(cx);
+                    window.focus(&bar, cx);
+                })
+                .border_t_1()
+                .border_color(line)
+                .cursor_pointer()
+                .when(hovered == Some(ix), |this| this.bg(chip))
+                .hover(move |style| style.bg(chip))
+                .active(move |style| style.bg(row_held))
+                .on_hover(hover(ix))
+                .child(
+                    table_label()
+                        .when_some(slice.icon_of(ix), |this, icon| {
+                            this.child(Icon::new(icon).size(px(14.)).text_color(quiet))
+                        })
+                        .child(div().min_w_0().truncate().child(slice.values[ix].0.clone())),
+                )
+                .child(
+                    table_figures(segments)
+                        .child(number(amount_words(totals[ix])).font_medium())
+                        .when(segment.is_some(), |this| {
+                            this.children(row.iter().enumerate().map(|(column, value)| {
+                                number(amount_words(*value))
+                                    .text_color(quiet)
+                                    .when(hidden.contains(&column), |this| this.opacity(0.4))
+                            }))
+                        }),
+                )
         });
         let rows: Vec<_> = rows.collect();
 
@@ -1144,6 +1170,17 @@ impl RenderOnce for StackedBreakdownChart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invoice_table_wraps_the_figures_before_losing_the_label() {
+        let wrap = Some(isonomic_ui::FlexWrap::Wrap);
+        assert_eq!(table_line(div(), 32.).style().flex_wrap, wrap);
+        assert_eq!(table_line(Toggle::new("row"), 34.).style().flex_wrap, wrap);
+        assert_eq!(table_label().style().flex_basis, Some(px(112.).into()));
+        let mut figures = table_figures(3);
+        assert_eq!(figures.style().size.width, Some(px(280.).into()));
+        assert_eq!(figures.style().flex_wrap, wrap);
+    }
 
     fn records() -> Vec<BreakdownRecord> {
         vec![
