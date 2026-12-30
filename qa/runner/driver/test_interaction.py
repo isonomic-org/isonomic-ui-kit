@@ -62,10 +62,10 @@ class Viewport(unittest.TestCase):
         from PIL import ImageDraw
         ImageDraw.Draw(self.before).rectangle((41, 345, 97, 372), outline="blue")
 
-    def walk_samples(self, samples, evidence="outline"):
+    def walk_samples(self, samples, evidence="outline", stops=2):
         import qa_driver as driver
         app = Mock()
-        app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
+        app.tree.return_value = [{"frame": {"tab_stop_count": stops}}]
         app.atspi.return_value = [self.peer, self.target]
         app.grab.return_value = self.blank
         app.settle.return_value = True
@@ -96,14 +96,38 @@ class Viewport(unittest.TestCase):
     def test_stationary_stop_still_reports_a_trap(self):
         invite = {"key": 7, "element_id": "invite", "label": "Invite"}
         result = self.walk_samples([invite] * 5, evidence="no change")
+        self.assertFalse(result["wraps"])
         self.assertIn("Tab stops moving at invite", result["note"])
         self.assertIn("Shift+Tab does not move focus back", result["note"])
         self.assertEqual(result["status"], "warn")
+
+    def test_repeating_first_target_before_leaving_is_not_a_wrap(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        result = self.walk_samples([invite, invite, export, export, invite])
+        self.assertFalse(result["wraps"])
+
+    def test_stationary_reverse_warns_after_successful_forward_cycle(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 7, "element_id": "export", "label": "Export"}
+        result = self.walk_samples([invite, export, invite, export, export])
+        self.assertTrue(result["wraps"])
+        self.assertEqual(result["shift_tab_back"], "export")
+        self.assertIn("Shift+Tab does not move focus back", result["note"])
+        self.assertEqual(result["status"], "warn")
+
+    def test_single_stop_can_wrap_and_reverse_to_itself(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        result = self.walk_samples([invite] * 4, stops=1)
+        self.assertTrue(result["wraps"])
+        self.assertEqual(result["shift_tab_back"], "invite")
+        self.assertEqual(result["status"], "pass")
 
     def test_incomplete_stop_cannot_borrow_a_known_identity(self):
         invite = {"key": 7, "element_id": "invite", "label": "Invite"}
         missing = {"key": 7, "label": "Export"}
         result = self.walk_samples([invite, missing, invite, missing])
+        self.assertFalse(result["wraps"])
         self.assertEqual(result["sequence"], ["invite", None] * 2)
         self.assertEqual(result["reached_labels"], ["Invite"])
         self.assertEqual(result["status"], "warn")

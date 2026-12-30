@@ -935,7 +935,11 @@ def keyboard_walk(app: App) -> dict:
     shown = {seq[i] for i in range(1, len(seq)) if seq[i] and ring[i]}
     no_ring = list(dict.fromkeys(seq[i] for i in arrivals if not ring[i] and seq[i] not in shown))
     below = list(dict.fromkeys(below))
-    wraps = len(seq) > 1 and seq[0] is not None and seq[0] in seq[1:]
+    # Only a single-stop story can wrap without leaving the first target.
+    wraps = stops > 0 and seq[0] is not None and any(
+        current == seq[0] and previous_stop is not None and (stops == 1 or previous_stop != current)
+        for previous_stop, current in zip(seq, seq[1:])
+    )
     nm = lambda stop: stop[1] if stop else None
     res = {"tab_stops": stops, "sequence": [nm(k) for k in seq], "reached": [nm(k) for k in reached],
            "no_visible_change": [nm(k) for k in no_ring], "shift_tab_back": nm(back), "wraps": wraps}
@@ -960,7 +964,9 @@ def keyboard_walk(app: App) -> dict:
         problems.append(f"{silent} Tab stop(s) are not in the accessibility tree")
     if no_ring:
         problems.append("no visible focus change on " + ", ".join(nm(k) for k in no_ring[:4]))
-    if stuck and len(seq) >= 2 and seq[-1] and back == seq[-1]:
+    # A composite can advance internally without changing its reported identity.
+    changed_target = seq[-2] is not None and seq[-2] != seq[-1]
+    if stops > 1 and seq[-1] and back == seq[-1] and (stuck or changed_target):
         problems.append("Shift+Tab does not move focus back")
     res["focus_evidence"] = reasons
     res["below_window"] = [nm(k) for k in below]
