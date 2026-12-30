@@ -18,7 +18,7 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonRounded, ButtonVariants as _},
     h_flex, v_flex,
 };
 use isonomic_ui::{
@@ -442,7 +442,7 @@ impl RenderOnce for ChangeLedger {
             let action_label = |button: Button, action: &'static str| {
                 if narrow {
                     button
-                        .rounded(px(12.))
+                        .rounded(ButtonRounded::Large)
                         .accessibility_label(format!("{action} {row_words}"))
                 } else {
                     button.label(action)
