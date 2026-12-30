@@ -328,6 +328,8 @@ enum Target {
 struct Ui {
     open: Option<Target>,
     hovered: Option<usize>,
+    scroll: isonomic_ui::ScrollHandle,
+    revealed: Cell<Option<(Target, f32, f32, f32)>>,
 }
 
 trait LineThrough {

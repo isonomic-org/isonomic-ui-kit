@@ -1,4 +1,24 @@
 use super::*;
+use crate::common::focus_ring_shadow;
+
+impl Ui {
+    fn reveal_focus(&self, focused: Option<(Target, f32, f32)>, width: f32) {
+        // Leave manual scrolling alone until focus or its layout changes.
+        let next = focused.map(|(target, left, w)| (target, left, w, width));
+        if self.revealed.replace(next) == next {
+            return;
+        }
+        if let Some((_, left, w)) = focused {
+            let mut offset = self.scroll.offset();
+            let margin = 4.; // Leave room for the two-pixel ring and rounding.
+            let start = -f32::from(offset.x);
+            let end = left + w + margin;
+            let start = start.max(end - width).min(left - margin).max(0.);
+            offset.x = px(-start);
+            self.scroll.set_offset(offset);
+        }
+    }
+}
 
 impl RenderOnce for HandoffSwimlanes {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -360,6 +380,20 @@ impl RenderOnce for HandoffSwimlanes {
 
         // Lane names, then the shapes column by column, top to bottom: the
         // order Tab takes.
+        let mut focused = None;
+        let mut focus_for =
+            |target: Target, left: f32, w: f32, window: &mut Window, cx: &mut App| {
+                let handle = window
+                    .use_keyed_state(part(format!("focus-{target:?}")), cx, |_, cx| {
+                        cx.focus_handle().tab_index(0).tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone();
+                if handle.is_focused(window) {
+                    focused = Some((target, left, w));
+                }
+                handle
+            };
         let lane_rows: Vec<AnyElement> =
             self.lanes
                 .iter()
@@ -404,6 +438,8 @@ impl RenderOnce for HandoffSwimlanes {
                     }
                     h_flex()
                         .id(part(format!("lane-{ix}")))
+                        .track_focus(&focus_for(Target::Lane(ix), 0., names_w, window, cx))
+                        .debug_selector(|| format!("swim-lane-{ix}"))
                         .tab_index(0)
                         .absolute()
                         .left_0()
@@ -468,6 +504,8 @@ impl RenderOnce for HandoffSwimlanes {
                 };
                 let base = div()
                     .id(part(format!("task-{ix}")))
+                    .track_focus(&focus_for(Target::Task(ix), left, w, window, cx))
+                    .debug_selector(|| format!("swim-task-{ix}"))
                     .tab_index(0)
                     .absolute()
                     .left(px(left))
@@ -479,6 +517,12 @@ impl RenderOnce for HandoffSwimlanes {
                         _ => 1.,
                     })
                     .role(Role::Button)
+                    .when(task.kind != TaskKind::Task, |this| {
+                        let ring = focus_ring_shadow(false, cx);
+                        this.focus_visible(move |style| {
+                            style.bg(blue.opacity(0.1)).shadow(vec![ring])
+                        })
+                    })
                     .aria_label(describe_task(ix))
                     .aria_expanded(is_open)
                     .on_hover(move |inside, _, cx| hover(ix, *inside, cx))
@@ -641,7 +685,6 @@ impl RenderOnce for HandoffSwimlanes {
                             .w(px(w))
                             .rounded(corner::md(cx))
                             .press_tint(cx)
-                            .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(shape)
                             .child(
                                 div()
@@ -686,7 +729,6 @@ impl RenderOnce for HandoffSwimlanes {
                             .rounded_full_style(cx)
                             .group("swim-ring")
                             .track_press(press)
-                            .focus_visible(|this| this.bg(blue.opacity(0.1)))
                             .child(
                                 div()
                                     .flex_none()
@@ -742,11 +784,13 @@ impl RenderOnce for HandoffSwimlanes {
             })
             .collect();
 
+        ui.read(cx).reveal_focus(focused, width);
+        let scroll = ui.read(cx).scroll.clone();
         let measure = canvas(
             |bounds, _, _| bounds,
             move |_, bounds, window, _| {
                 if area.replace(bounds).size.width != bounds.size.width {
-                    window.refresh();
+                    window.request_animation_frame();
                 }
             },
         )
@@ -1003,6 +1047,8 @@ impl RenderOnce for HandoffSwimlanes {
                     .child(
                         div()
                             .id(part("scroll".into()))
+                            .debug_selector(|| "swim-scroll".into())
+                            .track_scroll(&scroll)
                             .relative()
                             .w_full()
                             .min_w_0()
