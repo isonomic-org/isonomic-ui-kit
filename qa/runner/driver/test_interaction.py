@@ -376,8 +376,11 @@ class Viewport(unittest.TestCase):
             before = self.blank.copy()
             ImageDraw.Draw(before).rectangle((x - 3, y - 3, x + 59, y + 30), outline="blue", width=3)
             for case in ("ring", "moved", "missing", "duplicate", "guard", "scroll", "outgoing only",
-                         "isolated pixel"):
+                         "isolated pixel", "mixed edge", "missing key", "missing element_id"):
                 with self.subTest(case=case, x=x):
+                    prior = invite.copy()
+                    if case in ("missing key", "missing element_id"):
+                        prior.pop(case.split()[1])
                     app = Mock()
                     app.tree.return_value = [{"frame": {"tab_stop_count": 2}}]
                     current = nodes
@@ -395,12 +398,19 @@ class Viewport(unittest.TestCase):
                         after.putpixel((60, 478), (0, 0, 0))
                     elif case == "scroll":
                         after.paste("black", (20, 477, 130, 479))
+                    elif case == "mixed edge":
+                        # One disappearing pixel matches the interior despite the surrounding ring.
+                        old = before.copy()
+                        point, inside = ((60, 477), (60, 471)) if x == 41 else ((108, 495), (114, 495))
+                        old.putpixel(point, (0, 0, 0))
+                        old.putpixel(inside, (0, 0, 0))
+                        after.putpixel(inside, (0, 0, 0))
                     elif case == "isolated pixel":
                         old = self.blank.copy()
                         old.putpixel((60, 477) if x == 41 else (108, 495), (0, 0, 255))
                     app.atspi.side_effect = [nodes, nodes, current, nodes, current]
                     app.grab.side_effect = [self.blank, old, after, old, after]
-                    with patch.object(driver, "focused", side_effect=[invite, export, invite, export, invite]):
+                    with patch.object(driver, "focused", side_effect=[prior, export, prior, export, prior]):
                         result = driver.keyboard_walk(app)
                     self.assertEqual(result["focus_evidence"][1] == "outline", case == "ring")
                     self.assertEqual("Export" in result["no_visible_change"], case != "ring")

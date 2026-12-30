@@ -723,10 +723,12 @@ def departing_ring(before, after, previous, guard, left, top):
                 continue
             if new[px, py] != new[outer] or old[outer] != new[outer]:
                 continue
-            inside = (edge - 6 * step, pos) if vertical else (pos, edge - 6 * step)
-            if not distinct(old[px, py], new[px, py]):
+            # At corners sample the control interior, clear of the perpendicular stroke.
+            sample = min(max(pos, start), end - 1)
+            inside = (edge - 6 * step, sample) if vertical else (sample, edge - 6 * step)
+            if not distinct(old[px, py], new[px, py]) or not distinct(old[px, py], old[inside]):
                 continue
-            covered += start <= pos < end and distinct(old[px, py], old[inside])
+            covered += start <= pos < end
             if 0 <= px - left < guard.width and 0 <= py - top < guard.height:
                 overlap.append((px - left, py - top))
         if covered >= (end - start) * 0.5:
@@ -949,7 +951,8 @@ def keyboard_walk(app: App) -> dict:
         aligned = interaction.same_bounds(prior, box)
         evidence = "missing or moved target"
         if aligned:
-            stationary = (stationary_control(previous, prior_nodes, nodes)
+            stationary = (i > 0 and seq[i - 1] is not None
+                          and stationary_control(previous, prior_nodes, nodes)
                           and interaction.same_bounds(box, interaction.reacquire(nodes, box)))
             evidence = focus_evidence(prev, cur, box, previous, stationary=stationary)
         reasons.append(evidence)
