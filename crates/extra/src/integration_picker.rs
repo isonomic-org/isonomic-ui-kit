@@ -17,7 +17,7 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
-    input::{Input, InputEvent, InputState},
+    input::{Enter, Escape, Input, InputEvent, InputState, MoveDown, MoveUp},
     switch::Switch,
     v_flex,
 };
@@ -276,23 +276,30 @@ impl IntegrationPicker {
         }
     }
 
+    fn toggle_picked(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.picked.clone() {
+            self.toggle(&id, cx);
+        }
+    }
+
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search.read(cx).value().is_empty() {
+            cx.emit(IntegrationPickerEvent::Close);
+        } else {
+            self.search
+                .update(cx, |search, cx| search.set_value("", window, cx));
+            cx.notify();
+        }
+    }
+
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let empty = self.search.read(cx).value().is_empty();
         let modifiers = &event.keystroke.modifiers;
         match event.keystroke.key.as_str() {
             "up" => self.step(-1, cx),
             "down" => self.step(1, cx),
-            "enter" => {
-                if let Some(id) = self.picked.clone() {
-                    self.toggle(&id, cx);
-                }
-            }
-            "escape" if !empty => {
-                self.search
-                    .update(cx, |search, cx| search.set_value("", window, cx));
-                cx.notify();
-            }
-            "escape" => cx.emit(IntegrationPickerEvent::Close),
+            "enter" if *modifiers == isonomic_ui::Modifiers::default() => self.toggle_picked(cx),
+            "escape" => self.escape(window, cx),
             "left" if empty && self.with_back => cx.emit(IntegrationPickerEvent::Back),
             "/" if modifiers.control || modifiers.platform => self.focus_search(window, cx),
             _ => return,
@@ -421,6 +428,7 @@ impl Render for IntegrationPicker {
             .role(Role::ListBox)
             .aria_label("Integrations")
             .w(px(230.))
+            .max_w(relative(0.45))
             .flex_none()
             .p_1p5()
             .border_r_1()
@@ -453,8 +461,11 @@ impl Render for IntegrationPicker {
             let toggle_id = service.id.clone();
             let explore_id = service.id.clone();
             v_flex()
+                .id("integration-detail")
                 .flex_1()
                 .min_w_0()
+                .min_h_0()
+                .overflow_y_scroll()
                 .gap_3()
                 .p_3()
                 .text_body_large()
@@ -651,7 +662,34 @@ impl Render for IntegrationPicker {
                     .child(
                         div()
                             .flex_1()
-                            .child(Input::new(&self.search).appearance(false)),
+                            .min_w_0()
+                            // Bound actions run before key-down listeners on the picker.
+                            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                                this.step(-1, cx);
+                                cx.stop_propagation();
+                            }))
+                            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                                this.step(1, cx);
+                                cx.stop_propagation();
+                            }))
+                            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                                if !action.shift
+                                    && !action.secondary
+                                    && !window.modifiers().modified()
+                                {
+                                    this.toggle_picked(cx);
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                                this.escape(window, cx);
+                                cx.stop_propagation();
+                            }))
+                            .child(
+                                Input::new(&self.search)
+                                    .appearance(false)
+                                    .aria_label("Search integrations"),
+                            ),
                     )
                     .child(div().text_caption().text_color(quiet).child(key("Ctrl /"))),
             )
@@ -666,6 +704,7 @@ impl Render for IntegrationPicker {
             .child(
                 h_flex()
                     .gap_1p5()
+                    .flex_wrap()
                     .px_3()
                     .py_2()
                     .border_t_1()

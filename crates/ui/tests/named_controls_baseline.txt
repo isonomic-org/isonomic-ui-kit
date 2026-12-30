@@ -262,7 +262,6 @@ name 1 extra/src/flow_builder.rs::joint
 name 1 extra/src/folder_tree.rs::render
 name 5 extra/src/form_card.rs::render
 name 1 extra/src/hourly_delivery_heatmap.rs::render
-name 1 extra/src/integration_picker.rs::render
 name 2 extra/src/integration_settings_card.rs::render
 name 2 extra/src/memory_manager_panel/render.rs::render
 name 1 extra/src/merge_conflict_matrix.rs::render

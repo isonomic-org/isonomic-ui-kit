@@ -1497,3 +1497,64 @@ fn the_strategy_switch_moves_by_arrow_and_deploy_goes_live(cx: &mut TestAppConte
     })
     .unwrap();
 }
+
+#[isonomic_ui::test]
+fn picker_toggles_only_on_plain_enter_in_search_and_on_the_picker(cx: &mut TestAppContext) {
+    use isonomic_ui::Focusable as _;
+    use isonomic_ui_extra::integration_picker::{
+        Integration, IntegrationPicker, IntegrationPickerEvent,
+    };
+    use std::{cell::RefCell, rc::Rc};
+
+    let slot = Rc::new(RefCell::new(None));
+    let mounted = slot.clone();
+    let handle = open_window_with(cx, move |window, cx| {
+        let picker = cx.new(|cx| {
+            IntegrationPicker::new("Workspace", window, cx)
+                .service(Integration::new("a", "Bankfeed", "Banking"))
+        });
+        mounted.replace(Some(picker.clone()));
+        picker
+    });
+    let picker = slot.take().unwrap();
+    let toggles = Rc::new(RefCell::new(Vec::new()));
+    let received = toggles.clone();
+    let _subscription = cx.update(|cx| {
+        cx.subscribe(&picker, move |_, event: &IntegrationPickerEvent, _| {
+            if let IntegrationPickerEvent::Toggled(_, connected) = event {
+                received.borrow_mut().push(*connected);
+            }
+        })
+    });
+
+    for (search, expected_connected) in [(true, true), (false, false)] {
+        toggles.borrow_mut().clear();
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+            if search {
+                picker.update(cx, |picker, cx| picker.focus_search(window, cx));
+            } else {
+                picker.read(cx).focus_handle(cx).focus(window, cx);
+            }
+        })
+        .unwrap();
+        cx.run_until_parked();
+        for key in [
+            "shift-enter",
+            "cmd-enter",
+            "ctrl-enter",
+            "alt-enter",
+            "enter",
+        ] {
+            cx.update_window(handle.into(), |_, window, cx| window.press(key, cx))
+                .unwrap();
+            cx.run_until_parked();
+            if key == "enter" {
+                assert_eq!(&*toggles.borrow(), &[expected_connected]);
+            } else {
+                assert!(toggles.borrow().is_empty(), "{key}, search={search}");
+            }
+        }
+    }
+}
