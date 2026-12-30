@@ -309,6 +309,7 @@ fn live_status_rows_expose_their_names_and_displayed_words(cx: &mut TestAppConte
 }
 
 struct LongPicker {
+    more: bool,
     settings: bool,
 }
 
@@ -318,6 +319,9 @@ impl Render for LongPicker {
             .header("Models")
             .footer(true)
             .default_value("model-99");
+        if self.more {
+            picker = picker.more_models("Get more models", |_, _| {});
+        }
         if self.settings {
             picker = picker.searchable("Filter models");
             for ix in 0..3 {
@@ -343,6 +347,14 @@ impl Render for LongPicker {
 }
 
 fn open_long_picker(cx: &mut TestAppContext, settings: bool) -> isonomic_ui::AnyWindowHandle {
+    open_long_picker_with_options(cx, settings, false)
+}
+
+fn open_long_picker_with_options(
+    cx: &mut TestAppContext,
+    settings: bool,
+    more: bool,
+) -> isonomic_ui::AnyWindowHandle {
     cx.update(isonomic_ui::init);
     let window = cx.update(|cx| {
         isonomic_ui::open_window(
@@ -354,7 +366,7 @@ fn open_long_picker(cx: &mut TestAppContext, settings: bool) -> isonomic_ui::Any
                 ..Default::default()
             },
             cx,
-            |_, cx| cx.new(|_| LongPicker { settings }),
+            |_, cx| cx.new(|_| LongPicker { settings, more }),
         )
         .expect("open test window")
         .0
@@ -525,4 +537,37 @@ fn compact_picker_reveals_list_after_scrolling_to_settings(cx: &mut TestAppConte
         assert_visible(window, "model-98");
     })
     .unwrap();
+}
+
+#[isonomic_ui::test]
+fn compact_picker_reveals_more_and_returns_to_last_model(cx: &mut TestAppContext) {
+    let window = open_long_picker_with_options(cx, true, true);
+    let focus = cx
+        .update_window(window, |_, window, cx| {
+            window.focused(cx).expect("search has focus")
+        })
+        .unwrap();
+    cx.simulate_window_resize(window, size(px(640.), px(120.)));
+    let more = ElementId::NamedChild(ElementId::from("long").into(), "more".into());
+    for (on_more, next) in [(false, "down"), (true, "up"), (false, "escape")] {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(focus.is_focused(window));
+            let panel = window.find(long_panel_id()).bounds();
+            let action = window.find(more.clone()).bounds();
+            if on_more {
+                assert!(action.size.height >= px(32.));
+                assert!(action.top() >= panel.top() && action.bottom() <= panel.bottom());
+            } else {
+                assert_visible(window, "model-99");
+                assert!(action.bottom() > panel.bottom());
+            }
+            window.press(next, cx);
+        })
+        .unwrap();
+    }
 }

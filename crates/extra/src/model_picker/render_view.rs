@@ -405,6 +405,9 @@ impl Menu {
         }
         let settings_max = (available - reserved).max(px(41.));
 
+        // More follows the optional search, the list and the optional settings.
+        let more_child = (target.is_some() && target == self.more_at())
+            .then_some(usize::from(self.search.is_some()) + 1 + usize::from(!settings.is_empty()));
         let previous_panel = panel_scroll.bounds();
         let previous = scroll.bounds();
         let measured = scroll.clone();
@@ -414,19 +417,30 @@ impl Menu {
             .on_children_prepainted(move |_, window, cx| {
                 let list = measured.bounds();
                 // Wheel and hover can move either viewport without resizing it.
-                if let Some(index) = target_child
-                    && (reveal
-                        || list.size != previous.size
-                        || panel.bounds().size != previous_panel.size)
+                if !reveal
+                    && list.size == previous.size
+                    && panel.bounds().size == previous_panel.size
+                {
+                    return;
+                }
+                let moved = if let Some(index) = more_child
+                    && let Some(section) = panel.bounds_for_item(index)
+                {
+                    let y = panel.offset().y;
+                    reveal_range(&panel, section.top() + y, section.bottom() + y)
+                } else if let Some(index) = target_child
                     && let Some(row) = measured.bounds_for_item(index)
                 {
                     // Child bounds include the panel offset, but not the list's own scroll.
                     let y = measured.offset().y;
                     let moved_row = reveal_range(&measured, row.top() + y, row.bottom() + y);
                     let moved_list = reveal_range(&panel, list.top(), list.bottom());
-                    if moved_row || moved_list {
-                        window.defer(cx, move |_, cx| cx.notify(view));
-                    }
+                    moved_row || moved_list
+                } else {
+                    false
+                };
+                if moved {
+                    window.defer(cx, move |_, cx| cx.notify(view));
                 }
             })
             .id(ElementId::NamedChild(
