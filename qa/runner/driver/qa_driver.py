@@ -688,17 +688,43 @@ def focus_box(nodes, focus):
 
 
 def focus_changed(before, after, box, previous=None):
-    """Compare only the destination, excluding the departing ring at shared edges."""
+    """Require an outline around a stable interior on an otherwise quiet background."""
     if not interaction.in_frame(before, box) or not interaction.in_frame(after, box):
         return False
-    a, b = interaction.crop(before, box, 1), interaction.crop(after, box, 1)
-    if interaction.in_frame(before, previous) and any(previous[k] != box[k] for k in ("x", "y", "w", "h")):
-        x = previous["x"] - max(0, box["x"] - 2)
-        y = previous["y"] - max(0, box["y"] - 2)
-        old = (x - 2, y - 2, x + previous["w"] + 2, y + previous["h"] + 2)
-        a.paste(0, old)
-        b.paste(0, old)
-    return interaction.screen_changed(a, b)
+    if before.size != after.size or min(box["w"], box["h"]) < 8:
+        return False
+    # Include a guard beyond the outline. A stationary footer can have
+    # scrolling content visible through or immediately around it.
+    pad = 6
+    a, b = (interaction.crop(img, box, 1, pad) for img in (before, after))
+    diff = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > interaction.NOTICEABLE else 0)
+    left, top = max(0, box["x"] - pad), max(0, box["y"] - pad)
+    if interaction.in_frame(before, previous) and not interaction.same_bounds(previous, box):
+        x, y = previous["x"] - left, previous["y"] - top
+        diff.paste(0, (x - 2, y - 2, x + previous["w"] + 2, y + previous["h"] + 2))
+    x, y = box["x"] - left, box["y"] - top
+    r, btm = x + box["w"], y + box["h"]
+    bounds = diff.getbbox()
+    if not bounds or bounds[0] < x - 4 or bounds[1] < y - 4 or bounds[2] > r + 4 or bounds[3] > btm + 4:
+        return False
+    if diff.crop((x + 3, y + 3, r - 3, btm - 3)).getbbox():
+        return False
+
+    # Count long strokes, allowing one edge to be masked by the old ring.
+    def stroke(strip, axis):
+        band = diff.crop(strip)
+        if axis == 1:
+            band = band.transpose(Image.Transpose.TRANSPOSE)
+        for row in range(band.height):
+            line = band.crop((0, row, band.width, row + 1))
+            if line.histogram()[255] >= band.width * 0.5:
+                return True
+        return False
+
+    return sum((stroke((x, y - 4, r, y + 3), 0),
+                stroke((x, btm - 3, r, btm + 4), 0),
+                stroke((x - 4, y, x + 3, btm), 1),
+                stroke((r - 3, y, r + 4, btm), 1))) >= 3
 
 
 def keyboard_walk(app: App) -> dict:
@@ -707,7 +733,7 @@ def keyboard_walk(app: App) -> dict:
     stops = (tree[0].get("frame", {}) if tree else {}).get("tab_stop_count", 0) or 0
     previous, below = None, []
     seq, ring, names, labels = [], [], {}, {}
-    sequence_labels = []
+    sequence_labels, motion = [], []
     prev = app.grab()
     prior_nodes = app.atspi()
     for i in range(stops + 2):
@@ -735,6 +761,10 @@ def keyboard_walk(app: App) -> dict:
         prior = interaction.reacquire(prior_nodes, box) if box else None
         aligned = interaction.same_bounds(prior, box)
         ring.append(aligned and focus_changed(prev, cur, box, previous))
+        # A composite can move between internal stops without a new outline.
+        repeated = i and seq[i] and seq[i] == seq[i - 1]
+        motion.append(repeated and aligned and interaction.in_frame(prev, box) and interaction.in_frame(cur, box)
+                      and interaction.screen_changed(interaction.crop(prev, box, 1), interaction.crop(cur, box, 1)))
         prior_nodes = nodes
         prev, previous = cur, box
     back = None
@@ -765,7 +795,7 @@ def keyboard_walk(app: App) -> dict:
     run = 1
     for i in range(1, len(seq)):
         run = run + 1 if seq[i] is not None and seq[i] == seq[i - 1] else 1
-        if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not ring[i] or run > 6):
+        if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not motion[i] or run > 6):
             stuck = seq[i]
             break
     problems = []
