@@ -13,6 +13,8 @@ impl VoiceCallMonitor {
     pub(super) fn render_words(&self, still: bool, cx: &App) -> AnyElement {
         let narrow = self.width.get() > 0. && self.width.get() < NARROW;
         let lines = exchange(&self.turns);
+        // Only the latest completed line announces. Word highlights never change its label.
+        let announce = lines.iter().rposition(|turn| turn.spoken.is_none());
         let faint = look::ink::faint(cx);
         v_flex()
             .id(self.key("words"))
@@ -31,11 +33,15 @@ impl VoiceCallMonitor {
                         }),
                 )
             })
-            .children(lines.iter().map(|turn| {
+            .children(lines.iter().enumerate().map(|(ix, turn)| {
                 let name = match turn.speaker {
                     Speaker::Agent => self.agent_name.clone(),
                     Speaker::Person => self.person.clone(),
                 };
+                let mut label = format!("{name}: {}", turn.text);
+                if turn.interrupted {
+                    label.push_str(" (Interrupted)");
+                }
                 let mut text = StyledText::new(turn.text.clone());
                 if let Some(range) = turn.spoken.and_then(|n| unsaid(&turn.text, n)) {
                     text = text.with_highlights(vec![(
@@ -83,15 +89,22 @@ impl VoiceCallMonitor {
                                 .child("Interrupted"),
                         )
                     });
-                if narrow {
-                    v_flex().child(speaker).child(said).into_any_element()
+                let row = if narrow {
+                    v_flex().child(speaker).child(said)
                 } else {
                     h_flex()
                         .items_start()
                         .child(div().w(px(72.)).flex_none().child(speaker))
                         .child(div().flex_1().min_w_0().child(said))
-                        .into_any_element()
-                }
+                };
+                row.id(self.key(format!("turn-{}", turn.id())))
+                    .role(if announce == Some(ix) {
+                        Role::Status
+                    } else {
+                        Role::Label
+                    })
+                    .aria_label(label)
+                    .test_support()
             }))
             .into_any_element()
     }

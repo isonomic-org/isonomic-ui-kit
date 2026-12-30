@@ -49,18 +49,6 @@ impl Render for VoiceCallMonitor {
         .top_0()
         .left_0()
         .size_full();
-        let announce = self
-            .turns
-            .iter()
-            .rev()
-            .find(|t| t.spoken.is_none())
-            .map(|t| {
-                let who = match t.speaker {
-                    Speaker::Agent => &self.agent_name,
-                    Speaker::Person => &self.person,
-                };
-                format!("{who}: {}", t.text)
-            });
         let turn_no = self.turns.len().max(1);
         v_flex()
             .id(self.key("root"))
@@ -190,16 +178,5 @@ impl Render for VoiceCallMonitor {
             )
             .child(panel)
             .child(foot)
-            .children(announce.map(|text| {
-                div()
-                    .id(self.key("announce"))
-                    .role(Role::Status)
-                    .aria_label(text.clone())
-                    .absolute()
-                    .size(px(1.))
-                    .overflow_hidden()
-                    .opacity(0.)
-                    .child(text)
-            }))
     }
 }

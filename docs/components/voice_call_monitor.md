@@ -166,7 +166,10 @@ that is on or off, `checked`. The helpers `p50`, `ms`, `call_time`,
 
 - The card is a region named after the call, and the transcript is a log
 - The status badge is a status region, so changes such as "Thinking" are
-  read out, and a hidden status region announces what just happened
+  read out
+- Each visible transcript line names the speaker and includes the full
+  dialogue and any interruption. Only the latest completed line is a
+  status region, so word highlighting does not repeat the announcement.
 - Every pause label with a breakdown is a button; its name gives the
   agent's reply time and how that time divides up. Hover to preview the breakdown,
   or toggle it with a click, Enter or Space. The live timer is passive.

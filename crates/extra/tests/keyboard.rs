@@ -761,6 +761,62 @@ impl Render for VoiceHarness {
 }
 
 #[isonomic_ui::test]
+fn the_voice_transcript_exposes_only_the_visible_exchange_once(cx: &mut TestAppContext) {
+    use isonomic_ui_extra::voice_call_monitor::{VoiceCallMonitor, VoiceStatus, VoiceTurn};
+
+    let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let keep = slot.clone();
+    let window = open_view(cx, move |cx| {
+        let view = cx.new(|cx| {
+            VoiceCallMonitor::new("voice", "Ava", cx)
+                .person("Jonah")
+                .turns(vec![
+                    VoiceTurn::agent("old", "Earlier reply"),
+                    VoiceTurn::person("p", "Is there a fee?"),
+                    VoiceTurn::agent("a", "No fee for this fare.").spoken(2),
+                ])
+                .status(VoiceStatus::Speaking)
+        });
+        *keep.borrow_mut() = Some(view.clone());
+        cx.new(|_| VoiceHarness { view })
+    });
+    let view = slot.borrow().clone().expect("view built");
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        assert!(window.try_find_by_label("Ava: Earlier reply").is_none());
+        let question = window.find_by_label("Jonah: Is there a fee?");
+        let reply = window.find_by_label("Ava: No fee for this fare.");
+        assert_eq!(question.role(), Some(Role::Status));
+        assert_eq!(reply.role(), Some(Role::Label));
+        for line in [question, reply] {
+            assert_eq!(line.focused(), None);
+            assert!(line.bounds().size.height > px(1.));
+        }
+
+        view.update(cx, |monitor, cx| {
+            monitor.set_turns(
+                vec![
+                    VoiceTurn::person("p", "Is there a fee?"),
+                    VoiceTurn::agent("a", "No fee for this fare.").interrupted(true),
+                    VoiceTurn::person("next", "Thanks!").spoken(0),
+                ],
+                cx,
+            );
+        });
+        window.render_frame(cx);
+        assert!(window.try_find_by_label("Jonah: Is there a fee?").is_none());
+        let cut = window.find_by_label("Ava: No fee for this fare. (Interrupted)");
+        assert_eq!(cut.role(), Some(Role::Status));
+        assert_eq!(
+            window.find_by_label("Jonah: Thanks!").role(),
+            Some(Role::Label)
+        );
+    })
+    .unwrap();
+}
+
+#[isonomic_ui::test]
 fn completed_voice_pauses_toggle_while_the_live_timer_stays_passive(cx: &mut TestAppContext) {
     use isonomic_ui_extra::voice_call_monitor::{
         VoiceCallMonitor, VoiceLatency, VoiceStatus, VoiceTurn,
