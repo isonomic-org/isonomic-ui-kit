@@ -262,10 +262,22 @@ def worst(*s: str) -> str:
     return max(s, key=lambda v: ORDER.get(v, 0)) if s else "n/a"
 
 
-def keyboard(app, focused, stops: int, expected=()) -> list[dict]:
+def keyboard(app, focused, stops: int, expected=(), *, reopen=None) -> list[dict]:
     """Activate each Tab stop from the keyboard, from a fresh walk each time."""
     rows = []
     for i in range(min(stops, MAX_KEYS)):
+        if i and reopen is not None:
+            # Activation can remove a stop and shift every later C6 ordinal.
+            if not app.alive():
+                break
+            tree = app.tree()
+            count = tree[0].get("frame", {}).get("tab_stop_count") if tree else None
+            if not app.alive():
+                break
+            if count is not None and count != stops:
+                app = reopen()
+                if not app.alive():
+                    break
         app.key("Escape")
         app.send("blur")
         # Gallery commands and native keys arrive on separate queues. Wait for
@@ -332,7 +344,8 @@ def run(open_app, focused, kb: dict, out: Path, width: int, height: int) -> dict
     try:
         return _run(holder, open_app, focused, kb, out, width, height)
     finally:
-        holder["app"].close()
+        if "app" in holder:
+            holder["app"].close()
 
 
 def unreachable(part):
@@ -374,6 +387,14 @@ def _run(holder, open_app, focused, kb, out, width, height):
     clipped = []
     parts = pick_parts(app.atspi(), round(width * scale), round(height * scale), clipped)
     rows, restarts = [], 0
+
+    def reopen():
+        nonlocal app, restarts
+        holder.pop("app").close()
+        app = holder["app"] = open_app()
+        restarts += 1
+        return app
+
     scrolled = False
     for i, original in enumerate(parts):
         nodes = app.atspi() if scrolled else None
@@ -419,16 +440,16 @@ def _run(holder, open_app, focused, kb, out, width, height):
             app.key("Escape")
             app.hover_at(*park)
             if screen_changed(baseline, app.grab()) and restarts < 6:
-                app.close()
-                app = holder["app"] = open_app()
+                reopen()
                 app.hover_at(*park)
                 scrolled = False
-                restarts += 1
         if not app.alive():
             break
     exited = not app.alive()
     stops = (kb or {}).get("tab_stops", 0) or 0
-    keys = keyboard(app, focused, stops, kb.get("sequence_labels", ())) if stops and not exited else []
+    keys = []
+    if stops and not exited:
+        keys = keyboard(app, focused, stops, kb.get("sequence_labels", ()), reopen=reopen)
     rows.extend(unreachable(p) for p in clipped)
     res = summarise(rows, keys, kb or {}, parts)
     res["restarts"] = restarts
