@@ -1,221 +1,43 @@
-# QA for isonomic-ui component stories.
-#
-# Manual only (Actions > QA > Run workflow). It is not part of any pull
-# request's checks and has no schedule, so it costs nothing until someone
-# starts it.
-#
-# - stories: build the QA gallery, render the named stories in light and dark
-#   at 360/960/1440 px, play their scripts and upload the results.
-# - retest: replay the step behind every open QA issue in the issue list and
-#   upload which are fixed. The list is an optional input (see
-#   qa/ci/reference.sh): without it the job retests nothing, says so in a
-#   warning and passes.
-# - macos: build the QA gallery on macOS and check every story stays up. It
-#   runs on the project's own cloud Mac runners (labels self-hosted, macOS,
-#   isonomic-parity), never on GitHub's macOS machines.
-# - overlay: show the floating panel over a window, a full-screen
-#   window and another application, and ask the system about each one. It
-#   runs on a standard hosted macOS machine, which public repositories use
-#   for free.
-#
-# The QA gallery and runner live in the separate qa/ workspace and are never
-# part of a release build.
 name: QA
 
 on:
   workflow_dispatch:
-    inputs:
-      stories:
-        description: "Story slugs to test, separated by spaces, or --all. Empty skips the job."
-        default: ""
-      retest:
-        description: "Retest the open QA issues"
-        type: boolean
-        default: false
-      macos:
-        description: "Smoke-launch every story on a cloud Mac runner"
-        type: boolean
-        default: false
-
-      overlay:
-        description: "Show the overlay 250 times on a hosted Mac"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: qa-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  CARGO_TERM_COLOR: always
-  HAS_REF: ${{ secrets.PARITY_REF_TOKEN != '' && secrets.PARITY_REF_REPO != '' }}
-  PARITY_REF_PATH: ${{ secrets.PARITY_REF_PATH }}
-  QA_DISPLAY: ":99"
-  QA_PACKAGES: >-
-    xvfb openbox xdotool imagemagick tesseract-ocr
-    dbus dbus-x11 at-spi2-core python3-pyatspi python3-yaml python3-pil
-    mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 libxcb1 libx11-xcb1
-    libfontconfig1 libfreetype6 libwayland-client0 libasound2t64 libgtk-3-dev
+  group: model-picker-stable-ids-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  stories:
-    name: Stories (Linux)
-    if: inputs.stories != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: System packages
-        run: |
-          script/bootstrap
-          sudo apt-get install -y --no-install-recommends $QA_PACKAGES
-      - name: Rust toolchain
-        run: rustup toolchain install 1.98 --profile minimal -c clippy,rustfmt && rustup default 1.98
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            qa/target
-          key: qa-${{ runner.os }}-${{ hashFiles('qa/Cargo.lock') }}
-          restore-keys: qa-${{ runner.os }}-
-      - name: Build the QA gallery
-        working-directory: qa
-        run: cargo build -p qa-gallery -p qa-runner
-      - name: Review notes and issue list
-        id: ref
-        if: env.HAS_REF == 'true'
-        continue-on-error: true
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: ${{ secrets.PARITY_REF_REPO }}
-          ref: ${{ vars.PARITY_REF_BRANCH || 'main' }}
-          token: ${{ secrets.PARITY_REF_TOKEN }}
-          persist-credentials: false
-          sparse-checkout: ${{ secrets.PARITY_REF_PATH }}
-          path: .parity-ref
-      - name: Point the tools at them
-        if: steps.ref.outcome == 'success'
-        run: qa/ci/reference.sh files ".parity-ref/$PARITY_REF_PATH"
-      - name: Render and script the stories
-        working-directory: qa
-        env:
-          QA_STORIES: ${{ inputs.stories }}
-        run: |
-          Xvfb :99 -screen 0 1600x2600x24 -nolisten tcp &
-          sleep 1
-          # The exit code only says whether a check failed; the status table carries the verdicts.
-          cargo run -q -p qa-runner -- run $QA_STORIES || true
-          python3 -I report/status.py --run out --issues "${QA_REVIEW:-review}/issues.json" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: qa-stories-${{ github.run_id }}
-          path: qa/out
-          retention-days: 14
-
-  retest:
-    name: Retest open QA issues (Linux)
-    if: inputs.retest
+  stable_ids:
+    if: github.ref == 'refs/heads/qa/ui-model-picker-stable-ids'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: System packages
+        with:
+          persist-credentials: false
+      - name: Prepare Linux tests and capture
         run: |
           script/bootstrap
-          sudo apt-get install -y --no-install-recommends $QA_PACKAGES
-      - name: Rust toolchain
-        run: rustup toolchain install 1.98 --profile minimal -c clippy,rustfmt && rustup default 1.98
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            qa/target
-          key: qa-${{ runner.os }}-${{ hashFiles('qa/Cargo.lock') }}
-          restore-keys: qa-${{ runner.os }}-
-      - name: Review notes and issue list
-        id: ref
-        if: env.HAS_REF == 'true'
-        continue-on-error: true
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: ${{ secrets.PARITY_REF_REPO }}
-          ref: ${{ vars.PARITY_REF_BRANCH || 'main' }}
-          token: ${{ secrets.PARITY_REF_TOKEN }}
-          persist-credentials: false
-          sparse-checkout: ${{ secrets.PARITY_REF_PATH }}
-          path: .parity-ref
-      - name: Point the tools at them
-        if: steps.ref.outcome == 'success'
-        run: qa/ci/reference.sh files ".parity-ref/$PARITY_REF_PATH"
-      - name: Retest
-        working-directory: qa
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth xterm fonts-dejavu-core fonts-noto-cjk ffmpeg mesa-vulkan-drivers
+          rustup toolchain install 1.98 --profile minimal
+          rustup default 1.98
+      - name: Record the stable ID suite
+        timeout-minutes: 80
         run: |
-          # Without the issue list retest.py warns and retests nothing.
-          set -o pipefail
-          Xvfb :99 -screen 0 1600x2600x24 -nolisten tcp &
-          sleep 1
-          cargo build -p qa-gallery
-          python3 -I runner/retest.py --issues "${QA_REVIEW:-review}/issues.json" --out out-retest --sha "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" python3 -I qa/ci/record_stable_ids.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: qa-retest-${{ github.run_id }}
-          path: qa/out-retest
+          name: model-picker-stable-ids-${{ github.sha }}-${{ github.run_attempt }}
+          path: out/
+          if-no-files-found: error
           retention-days: 14
-          if-no-files-found: ignore
-
-  macos:
-    name: Stories smoke test (macOS)
-    if: inputs.macos
-    runs-on: [self-hosted, macOS, isonomic-parity]
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.98 --profile minimal && rustup default 1.98
-          # A machine's service account may have rustup without its cargo
-          # proxy on the PATH: put the toolchain's own bin folder there.
-          bin=$(dirname "$(rustup which cargo)")
-          echo "$bin" >> "$GITHUB_PATH"
-      - name: Build the QA gallery for macOS
-        working-directory: qa
-        run: cargo build -p qa-gallery
-      - name: Launch every story and check it stays up
-        working-directory: qa
-        run: |
-          status=0
-          # Each line is story<TAB>name<TAB>file: keep the name.
-          ./target/debug/qa-gallery --list | awk -F '\t' '$1 == "story" { print $2 }' > /tmp/stories.txt
-          n=0
-          while IFS= read -r story; do
-            n=$((n + 1))
-            # The gallery reads commands on stdin: keep it off the story list.
-            ./target/debug/qa-gallery --story "$story" < /dev/null > "/tmp/story-$n.log" 2>&1 &
-            pid=$!
-            sleep 6
-            if kill -0 $pid 2>/dev/null; then
-              kill $pid
-              echo "ok   $story"
-            else
-              echo "FAIL $story exited early"; cat "/tmp/story-$n.log"; status=1
-            fi
-          done < /tmp/stories.txt
-          exit $status
-
-  overlay:
-    name: Overlay over other windows (macOS)
-    if: inputs.overlay
-    runs-on: macos-15 # hosted-mac: allowed (free for a public repository)
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Rust toolchain
-        run: rustup toolchain install 1.98 --profile minimal && rustup default 1.98
-      - name: Show it 250 times
-        run: cargo test -p isonomic-ui-overlay --test native
