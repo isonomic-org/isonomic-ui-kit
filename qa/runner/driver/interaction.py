@@ -167,7 +167,7 @@ def reacquire(nodes, part):
     return {**matches[0], "kind": kind_of(part["role"]), "disabled": disabled(part)}
 
 
-def reveal(app, part, parts, img, scale):
+def reveal(app, part, parts, img, scale, park):
     """Scroll over a painted peer in the same column, never over the blank target."""
     if not in_frame(img, part):
         return None, img, False
@@ -179,6 +179,9 @@ def reveal(app, part, parts, img, scale):
     x, y = centre(anchor, scale)
     distance = max(1, round((part["y"] - anchor["y"]) / scale))
     app.send(f"scroll {x} {y} 0 -{distance}")
+    # The wheel event can leave the gallery hovering the newly exposed
+    # control even when the platform pointer is elsewhere.
+    app.send(f"move {park[0]} {park[1]}")
     if not app.settle():
         return None, None, True
     fresh = reacquire(app.atspi(), part)
@@ -417,7 +420,7 @@ def _run(holder, open_app, focused, kb, out, width, height):
                 p = None
                 break
             peers = pick_parts(nodes, baseline.width, baseline.height) if scrolled else parts
-            p, baseline, attempted = reveal(app, p, peers, baseline, scale)
+            p, baseline, attempted = reveal(app, p, peers, baseline, scale, park)
             scrolled |= attempted
         if not p:
             rows.append(unreachable(original))
