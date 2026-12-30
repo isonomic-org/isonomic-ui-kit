@@ -71,7 +71,7 @@ jobs:
       - name: System packages
         run: |
           script/bootstrap
-          sudo apt-get install -y --no-install-recommends $QA_PACKAGES
+          sudo apt-get install -y --no-install-recommends $QA_PACKAGES ffmpeg xauth
       - name: Rust toolchain
         run: rustup toolchain install 1.98 --profile minimal -c clippy,rustfmt && rustup default 1.98
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -105,13 +105,17 @@ jobs:
         env:
           QA_STORIES: ${{ inputs.stories }}
         run: |
-          Xvfb :99 -screen 0 1600x2600x24 -nolisten tcp &
-          sleep 1
-          # The exit code only says whether a check failed; the status table carries the verdicts.
-          cargo run -q -p qa-runner -- run $QA_STORIES || true
+          xvfb-run -a -s "-screen 0 1600x2600x24 -nolisten tcp" \
+            python3 -I ci/record_stories.py
+      - name: Summarize story results
+        if: always() && hashFiles('qa/out/summary.json') != ''
+        working-directory: qa
+        run: |
           python3 -I report/status.py --run out --issues "${QA_REVIEW:-review}/issues.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
         with:
+          if-no-files-found: error
           name: qa-stories-${{ github.run_id }}
           path: qa/out
           retention-days: 14
