@@ -11,8 +11,8 @@ TARGET = 'Name("voice-rail-2-pause-2")'
 LABEL = "The agent took 540 ms, 260 ms under; most of it in model"
 BUTTON = {"role": "Button", "name": LABEL}
 DIALOGUE = [
-    ('Name("voice-rail-2-turn-p3")', "Jonah: Actually, an aisle seat is fine."),
-    ('Name("voice-rail-2-turn-a3")',
+    ('Name("voice-rail-2-turn-p3")', "Label", "Jonah: Actually, an aisle seat is fine."),
+    ('Name("voice-rail-2-turn-a3")', "Status",
      "Ava: Done. Aisle seat 24 in coach C, 09:30 on Friday. The new ticket is in your email."),
 ]
 
@@ -38,7 +38,7 @@ def snapshot(app, folder, step, expanded):
     require(target["role"] == "Button" and target["label"] == LABEL, "wrong pause")
     require([n for n in tree if n["focused"]] == matches, "pause lost focus")
     require(target["aria"].get("expanded") is expanded, f"expected expanded={expanded}")
-    lines = [(n["element_id"], n["label"]) for n in tree
+    lines = [(n["element_id"], n["role"], n["label"]) for n in tree
              if n["element_id"].startswith('Name("voice-rail-2-turn-')]
     require(lines == DIALOGUE, "unexpected visible speaker lines")
     require(box and interaction.painted(image, box), "missing or unpainted pause")

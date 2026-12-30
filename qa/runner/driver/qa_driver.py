@@ -146,13 +146,13 @@ def ensure_a11y():
 class App:
     """One gallery process showing one story."""
 
-    def __init__(self, slug: str, theme: str, width: int, out: Path, *, interacting=False):
+    def __init__(self, slug: str, theme: str, width: int, out: Path, *, completed_voice_call=False):
         self.slug, self.theme, self.width, self.out = slug, theme, width, out
         self.stderr_path = out / "gallery.log"
         self.err = open(self.stderr_path, "ab")
         env = dict(os.environ, RUST_LOG=os.environ.get("RUST_LOG", "warn"), RUST_BACKTRACE="1")
         env.pop("QA_VOICE_PAUSES", None)
-        if interacting and slug == "voice-call-monitor":
+        if completed_voice_call and slug == "voice-call-monitor":
             env["QA_VOICE_PAUSES"] = "1"
         self.proc = subprocess.Popen([str(GALLERY), "--story", story_name(slug), "--theme", theme, "--width", str(width),
                                       "--height", str(HEIGHT)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
@@ -1326,7 +1326,7 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
     result["checks"]["C10"] = frame_check(app, frame_baseline(out.parent))
 
     def open_interaction():
-        return App(slug, "light", 960, out, interacting=True)
+        return App(slug, "light", 960, out)
 
     if slug == "voice-call-monitor":
         app.close()
@@ -1342,7 +1342,10 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
         if slug == "voice-call-monitor":
             import voice_pause
 
-            pause = voice_pause.check(open_interaction, out, HEIGHT)
+            def open_completed_call():
+                return App(slug, "light", 960, out, completed_voice_call=True)
+
+            pause = voice_pause.check(open_completed_call, out, HEIGHT)
             c12["facets"]["voice_pause"] = pause
             if pause["status"] == "fail":
                 c12["status"] = "fail"
