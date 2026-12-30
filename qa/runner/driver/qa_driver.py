@@ -143,14 +143,22 @@ def ensure_a11y():
 # ---------------------------------------------------------------- the app
 
 
+ROUTER_STORY = "agent-router"
+ROUTER_SNAPSHOT = "ISONOMIC_UI_ROUTER_SNAPSHOT"
+
+
 class App:
     """One gallery process showing one story."""
 
-    def __init__(self, slug: str, theme: str, width: int, out: Path):
+    def __init__(self, slug: str, theme: str, width: int, out: Path, *, interaction_sample: bool = False):
         self.slug, self.theme, self.width, self.out = slug, theme, width, out
         self.stderr_path = out / "gallery.log"
         self.err = open(self.stderr_path, "ab")
         env = dict(os.environ, RUST_LOG=os.environ.get("RUST_LOG", "warn"), RUST_BACKTRACE="1")
+        if interaction_sample and slug == ROUTER_STORY:
+            env[ROUTER_SNAPSHOT] = "1"
+        else:
+            env.pop(ROUTER_SNAPSHOT, None)
         self.proc = subprocess.Popen([str(GALLERY), "--story", story_name(slug), "--theme", theme, "--width", str(width),
                                       "--height", str(HEIGHT)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                      stderr=self.err, env=env)
@@ -1321,6 +1329,14 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
     app.set_theme("light")
     result["checks"]["C9"] = a11y_check(tree)
     result["checks"]["C10"] = frame_check(app, frame_baseline(out.parent))
+
+    def open_sample():
+        return App(slug, "light", 960, out, interaction_sample=True)
+
+    # Keep ordinary captures animated. C6 and every C12 window need the same requests.
+    if slug == ROUTER_STORY:
+        app.close()
+        app = open_sample()
     kb = keyboard_walk(app)
     result["keyboard"] = kb
     result["checks"]["C6"] = {"status": kb["status"], "note": kb["note"]}
@@ -1328,7 +1344,7 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
 
     # C12 interaction states: hover, pressed, cursor, focus, disabled and keyboard, in a fresh window.
     try:
-        c12 = interaction.run(lambda: App(slug, "light", 960, out), focused, kb, out, 960, HEIGHT)
+        c12 = interaction.run(open_sample, focused, kb, out, 960, HEIGHT)
         result["interaction"] = c12
         result["checks"]["C12"] = {"status": c12["status"], "note": c12["note"],
                                    "facets": {f: v["status"] for f, v in c12["facets"].items()}}
