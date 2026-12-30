@@ -287,6 +287,7 @@ impl ListState {
 fn heading(waiting: usize) -> SharedString {
     match waiting {
         0 => "All caught up".into(),
+        1 => "1 needs your input".into(),
         n => format!("{n} need your input").into(),
     }
 }
@@ -655,6 +656,9 @@ impl RenderOnce for QuickDecisionList {
                 h_flex()
                     .gap_2p5()
                     .h(px(44.))
+                    .text_label()
+                    .text_body_large()
+                    .line_height(relative(1.5))
                     .px_4()
                     .border_b_1()
                     .border_color(hairline)
@@ -742,7 +746,7 @@ mod tests {
     #[test]
     fn headings_count_what_is_waiting() {
         assert_eq!(heading(0).as_ref(), "All caught up");
-        assert_eq!(heading(1).as_ref(), "1 need your input");
+        assert_eq!(heading(1).as_ref(), "1 needs your input");
         assert_eq!(heading(12).as_ref(), "12 need your input");
     }
 

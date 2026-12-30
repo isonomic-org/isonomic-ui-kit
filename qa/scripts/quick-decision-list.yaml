@@ -12,11 +12,27 @@ steps:
     wait: 1.6
     expect: [{absent: {name: "Refund: Refund order 4417 in full?"}}]
     shot: next-open
-  - name: answer the rest
+  - name: allow outside reviewers
     check: C5
     click: {name: "Yes: Let Dana invite outside reviewers?"}
     expect: [{present: {name: "Answered: Yes"}}]
-  - name: all answered
+  - name: one decision remains
     check: C5
     wait: 1.6
+    expect:
+      - text: "1 needs your input"
+      - present: {name: "Archive: Archive 14 projects idle for a year?"}
     shot: after-yes
+  - name: archive the idle projects
+    check: C5
+    click: {name: "Archive: Archive 14 projects idle for a year?"}
+    expect: [{present: {name: "Answered: Archive"}}]
+  - name: the last row leaves and the empty message appears
+    check: C5
+    wait: 2.6
+    expect:
+      - absent: {name: "Archive: Archive 14 projects idle for a year?"}
+      - text: "All caught up"
+      - text: "Nothing waiting on you"
+      - text: "new decisions show up here"
+    shot: all-answered

@@ -191,7 +191,11 @@ pub fn shares_for(models: &[RouterModel], strategy: Option<&RouterStrategy>) -> 
 
 /// The price per 1K tokens of the whole split.
 pub fn blended_cost(models: &[RouterModel], shares: &[f32]) -> f32 {
-    models.iter().zip(shares).map(|(m, s)| m.cost * s).sum()
+    // An empty floating-point sum starts at -0.0, which would print as $-0.0000.
+    models
+        .iter()
+        .zip(shares)
+        .fold(0., |total, (model, share)| total + model.cost * share)
 }
 
 /// A price per 1K tokens, as "$0.0046".
@@ -573,6 +577,7 @@ impl ModelRouter {
     }
 
     fn render_cost(&self, cost: f32, live_cost: f32, cx: &App) -> AnyElement {
+        let price = cost_text(cost);
         let caption = if self.is_dirty() {
             let delta = cost - live_cost;
             let sign = if delta < 0. { "−" } else { "+" };
@@ -583,7 +588,8 @@ impl ModelRouter {
         v_flex()
             .id(self.key("cost"))
             .role(Role::Status)
-            .aria_label(format!("Blended cost {} per 1K tokens", cost_text(cost)))
+            .aria_label(format!("Blended cost {price} per 1K tokens"))
+            .test_support()
             .min_w_0()
             .child(
                 div()
@@ -601,7 +607,7 @@ impl ModelRouter {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(look::ink::strong(cx))
                             .child(
-                                RollingNumber::new(self.key("cost-value"), cost_text(cost))
+                                RollingNumber::new(self.key("cost-value"), price)
                                     .line_height(px(30.)),
                             ),
                     )
@@ -1246,6 +1252,14 @@ mod tests {
         let even = shares_for(&m, Some(&RouterStrategy::new("e", "E", &[])));
         assert!(even.iter().all(|s| (s - 1. / 3.).abs() < 1e-6));
         assert!(shares_for(&[], Some(&s)).is_empty());
+    }
+
+    #[test]
+    fn an_empty_route_has_a_positive_zero_price() {
+        let cost = blended_cost(&[], &[]);
+        assert!(cost.is_sign_positive());
+        assert_eq!(cost_text(cost), "$0.0000");
+        assert_eq!(cost_text(blended_cost(&models(), &[])), "$0.0000");
     }
 
     #[test]
