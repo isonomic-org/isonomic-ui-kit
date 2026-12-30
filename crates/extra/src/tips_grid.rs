@@ -166,6 +166,8 @@ struct GridState {
 // Both bounds are in window coordinates and already include the current scroll.
 fn reveal_action(scroll: &ScrollHandle, action: Bounds<Pixels>, window: &mut Window) {
     let view = scroll.bounds();
+    // The focus ring extends beyond the button layout box.
+    let action = action.dilate(px(3.));
     let delta = if action.top() < view.top() {
         view.top() - action.top()
     } else if action.bottom() > view.bottom() {
@@ -332,6 +334,7 @@ impl RenderOnce for TipsGrid {
                     .id("tips")
                     .test_support()
                     .track_scroll(&scroll)
+                    // Scrollable padding leaves room for the ring at both ends.
                     .p_3()
                     .max_h(self.max_height)
                     .overflow_y_scroll()

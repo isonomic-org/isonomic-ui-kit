@@ -1601,8 +1601,8 @@ fn tips_grid_reveals_actions_in_both_directions_and_keeps_close_fixed(cx: &mut T
             assert_eq!(button.focused(), Some(true), "{label}");
             let bounds = button.bounds();
             assert!(
-                bounds.top() >= view.top() && bounds.bottom() <= view.bottom(),
-                "{label}"
+                bounds.top() - px(3.) >= view.top() && bounds.bottom() + px(3.) <= view.bottom(),
+                "{label} focus ring clipped: button {bounds:?}, viewport {view:?}"
             );
             assert_eq!(window.find_by_label("Close").bounds(), footer);
         }
