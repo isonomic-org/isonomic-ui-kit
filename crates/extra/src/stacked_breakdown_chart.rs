@@ -617,7 +617,9 @@ impl RenderOnce for StackedBreakdownChart {
             let shown = options.get(current).cloned().unwrap_or_default();
             v_flex()
                 .flex_1()
+                .flex_basis(px(104.))
                 .min_w_0()
+                .max_w_full()
                 .gap_1()
                 .child(div().text_caption().text_color(quiet).child(label))
                 .child(
@@ -653,6 +655,7 @@ impl RenderOnce for StackedBreakdownChart {
         stack_names.push("Nothing".into());
         let plain = self.dimensions.len();
         let pickers = h_flex()
+            .flex_wrap()
             .gap_2()
             .child(picker(
                 "measure",
