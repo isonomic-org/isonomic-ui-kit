@@ -13,6 +13,7 @@
 //! platform defaults to the one the build runs on and can be set, so a
 //! settings page can show each platform's keys side by side.
 
+use isonomic_ui::base::{TestSupportExt as _, TestTextExt as _};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, key_hint::KeyHint};
 use isonomic_ui::{
@@ -209,6 +210,7 @@ impl RenderOnce for ShortcutKeys {
                         .text_caption()
                         .text_color(quiet)
                         .child("or")
+                        .test_text("or")
                         .into_any_element(),
                 );
             }
@@ -220,6 +222,7 @@ impl RenderOnce for ShortcutKeys {
                             .text_caption()
                             .text_color(quiet)
                             .child("then")
+                            .test_text("then")
                             .into_any_element(),
                     );
                 }
@@ -230,8 +233,13 @@ impl RenderOnce for ShortcutKeys {
                     .join(" ");
                 // A cap a little larger than the bare hint, to sit beside a
                 // line of body text.
-                let cap =
-                    |hint: KeyHint| hint.h(px(22.)).min_w(px(22.)).px(px(6.)).text_size(px(13.));
+                let cap = |hint: KeyHint| {
+                    hint.decorative()
+                        .h(px(22.))
+                        .min_w(px(22.))
+                        .px(px(6.))
+                        .text_size(px(13.))
+                };
                 let caps: Vec<KeyHint> = if joined {
                     vec![cap(KeyHint::text(joined_step(step, platform), spoken_step))]
                 } else {
@@ -262,6 +270,7 @@ impl RenderOnce for ShortcutKeys {
             .gap_1()
             .role(Role::Label)
             .aria_label(spoken)
+            .test_support()
             .children(parts)
             .refine_style(&self.style)
     }
@@ -270,6 +279,82 @@ impl RenderOnce for ShortcutKeys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn only_the_row_announces_its_caps(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Keystroke, Render,
+            base::test_support::{begin_frame, texts},
+            component::{key_hint::KeyPlatform as HintPlatform, v_flex},
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Sheet;
+        impl Render for Sheet {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .child(ShortcutKeys::new("joined", "mod-k").platform(KeyPlatform::Mac))
+                    .child(
+                        ShortcutKeys::new("separate", "mod-k")
+                            .platform(KeyPlatform::Windows)
+                            .joined(false),
+                    )
+                    .child(
+                        ShortcutKeys::new("sequence", "mod-k mod-p")
+                            .platform(KeyPlatform::Mac)
+                            .joined(false),
+                    )
+                    .child(
+                        ShortcutKeys::new("alternatives", "g i")
+                            .or("enter")
+                            .platform(KeyPlatform::Linux),
+                    )
+                    .child(KeyHint::text("Fn", "Function"))
+                    .child(
+                        KeyHint::new(Keystroke::parse("cmd-k").unwrap())
+                            .platform(HintPlatform::Windows),
+                    )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, _| Sheet);
+        cx.update(|window, cx| {
+            begin_frame(window);
+            window.render_frame(cx);
+            let painted = texts(window);
+            assert_eq!(
+                painted.iter().map(|t| t.text()).collect::<Vec<_>>(),
+                [
+                    "⌘K", "Ctrl", "K", "⌘", "K", "then", "⌘", "P", "G", "then", "I", "or", "↵",
+                    "Fn", "Win+K",
+                ]
+            );
+            for (id, spoken, count) in [
+                ("joined", "Command K", 1),
+                ("separate", "Control K", 2),
+                ("sequence", "Command K, then Command P", 4),
+                ("alternatives", "G, then I, or Enter", 3),
+            ] {
+                let row = window.find(id);
+                assert_eq!(row.role(), Some(Role::Label));
+                assert_eq!(row.label(), Some(spoken));
+                let caps = window.within(id).elements();
+                assert_eq!(caps.len(), count, "{id}");
+                for cap in caps {
+                    assert_eq!(cap.role(), None);
+                    assert_eq!(cap.label(), None);
+                    assert_eq!(cap.value(), None);
+                }
+            }
+            for spoken in ["Function", "Windows K"] {
+                let hint = window.find(format!("key_hint-{spoken}"));
+                assert_eq!(hint.role(), Some(Role::Label));
+                assert_eq!(hint.value(), Some(spoken));
+            }
+            assert_eq!(window.find_all_by_role(Role::Label).len(), 6);
+        });
+    }
 
     #[test]
     fn joined_steps_follow_the_platform() {
