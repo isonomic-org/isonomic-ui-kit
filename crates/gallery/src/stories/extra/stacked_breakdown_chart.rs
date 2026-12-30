@@ -24,15 +24,15 @@ impl StackedBreakdownChartStory {
 }
 
 /// How many invoices each state has per customer group, and their usual amount.
-const INVOICES: [(&str, [usize; 3], f64); 6] = [
-    ("Draft", [6, 2, 1], 180.),
-    ("Scheduled", [4, 3, 6], 200.),
-    ("Sent", [14, 9, 4], 240.),
-    ("Overdue", [5, 7, 2], 410.),
-    ("Disputed", [2, 3, 1], 520.),
-    ("Paid", [31, 18, 12], 220.),
+const INVOICES: [(&str, [usize; 5], f64); 6] = [
+    ("Draft", [3, 1, 1, 1, 3], 180.),
+    ("Scheduled", [3, 3, 4, 2, 1], 200.),
+    ("Sent", [9, 7, 4, 4, 3], 240.),
+    ("Overdue", [3, 4, 2, 2, 3], 410.),
+    ("Disputed", [2, 1, 1, 1, 1], 520.),
+    ("Paid", [20, 13, 12, 9, 7], 220.),
 ];
-const GROUPS: [&str; 3] = ["Retail", "Wholesale", "Subscription"];
+const GROUPS: [&str; 5] = ["Retail", "Wholesale", "Subscription", "Direct", "Partner"];
 
 impl Story for StackedBreakdownChartStory {
     fn title() -> &'static str {
@@ -83,7 +83,9 @@ impl Render for StackedBreakdownChartStory {
                     BreakdownDimension::new("group", "Customer group")
                         .value("Retail")
                         .value("Wholesale")
-                        .value("Subscription"),
+                        .value("Subscription")
+                        .value("Direct")
+                        .value("Partner"),
                 )
                 .measure(BreakdownMeasure::count("Invoices", "invoices"))
                 .measure(BreakdownMeasure::sum("Amount", "billed", "amount")),
