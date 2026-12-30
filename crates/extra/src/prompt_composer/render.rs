@@ -415,15 +415,16 @@ impl Render for PromptComposer {
             .capture_key_down(cx.listener(Self::capture_key))
             .on_key_down(cx.listener(Self::key_down))
             .when(active.any(), |this| {
-                this.can_drop(move |value, _, _| {
-                    value.downcast_ref::<ExternalPaths>().is_some_and(|paths| {
-                        paths.paths().iter().any(|path| active.accepts(path))
-                    })
-                })
-                .drag_over::<ExternalPaths>(|style, _, _, cx| {
+                let this = this.can_drop(move |value, _, _| {
+                    let Some(paths) = value.downcast_ref::<ExternalPaths>() else {
+                        return false;
+                    };
+                    paths.paths().iter().any(|path| active.accepts(path))
+                });
+                let this = this.drag_over::<ExternalPaths>(|style, _, _, cx| {
                     style.border_color(cx.theme().ring)
-                })
-                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                });
+                this.on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                     let kinds = this.active_kinds();
                     let files: Vec<_> = paths
                         .paths()

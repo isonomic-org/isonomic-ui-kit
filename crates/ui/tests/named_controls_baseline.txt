@@ -216,7 +216,6 @@ name 3 component/src/inspector.rs::render_inspector
 name 1 component/src/link.rs::render
 name 1 component/src/list/list.rs::render
 name 1 component/src/list/list.rs::render_list_item
-name 1 component/src/notification/render.rs::render
 name 2 component/src/pagination.rs::render
 name 1 component/src/rating.rs::render
 name 1 component/src/select.rs::render
