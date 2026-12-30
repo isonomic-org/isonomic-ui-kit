@@ -14,7 +14,9 @@
 //! fire timers: work scheduled on the executor still runs on real time.
 //! Pinning is only available with the `test-support` feature.
 
-use std::time::{Duration, Instant, SystemTime};
+#[cfg(feature = "test-support")]
+use std::time::Duration;
+use std::time::{Instant, SystemTime};
 
 use gpui::{App, Global};
 
