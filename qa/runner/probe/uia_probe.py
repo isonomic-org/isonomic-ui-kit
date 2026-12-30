@@ -10,8 +10,8 @@ Usage (needs the `uiautomation` Python package for `tree` and `action`):
   uia_probe.py action <pid> <id|label> [action-name]
 
 `window` gives the client area in physical screen pixels, so a capture of that
-box is the content without the title bar. Node boxes are in logical pixels,
-relative to the client area, like the other probes'. Roles use the Linux
+box is the content without the title bar. Node boxes stay in device pixels,
+relative to the client area, matching the capture. Roles use the Linux
 probe's names, so specs and the parity matcher see the same words everywhere.
 """
 import ctypes
@@ -107,9 +107,10 @@ def window(pid: int) -> dict | None:
 
 def node(el, depth: int, origin: dict) -> dict:
     r = el.BoundingRectangle
-    sc = origin.get("scale") or 1.0
-    x, y = round((r.left - origin["x"]) / sc), round((r.top - origin["y"]) / sc)
-    w, h = round((r.right - r.left) / sc), round((r.bottom - r.top) / sc)
+    # Both tree walks and point hits use UIA screen pixels. Only the driver
+    # converts a client point to logical coordinates for gallery input.
+    x, y = r.left - origin["x"], r.top - origin["y"]
+    w, h = r.right - r.left, r.bottom - r.top
     states = []
     if el.HasKeyboardFocus:
         states.append("focused")

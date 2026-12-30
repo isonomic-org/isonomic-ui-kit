@@ -313,6 +313,21 @@ class App:
             time.sleep(0.05)
         return []
 
+    def hit_target(self, x, y):
+        """Hit-test logical input coordinates, returning device-pixel bounds."""
+        if not MAC:
+            x, y = round(x * self.scale), round(y * self.scale)
+        try:
+            result = subprocess.run([PY, "-I", str(HERE / "hit_target.py"), str(self.proc.pid), str(x), str(y)],
+                                    capture_output=True, text=True, timeout=5, check=True)
+            node = json.loads(result.stdout)
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+            return None
+        if MAC and node:
+            for key in ("x", "y", "w", "h"):
+                node[key] = round(node[key] * self.scale)
+        return node
+
     def atspi(self) -> list[dict]:
         """The tree as the platform's accessibility API reports it, with boxes."""
         args = ["tree", str(self.proc.pid)] if NATIVE else ["tree"]
@@ -543,7 +558,7 @@ def color_literals(path: Path) -> list[dict]:
 def overflow_nodes(nodes: list[dict], width: int) -> list[dict]:
     """On-screen elements that reach past the window's right edge or start left of it.
 
-    The window sits at (0, 0), so AT-SPI bounds are window coordinates.
+    Both the client width and the window-relative bounds are in device pixels.
     """
     out = []
     for n in nodes:
@@ -658,22 +673,69 @@ def _pil_montage(tiles: list[tuple[str, Path]], dest: Path):
     sheet.save(dest)
 
 
-def off_screen(nodes: list[dict], label: str) -> bool:
-    """Whether every on-screen element with this name lies outside the test window."""
-    if not label:
+def focus_box(nodes, focus):
+    """Use platform focus to distinguish controls sharing a label."""
+    if not focus:
+        return None
+    candidates = [n for n in nodes if n and n.get("role") not in ("frame", "window", "application")]
+    active = [n for n in candidates if "focused" in (n.get("states") or [])]
+    matches = [n for n in active or candidates if
+               (focus.get("label") and n.get("name") == focus["label"]) or
+               (focus.get("element_id") and n.get("id") == focus["element_id"])]
+    if not matches and len(active) == 1 and not focus.get("label"):
+        return active[0]
+    return matches[0] if len(matches) == 1 else None
+
+
+def focus_changed(before, after, box, previous=None):
+    """Require an outline around a stable interior on an otherwise quiet background."""
+    if not interaction.in_frame(before, box) or not interaction.in_frame(after, box):
         return False
-    boxes = [n for n in nodes if n.get("name") == label and n.get("h", 0) > 0]
-    return bool(boxes) and all(n["y"] >= HEIGHT or n["y"] + n["h"] <= 0 for n in boxes)
+    if before.size != after.size or min(box["w"], box["h"]) < 8:
+        return False
+    # Include a guard beyond the outline. A stationary footer can have
+    # scrolling content visible through or immediately around it.
+    pad = 6
+    a, b = (interaction.crop(img, box, 1, pad) for img in (before, after))
+    diff = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > interaction.NOTICEABLE else 0)
+    left, top = max(0, box["x"] - pad), max(0, box["y"] - pad)
+    if interaction.in_frame(before, previous) and not interaction.same_bounds(previous, box):
+        x, y = previous["x"] - left, previous["y"] - top
+        diff.paste(0, (x - 2, y - 2, x + previous["w"] + 2, y + previous["h"] + 2))
+    x, y = box["x"] - left, box["y"] - top
+    r, btm = x + box["w"], y + box["h"]
+    bounds = diff.getbbox()
+    if not bounds or bounds[0] < x - 4 or bounds[1] < y - 4 or bounds[2] > r + 4 or bounds[3] > btm + 4:
+        return False
+    if diff.crop((x + 3, y + 3, r - 3, btm - 3)).getbbox():
+        return False
+
+    # Count long strokes, allowing one edge to be masked by the old ring.
+    def stroke(strip, axis):
+        band = diff.crop(strip)
+        if axis == 1:
+            band = band.transpose(Image.Transpose.TRANSPOSE)
+        for row in range(band.height):
+            line = band.crop((0, row, band.width, row + 1))
+            if line.histogram()[255] >= band.width * 0.5:
+                return True
+        return False
+
+    return sum((stroke((x, y - 4, r, y + 3), 0),
+                stroke((x, btm - 3, r, btm + 4), 0),
+                stroke((x - 4, y, x + 3, btm), 1),
+                stroke((r - 3, y, r + 4, btm), 1))) >= 3
 
 
 def keyboard_walk(app: App) -> dict:
     """C6: walk the story with Tab and Shift+Tab from a fresh start."""
     tree = app.tree()
     stops = (tree[0].get("frame", {}) if tree else {}).get("tab_stop_count", 0) or 0
-    actionable = [n["element_id"] for n in tree if set(n.get("on_action") or []) & {"Click", "Focus"}]
+    previous, below = None, []
     seq, ring, names, labels = [], [], {}, {}
-    sequence_labels = []
+    sequence_labels, motion = [], []
     prev = app.grab()
+    prior_nodes = app.atspi()
     for i in range(stops + 2):
         if i == 0:
             # Nothing has focus in a fresh window; start where an app's initial focus would.
@@ -689,14 +751,27 @@ def keyboard_walk(app: App) -> dict:
         if f:
             names[f["key"]] = f["element_id"]
             labels[f["key"]] = f.get("label") or ""
-        ring.append(prev is not None and cur is not None and ImageChops.difference(prev, cur).getbbox() is not None)
-        prev = cur
+        nodes = app.atspi()
+        box = focus_box(nodes, f) if f else None
+        if box and cur is not None and box.get("y") is not None and box.get("h") is not None:
+            if box["y"] >= cur.height or box["y"] + box["h"] <= 0:
+                below.append(f["key"])
+        # A scroll can replace blank pixels with the ordinary button. Only
+        # compare a unique destination already at this position before Tab.
+        prior = interaction.reacquire(prior_nodes, box) if box else None
+        aligned = interaction.same_bounds(prior, box)
+        ring.append(aligned and focus_changed(prev, cur, box, previous))
+        # A composite can move between internal stops without a new outline.
+        repeated = i and seq[i] and seq[i] == seq[i - 1]
+        motion.append(repeated and aligned and interaction.in_frame(prev, box) and interaction.in_frame(cur, box)
+                      and interaction.screen_changed(interaction.crop(prev, box, 1), interaction.crop(cur, box, 1)))
+        prior_nodes = nodes
+        prev, previous = cur, box
     back = None
     if len(seq) >= 2 and seq[-1] is not None:
         app.key("shift+Tab")
         f = focused(app)
         back = f["key"] if f else None
-    on_screen = app.atspi()
     app.key("Escape")
     reached = [x for x in dict.fromkeys(seq) if x]
     # The first stop is given focus without a key press, which does not count as
@@ -707,9 +782,7 @@ def keyboard_walk(app: App) -> dict:
     # back round to the only stop there is.
     shown = {seq[i] for i in range(1, len(seq)) if seq[i] and ring[i]}
     no_ring = list(dict.fromkeys(seq[i] for i in arrivals if not ring[i] and seq[i] not in shown))
-    # A control below the bottom of the test window cannot show anything, so it is not judged.
-    below = [k for k in no_ring if off_screen(on_screen, labels.get(k, ""))]
-    no_ring = [k for k in no_ring if k not in below]
+    below = list(dict.fromkeys(below))
     wraps = len(seq) > 1 and seq[0] is not None and seq[0] in seq[1:]
     nm = lambda k: names.get(k, k) if k else None
     res = {"tab_stops": stops, "sequence": [nm(k) for k in seq], "reached": [nm(k) for k in reached],
@@ -722,7 +795,7 @@ def keyboard_walk(app: App) -> dict:
     run = 1
     for i in range(1, len(seq)):
         run = run + 1 if seq[i] is not None and seq[i] == seq[i - 1] else 1
-        if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not ring[i] or run > 6):
+        if stops > 1 and seq[i] is not None and seq[i] == seq[i - 1] and (not motion[i] or run > 6):
             stuck = seq[i]
             break
     problems = []
@@ -1035,24 +1108,10 @@ def ocr(img) -> str:
 # ---------------------------------------------------------------- one component
 
 
-def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
-    out = out_root / slug
-    if out.exists() and only_step is None:
-        shutil.rmtree(out)
-    (out / "shots").mkdir(parents=True, exist_ok=True)
-    result = {"slug": slug, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": {},
-              "shots": {}, "steps": [], "notes": []}
-    comp = component_file(slug)
-
-    app = App(slug, themes[0], widths[0], out)
+def render_matrix(app, themes, widths):
+    """Measure each render and check layout in the first theme."""
     renders = {}
-    if not app.wid:
-        result["checks"]["C1"] = {"status": "fail", "note": "no window appeared within 60 s"}
-        result["panic"] = panic_lines(app.stderr_path)
-        app.close()
-        return finish(result, out)
-
-    # Render matrix: both themes at all three widths.
+    missing = []
     overflow = {}
     bands = {}
     for theme in themes:
@@ -1066,11 +1125,34 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
                 img = Image.open(p).convert("RGB")
                 box = content_box(img)
                 renders[key + ":blank"] = 0.0 if box is None else (box[2] - box[0]) * (box[3] - box[1])
-                bands[key] = luminance_bands(img, content_box(img))
-            if theme == themes[0]:
-                ov = overflow_nodes(app.atspi(), width)
-                if ov:
-                    overflow[width] = ov[:6]
+                bands[key] = luminance_bands(img, box)
+                if theme == themes[0]:
+                    # The requested width is logical. The capture and tree share device pixels.
+                    ov = overflow_nodes(app.atspi(), img.width)
+                    if ov:
+                        overflow[width] = ov[:6]
+            elif theme == themes[0]:
+                missing.append(width)
+    return renders, bands, overflow, missing
+
+
+def run_component(slug: str, out_root: Path, only_step: int | None, themes, widths) -> dict:
+    out = out_root / slug
+    if out.exists() and only_step is None:
+        shutil.rmtree(out)
+    (out / "shots").mkdir(parents=True, exist_ok=True)
+    result = {"slug": slug, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": {},
+              "shots": {}, "steps": [], "notes": []}
+    comp = component_file(slug)
+
+    app = App(slug, themes[0], widths[0], out)
+    if not app.wid:
+        result["checks"]["C1"] = {"status": "fail", "note": "no window appeared within 60 s"}
+        result["panic"] = panic_lines(app.stderr_path)
+        app.close()
+        return finish(result, out)
+
+    renders, bands, overflow, missing = render_matrix(app, themes, widths)
     result["shots"] = {k: str(v.relative_to(out_root)) for k, v in renders.items() if isinstance(v, Path)}
 
     # Accessibility snapshot at the default width.
@@ -1097,6 +1179,9 @@ def run_component(slug: str, out_root: Path, only_step: int | None, themes, widt
         worst = min(overflow)
         result["checks"]["C2"] = {"status": "warn", "note": f"content reaches past the window edge at {worst} px",
                                   "detail": overflow}
+    elif missing:
+        result["checks"]["C2"] = {"status": "warn", "note": "no capture for layout at "
+                                  + ", ".join(f"{w} px" for w in missing)}
     else:
         result["checks"]["C2"] = {"status": "pass", "note": "nothing reaches past the window edge"}
 
