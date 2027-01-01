@@ -151,6 +151,26 @@ impl Render for SortableTableStory {
                     })
                 }),
             )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("Read-only summary"),
+            )
+            .child(
+                SortableTable::new(
+                    "summary",
+                    vec![
+                        TableColumn::text("Month"),
+                        TableColumn::number("Paid").totalled(),
+                    ],
+                    vec![
+                        TableRow::new("jan", vec!["January", "$320.00"]),
+                        TableRow::new("feb", vec!["February", "$460.00"]),
+                    ],
+                )
+                .sort(Some((1, false))),
+            )
             .child(div().h(px(12.)))
             .child(
                 SortableTable::new(

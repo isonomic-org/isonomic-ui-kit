@@ -46,6 +46,15 @@ fn image_format() -> impl IntoElement {
 }
 ```
 
+## Recorded decisions
+
+Pass `accepted("csv")` with the same option ids used when the decision was
+made. The matching option's reason and status stay visible even if the
+options have changed order. An unknown id falls back to the recommendation
+without an accepted status. Use `read_only(true)` for unanswered history.
+Both modes keep the heading available to show or hide details and remove
+all choices, Accept and Undo.
+
 ## API reference
 
 ### RecommendationCard
@@ -54,6 +63,9 @@ fn image_format() -> impl IntoElement {
 | --- | --- | --- | --- |
 | `RecommendationCard::new` | `impl Into<ElementId>` | none | An empty card; with no options it renders nothing. |
 | `option` | `RecommendationOption` | none | Adds an option; the first one is recommended, the rest are alternatives. |
+| `accepted` | `impl Into<SharedString>` | none | Show a recorded decision by option id. |
+| `read_only` | `bool` | `false` | Hide decision controls. A recorded answer takes precedence. |
+| `accept_label` | `impl Into<SharedString>` | automatic | Replace the words on the accept button. |
 | `on_accept` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the option's id when it is accepted. |
 | `on_undo` | `Fn(&SharedString, &mut Window, &mut App)` | none | Runs with the option's id when an accept is undone. |
 | `default_open` | `bool` | `true` | Whether the reason is visible at first. |
@@ -68,6 +80,7 @@ fn image_format() -> impl IntoElement {
 | --- | --- | --- | --- |
 | `RecommendationOption::new` | `(id, label)` | none | An option; the label is also used in the accept button, as in "Accept WebP". |
 | `reason` | `impl Into<SharedString>` | empty | One sentence on why this option fits. |
+| `point` | `impl Into<SharedString>` | none | Add one of up to four supporting lines under the reason. |
 | `confidence` | `Confidence` | `Unknown` | `Unknown`, `Low`, `Medium` or `High`, drawn as three rising bars. |
 
 ## Keyboard interactions

@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base;
+use isonomic_ui::base::{self, TestSupportExt as _};
 use isonomic_ui::component::PressTintExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
@@ -69,6 +69,7 @@ pub struct RecommendationOption {
     id: SharedString,
     label: SharedString,
     reason: SharedString,
+    points: Vec<SharedString>,
     confidence: Confidence,
 }
 
@@ -79,6 +80,7 @@ impl RecommendationOption {
             id: id.into(),
             label: label.into(),
             reason: SharedString::default(),
+            points: Vec::new(),
             confidence: Confidence::Unknown,
         }
     }
@@ -86,6 +88,14 @@ impl RecommendationOption {
     /// One sentence on why this option fits.
     pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
         self.reason = reason.into();
+        self
+    }
+
+    /// Add a short supporting point below this option's reason, up to four.
+    pub fn point(mut self, text: impl Into<SharedString>) -> Self {
+        if self.points.len() < 4 {
+            self.points.push(text.into());
+        }
         self
     }
 
@@ -107,6 +117,9 @@ pub struct RecommendationCard {
     icon: Option<Icon>,
     options: Vec<RecommendationOption>,
     default_open: bool,
+    accepted: Option<SharedString>,
+    read_only: bool,
+    accept_label: Option<SharedString>,
     on_accept: Option<OptionHandler>,
     on_undo: Option<OptionHandler>,
     writing: bool,
@@ -133,6 +146,9 @@ impl RecommendationCard {
             icon: None,
             options: Vec::new(),
             default_open: true,
+            accepted: None,
+            read_only: false,
+            accept_label: None,
             on_accept: None,
             on_undo: None,
             writing: false,
@@ -160,6 +176,25 @@ impl RecommendationCard {
     /// Whether the reason is visible to begin with. On by default.
     pub fn default_open(mut self, open: bool) -> Self {
         self.default_open = open;
+        self
+    }
+
+    /// Show a recorded choice with no way to change it. An unknown id
+    /// shows the recommendation read-only without claiming it was accepted.
+    pub fn accepted(mut self, id: impl Into<SharedString>) -> Self {
+        self.accepted = Some(id.into());
+        self
+    }
+
+    /// Show only the recommendation and its details, without a decision.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
+    /// Replace the action's default words, such as "Accept CSV".
+    pub fn accept_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accept_label = Some(label.into());
         self
     }
 
@@ -246,7 +281,14 @@ impl RenderOnce for RecommendationCard {
             (state.chosen, state.accepted, state.open)
         };
         let root = v_flex().id(self.id.clone()).w_full().max_w(px(440.));
-        let at = if chosen < self.options.len() {
+        let frozen = self.read_only || self.accepted.is_some();
+        let recorded = self
+            .accepted
+            .as_ref()
+            .and_then(|id| self.options.iter().position(|option| &option.id == id));
+        let at = if frozen {
+            recorded.unwrap_or_default()
+        } else if chosen < self.options.len() {
             chosen
         } else {
             0
@@ -255,7 +297,8 @@ impl RenderOnce for RecommendationCard {
             return root.refine_style(&self.style);
         };
         let writing = self.writing;
-        let done = accepted == Some(at) && !writing;
+        let done = recorded.is_some() || (!frozen && accepted == Some(at) && !writing);
+        let shows_choices = self.options.len() > 1 && !done && !frozen;
 
         let head_id = ElementId::NamedChild(self.id.clone().into(), "head".into());
         let head_focus = window
@@ -329,7 +372,7 @@ impl RenderOnce for RecommendationCard {
                 .text_color(quiet),
             );
 
-        let alternatives = (self.options.len() > 1 && !done).then(|| {
+        let alternatives = shows_choices.then(|| {
             let button = Button::new((self.id.clone(), "alternatives"))
                 .outline()
                 .icon(Icon::new(CatalogIcon::ArrowsVertical))
@@ -388,6 +431,10 @@ impl RenderOnce for RecommendationCard {
                 .min_w_0()
                 .child(
                     h_flex()
+                        .id((self.id.clone(), "accepted"))
+                        .test_support()
+                        .role(Role::Status)
+                        .aria_label(format!("{} accepted", current.label))
                         .gap_1p5()
                         .min_w_0()
                         .text_color(success)
@@ -398,13 +445,19 @@ impl RenderOnce for RecommendationCard {
                                 .child(format!("{} accepted", current.label)),
                         ),
                 )
-                .child(
-                    Button::new((self.id.clone(), "undo"))
-                        .outline()
-                        .icon(IconName::Undo)
-                        .label("Undo")
-                        .on_click(decide(false, self.on_undo)),
-                )
+                .when(!frozen, |this| {
+                    this.child(
+                        Button::new((self.id.clone(), "undo"))
+                            .outline()
+                            .icon(IconName::Undo)
+                            .label("Undo")
+                            .on_click(decide(false, self.on_undo)),
+                    )
+                })
+        } else if frozen {
+            h_flex()
+                .min_w_0()
+                .child(div().truncate().child(current.label.clone()))
         } else {
             h_flex()
                 .gap_2()
@@ -415,7 +468,9 @@ impl RenderOnce for RecommendationCard {
                 .child(
                     Button::new((self.id.clone(), "accept"))
                         .primary()
-                        .label(format!("Accept {}", lower_first(&current.label)))
+                        .label(self.accept_label.unwrap_or_else(|| {
+                            format!("Accept {}", lower_first(&current.label)).into()
+                        }))
                         .disabled(writing)
                         .when(!writing, |this| this.on_click(decide(true, self.on_accept))),
                 )
@@ -425,7 +480,6 @@ impl RenderOnce for RecommendationCard {
         // with a Tab stop; picking one shows its reason and what Accept takes.
         // While writing the rows are drawn at their final size but take no
         // input.
-        let shows_choices = self.options.len() > 1 && !done;
         let option_focus: Vec<FocusHandle> = if shows_choices {
             (0..self.options.len())
                 .map(|ix| {
@@ -550,7 +604,7 @@ impl RenderOnce for RecommendationCard {
         let level = current.confidence.level();
         // Escape folds an open reason away, the way the heading does; with
         // the reason already folded it passes on to whatever holds the card.
-        let has_reason = writing || !current.reason.is_empty();
+        let has_reason = writing || !current.reason.is_empty() || !current.points.is_empty();
         let escape = {
             let state = state.clone();
             move |event: &isonomic_ui::KeyDownEvent, window: &mut Window, cx: &mut App| {
@@ -579,14 +633,26 @@ impl RenderOnce for RecommendationCard {
             .line_height(relative(1.5))
             .shadow(resting_shadow(cx))
             .child(head)
-            .when(open && (writing || !current.reason.is_empty()), |this| {
+            .when(open && has_reason, |this| {
                 this.child(
-                    div()
+                    v_flex()
+                        .gap_1()
                         .overflow_hidden()
                         .px_4()
                         .pb_3()
                         .text_color(quiet)
-                        .child(pending_line(current.reason.clone(), writing, 0.8)),
+                        .when(writing || !current.reason.is_empty(), |this| {
+                            this.child(pending_line(current.reason.clone(), writing, 0.8))
+                        })
+                        .children(current.points.iter().map(|point| {
+                            h_flex().gap_2().child("•").child(
+                                div().flex_1().min_w_0().truncate().child(pending_line(
+                                    point.clone(),
+                                    writing,
+                                    0.7,
+                                )),
+                            )
+                        })),
                 )
             })
             .when(open, |this| this.children(choices))
@@ -619,6 +685,85 @@ impl RenderOnce for RecommendationCard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn history_matches_by_id_and_removes_all_decision_controls(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{
+            AppContext as _, Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Cards;
+        impl Render for Cards {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let card = |id: &'static str| {
+                    RecommendationCard::new(id)
+                        .option(RecommendationOption::new("a", "Text"))
+                        .option(
+                            RecommendationOption::new("b", "CSV")
+                                .reason("Works offline")
+                                .point("No signup")
+                                .point("Small")
+                                .point("Fast")
+                                .point("Portable")
+                                .point("Fifth point"),
+                        )
+                        .on_accept(|_, _, _| panic!("accepted history"))
+                        .on_undo(|_, _, _| panic!("undid history"))
+                };
+                v_flex()
+                    .child(card("recorded").accepted("b"))
+                    .child(card("unanswered").read_only(true))
+                    .child(card("missing").accepted("unknown"))
+                    .child(
+                        RecommendationCard::new("live")
+                            .option(RecommendationOption::new("a", "Text"))
+                            .accept_label("Use format"),
+                    )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (window, _) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |_, cx| cx.new(|_| Cards)).unwrap()
+        });
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(
+                window.find_by_label("CSV accepted").role(),
+                Some(Role::Status)
+            );
+            assert_eq!(
+                window.find_by_label("Use format").role(),
+                Some(Role::Button)
+            );
+            for word in [
+                "Undo",
+                "Alternatives",
+                "Accept text",
+                "Accept CSV",
+                "Text accepted",
+            ] {
+                assert!(window.try_find_by_label(word).is_none(), "{word}");
+            }
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn each_option_keeps_only_its_first_four_points() {
+        let option = RecommendationOption::new("a", "Text")
+            .point("One")
+            .point("Two")
+            .point("Three")
+            .point("Four")
+            .point("Five");
+        assert_eq!(option.points.len(), 4);
+        assert_eq!(option.points[3].as_ref(), "Four");
+    }
 
     #[test]
     fn labels_are_lowercased_mid_sentence() {

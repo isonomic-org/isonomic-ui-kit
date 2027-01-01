@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 388 (14 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **388 of 388 (100%)**
+- Components and pieces: 393 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **393 of 393 (100%)**
 - With their own script (C4, C5): 66
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -35,6 +35,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | button/button_icon (icon-only buttons) | base-button | C1–C12 |
 | button/dropdown_button (the button with its menu) | base-dropdownbutton | C1–C12 |
 | button/toggle (on and off states) | base-toggle | C1–C12 |
+| card_grid | base-card-grid | C1–C12 |
 | carousel | base-carousel | C1–C12 |
 | carousel/carousel (slides, previous and next, dots) | base-carousel | C1–C12 |
 | carousel/scroll_mask (the faded edges) | base-carousel | C1–C12 |
@@ -119,6 +120,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | native_menu | base-nativemenu | C1–C12 |
 | notification | base-notification | C1–C12 |
 | overlay_caption | base-overlay-caption | C1–C12 |
+| page_heading | base-page-heading | C1–C12 |
 | pagination | base-pagination | C1–C12 |
 | plot | base-chart | C1–C12 |
 | pointing_popover | base-pointing-popover | C1–C12 |
@@ -359,6 +361,7 @@ Each component's story has its name, with `-` for `_`.
 | row_actions_menu | C1–C12 |
 | run_control_composer | C1–C12 |
 | run_monitor_card | C1–C12 |
+| run_panel | C1–C12 |
 | run_schedule_board | C1–C12 |
 | run_status_bar | C1–C12 S |
 | run_steering_panel | C1–C12 S |
@@ -373,6 +376,7 @@ Each component's story has its name, with `-` for `_`.
 | setting_toggle_row | C1–C12 |
 | shortcut_keys | C1–C12 |
 | sortable_table | C1–C12 |
+| source_list | C1–C12 |
 | sourced_answer | C1–C12 S |
 | split_view | C1–C12 |
 | stacked_breakdown_chart | C1–C12 S |
@@ -388,6 +392,7 @@ Each component's story has its name, with `-` for `_`.
 | task_inbox_board | C1–C12 |
 | terminal_output | C1–C12 |
 | text_reveal | C1–C12 |
+| text_review_card | C1–C12 |
 | thinking_indicator | C1–C12 S |
 | tick_gauge | C1–C12 |
 | tilt_card | C1–C12 |

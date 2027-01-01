@@ -484,9 +484,34 @@ impl RenderOnce for AssistantReply {
 | `avatar_slot` | `MessageAvatar` | none | Sets a fully built avatar slot. |
 | `header` | `MessageHeader` | none | The sender and metadata line. |
 | `content` | `MessageContent` | none | The body. |
+| `actions` | `(id, impl IntoElement)` | none | Place compact controls beside the body. Hover or keyboard focus reveals them. |
 | `footer` | `MessageFooter` | none | The footer row. |
 
 The outer row can be styled too, since `Message` implements `Styled`.
+
+### Actions and captions
+
+Give each action slot a stable id. Buttons stay in the tab order and
+appear beside the message without adding a row below it. Place a
+`Caption` under a composer for a quiet note in the theme's muted text.
+
+```rust
+use isonomic_ui::*;
+use isonomic_ui::component::{
+    button::Button,
+    message::{Caption, Message, MessageAlignment, MessageContent},
+    v_flex,
+};
+
+fn prompt() -> impl IntoElement {
+    v_flex()
+        .child(Message::new()
+            .alignment(MessageAlignment::End)
+            .content(MessageContent::new().child("Show the latest invoices"))
+            .actions("prompt-actions", Button::new("edit").label("Edit")))
+        .child(Caption::new("Check the details before continuing."))
+}
+```
 
 ### `MessageGroup`
 
