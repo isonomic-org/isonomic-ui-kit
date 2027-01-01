@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 387 (14 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **387 of 387 (100%)**
+- Components and pieces: 389 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **389 of 389 (100%)**
 - With their own script (C4, C5): 66
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -35,6 +35,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | button/button_icon (icon-only buttons) | base-button | C1–C12 |
 | button/dropdown_button (the button with its menu) | base-dropdownbutton | C1–C12 |
 | button/toggle (on and off states) | base-toggle | C1–C12 |
+| card_grid | base-card-grid | C1–C12 |
 | carousel | base-carousel | C1–C12 |
 | carousel/carousel (slides, previous and next, dots) | base-carousel | C1–C12 |
 | carousel/scroll_mask (the faded edges) | base-carousel | C1–C12 |
@@ -119,6 +120,7 @@ facet's verdict on every machine, is `coverage.md` in the run's summary.
 | native_menu | base-nativemenu | C1–C12 |
 | notification | base-notification | C1–C12 |
 | overlay_caption | base-overlay-caption | C1–C12 |
+| page_heading | base-page-heading | C1–C12 |
 | pagination | base-pagination | C1–C12 |
 | plot | base-chart | C1–C12 |
 | pointing_popover | base-pointing-popover | C1–C12 |
