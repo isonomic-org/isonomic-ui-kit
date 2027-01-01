@@ -462,6 +462,22 @@ impl TestAppContext {
             .simulate_system_notification_response(response);
     }
 
+    /// Simulates an assistive technology attaching to this window. Returns
+    /// false if the application disabled accessibility. Run queued tasks and
+    /// draw a frame before calling [Self::accessibility_tree].
+    pub fn activate_accessibility(&self, window_handle: AnyWindowHandle) -> bool {
+        self.test_window(window_handle).activate_accessibility()
+    }
+
+    /// Returns the last frame sent to the test platform, including synthetic
+    /// nodes and focus. Returns None until an active window sends a frame.
+    pub fn accessibility_tree(
+        &self,
+        window_handle: AnyWindowHandle,
+    ) -> Option<accesskit::TreeUpdate> {
+        self.test_window(window_handle).accessibility_tree()
+    }
+
     /// Simulates the user resizing the window to the new size.
     pub fn simulate_window_resize(&self, window_handle: AnyWindowHandle, size: Size<Pixels>) {
         self.test_window(window_handle).simulate_resize(size);

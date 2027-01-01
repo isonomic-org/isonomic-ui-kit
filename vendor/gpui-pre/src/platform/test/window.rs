@@ -50,6 +50,8 @@ pub(crate) struct TestWindowState {
     request_frame_callback: Option<Box<dyn FnMut(RequestFrameOptions)>>,
     frame_wake_count: Rc<Cell<usize>>,
     frame_scheduled: bool,
+    accessibility: Option<crate::A11yCallbacks>,
+    last_accessibility_tree: Option<accesskit::TreeUpdate>,
     frame_callback_pending: bool,
     input_handler: Option<PlatformInputHandler>,
     text_input_configurations: Vec<TextInputConfiguration>,
@@ -79,6 +81,24 @@ impl HasDisplayHandle for TestWindow {
         &self,
     ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
         Err(raw_window_handle::HandleError::NotSupported)
+    }
+}
+
+impl TestWindow {
+    pub(crate) fn activate_accessibility(&self) -> bool {
+        let mut state = self.0.lock();
+        let Some(callbacks) = state.accessibility.as_ref() else {
+            return false;
+        };
+        // The initial tree is a placeholder. Only expose frames that the
+        // window subsequently sends to the platform.
+        let active = (callbacks.activation)().is_some();
+        state.last_accessibility_tree = None;
+        active
+    }
+
+    pub(crate) fn accessibility_tree(&self) -> Option<accesskit::TreeUpdate> {
+        self.0.lock().last_accessibility_tree.clone()
     }
 }
 
@@ -125,6 +145,8 @@ impl TestWindow {
             request_frame_callback: None,
             frame_wake_count: Rc::new(Cell::new(0)),
             frame_scheduled: false,
+            accessibility: None,
+            last_accessibility_tree: None,
             frame_callback_pending: false,
             input_handler: None,
             text_input_configurations: Vec::new(),
@@ -581,6 +603,14 @@ impl PlatformWindow for TestWindow {
         } else {
             anyhow::bail!("render_to_image not available: no HeadlessRenderer configured")
         }
+    }
+
+    fn a11y_init(&self, callbacks: crate::A11yCallbacks) {
+        self.0.lock().accessibility = Some(callbacks);
+    }
+
+    fn a11y_tree_update(&self, tree: accesskit::TreeUpdate) {
+        self.0.lock().last_accessibility_tree = Some(tree);
     }
 
     fn as_test(&mut self) -> Option<&mut TestWindow> {
