@@ -1120,6 +1120,7 @@ impl Render for StepFormWizard {
                                         // The row carries the padding, so the text
                                         // lines up with the prefix and other fields.
                                         Input::new(input)
+                                            .accessibility_label(field.label.clone())
                                             .appearance(false)
                                             .px_0()
                                             .when(prefixed, |this| this.pl_px()),
@@ -1178,10 +1179,12 @@ impl Render for StepFormWizard {
                                         )
                                 }))
                                 .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(140.))
-                                        .child(Input::new(input).appearance(false).small()),
+                                    div().flex_1().min_w(px(140.)).child(
+                                        Input::new(input)
+                                            .accessibility_label(field.label.clone())
+                                            .appearance(false)
+                                            .small(),
+                                    ),
                                 )
                                 .into_any_element()
                         })

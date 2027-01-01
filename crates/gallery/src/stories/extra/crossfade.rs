@@ -164,6 +164,7 @@ impl Render for CrossfadeStory {
                     )
                     .child(
                         Button::new("crossfade-publish")
+                            .accessibility_label(label)
                             .primary()
                             .large()
                             .rounded(ButtonRounded::Size(px(10.)))
