@@ -12,6 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use isonomic_ui::base::TestSupportExt as _;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable, Size, StyledExt as _, h_flex, shimmer::ShimmerText,
@@ -179,6 +180,7 @@ struct LoaderState {
     step: usize,
     /// Frozen when the work finishes, so the done label does not keep counting.
     elapsed: Option<Duration>,
+    animate_check: bool,
     shown: SharedString,
     leaving: Option<SharedString>,
     /// Counts label changes. It keys the roll animations so each change replays them.
@@ -208,10 +210,12 @@ impl RenderOnce for PhaseLoader {
         let ticking: Option<Ticking> = (!done && controlled.is_none() && phases.len() > 1)
             .then_some((self.interval, phases.len(), self.looping));
 
+        let now = cx.background_executor().now();
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| LoaderState {
-            started: Instant::now(),
+            started: now,
             step: 0,
             elapsed: None,
+            animate_check: false,
             shown: SharedString::default(),
             leaving: None,
             changes: 0,
@@ -220,11 +224,12 @@ impl RenderOnce for PhaseLoader {
         });
         state.update(cx, |state, cx| {
             if done && state.elapsed.is_none() {
-                state.elapsed = Some(state.started.elapsed());
+                state.elapsed = Some(now.saturating_duration_since(state.started));
+                state.animate_check = animate;
             } else if !done && state.elapsed.is_some() {
                 // Work started again: restart the clock and the phases.
                 state.elapsed = None;
-                state.started = Instant::now();
+                state.started = now;
                 state.step = 0;
             }
 
@@ -235,10 +240,15 @@ impl RenderOnce for PhaseLoader {
                         loop {
                             cx.background_executor().timer(interval).await;
                             let advanced = this.update(cx, |state, cx| {
-                                state.step = next_step(state.step, phases, looping);
+                                let next = next_step(state.step, phases, looping);
+                                if next == state.step {
+                                    return false;
+                                }
+                                state.step = next;
                                 cx.notify();
+                                looping || next + 1 < phases
                             });
-                            if advanced.is_err() {
+                            if !matches!(advanced, Ok(true)) {
                                 break;
                             }
                         }
@@ -252,18 +262,28 @@ impl RenderOnce for PhaseLoader {
                 (DoneLabel::Elapsed(build), Some(elapsed)) => build(elapsed),
                 (_, None) => phases[index].clone(),
             };
+            // Restoring motion must not replay a completed label or check.
+            if !animate {
+                state.leaving = None;
+                state.animate_check = false;
+            }
             if label != state.shown {
                 let previous = std::mem::replace(&mut state.shown, label);
                 // The very first label has nothing to roll out of.
-                if !previous.is_empty() {
+                if animate && !previous.is_empty() {
                     state.leaving = Some(previous);
                     state.changes += 1;
                 }
             }
         });
-        let (shown, leaving, changes) = {
+        let (shown, leaving, changes, animate_check) = {
             let state = state.read(cx);
-            (state.shown.clone(), state.leaving.clone(), state.changes)
+            (
+                state.shown.clone(),
+                state.leaving.clone(),
+                state.changes,
+                state.animate_check,
+            )
         };
 
         let compact = matches!(self.size, Size::XSmall | Size::Small);
@@ -278,7 +298,7 @@ impl RenderOnce for PhaseLoader {
             let check = Icon::new(IconName::Check)
                 .with_size(icon_size)
                 .text_color(accent);
-            if animate {
+            if animate_check {
                 check
                     .with_animation("check", Animation::new(ROLL), |this, time| {
                         this.opacity(time)
@@ -305,7 +325,7 @@ impl RenderOnce for PhaseLoader {
             shown.clone().into_any_element()
         };
         let arriving = div().relative().child(arriving);
-        let arriving = if animate && changes > 0 {
+        let arriving = if leaving.is_some() {
             arriving
                 .with_animation(("in", changes), Animation::new(ROLL), move |this, time| {
                     let eased = 1. - (1. - time).powi(3);
@@ -316,7 +336,7 @@ impl RenderOnce for PhaseLoader {
             arriving.into_any_element()
         };
         // The label that is leaving rolls up and out over the arriving one.
-        let leaving = leaving.filter(|_| animate && changes > 0).map(|text| {
+        let leaving = leaving.map(|text| {
             div().absolute().left_0().child(text).with_animation(
                 ("out", changes),
                 Animation::new(ROLL),
@@ -329,6 +349,7 @@ impl RenderOnce for PhaseLoader {
 
         h_flex()
             .id(self.id)
+            .test_support()
             .role(Role::Status)
             .aria_label(shown)
             .flex_none()
@@ -380,6 +401,68 @@ impl RenderOnce for PhaseLoader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn timed_phases_finish_once_and_only_restart_for_new_work(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+
+        struct Job(bool);
+
+        impl isonomic_ui::Render for Job {
+            fn render(
+                &mut self,
+                _: &mut Window,
+                _: &mut isonomic_ui::Context<Self>,
+            ) -> impl IntoElement {
+                PhaseLoader::new("progress")
+                    .phases(["Planning", "Writing"])
+                    .interval(Duration::from_secs(1))
+                    .done(self.0)
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (job, cx) = cx.add_window_view(|_, _| Job(false));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("Planning").is_some());
+        });
+        // Let the spawned phase task register its timer before advancing time.
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("Writing").is_some());
+        });
+
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.update(|window, cx| {
+            job.update(cx, |job, _| job.0 = true);
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("Done in 3s").is_some());
+            window.simulate_next_frame(cx);
+            cx.set_reduce_motion(false);
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("Done in 3s").is_some());
+            assert_eq!(window.simulate_next_frame(cx), 0);
+
+            cx.set_reduce_motion(true);
+            job.update(cx, |job, _| job.0 = false);
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("Planning").is_some());
+        });
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("Writing").is_some());
+        });
+    }
 
     #[test]
     fn elapsed_time_reads_like_speech() {
