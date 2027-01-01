@@ -1,11 +1,54 @@
 use super::*;
+use isonomic_ui::base::FocusTrapElement as _;
+use isonomic_ui::{Div, ScrollHandle};
+
+// The controls wrap at different widths. Measure the actual target in window
+// coordinates, including the current scroll, and leave room for its focus ring.
+fn reveal(parent: Div, scroll: &ScrollHandle) -> Div {
+    let scroll = scroll.clone();
+    parent.on_children_prepainted(move |children, window, _| {
+        let Some(target) = children.first() else {
+            return;
+        };
+        let target = target.dilate(px(3.));
+        let view = scroll.bounds();
+        let delta = if target.top() < view.top() {
+            view.top() - target.top()
+        } else if target.bottom() > view.bottom() {
+            view.bottom() - target.bottom()
+        } else {
+            return;
+        };
+        let mut offset = scroll.offset();
+        offset.y = (offset.y + delta).clamp(-scroll.max_offset().y, px(0.));
+        scroll.set_offset(offset);
+        window.request_animation_frame();
+    })
+}
 
 impl TaskBoard {
+    fn dismiss_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let opener = self
+            .open
+            .as_ref()
+            .filter(|id| self.layout.iter().any(|column| column.contains(id)))
+            .and_then(|id| self.cards.get(id))
+            .unwrap_or(&self.focus)
+            .clone();
+        self.open_task(None, window, cx);
+        opener.focus(window, cx);
+    }
+
     pub(super) fn render_panel(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        // A host can close or remove the open task without a dismissal event.
+        // Do not leave its retained trap handle focused after the dialog goes.
+        if self.open.is_none() && self.details_focus.contains_focused(window, cx) {
+            self.focus.focus(window, cx);
+        }
         let shown = Presence::new(self.key("panel"), self.open.is_some())
             .transition(over(380, ease_out()))
             .sample(window, cx);
@@ -30,11 +73,12 @@ impl TaskBoard {
             .bg(hsla(0., 0., 0., 0.35 * scrim.progress))
             // The scrim closes the panel but is not a control: it keeps the arrow.
             .cursor_default()
-            .on_click(cx.listener(|this, _, window, cx| this.open_task(None, window, cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.dismiss_details(window, cx)));
         let Some(task) = task else {
             return Some(scrim_el.into_any_element());
         };
         let id = task.id.clone();
+        let muted = look::ink::muted(cx);
         let row = |label: &'static str, body: AnyElement| {
             h_flex()
                 .items_start()
@@ -45,7 +89,7 @@ impl TaskBoard {
                         .flex_none()
                         .text_size(px(13.))
                         .line_height(px(30.))
-                        .text_color(look::ink::muted(cx))
+                        .text_color(muted)
                         .child(label),
                 )
                 .child(
@@ -57,7 +101,7 @@ impl TaskBoard {
                         .child(body),
                 )
         };
-        let chip = |key: String, label: SharedString, on: bool, lead: Option<AnyElement>| {
+        let chip = |key: &str, label: SharedString, on: bool, lead: Option<AnyElement>| {
             Button::new(self.key(key))
                 .ghost()
                 .label(label)
@@ -65,48 +109,68 @@ impl TaskBoard {
                 .when_some(lead, |b, lead| b.child(lead))
         };
 
+        // Reveal only on entry. Manual scrolling must still work while a
+        // control retains focus.
+        let state = window.use_keyed_state(self.key("panel-scroll"), cx, |_, _| {
+            (ScrollHandle::new(), Cell::new(None::<FocusHandle>))
+        });
+        let (scroll, previous) = state.read(cx);
+        let scroll = scroll.clone();
+        let focused = window.focused(cx);
+        let entered =
+            previous.replace(focused.clone()) != focused && window.last_input_was_keyboard();
+        let mut action = |key: &str, button: Button, cx: &mut App| {
+            let handle = window.use_keyed_state(self.key(format!("focus-{key}")), cx, |_, cx| {
+                cx.focus_handle()
+            });
+            let handle = handle.read(cx);
+            div()
+                .flex_none()
+                .when(entered && focused.as_ref() == Some(handle), |this| {
+                    reveal(this, &scroll)
+                })
+                .child(button.track_focus(handle))
+        };
+
         let mut statuses = Vec::new();
         for status in &self.statuses {
             let sid = status.id.clone();
             let tid = id.clone();
+            let key = format!("st-{}", status.id);
             statuses.push(
-                chip(
-                    format!("st-{}", status.id),
-                    status.name.clone(),
-                    task.status == status.id,
-                    None,
-                )
-                .icon(Icon::new(status.icon))
-                .on_click(cx.listener(move |this, _, _, cx| this.move_task(&tid, &sid, cx)))
-                .into_any_element(),
+                chip(&key, status.name.clone(), task.status == status.id, None)
+                    .icon(Icon::new(status.icon))
+                    .on_click(cx.listener(move |this, _, _, cx| this.move_task(&tid, &sid, cx)))
+                    .map(|button| action(&key, button, cx))
+                    .into_any_element(),
             );
         }
         let mut priorities = Vec::new();
         for priority in TaskPriority::ALL {
             let tid = id.clone();
+            let key = format!("pr-{priority:?}");
             priorities.push(
-                h_flex()
-                    .child(
-                        chip(
-                            format!("pr-{priority:?}"),
-                            priority.word().into(),
-                            task.priority == priority,
-                            None,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit(&tid, cx, |t| t.priority = priority);
-                        })),
-                    )
-                    .into_any_element(),
+                chip(
+                    &key,
+                    priority.word().into(),
+                    task.priority == priority,
+                    None,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.edit(&tid, cx, |t| t.priority = priority);
+                }))
+                .map(|button| action(&key, button, cx))
+                .into_any_element(),
             );
         }
         let mut labels = Vec::new();
         for label in &self.labels {
             let lid = label.id.clone();
             let tid = id.clone();
+            let key = format!("lb-{}", label.id);
             labels.push(
                 chip(
-                    format!("lb-{}", label.id),
+                    &key,
                     label.name.clone(),
                     task.labels.contains(&label.id),
                     None,
@@ -126,6 +190,7 @@ impl TaskBoard {
                         }
                     });
                 }))
+                .map(|button| action(&key, button, cx))
                 .into_any_element(),
             );
         }
@@ -134,8 +199,9 @@ impl TaskBoard {
             let pid = person.id.clone();
             let tid = id.clone();
             let on = task.assignee.as_ref() == Some(&person.id);
+            let key = format!("pp-{}", person.id);
             people.push(
-                chip(format!("pp-{}", person.id), person.name.clone(), on, None)
+                chip(&key, person.name.clone(), on, None)
                     .child(Avatar::new().name(person.name.clone()).with_size(px(18.)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let pid = pid.clone();
@@ -147,6 +213,7 @@ impl TaskBoard {
                             };
                         });
                     }))
+                    .map(|button| action(&key, button, cx))
                     .into_any_element(),
             );
         }
@@ -163,6 +230,7 @@ impl TaskBoard {
             .test_support()
             .role(Role::Dialog)
             .aria_label(format!("{} details", task.key))
+            .track_focus(&self.details_focus)
             .absolute()
             .top(px(8.))
             .bottom(px(8.))
@@ -176,6 +244,7 @@ impl TaskBoard {
             .bg(Self::card_fill(cx))
             .shadow(look::surface::floating(cx))
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 h_flex()
@@ -195,12 +264,17 @@ impl TaskBoard {
                             .icon(Icon::new(AssetIcon::Close))
                             .accessibility_label("Close details")
                             .on_click(
-                                cx.listener(|this, _, window, cx| this.open_task(None, window, cx)),
-                            ),
+                                cx.listener(|this, _, window, cx| this.dismiss_details(window, cx)),
+                            )
+                            .map(|button| action("close", button, cx)),
                     ),
             )
             .children(self.title_field.as_ref().map(|field| {
                 div()
+                    .when(
+                        entered && focused.as_ref() == Some(&field.focus_handle(cx)),
+                        |this| reveal(this, &scroll),
+                    )
                     .px(px(0.))
                     .py(px(4.))
                     .text_size(px(22.))
@@ -253,9 +327,11 @@ impl TaskBoard {
                             .text_color(theme.danger)
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.delete(&delete_id, cx)),
-                            ),
+                            )
+                            .map(|button| action("delete", button, cx)),
                     ),
-            );
+            )
+            .focus_trap(self.key("panel-el"), &self.details_focus);
         Some(
             div()
                 .absolute()
@@ -336,11 +412,7 @@ impl Render for TaskBoard {
             .overflow_hidden()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" && this.open.is_some() {
-                    let back = this.open.clone();
-                    this.open_task(None, window, cx);
-                    if let Some(handle) = back.and_then(|id| this.cards.get(&id)) {
-                        handle.clone().focus(window, cx);
-                    }
+                    this.dismiss_details(window, cx);
                     cx.stop_propagation();
                 }
             }))

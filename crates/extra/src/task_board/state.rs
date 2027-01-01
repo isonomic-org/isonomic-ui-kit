@@ -199,6 +199,7 @@ impl TaskBoard {
             cards: HashMap::new(),
             layout: Vec::new(),
             focus: cx.focus_handle(),
+            details_focus: cx.focus_handle(),
             width: Rc::new(Cell::new(0.)),
             _search: sub,
             _title: None,
@@ -328,6 +329,8 @@ impl TaskBoard {
                 }
             }));
             self.title_field = Some(field);
+            // Enter the dialog itself. Tab then reaches its first control.
+            self.details_focus.focus(window, cx);
         }
         cx.notify();
     }

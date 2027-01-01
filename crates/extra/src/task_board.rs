@@ -335,6 +335,7 @@ pub struct TaskBoard {
     /// The cards on screen, column by column, for the arrow keys.
     layout: Vec<Vec<SharedString>>,
     focus: FocusHandle,
+    details_focus: FocusHandle,
     width: Rc<Cell<f32>>,
     _search: Subscription,
     _title: Option<Subscription>,

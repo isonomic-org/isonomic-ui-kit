@@ -5,6 +5,8 @@
 
 #[path = "keyboard/composer.rs"]
 mod composer;
+#[path = "keyboard/task_board.rs"]
+mod task_board;
 #[path = "keyboard/usage_meter.rs"]
 mod usage_meter;
 use isonomic_ui::{
@@ -1065,6 +1067,78 @@ fn task_cards_move_between_columns_and_open_from_the_keyboard(cx: &mut TestAppCo
     .unwrap();
     press("escape", cx);
     assert_eq!(cx.update(|cx| board.read(cx).opened().cloned()), None);
+}
+
+#[isonomic_ui::test]
+fn close_details_returns_keyboard_focus_to_the_opening_task(cx: &mut TestAppContext) {
+    use isonomic_ui::assets::IconName as AssetIcon;
+    use isonomic_ui_extra::task_board::{BoardStatus, BoardTask, TaskBoard};
+
+    let window = open_window_with(cx, |window, cx| {
+        let board = cx.new(|cx| {
+            TaskBoard::new("restore", window, cx)
+                .statuses(vec![BoardStatus::new("todo", "Todo", AssetIcon::Checkbox)])
+                .tasks(vec![
+                    BoardTask::new("a", "T-1", "Write", "todo"),
+                    BoardTask::new("b", "T-2", "Review", "todo"),
+                ])
+        });
+        cx.new(|_| BoardHarness { board })
+    });
+    let press = |key: &str, cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.press(key, cx);
+            window.render_frame(cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    let tab_to = |name: &str, cx: &mut TestAppContext| {
+        for _ in 0..12 {
+            let reached = cx
+                .update_window(window.into(), |_, window, cx| {
+                    window.render_frame(cx);
+                    window.find_by_label(name).focused() == Some(true)
+                })
+                .unwrap();
+            if reached {
+                return;
+            }
+            press("tab", cx);
+        }
+        panic!("Tab never reached {name}");
+    };
+
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.focus_next(cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    // Use the second task so focusing the first card cannot satisfy the check.
+    let opener = "T-2 Review, Todo";
+    tab_to(opener, cx);
+    for dismissal in ["enter", "escape"] {
+        press("enter", cx);
+        cx.update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(
+                window.find_by_label("T-2 details").role(),
+                Some(Role::Dialog)
+            );
+        })
+        .unwrap();
+        tab_to("Close details", cx);
+        press(dismissal, cx);
+        cx.update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("T-2 details").is_none());
+            assert!(window.try_find_by_label("Close details").is_none());
+            assert_eq!(window.find_by_label(opener).focused(), Some(true));
+        })
+        .unwrap();
+    }
 }
 
 struct DirectoryHarness {
