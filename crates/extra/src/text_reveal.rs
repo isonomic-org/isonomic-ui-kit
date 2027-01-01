@@ -108,18 +108,19 @@ pub fn arrived(
 
 impl RenderOnce for TextReveal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let now = cx.background_executor().now();
         let started = window.use_keyed_state(
             ElementId::NamedChild(self.id.clone().into(), "started".into()),
             cx,
-            |_, cx| cx.background_executor().now(),
+            |_, _| Some(now),
         );
-        let elapsed = if cx.reduce_motion() {
-            Duration::MAX
-        } else {
-            cx.background_executor()
-                .now()
-                .saturating_duration_since(*started.read(cx))
-        };
+        // Once the text has been shown in full, only a new ID can replay it.
+        if cx.reduce_motion() && started.read(cx).is_some() {
+            started.update(cx, |start, _| *start = None);
+        }
+        let elapsed = started
+            .read(cx)
+            .map_or(Duration::MAX, |start| now.saturating_duration_since(start));
         let words = pieces(&self.text, self.by);
         let total: usize = words.iter().map(Vec::len).sum();
         let last = arrived(
@@ -167,6 +168,37 @@ impl RenderOnce for TextReveal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn restoring_motion_only_replays_text_with_a_new_id(cx: &mut isonomic_ui::TestAppContext) {
+        struct Headline(usize);
+
+        impl isonomic_ui::Render for Headline {
+            fn render(
+                &mut self,
+                _: &mut Window,
+                _: &mut isonomic_ui::Context<Self>,
+            ) -> impl IntoElement {
+                TextReveal::new(("headline", self.0), "Ready now")
+            }
+        }
+
+        let (page, cx) = cx.add_window_view(|_, _| Headline(0));
+        cx.update(|window, cx| {
+            assert!(window.simulate_next_frame(cx) > 0);
+            for reduced in [true, false] {
+                cx.set_reduce_motion(reduced);
+                window.refresh();
+                window.draw(cx).clear(cx);
+                assert_eq!(window.simulate_next_frame(cx), 0);
+            }
+
+            page.update(cx, |view, _| view.0 += 1);
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert!(window.simulate_next_frame(cx) > 0);
+        });
+    }
 
     #[test]
     fn words_keep_their_letters_together() {
