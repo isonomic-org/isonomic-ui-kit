@@ -9,10 +9,12 @@
 //! Up and Down move through what's showing, Home and End jump to its first
 //! and last row. Right opens a folder, or steps
 //! into it when it's open; Left closes it, or steps out to its parent.
-//! Enter opens a file. Clicking a folder's chevron opens or closes it, and
-//! clicking a row picks it. The tree reports what's picked and opened.
+//! Enter picks the active row and opens a file or toggles a folder. Space
+//! picks without opening. A folder row toggles and picks the folder, while
+//! its chevron only toggles it. Horizontal arrows reverse in right-to-left layouts.
 
 use isonomic_ui::assets::IconName as CatalogIcon;
+use isonomic_ui::base::{LayoutDirection, LogicalStyledExt as _};
 use std::collections::HashSet;
 
 use isonomic_ui::component::TextRole as _;
@@ -24,7 +26,8 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, Context, ElementId, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::common::focus_ring_shadow;
@@ -177,6 +180,7 @@ pub struct FolderTree {
     nodes: Vec<TreeNode>,
     open: HashSet<SharedString>,
     picked: Option<SharedString>,
+    current: Option<SharedString>,
     label: SharedString,
     title: Option<SharedString>,
     subtitle: Option<SharedString>,
@@ -203,6 +207,7 @@ impl FolderTree {
             nodes,
             open: HashSet::new(),
             picked: None,
+            current: None,
             label: label.into(),
             title: None,
             subtitle: None,
@@ -240,6 +245,7 @@ impl FolderTree {
     }
 
     fn pick(&mut self, id: SharedString, cx: &mut Context<Self>) {
+        self.current = Some(id.clone());
         if self.picked.as_ref() != Some(&id) {
             self.picked = Some(id.clone());
             cx.emit(TreeEvent::Pick(id));
@@ -254,55 +260,66 @@ impl FolderTree {
         cx.notify();
     }
 
+    fn current_index(&self, rows: &[TreeRow]) -> usize {
+        self.current
+            .as_ref()
+            .and_then(|id| rows.iter().position(|r| &r.id == id))
+            .unwrap_or(0)
+    }
+
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let rows = visible_rows(&self.nodes, &self.open);
-        if rows.is_empty() {
+        if rows.is_empty() || event.keystroke.modifiers.modified() {
             return;
         }
-        let at = self
-            .picked
-            .as_ref()
-            .and_then(|id| rows.iter().position(|r| &r.id == id));
-        let row = at.map(|ix| rows[ix].clone());
-        match event.keystroke.key.as_str() {
-            "down" => {
-                let next = at.map_or(0, |ix| (ix + 1).min(rows.len() - 1));
-                self.pick(rows[next].id.clone(), cx);
-            }
-            "up" => {
-                let next = at.map_or(0, |ix| ix.saturating_sub(1));
-                self.pick(rows[next].id.clone(), cx);
-            }
-            "home" if at != Some(0) => self.pick(rows[0].id.clone(), cx),
-            "end" if at != Some(rows.len() - 1) => {
-                self.pick(rows[rows.len() - 1].id.clone(), cx);
-            }
+        let at = self.current_index(&rows);
+        let row = &rows[at];
+        let key = match (
+            event.keystroke.key.as_str(),
+            LayoutDirection::global(cx).is_rtl(),
+        ) {
+            ("right", true) => "left",
+            ("left", true) => "right",
+            (key, _) => key,
+        };
+        match key {
+            "down" => self.current = Some(rows[(at + 1).min(rows.len() - 1)].id.clone()),
+            "up" => self.current = Some(rows[at.saturating_sub(1)].id.clone()),
+            "home" => self.current = Some(rows[0].id.clone()),
+            "end" => self.current = Some(rows[rows.len() - 1].id.clone()),
             "right" => {
-                if let Some(row) = row.filter(|r| r.folder) {
+                if row.folder {
                     if self.open.contains(&row.id) {
-                        if let Some(child) = rows.get(at.unwrap_or(0) + 1) {
-                            self.pick(child.id.clone(), cx);
+                        if let Some(child) = rows.get(at + 1) {
+                            self.current = Some(child.id.clone());
                         }
                     } else {
                         self.toggle(&row.id, cx);
                     }
                 }
             }
-            "left" => match row {
-                Some(row) if row.folder && self.open.contains(&row.id) => self.toggle(&row.id, cx),
-                Some(TreeRow {
-                    parent: Some(parent),
-                    ..
-                }) => self.pick(parent, cx),
-                _ => {}
-            },
-            "enter" => match row {
-                Some(row) if row.folder => self.toggle(&row.id, cx),
-                Some(row) => cx.emit(TreeEvent::Open(row.id)),
-                None => {}
-            },
+            "left" => {
+                if row.folder && self.open.contains(&row.id) {
+                    self.toggle(&row.id, cx);
+                } else if let Some(parent) = &row.parent {
+                    self.current = Some(parent.clone());
+                }
+            }
+            "space" | "enter" => {
+                if !event.is_held {
+                    self.pick(row.id.clone(), cx);
+                    if key == "enter" {
+                        if row.folder {
+                            self.toggle(&row.id, cx);
+                        } else {
+                            cx.emit(TreeEvent::Open(row.id.clone()));
+                        }
+                    }
+                }
+            }
             _ => return,
         }
+        cx.notify();
         cx.stop_propagation();
     }
 }
@@ -319,9 +336,10 @@ impl Render for FolderTree {
         let picked_bg = theme.accent;
         let hover = look::ink::wash_strong(cx);
         let (_, held) = press_fills(isonomic_ui::transparent_black(), cx);
-        let ring = theme.ring;
-        let focused = self.focus.is_focused(window) && window.last_input_was_keyboard();
+        let focused = self.focus.is_focused(window);
+        let rtl = LayoutDirection::global(cx).is_rtl();
         let rows = visible_rows(&self.nodes, &self.open);
+        let current = rows.get(self.current_index(&rows)).map(|r| r.id.clone());
         let hovers: Vec<_> = rows
             .iter()
             .map(|row| {
@@ -347,15 +365,22 @@ impl Render for FolderTree {
             let lettered = label.ends_with(".md") || label.ends_with(".txt");
             h_flex()
                 .id(ElementId::Name(format!("tree-row-{}", row.id).into()))
+                .test_support()
+                .flex_row_dir(cx)
                 .h(px(28.))
-                .pl_1()
-                .pr_2()
+                .ps(px(4.), cx)
+                .pe(px(8.), cx)
                 .rounded(corner::md(cx))
                 .text_body_large()
                 .text_color(ink)
                 .cursor_pointer()
                 .when(picked, |this| this.bg(picked_bg))
-                .when(picked && focused, |this| this.border_1().border_color(ring))
+                .when(focused && current.as_ref() == Some(&row.id), |this| {
+                    this.aria_active_descendant()
+                        .when(window.last_input_was_keyboard(), |this| {
+                            this.shadow(vec![focus_ring_shadow(true, cx)])
+                        })
+                })
                 .when(!picked, |this| {
                     this.bg(crate::common::faded(hover, fade))
                         .active(move |style| style.bg(held))
@@ -383,13 +408,10 @@ impl Render for FolderTree {
                     cx.listener(move |this, event: &isonomic_ui::ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
                         this.pick(id.clone(), cx);
-                        if event.click_count() >= 2 {
-                            let is_folder = find(&this.nodes, &id).is_some_and(TreeNode::is_folder);
-                            if is_folder {
-                                this.toggle(&id, cx);
-                            } else {
-                                cx.emit(TreeEvent::Open(id.clone()));
-                            }
+                        if row.folder {
+                            this.toggle(&id, cx);
+                        } else if event.click_count() >= 2 {
+                            cx.emit(TreeEvent::Open(id.clone()));
                         }
                     }),
                 )
@@ -400,7 +422,7 @@ impl Render for FolderTree {
                             .absolute()
                             .top(px(-1.))
                             .bottom_0()
-                            .left(px(7.5))
+                            .inset_s(px(7.5), cx)
                             .w(px(1.))
                             .bg(hairline),
                     )
@@ -408,24 +430,31 @@ impl Render for FolderTree {
                 .child(
                     div()
                         .id(ElementId::Name(format!("tree-chevron-{}", row.id).into()))
-                        .w(px(16.))
-                        .mr_1()
+                        .test_support()
+                        .size(px(16.))
+                        .flex_none()
+                        .me(px(4.), cx)
                         .flex()
+                        .items_center()
                         .justify_center()
                         .when(archived, |this| this.opacity(0.5))
                         .when(row.folder, |this| {
                             this.child(
                                 Icon::new(if open {
                                     IconName::ChevronDown
+                                } else if rtl {
+                                    IconName::ChevronLeft
                                 } else {
                                     IconName::ChevronRight
                                 })
-                                .xsmall()
+                                .with_size(px(14.))
                                 .text_color(quiet),
                             )
                             .on_click(cx.listener(
-                                move |this, _, _, cx| {
+                                move |this, _, window, cx| {
                                     cx.stop_propagation();
+                                    window.focus(&this.focus, cx);
+                                    this.current = Some(toggle_id.clone());
                                     this.toggle(&toggle_id, cx);
                                 },
                             ))
@@ -433,6 +462,7 @@ impl Render for FolderTree {
                 )
                 .child(
                     h_flex()
+                        .flex_row_dir(cx)
                         .flex_1()
                         .min_w_0()
                         .gap_2()
@@ -449,11 +479,13 @@ impl Render for FolderTree {
                                 .flex_none()
                                 .text_color(quiet),
                         )
-                        .child(div().flex_1().min_w_0().truncate().child(if archived {
-                            format!("{label} \u{00b7} archived").into()
-                        } else {
-                            label
-                        })),
+                        .child(div().flex_1().min_w_0().text_start(cx).truncate().child(
+                            if archived {
+                                format!("{label} \u{00b7} archived").into()
+                            } else {
+                                label
+                            },
+                        )),
                 )
                 .when_some(meta.filter(|_| !archived), |this, meta| {
                     this.child(div().flex_none().text_body().text_color(quiet).child(meta))
@@ -482,8 +514,7 @@ impl Render for FolderTree {
         let tree = v_flex()
             .id("folder-tree")
             .track_focus(&self.focus)
-            // Until a row is picked the ring is the tree's own.
-            .when(self.picked.is_none(), |this| {
+            .when(self.nodes.is_empty(), |this| {
                 let ring = focus_ring_shadow(true, cx);
                 this.rounded(corner::md(cx))
                     .focus_visible(move |style| style.shadow(vec![ring]))
@@ -548,6 +579,29 @@ impl Render for FolderTree {
 mod tests {
     use super::*;
 
+    #[isonomic_ui::test]
+    fn arrows_only_move_focus_until_space_selects_the_file(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::test::TestWindowExt as _;
+
+        cx.update(isonomic_ui::init);
+        let (tree, cx) = cx.add_window_view(|_, cx| {
+            FolderTree::new("Files", sample(), cx).opened(["clients", "harbor"])
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.focus_next(cx);
+            window.render_frame(cx);
+            window.press("right", cx);
+            window.press("down", cx);
+            assert!(tree.read(cx).picked().is_none());
+            window.press("space", cx);
+            assert_eq!(
+                tree.read(cx).picked().map(|id| id.as_ref()),
+                Some("harbor-q3")
+            );
+        });
+    }
+
     fn sample() -> Vec<TreeNode> {
         vec![
             TreeNode::folder(
@@ -564,6 +618,56 @@ mod tests {
             ),
             TreeNode::file("readme", "Read me.txt"),
         ]
+    }
+
+    #[isonomic_ui::test]
+    fn folder_press_and_keyboard_track_the_visible_branch(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{size, test::TestWindowExt as _};
+
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, cx| {
+            FolderTree::new("Files", sample(), cx).opened(["clients", "harbor"])
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let row = "tree-row-harbor";
+            let file = "tree-row-harbor-q3";
+            let arrow = "tree-chevron-harbor";
+            assert_eq!(window.find(arrow).bounds().size, size(px(16.), px(16.)));
+            assert_eq!(window.find(row).expanded(), Some(true));
+            window.click(row, cx);
+            assert_eq!(window.find(row).expanded(), Some(false));
+            assert_eq!(window.find(row).selected(), Some(true));
+            assert!(window.try_find(file).is_none());
+            window.click(row, cx);
+            assert_eq!(window.find(row).expanded(), Some(true));
+            window.click(file, cx);
+            assert_eq!(window.find(file).selected(), Some(true));
+            window.click(arrow, cx);
+            assert_eq!(window.find(row).expanded(), Some(false));
+            assert_eq!(window.find(row).selected(), Some(false));
+            window.press("space", cx);
+            assert_eq!(window.find(row).selected(), Some(true));
+            assert_eq!(window.find(row).expanded(), Some(false));
+            window.press("enter", cx);
+            assert_eq!(window.find(row).expanded(), Some(true));
+            for (direction, enter, parent) in [
+                (LayoutDirection::Ltr, "right", "left"),
+                (LayoutDirection::Rtl, "left", "right"),
+            ] {
+                direction.set_global(cx);
+                window.press("home", cx);
+                window.press(enter, cx);
+                window.press("down", cx);
+                window.press("space", cx);
+                assert_eq!(window.find(file).selected(), Some(true));
+                window.press(parent, cx);
+                window.press("up", cx);
+                window.press("space", cx);
+                assert_eq!(window.find("tree-row-clients").selected(), Some(true));
+                assert_eq!(window.find(arrow).bounds().size, size(px(16.), px(16.)));
+            }
+        });
     }
 
     #[test]
