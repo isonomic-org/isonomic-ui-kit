@@ -134,10 +134,10 @@ fn folds(count: usize) -> bool {
 | Key | Action |
 | --- | --- |
 | `Tab` | Moves to the "…" button and the copy button |
-| `Enter` / `Space` | Opens the folded places, or copies the path |
+| `Enter` / `Space` | Opens the menu on the first folded place, or copies the path |
 | `Up` / `Down` | Moves through the folded places in the open menu |
 | `Enter` | Goes to the folded place that is highlighted |
-| `Escape` | Closes the menu |
+| `Escape` | Closes the menu and returns focus to the button |
 
 ## Accessibility
 

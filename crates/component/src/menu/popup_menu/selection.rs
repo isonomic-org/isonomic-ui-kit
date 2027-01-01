@@ -43,6 +43,7 @@ impl PopupMenu {
             parent_menu: None,
             menu_items: Vec::new(),
             selected_index: None,
+            report_active_item: false,
             min_width: None,
             max_width: None,
             max_height: None,
@@ -117,6 +118,15 @@ impl PopupMenu {
 
     pub fn is_empty(&self) -> bool {
         self.menu_items.is_empty()
+    }
+
+    /// Start keyboard navigation on the first enabled item and announce the
+    /// highlighted item while the menu owns focus. Call after adding items.
+    pub fn focus_first_item(mut self) -> Self {
+        let first = self.clickable_menu_items().next().map(|(ix, _)| ix);
+        self.report_active_item = true;
+        self.selected_index = first;
+        self
     }
 
     pub(super) fn set_selected_index(&mut self, ix: usize, cx: &mut Context<Self>) {

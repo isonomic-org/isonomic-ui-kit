@@ -62,6 +62,7 @@ impl Default for Tab {
             indicator_ready: true,
             outlined: false,
             window: false,
+            switcher_tray: None,
             closable: false,
             indicator_epoch: 0,
             separator: false,

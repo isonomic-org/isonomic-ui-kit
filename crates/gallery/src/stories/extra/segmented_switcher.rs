@@ -11,9 +11,8 @@ use isonomic_ui::{
 };
 use isonomic_ui_extra::segmented_switcher::{Segment, SegmentedSwitcher};
 
-/// A settings card with the three looks: outlined pills for a dashboard's
-/// pages, a small joined track for the layout and an underlined pair for
-/// billing.
+/// Regular and compact trays for dashboard pages and layout, followed by
+/// underlined billing choices.
 pub struct SegmentedSwitcherStory {
     page: usize,
     layout: usize,
@@ -84,7 +83,7 @@ impl Render for SegmentedSwitcherStory {
             self.page,
         )
         .label("Dashboard")
-        .pills()
+        .tray()
         .on_select(move |ix, _, cx| {
             page.update(cx, |this, cx| {
                 this.page = ix;
@@ -101,6 +100,7 @@ impl Render for SegmentedSwitcherStory {
             self.layout,
         )
         .label("Layout")
+        .tray()
         .small()
         .on_select(move |ix, _, cx| {
             layout.update(cx, |this, cx| {

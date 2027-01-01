@@ -96,7 +96,8 @@ fn send_on_each_platform() -> impl IntoElement {
 ### Joined, as in a menu
 
 `joined(true)` puts each step in a single cap, the way menus write it:
-"⌘⇧P" on a Mac and "Ctrl+Shift+P" elsewhere.
+"⌘⇧P" on a Mac and "Ctrl Shift P" elsewhere. This is the default.
+Use `joined(false)` to draw a separate cap for each key.
 
 ```rust
 use isonomic_ui::*;
@@ -129,13 +130,13 @@ fn function_key() -> impl IntoElement {
 | --- | --- | --- | --- |
 | `new` | `(impl Into<ElementId>, impl Into<SharedString>)` | none | One shortcut, such as `"mod-shift-p"` or `"g i"`. |
 | `or` | `impl Into<SharedString>` | none | Adds another shortcut for the same thing, shown after "or". |
-| `joined` | `bool` | `false` | One cap per step instead of one cap per key. |
+| `joined` | `bool` | `true` | One cap per step instead of one cap per key. |
 | `platform` | `KeyPlatform` | `KeyPlatform::current()` | `Mac`, `Windows`, `Linux` or `Other`. |
 | `Styled` methods | `StyleRefinement` | none | Applied to the row of caps. |
 
 Named keys: `mod` (and `cmd`, ⌘ on a Mac, Ctrl elsewhere), `ctrl`, `alt` or
 `option`, `shift`, `super` (Win on Windows, Super on Linux), `enter`, `esc`,
-`backspace`, `tab`, `space`, `up`, `down`, `left` and `right`. Any other
+`backspace`, `delete`, `tab`, `space`, `up`, `down`, `left` and `right`. Any other
 key is shown as written, in capitals.
 
 ### Helper functions
@@ -191,6 +192,8 @@ Source: [`shortcut_keys.rs`](https://github.com/isonomic-org/isonomic-ui-kit/blo
 
 ## Responsive behavior
 
+- Caps use the standard key hint with medium 12 px type, a 22 px
+  minimum width, 22 px height and 6 px of padding on either side.
 - A shortcut never wraps; the caps of a step stay on one line.
 - Colours come from the theme, so light and dark follow the app.
 

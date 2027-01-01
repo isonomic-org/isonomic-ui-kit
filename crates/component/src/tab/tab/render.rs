@@ -60,8 +60,16 @@ impl RenderOnce for Tab {
         let mut inner_radius = self.variant.inner_radius(self.size, cx);
         let mut inner_paddings = self.variant.inner_paddings(self.size);
         let inner_margins = self.variant.inner_margins(self.size);
-        let mut inner_height = self.variant.inner_height(self.size);
-        let height = self.variant.height(self.size);
+        let (height, mut inner_height) = if let Some(tray) = self.switcher_tray {
+            inner_paddings.left = tray.padding_x;
+            inner_paddings.right = tray.padding_x;
+            (tray.height, tray.height)
+        } else {
+            (
+                self.variant.height(self.size),
+                self.variant.inner_height(self.size),
+            )
+        };
         if self.window {
             // The tab is its own pill: it fills the bar's height.
             inner_height = height;

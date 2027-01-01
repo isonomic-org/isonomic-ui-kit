@@ -13,8 +13,11 @@
 //! platform defaults to the one the build runs on and can be set, so a
 //! settings page can show each platform's keys side by side.
 
+use isonomic_ui::base::{TestSupportExt as _, TestTextExt as _};
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::{ActiveTheme as _, StyledExt as _, h_flex, key_hint::KeyHint};
+use isonomic_ui::component::{
+    ActiveTheme as _, StyledExt as _, h_flex, key_hint::KeyHint, look::corner,
+};
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, px,
@@ -90,10 +93,15 @@ pub fn key_cap(key: &str, platform: KeyPlatform) -> (String, String) {
                 ("Shift", "Shift")
             }
         }
-        "enter" | "return" => ("\u{21b5}", "Enter"),
+        "enter" | "return" if mac => ("↵", "Return"),
+        "enter" | "return" => ("Enter", "Enter"),
         "escape" | "esc" => ("Esc", "Escape"),
-        "backspace" => ("\u{232b}", "Backspace"),
-        "tab" => ("\u{21e5}", "Tab"),
+        "backspace" if mac => ("⌫", "Delete"),
+        "backspace" => ("Backspace", "Backspace"),
+        "delete" | "del" if mac => ("⌦", "Forward delete"),
+        "delete" | "del" => ("Del", "Delete"),
+        "tab" => ("Tab", "Tab"),
+        "?" => ("?", "Question mark"),
         "up" => ("\u{2191}", "Up"),
         "down" => ("\u{2193}", "Down"),
         "left" => ("\u{2190}", "Left"),
@@ -209,6 +217,7 @@ impl RenderOnce for ShortcutKeys {
                         .text_caption()
                         .text_color(quiet)
                         .child("or")
+                        .test_text("or")
                         .into_any_element(),
                 );
             }
@@ -220,6 +229,7 @@ impl RenderOnce for ShortcutKeys {
                             .text_caption()
                             .text_color(quiet)
                             .child("then")
+                            .test_text("then")
                             .into_any_element(),
                     );
                 }
@@ -230,8 +240,14 @@ impl RenderOnce for ShortcutKeys {
                     .join(" ");
                 // A cap a little larger than the bare hint, to sit beside a
                 // line of body text.
-                let cap =
-                    |hint: KeyHint| hint.h(px(22.)).min_w(px(22.)).px(px(6.)).text_size(px(13.));
+                let cap = |hint: KeyHint| {
+                    hint.decorative()
+                        .outline()
+                        .rounded(corner::md(cx))
+                        .h(px(22.))
+                        .min_w(px(22.))
+                        .px(px(6.))
+                };
                 let caps: Vec<KeyHint> = if joined {
                     vec![cap(KeyHint::text(joined_step(step, platform), spoken_step))]
                 } else {
@@ -261,7 +277,9 @@ impl RenderOnce for ShortcutKeys {
             .flex_none()
             .gap_1()
             .role(Role::Label)
-            .aria_label(spoken)
+            // A static label's value is its accessible text.
+            .aria_value(spoken)
+            .test_support()
             .children(parts)
             .refine_style(&self.style)
     }
@@ -270,6 +288,157 @@ impl RenderOnce for ShortcutKeys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn only_the_row_announces_its_caps(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Keystroke, Render,
+            base::test_support::{begin_frame, texts},
+            component::{key_hint::KeyPlatform as HintPlatform, v_flex},
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Sheet;
+        impl Render for Sheet {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .child(ShortcutKeys::new("joined", "mod-k").platform(KeyPlatform::Mac))
+                    .child(
+                        ShortcutKeys::new("separate", "mod-k")
+                            .platform(KeyPlatform::Windows)
+                            .joined(false),
+                    )
+                    .child(
+                        ShortcutKeys::new("sequence", "mod-k mod-p")
+                            .platform(KeyPlatform::Mac)
+                            .joined(false),
+                    )
+                    .child(
+                        ShortcutKeys::new("alternatives", "g i")
+                            .or("enter")
+                            .platform(KeyPlatform::Linux),
+                    )
+                    .child(KeyHint::text("Fn", "Function"))
+                    .child(
+                        KeyHint::new(Keystroke::parse("cmd-k").unwrap())
+                            .platform(HintPlatform::Windows),
+                    )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, _| Sheet);
+        cx.update(|window, cx| {
+            begin_frame(window);
+            window.render_frame(cx);
+            let painted = texts(window);
+            assert_eq!(
+                painted.iter().map(|t| t.text()).collect::<Vec<_>>(),
+                [
+                    "⌘K", "Ctrl", "K", "⌘", "K", "then", "⌘", "P", "G", "then", "I", "or", "Enter",
+                    "Fn", "Win+K",
+                ]
+            );
+            for (id, spoken, count) in [
+                ("joined", "Command K", 1),
+                ("separate", "Control K", 2),
+                ("sequence", "Command K, then Command P", 4),
+                ("alternatives", "G, then I, or Enter", 3),
+            ] {
+                let row = window.find(id);
+                assert_eq!(row.role(), Some(Role::Label));
+                assert_eq!(row.value(), Some(spoken));
+                assert_eq!(row.label(), None);
+                let caps = window.within(id).elements();
+                assert_eq!(caps.len(), count, "{id}");
+                for cap in caps {
+                    assert_eq!(cap.role(), None);
+                    assert_eq!(cap.label(), None);
+                    assert_eq!(cap.value(), None);
+                }
+            }
+            for spoken in ["Function", "Windows K"] {
+                let hint = window.find(format!("key_hint-{spoken}"));
+                assert_eq!(hint.role(), Some(Role::Label));
+                assert_eq!(hint.value(), Some(spoken));
+            }
+            assert_eq!(window.find_all_by_role(Role::Label).len(), 6);
+        });
+    }
+
+    #[test]
+    fn named_caps_keep_the_visual_and_spoken_forms_together() {
+        for platform in [KeyPlatform::Windows, KeyPlatform::Linux, KeyPlatform::Other] {
+            assert_eq!(
+                key_cap("return", platform),
+                ("Enter".into(), "Enter".into())
+            );
+            assert_eq!(key_cap("backspace", platform).0, "Backspace");
+            assert_eq!(key_cap("delete", platform).0, "Del");
+        }
+        assert_eq!(
+            key_cap("enter", KeyPlatform::Mac),
+            ("↵".into(), "Return".into())
+        );
+        assert_eq!(key_cap("backspace", KeyPlatform::Mac).1, "Delete");
+        assert_eq!(key_cap("del", KeyPlatform::Mac).1, "Forward delete");
+        assert_eq!(spoken_shortcut("?", KeyPlatform::Windows), "Question mark");
+        assert_eq!(joined_step(&["tab".into()], KeyPlatform::Mac), "Tab");
+    }
+
+    #[isonomic_ui::test]
+    fn the_shortcut_sheet_has_one_spoken_label_per_row(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Render,
+            component::v_flex,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Sheet;
+        impl Render for Sheet {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex().children(
+                    [
+                        ShortcutKeys::new("palette", "mod-k"),
+                        ShortcutKeys::new("invoice", "mod-shift-i"),
+                        ShortcutKeys::new("go", "g i"),
+                        ShortcutKeys::new("approve", "a").or("enter"),
+                        ShortcutKeys::new("move", "alt-down"),
+                        ShortcutKeys::new("close", "escape"),
+                        ShortcutKeys::new("help", "?"),
+                    ]
+                    .map(|row| row.platform(KeyPlatform::Windows)),
+                )
+            }
+        }
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, _| Sheet);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let labels = window.find_all_by_role(Role::Label);
+            let names: Vec<_> = labels
+                .iter()
+                .map(|row| row.value().expect("spoken label"))
+                .collect();
+            assert_eq!(
+                names,
+                [
+                    "Control K",
+                    "Control Shift I",
+                    "G, then I",
+                    "A, or Enter",
+                    "Alt Down",
+                    "Escape",
+                    "Question mark"
+                ]
+            );
+            assert!(
+                labels
+                    .iter()
+                    .all(|row| row.path().len() == labels[0].path().len())
+            );
+        });
+    }
 
     #[test]
     fn joined_steps_follow_the_platform() {
