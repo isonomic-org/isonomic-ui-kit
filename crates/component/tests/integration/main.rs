@@ -7,6 +7,10 @@
 //! every component, so these are modules of one.
 
 mod accent_fill_rows;
+#[cfg(not(feature = "gpui-fast"))]
+mod accessible_label;
+#[cfg(not(feature = "gpui-fast"))]
+mod accessible_tree;
 mod base_compat;
 mod controlled_change_callbacks;
 mod field_layout;
