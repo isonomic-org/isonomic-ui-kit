@@ -526,13 +526,18 @@ impl RenderOnce for RecommendationCard {
                                 .child(pending_line(option.label.clone(), writing, 0.5)),
                         )
                         .when(ix == 0, |this| {
+                            let row = if picked {
+                                fill.blend(picked_fill)
+                            } else {
+                                fill
+                            };
                             this.child(
                                 div()
                                     .flex_none()
                                     .px_1p5()
                                     .rounded(corner::sm(cx))
                                     .bg(pill)
-                                    .text_color(quiet)
+                                    .text_color(crate::common::readable(quiet, row.blend(pill), cx))
                                     .text_caption()
                                     .child("Recommended"),
                             )

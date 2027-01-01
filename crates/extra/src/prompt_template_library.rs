@@ -568,7 +568,7 @@ impl Render for PromptTemplateLibrary {
             })
         };
         let corner_sm = corner::sm(cx);
-        let tag = |template: &PromptTemplate| {
+        let tag = |template: &PromptTemplate, surface: Hsla, cx: &App| {
             let tone = tone_of(template);
             template.category.clone().map(|category| {
                 div()
@@ -576,7 +576,11 @@ impl Render for PromptTemplateLibrary {
                     .px_1p5()
                     .rounded(corner_sm)
                     .bg(tone.opacity(0.13))
-                    .text_color(tone)
+                    .text_color(crate::common::readable(
+                        tone,
+                        surface.blend(tone.opacity(0.13)),
+                        cx,
+                    ))
                     .text_caption()
                     .child(category)
             })
@@ -595,6 +599,8 @@ impl Render for PromptTemplateLibrary {
                 window,
                 cx,
             );
+            let hover_fill = crate::common::hover_wash_strong(hover_fade, cx);
+            let row_fill = fill.blend(if picked { chip } else { hover_fill });
             h_flex()
                 .id(("prompt-template", *ix))
                 .role(Role::ListItem)
@@ -607,8 +613,7 @@ impl Render for PromptTemplateLibrary {
                 .cursor_pointer()
                 .when(picked, |this| this.bg(chip).press_tint_on(chip, cx))
                 .when(!picked, |this| {
-                    this.bg(crate::common::hover_wash_strong(hover_fade, cx))
-                        .active(move |style| style.bg(held))
+                    this.bg(hover_fill).active(move |style| style.bg(held))
                 })
                 .on_hover(hover_on_hover)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -623,7 +628,7 @@ impl Render for PromptTemplateLibrary {
                         .when(!picked, |this| this.text_color(quiet))
                         .child(template.title.clone()),
                 )
-                .children(tag(template))
+                .children(tag(template, row_fill, cx))
                 .text_body_large()
         });
 
@@ -838,7 +843,7 @@ impl Render for PromptTemplateLibrary {
                                 .font_medium()
                                 .child(template.title.clone()),
                         )
-                        .children(tag(&template))
+                        .children(tag(&template, fill, cx))
                         .when(total > 0, |this| {
                             this.child(h_flex().gap_0p5().children((0..total).map(|dot| {
                                 div()

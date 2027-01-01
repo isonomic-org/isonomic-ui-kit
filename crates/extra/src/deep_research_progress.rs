@@ -299,7 +299,7 @@ fn tile(source: &ResearchSource, size: f32, cx: &App) -> AnyElement {
             .into_any_element(),
         (None, Some(color)) => base
             .bg(color)
-            .text_color(theme.background)
+            .text_color(crate::common::readable(theme.background, color, cx))
             .text_size(px(if small { 9. } else { 11. }))
             .font_weight(FontWeight::BOLD)
             .child(letter(&source.domain))

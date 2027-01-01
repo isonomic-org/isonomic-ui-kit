@@ -207,7 +207,7 @@ impl Render for CrossfadeStory {
                                         .items_center()
                                         .rounded_full()
                                         .bg(tint.opacity(0.14))
-                                        .text_color(tint)
+                                        .text_color(tint.blend(cx.theme().foreground.opacity(0.16)))
                                         .text_label()
                                         .child(tag),
                                 )

@@ -344,6 +344,11 @@ fn node(
                 .child(branch.detail.clone()),
         )
         .children(branch.risk_note.clone().zip(flag).map(|(note, color)| {
+            let surface = if top {
+                paint.fill
+            } else {
+                paint.fill.blend(look::ink::wash(cx))
+            };
             div().flex().pt_0p5().child(
                 div()
                     .min_w_0()
@@ -351,7 +356,11 @@ fn node(
                     .rounded(corner::sm(cx))
                     .bg(color.opacity(0.13))
                     .text_body()
-                    .text_color(color)
+                    .text_color(crate::common::readable(
+                        color,
+                        surface.blend(color.opacity(0.13)),
+                        cx,
+                    ))
                     .child(note),
             )
         }));

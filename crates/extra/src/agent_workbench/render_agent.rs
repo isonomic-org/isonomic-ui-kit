@@ -78,12 +78,24 @@ impl AgentWorkbench {
                 "Done" => this
                     .gap(px(4.))
                     .bg(theme.success.opacity(0.16))
-                    .text_color(theme.success)
-                    .child(Icon::new(AssetIcon::Checkmark).size(px(12.))),
+                    .text_color(crate::common::readable(
+                        theme.success,
+                        theme.success.opacity(0.16),
+                        cx,
+                    ))
+                    .child(
+                        Icon::new(AssetIcon::Checkmark)
+                            .size(px(12.))
+                            .text_color(theme.success),
+                    ),
                 "Working" => this
                     .gap(px(6.))
                     .bg(theme.info.opacity(0.16))
-                    .text_color(theme.info)
+                    .text_color(crate::common::readable(
+                        theme.info,
+                        theme.info.opacity(0.16),
+                        cx,
+                    ))
                     .when(busy, |this| {
                         this.child(Spinner::new().arc().with_size(px(12.)).color(theme.info))
                     }),

@@ -422,6 +422,8 @@ impl Render for TagInput {
         let hover_edge = theme.muted_foreground.opacity(0.5);
         let (hover_fill, held_fill) = isonomic_ui::component::press_fills(fill, cx);
         let (chip_hover, chip_held) = isonomic_ui::component::press_fills(chip, cx);
+        // Initials sit on the border wash inside an already tinted chip.
+        let avatar_ink = crate::common::readable(quiet, fill.blend(chip_held).blend(line), cx);
 
         let is_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let trouble = self.message.clone().or_else(|| self.error.clone());
@@ -485,7 +487,7 @@ impl Render for TagInput {
                             .rounded_full_style(cx)
                             .bg(line)
                             .text_size(px(10.))
-                            .text_color(quiet)
+                            .text_color(avatar_ink)
                             .child(initial(tag)),
                     )
                 })

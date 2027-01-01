@@ -907,7 +907,11 @@ impl AgentRouter {
                                         .px(px(6.))
                                         .rounded(corner::sm(cx))
                                         .bg(fill)
-                                        .text_color(ink)
+                                        .text_color(crate::common::readable(
+                                            ink,
+                                            theme.background.blend(look::ink::wash(cx)).blend(fill),
+                                            cx,
+                                        ))
                                         .text_size(px(11.))
                                         .line_height(px(18.))
                                         .font_weight(FontWeight::MEDIUM)
@@ -1060,7 +1064,14 @@ impl AgentRouter {
                             .justify_between()
                             .px(px(2.))
                             .text_caption()
-                            .text_color(look::ink::subtle(cx))
+                            .text_color(crate::common::readable(
+                                look::ink::subtle(cx),
+                                cx.theme()
+                                    .background
+                                    .blend(look::ink::wash(cx))
+                                    .blend(look::ink::wash(cx)),
+                                cx,
+                            ))
                             .child("Task queue")
                             .child(queue.len().to_string()),
                     )

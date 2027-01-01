@@ -41,7 +41,7 @@ impl ClientContext {
                                     .gap(px(4.))
                                     .rounded(corner::sm(cx))
                                     .bg(chip)
-                                    .text_color(theme.info)
+                                    .text_color(crate::common::readable(theme.info, chip, cx))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(
                                         Icon::new(AssetIcon::Document)

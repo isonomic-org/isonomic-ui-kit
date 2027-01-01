@@ -766,7 +766,12 @@ impl RenderOnce for AgentTiming {
                                 .truncate()
                                 .text_eyebrow()
                                 .text_color(if s.state == SignalState::Waiting {
-                                    amber
+                                    let surface = if here {
+                                        ink.opacity(0.05)
+                                    } else {
+                                        theme.background
+                                    };
+                                    crate::common::readable(amber, surface, cx)
                                 } else {
                                     quiet
                                 })
@@ -889,7 +894,11 @@ impl RenderOnce for AgentTiming {
                                 .bg(theme.blue.opacity(0.12))
                                 .text_eyebrow()
                                 .font_medium()
-                                .text_color(theme.blue)
+                                .text_color(crate::common::readable(
+                                    theme.blue,
+                                    theme.blue.opacity(0.12),
+                                    cx,
+                                ))
                                 .child(format_clock(now, total)),
                         )
                         .into_any_element(),
@@ -1040,7 +1049,11 @@ impl RenderOnce for AgentTiming {
             .gap_4()
             .text_body()
             .when(waiting_on_person, |this| {
-                this.child(div().text_color(amber).child("Waiting on you"))
+                this.child(
+                    div()
+                        .text_color(crate::common::readable(amber, theme.background, cx))
+                        .child("Waiting on you"),
+                )
             })
             .child(
                 h_flex()

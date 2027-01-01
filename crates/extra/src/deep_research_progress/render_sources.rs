@@ -70,7 +70,11 @@ impl DeepResearchProgress {
                     .px(px(8.))
                     .rounded(corner::md(cx))
                     .bg(theme.success.opacity(0.16))
-                    .text_color(theme.success)
+                    .text_color(crate::common::readable(
+                        theme.success,
+                        theme.success.opacity(0.16),
+                        cx,
+                    ))
                     .text_size(px(12.))
                     .line_height(px(22.))
                     .font_weight(FontWeight::MEDIUM)
@@ -277,7 +281,11 @@ impl DeepResearchProgress {
                                 .px(px(6.))
                                 .rounded(corner::sm(cx))
                                 .bg(theme.info.opacity(0.14))
-                                .text_color(theme.info)
+                                .text_color(crate::common::readable(
+                                    theme.info,
+                                    theme.info.opacity(0.14),
+                                    cx,
+                                ))
                                 .text_size(px(11.))
                                 .line_height(px(18.))
                                 .font_weight(FontWeight::MEDIUM)

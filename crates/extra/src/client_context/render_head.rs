@@ -35,7 +35,11 @@ impl ClientContext {
                             .bg(self.client.color)
                             .text_size(px(18.))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(isonomic_ui::hsla(0., 0., 1., 1.))
+                            .text_color(crate::common::readable(
+                                isonomic_ui::hsla(0., 0., 1., 1.),
+                                self.client.color,
+                                cx,
+                            ))
                             .child(self.client.name.chars().next().unwrap_or('?').to_string()),
                     )
                     .child(

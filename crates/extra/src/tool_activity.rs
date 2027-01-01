@@ -421,7 +421,10 @@ impl RenderOnce for ToolActivity {
             ),
             None => (
                 "TODAY".to_string(),
-                Some((compact(today).into(), theme.magenta)),
+                Some((
+                    compact(today).into(),
+                    crate::common::readable(theme.magenta, theme.background, cx),
+                )),
                 compact(total),
                 format!("{days} days \u{b7} {rows} tools"),
             ),

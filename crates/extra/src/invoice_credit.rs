@@ -1178,7 +1178,14 @@ impl Render for InvoiceCredit {
                                                     .press_tint_on(fill, cx)
                                             })
                                             .when(!on, |d| {
-                                                d.text_color(look::ink::subtle(cx)).press_tint(cx)
+                                                let surface =
+                                                    Self::tray_fill(cx).blend(look::ink::wash(cx));
+                                                d.text_color(crate::common::readable(
+                                                    look::ink::subtle(cx),
+                                                    surface,
+                                                    cx,
+                                                ))
+                                                .press_tint(cx)
                                             })
                                             .key_stop(cx)
                                             .pressable(true)

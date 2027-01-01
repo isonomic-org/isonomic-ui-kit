@@ -481,7 +481,17 @@ impl RenderOnce for AgentStateMachine {
                                 div()
                                     .flex_none()
                                     .text_body()
-                                    .text_color(if now { color } else { quiet })
+                                    .text_color(if now {
+                                        // The waiting state breathes up to an 18% wash.
+                                        let surface = if state.kind == StateKind::Waiting {
+                                            amber.opacity(0.18)
+                                        } else {
+                                            wash
+                                        };
+                                        crate::common::readable(color, surface, cx)
+                                    } else {
+                                        quiet
+                                    })
                                     .child(if facts.is_empty() {
                                         "Not reached".to_string()
                                     } else {
@@ -824,7 +834,11 @@ impl RenderOnce for AgentStateMachine {
                     .bg(now_color.opacity(0.1))
                     .text_body()
                     .font_medium()
-                    .text_color(now_color)
+                    .text_color(crate::common::readable(
+                        now_color,
+                        now_color.opacity(0.1),
+                        cx,
+                    ))
                     .child(div().size(px(6.)).rounded_full_style(cx).bg(now_color))
                     .child(where_now),
             );

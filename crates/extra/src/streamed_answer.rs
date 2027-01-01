@@ -556,6 +556,7 @@ impl Render for StreamedAnswer {
         let radius_lg = theme.radius_lg;
         let palette = isonomic_ui::component::look::data_palette(cx);
 
+        let letters = palette.map(|color| crate::common::readable(isonomic_ui::white(), color, cx));
         let mark = |source: &AnswerSource, ix: usize, size: f32| {
             div()
                 .flex_none()
@@ -565,7 +566,7 @@ impl Render for StreamedAnswer {
                 .justify_center()
                 .rounded(corner_xs)
                 .bg(palette[ix % palette.len()])
-                .text_color(isonomic_ui::white())
+                .text_color(letters[ix % letters.len()])
                 .text_size(px(size * 0.62))
                 .font_medium()
                 .map(|this| match &source.icon {

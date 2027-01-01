@@ -998,7 +998,7 @@ impl Render for PetriNet {
                                 div()
                                     .truncate()
                                     .text_caption()
-                                    .text_color(state_color)
+                                    .text_color(crate::common::readable(state_color, card_bg, cx))
                                     .child(state.short()),
                             ),
                     );

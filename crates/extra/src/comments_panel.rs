@@ -18,8 +18,8 @@ use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
-    StyledExt as _,
+    ActiveTheme as _, Colorize as _, Disableable as _, Icon, IconName, Selectable as _,
+    Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -365,6 +365,17 @@ impl Render for CommentsPanel {
                     .selected(picked)
                     .when(!picked, |this| this.text_color(quiet))
                     .when_some(count.filter(|count| *count > 0), |this, count| {
+                        // The small count sits on both the outline button and its own wash.
+                        let theme = cx.theme();
+                        let button = if theme.mode.is_dark() || picked {
+                            fill.blend(
+                                theme
+                                    .input
+                                    .mix_oklab(theme.transparent, if picked { 0.7 } else { 0.3 }),
+                            )
+                        } else {
+                            fill
+                        };
                         this.child(
                             div()
                                 .ml_1()
@@ -372,7 +383,7 @@ impl Render for CommentsPanel {
                                 .rounded(corner::sm(cx))
                                 .bg(chip)
                                 .text_caption()
-                                .text_color(quiet)
+                                .text_color(crate::common::readable(quiet, button.blend(chip), cx))
                                 .child(count.to_string()),
                         )
                     })
@@ -512,7 +523,11 @@ impl Render for CommentsPanel {
                                     .justify_center()
                                     .rounded_full_style(cx)
                                     .bg(tint.opacity(0.18))
-                                    .text_color(tint)
+                                    .text_color(crate::common::readable(
+                                        tint,
+                                        tint.opacity(0.18),
+                                        cx,
+                                    ))
                                     .text_label_small()
                                     .child(initials(&comment.author.name)),
                             )
@@ -693,7 +708,7 @@ impl Render for CommentsPanel {
                             .justify_center()
                             .rounded_full_style(cx)
                             .bg(me_tint.opacity(0.18))
-                            .text_color(me_tint)
+                            .text_color(crate::common::readable(me_tint, me_tint.opacity(0.18), cx))
                             .text_label_small()
                             .child(initials(&self.me.name)),
                     )

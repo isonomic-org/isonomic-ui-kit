@@ -872,8 +872,9 @@ impl Render for StepFormWizard {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
-        // Steps not yet open sit a shade under the quiet text.
-        let faint = quiet.opacity(0.75);
+        // Upcoming steps can sit on the pressed row tint.
+        let (_, held) = isonomic_ui::component::press_fills(theme.background, cx);
+        let faint = crate::common::readable(quiet.opacity(0.75), held, cx);
         let body = ink.opacity(0.8);
         let fill = theme.background;
         let line = theme.border;
@@ -979,7 +980,11 @@ impl Render for StepFormWizard {
                                     .into_any_element()
                             } else {
                                 div()
-                                    .text_color(if current { accent } else { faint })
+                                    .text_color(if current {
+                                        crate::common::readable(accent, theme.background, cx)
+                                    } else {
+                                        faint
+                                    })
                                     .child((ix + 1).to_string())
                                     .into_any_element()
                             })
