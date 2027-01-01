@@ -43,6 +43,7 @@ const HUB_R: f32 = 6.;
 /// A train's size, and the space between trains at one station.
 const TRAIN: f32 = 18.;
 const LABEL_H: f32 = 18.;
+const LABEL_GAP: f32 = 10.;
 
 /// Where a station's name goes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -249,22 +250,33 @@ fn side_dir(side: LabelSide) -> (f32, f32) {
     }
 }
 
+fn label_width(station: &MetroStation) -> f32 {
+    (station.label.chars().count() as f32 * 7.6 + 14.).min(COL_MAX - LABEL_GAP)
+}
+
 fn minimum_width(stations: &[MetroStation]) -> f32 {
     let cols = stations.iter().map(|s| s.col).max().unwrap_or(0);
-    MARGIN_X * 2. + cols as f32 * COL_MIN
+    // Let the scrollable grid grow before truncating ordinary station names.
+    // Keep the same column spacing throughout, including off-screen stations.
+    let gap = stations
+        .iter()
+        .map(|s| label_width(s) + LABEL_GAP)
+        .fold(COL_MIN, f32::max);
+    MARGIN_X * 2. + cols as f32 * gap
 }
 
 /// Lay the map out on its grid at this width.
 pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geometry {
+    let grid_width = width.max(minimum_width(stations));
     let cols = stations.iter().map(|s| s.col).max().unwrap_or(0);
     let rows = stations.iter().map(|s| s.row).max().unwrap_or(0);
     let col_gap = if cols == 0 {
         COL_MAX
     } else {
-        ((width - MARGIN_X * 2.) / cols as f32).clamp(COL_MIN, COL_MAX)
+        ((grid_width - MARGIN_X * 2.) / cols as f32).clamp(COL_MIN, COL_MAX)
     };
     let span = col_gap * cols as f32;
-    let left = ((width - span) / 2.).max(MARGIN_X);
+    let left = ((grid_width - span) / 2.).max(MARGIN_X);
     let points: Vec<(f32, f32)> = stations
         .iter()
         .map(|s| {
@@ -327,13 +339,10 @@ pub fn lay_out(stations: &[MetroStation], routes: &[Route], width: f32) -> Geome
             dirs
         })
         .collect();
-    let grid_width = width.max(span + 2. * MARGIN_X);
     let mut labels: Vec<Label> = Vec::new();
     for (ix, s) in stations.iter().enumerate() {
         let (x, y) = points[ix];
-        let width = (s.label.chars().count() as f32 * 7.6 + 14.)
-            .min(col_gap - 10.)
-            .min(grid_width);
+        let width = label_width(s).min(grid_width);
         let rect = |(dx, dy): (f32, f32)| -> Label {
             let reach = 13.;
             let left = match dx {
