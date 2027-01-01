@@ -27,9 +27,9 @@ use isonomic_ui::component::{PressTintExt as _, TextRole as _};
 use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, Focusable as _, FontWeight, HighlightStyle,
     InteractiveElement as _, InteractiveText, IntoElement, KeyDownEvent, Keystroke,
-    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledText, Subscription, Task, UnderlineStyle, Window, div, prelude::FluentBuilder as _, px,
-    relative,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled as _, StyledText, Subscription, Task, UnderlineStyle, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::{Unanswered, resting_shadow, unanswered_note};
@@ -589,6 +589,7 @@ impl Render for DraftReviewCard {
                     }
                     menu
                 })
+                .trigger_style(StyleRefinement::default().min_w_0().max_w_full())
         });
         let attachment = self.attachment.clone().map(|name| {
             if self.attached {
@@ -719,13 +720,14 @@ impl Render for DraftReviewCard {
                 .border_color(line)
                 .child(div().text_color(quiet).child("To"))
                 // The recipient keeps its full width while it fits; when it
-                // doesn't, the attachment wraps onto its own line.
+                // doesn't, the attachment wraps onto its own line. Let the
+                // trigger shrink and the button clip its own content so its
+                // keyboard focus ring can extend outside this row.
                 .child(
                     div()
                         .flex_grow(1.)
                         .max_w_full()
                         .min_w_0()
-                        .overflow_hidden()
                         .children(recipient.map(|recipient| h_flex().min_w_0().child(recipient))),
                 )
                 .children(attachment),

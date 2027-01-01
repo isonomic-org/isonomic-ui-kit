@@ -285,6 +285,7 @@ impl RenderOnce for RecommendationCard {
             .gap_2()
             .w_full()
             .h(px(44.))
+            .rounded_t(radius)
             .px_4()
             .line_height(relative(1.4))
             .cursor_pointer()
@@ -568,8 +569,9 @@ impl RenderOnce for RecommendationCard {
                 cx.stop_propagation();
             }
         };
+        // The heading reaches the edge of the card. Clip the content
+        // below it separately so its keyboard ring can surround it.
         root.on_key_down(escape)
-            .overflow_hidden()
             .rounded(radius)
             .bg(fill)
             .text_color(ink)
@@ -578,15 +580,19 @@ impl RenderOnce for RecommendationCard {
             .shadow(resting_shadow(cx))
             .child(head)
             .when(open && (writing || !current.reason.is_empty()), |this| {
-                this.child(div().px_4().pb_3().text_color(quiet).child(pending_line(
-                    current.reason.clone(),
-                    writing,
-                    0.8,
-                )))
+                this.child(
+                    div()
+                        .overflow_hidden()
+                        .px_4()
+                        .pb_3()
+                        .text_color(quiet)
+                        .child(pending_line(current.reason.clone(), writing, 0.8)),
+                )
             })
             .when(open, |this| this.children(choices))
             .child(
                 h_flex()
+                    .overflow_hidden()
                     .flex_wrap()
                     .gap_2()
                     .px_4()
