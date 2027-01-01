@@ -8,7 +8,8 @@ use std::time::Duration;
 use isonomic_ui::base::{Easing, Transition};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, TextRole as _, ThemeStyled as _, h_flex, look, skeleton::Skeleton,
+    ActiveTheme as _, Colorize as _, Icon, TextRole as _, ThemeStyled as _, h_flex, look,
+    skeleton::Skeleton,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Div, ElementId, Entity,
@@ -76,11 +77,13 @@ pub(crate) fn readable(ink: Hsla, fill: Hsla, cx: &App) -> Hsla {
 
     // Preserve the hue by mixing in RGB. Leave some headroom for the
     // rounding of translucent layers as the renderer composites them.
-    let (black, white) = (isonomic_ui::black(), isonomic_ui::white());
-    let end = if contrast(black) >= contrast(white) {
-        black
+    // Search toward the surface's lightness extreme with the better ratio.
+    let dark = surface.darken(1.);
+    let light = dark.invert_l();
+    let end = if contrast(dark) >= contrast(light) {
+        dark
     } else {
-        white
+        light
     };
     let target = contrast(end).min(4.95);
     let (mut low, mut high) = (0., 1.);
@@ -1152,7 +1155,7 @@ mod label_contrast {
                 Theme::change(mode, None, cx);
                 let theme = cx.theme();
                 let page = theme.background;
-                let clear = isonomic_ui::transparent_black();
+                let clear = cx.theme().transparent;
                 for (ink, resting, tint) in [
                     (theme.info, page, theme.info.opacity(0.16)),
                     (theme.chart_1, clear, theme.chart_1.opacity(0.12)),

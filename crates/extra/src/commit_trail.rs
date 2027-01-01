@@ -908,7 +908,7 @@ impl CommitTrail {
                 let resting = if open {
                     open_fill
                 } else {
-                    isonomic_ui::transparent_black()
+                    cx.theme().transparent
                 };
                 let row = crate::common::held_surface(Self::card_fill(cx), resting, cx);
                 d.child(

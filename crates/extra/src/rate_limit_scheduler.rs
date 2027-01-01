@@ -973,11 +973,7 @@ impl RenderOnce for RateLimitScheduler {
             .map(|(ix, run)| {
                 let color = hue(ix, cx);
                 let on = picked_ix == Some(ix);
-                let resting = if on {
-                    chip
-                } else {
-                    isonomic_ui::transparent_black()
-                };
+                let resting = if on { chip } else { cx.theme().transparent };
                 let row_fill = crate::common::held_surface(fill_color, resting, cx);
                 let bar_fill = if run.running {
                     chip
