@@ -91,6 +91,7 @@ pub struct Drawer {
     pub(crate) selection_scope: TextSelectionScopeId,
     resizable: bool,
     on_close: Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
+    title_bar: bool,
     title: Option<AnyElement>,
     footer: Option<AnyElement>,
     style: StyleRefinement,
@@ -112,6 +113,7 @@ impl Drawer {
             size: DefiniteLength::Absolute(px(350.).into()),
             selection_scope: TextSelectionScopeId::default(),
             resizable: true,
+            title_bar: true,
             title: None,
             footer: None,
             style: StyleRefinement::default(),
@@ -128,6 +130,20 @@ impl Drawer {
     pub fn title(mut self, title: impl IntoElement) -> Self {
         self.title = Some(title.into_any_element());
         self
+    }
+
+    /// Show the standard heading and close button (the default). Set this to
+    /// `false` when the content supplies its own header. Escape and backdrop
+    /// dismissal still work. Wire a custom close button to [`Self::dismiss`].
+    pub fn title_bar(mut self, visible: bool) -> Self {
+        self.title_bar = visible;
+        self
+    }
+
+    /// A click handler for a close button inside the drawer. It takes the
+    /// same path as Escape, including the [`Self::on_close`] notification.
+    pub fn dismiss(_: &ClickEvent, window: &mut Window, cx: &mut App) {
+        window.dispatch_action(Box::new(Cancel), cx);
     }
 
     /// Set the footer of the drawer.
@@ -260,30 +276,29 @@ impl RenderOnce for Drawer {
                 Placement::Bottom => this.bottom_0().left_0().right_0(),
                 Placement::Left => this.top(top).left_0().bottom_0(),
             })
-            .child(
-                // TitleBar
-                h_flex()
-                    .flex_row_dir(cx)
-                    .justify_between()
-                    // A 15/22 medium title, like the dialog's, on a 16px edge;
-                    // the close button sits 4px nearer its edge.
-                    .ps(px(16.), cx)
-                    .pe(px(12.), cx)
-                    .py(px(12.))
-                    .w_full()
-                    .text_title()
-                    .child(self.title.unwrap_or(div().into_any_element()))
-                    .child(
-                        Button::new("close")
-                            .small()
-                            .ghost()
-                            .icon(IconName::Close)
-                            .accessibility_label("Close")
-                            .on_click(|_, window, cx| {
-                                window.dispatch_action(Box::new(Cancel), cx);
-                            }),
-                    ),
-            )
+            .when(self.title_bar, |this| {
+                this.child(
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .justify_between()
+                        // A 15/22 medium title, like the dialog's, on a 16px edge;
+                        // the close button sits 4px nearer its edge.
+                        .ps(px(16.), cx)
+                        .pe(px(12.), cx)
+                        .py(px(12.))
+                        .w_full()
+                        .text_title()
+                        .child(self.title.unwrap_or(div().into_any_element()))
+                        .child(
+                            Button::new("close")
+                                .small()
+                                .ghost()
+                                .icon(IconName::Close)
+                                .accessibility_label("Close")
+                                .on_click(Self::dismiss),
+                        ),
+                )
+            })
             .child(
                 div().flex_1().overflow_hidden().child(
                     // Body
@@ -357,6 +372,73 @@ impl RenderOnce for Drawer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn custom_header_uses_the_whole_drawer_and_keeps_all_close_paths(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext as _, Modifiers, point};
+        use isonomic_ui_base::test_support::find;
+        use std::cell::Cell;
+
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let view = cx.new(|_| gpui::EmptyView);
+            crate::Root::new(view, window, cx)
+        });
+
+        // The default must still supply a close control, even without a title.
+        cx.update(|window, cx| {
+            window.open_drawer(cx, |drawer, _, _| drawer.child("Body"));
+            window.draw(cx).clear(cx);
+            assert!(find(window, &[], &"close".into()).is_some());
+            window.close_drawer(cx);
+            window.draw(cx).clear(cx);
+        });
+
+        for path in ["button", "escape", "backdrop"] {
+            let calls = Rc::new(Cell::new(0));
+            let count = calls.clone();
+            let (button, backdrop) = cx.update(|window, cx| {
+                window.open_drawer(cx, move |drawer, _, _| {
+                    let count = count.clone();
+                    drawer
+                        .title("Unused")
+                        .title_bar(false)
+                        .child(
+                            div().id("own-header").test_support().child(
+                                Button::new("own-close")
+                                    .label("Close")
+                                    .on_click(Drawer::dismiss),
+                            ),
+                        )
+                        .on_close(move |_, window, cx| {
+                            assert!(!window.has_active_drawer(cx));
+                            count.set(count.get() + 1);
+                        })
+                });
+                window.draw(cx).clear(cx);
+                assert!(find(window, &[], &"close".into()).is_none());
+                let bounds = |id: &'static str| find(window, &[], &id.into()).unwrap().bounds();
+                let surface = bounds("drawer-content");
+                assert_eq!(bounds("own-header").top(), surface.top());
+                (
+                    bounds("own-close").center(),
+                    point(surface.left() * 0.5, surface.center().y),
+                )
+            });
+            match path {
+                "button" => cx.simulate_click(button, Modifiers::default()),
+                "escape" => cx.simulate_keystrokes("escape"),
+                _ => cx.simulate_click(backdrop, Modifiers::default()),
+            }
+            cx.run_until_parked();
+            assert_eq!(calls.get(), 1, "{path} should notify once");
+        }
+    }
 
     #[test]
     fn a_drawer_slides_its_whole_extent() {
