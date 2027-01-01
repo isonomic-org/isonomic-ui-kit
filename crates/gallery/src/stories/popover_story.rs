@@ -172,8 +172,8 @@ impl PopoverStory {
             ListState::new(DropdownListDelegate { parent: parent }, window, cx).searchable(true)
         });
 
-        cx.focus_self(window);
-
+        // All stories are constructed when the gallery opens, including
+        // hidden ones. The trigger and its popover manage focus when used.
         Self {
             form,
             list,
