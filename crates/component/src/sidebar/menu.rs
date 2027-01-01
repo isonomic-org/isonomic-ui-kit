@@ -92,6 +92,10 @@ impl SidebarItem for SidebarMenu {
 
         // Rows touch: 30 high on a 30 pitch.
         v_flex()
+            // Fill the available width without growing vertically in content.
+            .when(self.style.size.width.is_none(), |this| {
+                this.w_full().min_w_0()
+            })
             .refine_style(&self.style)
             .children(self.items.into_iter().enumerate().map(|(ix, item)| {
                 let id = SharedString::from(format!("{}-{}", id, ix));
