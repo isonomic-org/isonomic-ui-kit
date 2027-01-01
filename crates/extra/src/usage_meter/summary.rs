@@ -456,7 +456,14 @@ impl RenderOnce for UsageSummary {
                         .px_1p5()
                         .rounded_full_style(cx)
                         .bg(tone.opacity(0.15))
-                        .text_color(tone)
+                        .text_color(crate::common::readable(
+                            tone,
+                            cx.theme()
+                                .background
+                                .blend(look::ink::tray(cx))
+                                .blend(tone.opacity(0.15)),
+                            cx,
+                        ))
                         .text_label_small()
                         .id(part("change".into()))
                         .aria_label(format!(

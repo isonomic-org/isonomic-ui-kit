@@ -719,7 +719,11 @@ impl RenderOnce for HandoffSwimlanes {
                                             .bg(card_bg)
                                             .whitespace_nowrap()
                                             .text_caption()
-                                            .text_color(if waiting { amber } else { quiet })
+                                            .text_color(crate::common::readable(
+                                                if waiting { amber } else { quiet },
+                                                card_bg,
+                                                cx,
+                                            ))
                                             .child(task.title.clone()),
                                     ),
                             )
@@ -969,7 +973,9 @@ impl RenderOnce for HandoffSwimlanes {
                             div()
                                 .text_caption()
                                 .text_color(match task.status {
-                                    TaskStatus::Waiting => amber,
+                                    TaskStatus::Waiting => {
+                                        crate::common::readable(amber, card_bg, cx)
+                                    }
                                     TaskStatus::Failed => red,
                                     _ => quiet,
                                 })
@@ -1007,6 +1013,13 @@ impl RenderOnce for HandoffSwimlanes {
             RunState::Running => blue,
             _ => quiet,
         };
+        let state_fill = card_bg.blend(tone.opacity(0.1));
+        let label_ink = match state {
+            RunState::Done | RunState::NotStarted => {
+                state_fill.blend(isonomic_ui::component::look::ink::muted(cx))
+            }
+            _ => tone,
+        };
         // The state reads as a soft pill in its tone.
         let aside = h_flex()
             .id(part("state".into()))
@@ -1018,7 +1031,7 @@ impl RenderOnce for HandoffSwimlanes {
             .role(Role::Status)
             .aria_label(state.words())
             .text_caption()
-            .text_color(tone)
+            .text_color(crate::common::readable(label_ink, state_fill, cx))
             .child(div().size(px(6.)).rounded_full_style(cx).bg(tone))
             .child(state.words());
         let head = div().text_body().text_color(quiet).child(format!(
