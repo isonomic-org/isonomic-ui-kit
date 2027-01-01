@@ -14,9 +14,7 @@ permissions:
 
 jobs:
   rust:
-    # A full commit of isonomic-sdk main. Move it by hand after reading what
-    # changed in the shared workflow.
-    uses: isonomic-org/isonomic-sdk/.github/workflows/rust-ci-shared.yml@6fb5f4d921319e1748329ac5d77bd79c0d2aec6f
+    uses: ./.github/workflows/rust-ci-read-only.yml
     with:
       # The toolchain the code is formatted and linted with. 1.98 is the
       # oldest that builds the macOS backend; the code is formatted the same
@@ -90,7 +88,7 @@ jobs:
         run: script/bootstrap
       - name: Rust toolchain
         run: rustup toolchain install 1.98 --profile minimal -c clippy && rustup default 1.98
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry

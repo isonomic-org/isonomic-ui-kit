@@ -442,6 +442,12 @@ jobs:
         run: |
           echo "PYTHON=python" >> "$GITHUB_ENV"
           echo "QA_PYTHON=python" >> "$GITHUB_ENV"
+      - name: Check M1 gallery Python
+        if: runner.os == 'macOS' && matrix.machine.name == 'mac2-m1'
+        run: |
+          python=/opt/homebrew/bin/python3.12
+          "$python" -X utf8 -I -c 'import yaml, Quartz, ApplicationServices; from PIL import Image, ImageChops, ImageOps, ImageStat'
+          printf 'PYTHON=%s\nQA_PYTHON=%s\n' "$python" "$python" >> "$GITHUB_ENV"
       - name: Rust toolchain
         run: |
           rustup toolchain install 1.98 --profile minimal && rustup default 1.98
