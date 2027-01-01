@@ -292,7 +292,6 @@ name 2 extra/src/stacked_breakdown_chart.rs::render
 name 1 extra/src/step_form_wizard.rs::render
 name 2 extra/src/step_trail.rs::render
 name 3 extra/src/streamed_answer.rs::render
-name 1 extra/src/tag_input.rs::render
 name 5 extra/src/task_board/render_bar.rs::render_bar
 name 6 extra/src/task_board/render_panel.rs::render_panel
 name 1 extra/src/task_cell_grid.rs::render
