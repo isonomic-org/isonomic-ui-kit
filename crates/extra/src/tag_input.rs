@@ -17,7 +17,7 @@ use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex,
-    input::{Input, InputEvent, InputState},
+    input::{Delete, IndentInline, Input, InputEvent, InputState, MoveLeft, MoveRight},
     v_flex,
 };
 use isonomic_ui::{
@@ -77,6 +77,7 @@ impl TagInput {
             match event {
                 InputEvent::PressEnter { .. } => this.take(&text, true, window, cx),
                 InputEvent::Change => this.take(&text, false, window, cx),
+                InputEvent::Blur if this.marked.take().is_some() => cx.notify(),
                 _ => {}
             }
         });
@@ -296,10 +297,15 @@ impl TagInput {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.disabled || event.keystroke.modifiers.modified() {
+        if !event.keystroke.modifiers.modified() {
+            self.handle_key(event.keystroke.key.as_str(), window, cx);
+        }
+    }
+
+    fn handle_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled {
             return;
         }
-        let key = event.keystroke.key.as_str();
         let text = self.input.read(cx).value().to_string();
         match key {
             // Tab adds what was typed and then moves on as usual.
@@ -496,6 +502,7 @@ impl Render for TagInput {
                         .xsmall()
                         .icon(IconName::Close)
                         .disabled(disabled)
+                        .tab_stop(false)
                         .accessibility_label(format!("Remove {tag}"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             // The chip around it must not mark what is gone.
@@ -518,6 +525,20 @@ impl Render for TagInput {
             .text_body()
             .line_height(relative(1.45))
             .when(disabled, |this| this.opacity(0.6))
+            // Bound editor actions run before raw key events. Commit on Tab
+            // without consuming it, so the host still moves focus normally.
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                this.handle_key("tab", window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &MoveLeft, window, cx| {
+                this.handle_key("left", window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &MoveRight, window, cx| {
+                this.handle_key("right", window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &Delete, window, cx| {
+                this.handle_key("delete", window, cx);
+            }))
             .on_key_down(cx.listener(Self::key_down))
             .when_some(self.label.clone(), |this, label| {
                 this.child(
@@ -600,6 +621,68 @@ impl Render for TagInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn tab_commits_and_moves_between_editors_and_the_next_action(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::test::TestWindowExt as _;
+
+        struct Form(Entity<TagInput>, Entity<TagInput>);
+        impl Render for Form {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .child(self.0.clone())
+                    .child(self.1.clone())
+                    .child(Button::new("save").label("Save").on_click(|_, _, _| {}))
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (window, form) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |window, cx| {
+                let first = cx.new(|cx| {
+                    TagInput::new(window, cx)
+                        .label("To")
+                        .with_tags(["Anna"], window, cx)
+                });
+                let second = cx.new(|cx| {
+                    TagInput::new(window, cx)
+                        .label("Tags")
+                        .with_tags(["Work"], window, cx)
+                });
+                cx.new(|_| Form(first, second))
+            })
+            .expect("open tag form")
+        });
+        cx.update_window(window, |_, window, cx| {
+            let first = form.read(cx).0.clone();
+            let second = form.read(cx).1.clone();
+            let a = first.read(cx).input.read(cx).focus_handle(cx);
+            let b = second.read(cx).input.read(cx).focus_handle(cx);
+            window.render_frame(cx);
+            window.focus_next(cx);
+            assert!(a.is_focused(window));
+            window.input("Ben", cx);
+            window.render_frame(cx);
+            window.press("tab", cx);
+            assert!(b.is_focused(window));
+            assert_eq!(
+                first.read(cx).tags(),
+                &[SharedString::from("Anna"), SharedString::from("Ben")]
+            );
+            window.press("tab", cx);
+            assert_eq!(window.find("save").focused(), Some(true));
+            window.press("shift-tab", cx);
+            assert!(b.is_focused(window));
+            window.press("left", cx);
+            assert_eq!(second.read(cx).marked, Some(0));
+            window.press("delete", cx);
+            assert!(second.read(cx).tags().is_empty());
+            assert!(b.is_focused(window));
+        })
+        .expect("check tag editor focus");
+    }
 
     #[test]
     fn typing_without_a_separator_finishes_nothing() {
