@@ -49,11 +49,22 @@ impl Presence {
     }
 
     pub fn sample(self, window: &mut Window, cx: &mut App) -> PresenceSample {
+        self.sample_from(false, window, cx)
+    }
+
+    // A stack can push and replace a page before either one is drawn.
+    // That outgoing page owns an exit, even on its first sampled frame.
+    pub(crate) fn sample_from(
+        self,
+        initially_present: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> PresenceSample {
         let id = ElementId::NamedChild(self.id.0.into(), "__presence".into());
         let now = cx.background_executor().now();
         let target = if self.present { 1.0 } else { 0.0 };
         let state = window.use_keyed_state(id, cx, |_, _| PresenceState {
-            from: 0.0,
+            from: if initially_present { 1.0 } else { 0.0 },
             target,
             started_at: now,
             reversing_factor: 1.0,
@@ -61,16 +72,20 @@ impl Presence {
         });
         let snapshot = *state.read(cx);
 
+        // An initially absent item and a transition already finished by
+        // reduced motion have no distance left to animate.
+        if snapshot.from == target && snapshot.target == target {
+            return stable_sample(self.present);
+        }
+
         if cx.reduce_motion() || self.transition.duration.is_zero() {
-            if snapshot.from != target || snapshot.target != target {
-                state.update(cx, |state, _| {
-                    state.from = target;
-                    state.target = target;
-                    state.started_at = now;
-                    state.reversing_factor = 1.0;
-                    state.duration = self.transition.duration;
-                });
-            }
+            state.update(cx, |state, _| {
+                state.from = target;
+                state.target = target;
+                state.started_at = now;
+                state.reversing_factor = 1.0;
+                state.duration = self.transition.duration;
+            });
             return stable_sample(self.present);
         }
 

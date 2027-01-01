@@ -368,7 +368,7 @@ impl RenderOnce for NavStack {
         let change = transit.and_then(|transit| {
             let sample = Presence::new(page_id(&transit.outgoing), false)
                 .transition(transition.clone())
-                .sample(window, cx);
+                .sample_from(true, window, cx);
             if sample.should_render() {
                 Some((transit, 1.0 - sample.progress))
             } else {
