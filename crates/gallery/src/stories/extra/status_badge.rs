@@ -139,13 +139,17 @@ impl Render for StatusBadgeStory {
                         h_flex()
                             .gap_2()
                             .child(div().text_xs().text_color(quiet).child("RUNS"))
-                            .child(StatusBadge::new("runs-count", "6")),
+                            .child(StatusBadge::new("runs-count", "").count(runs.len() as u32, 99)),
                     )
                     .child(
                         h_flex()
                             .gap_2()
                             .child(div().text_sm().text_color(quiet).child("Needs you"))
-                            .child(StatusBadge::new("needs-you", "99+").tone(Tone::Warning)),
+                            .child(
+                                StatusBadge::new("needs-you", "")
+                                    .count(140, 99)
+                                    .tone(Tone::Warning),
+                            ),
                     ),
             )
             .child(v_flex().px_4().py_1().children(runs.iter().enumerate().map(
