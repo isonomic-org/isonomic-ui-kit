@@ -3,8 +3,8 @@
 
 //! Page navigator: moves through a long list a page at a time, showing which rows are on screen and the pages around the current one.
 //!
-//! The first and last pages always show, with the current page and its
-//! neighbours between them. A gap of one page shows that page; a longer gap
+//! The numbered strip includes both endpoints, the current page and its
+//! neighbours. When the strip cannot fit, only the arrows remain. A longer gap
 //! shows "…". The current page sits on a soft grey fill. Previous and next
 //! turn off at the ends, and an optional "Rows per page" select, left of the
 //! range, changes how many rows a page holds.
@@ -20,8 +20,8 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    Refineable as _, RenderOnce, Role, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, container_query, div, prelude::FluentBuilder as _, px,
 };
 
 /// How many pages hold `total` rows, never fewer than one.
@@ -51,6 +51,25 @@ pub fn page_window(current: usize, pages: usize, siblings: usize) -> Vec<Option<
         prev = page;
     }
     out
+}
+
+const BUTTON: f32 = 32.;
+const ELLIPSIS: f32 = 20.;
+const GAP: f32 = 4.;
+
+fn page_button_width(pages: usize, digit: f32) -> f32 {
+    // Reserve a whole pixel for any fractional advance. Individual buttons
+    // are snapped to the pixel grid before the strip is painted.
+    BUTTON.max((16. + digit * pages.to_string().len() as f32).ceil())
+}
+
+fn strip_width(pages: usize, siblings: usize, number_width: f32) -> f32 {
+    // Reserve the widest window so numbering stays folded when the user
+    // moves to an end. A list longer than the window has at least one gap.
+    let slots = siblings.saturating_mul(2).saturating_add(5);
+    let folded = usize::from(pages > slots);
+    let numbers = pages.min(slots) - folded;
+    2. * BUTTON + GAP + numbers as f32 * (number_width + GAP) + folded as f32 * (ELLIPSIS + GAP)
 }
 
 /// Which rows a page holds, such as "21–40 of 312".
@@ -147,34 +166,61 @@ fn go(
 }
 
 impl RenderOnce for PageNavigator {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = cx.theme().muted_foreground;
         let ink = cx.theme().foreground;
         let pages = page_count(self.total, self.per_page);
         let page = self.page.clamp(1, pages);
         let child = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
 
-        let mut buttons: Vec<isonomic_ui::AnyElement> = Vec::new();
-        buttons.push(
-            Button::new(child("prev".into()))
-                .small()
-                .ghost()
-                .icon(IconName::ChevronLeft)
-                .accessibility_label("Previous page")
-                .disabled(page == 1)
-                .focusable_when_disabled(true)
-                .on_click(go(&self.on_page, page.saturating_sub(1).max(1)))
-                .into_any_element(),
+        // Resolve the same label role as a regular button, including the
+        // host font and any text refinements on this navigator.
+        let mut style = window.text_style();
+        style.refine(&self.style.text);
+        style.refine(&div().text_label().style().text);
+        let text = window.text_system();
+        let font = text.resolve_font(&style.font());
+        let digit = text
+            .ch_advance(font, style.font_size.to_pixels(window.rem_size()))
+            .map(f32::from)
+            .unwrap_or(8.);
+        let number_width = page_button_width(pages, digit);
+        let slots = page_window(page, pages, self.siblings);
+        let full_width = strip_width(pages, self.siblings, number_width);
+        let arrow =
+            |id: &'static str, icon: IconName, label: &'static str, disabled: bool, destination| {
+                Button::new(child(String::from(id)))
+                    .ghost()
+                    .size(px(BUTTON))
+                    .icon_size(px(16.))
+                    .icon(icon)
+                    .accessibility_label(label)
+                    .disabled(disabled)
+                    .focusable_when_disabled(true)
+                    .on_click(go(&self.on_page, destination))
+            };
+        let previous = arrow(
+            "prev",
+            IconName::ChevronLeft,
+            "Previous page",
+            page == 1,
+            page.saturating_sub(1).max(1),
         );
-        for (n, slot) in page_window(page, pages, self.siblings)
-            .into_iter()
-            .enumerate()
-        {
+        let next = arrow(
+            "next",
+            IconName::ChevronRight,
+            "Next page",
+            page == pages,
+            page.saturating_add(1).min(pages),
+        );
+        let mut buttons: Vec<isonomic_ui::AnyElement> = Vec::new();
+        for (n, slot) in slots.into_iter().enumerate() {
             match slot {
                 Some(p) => {
                     let button = Button::new(child(format!("page-{p}")))
-                        .small()
-                        .min_w(px(28.))
+                        .h(px(BUTTON))
+                        .w(px(number_width))
+                        .px_2()
                         .label(p.to_string());
                     let button = if p == page {
                         button
@@ -192,7 +238,8 @@ impl RenderOnce for PageNavigator {
                 None => buttons.push(
                     div()
                         .id(child(format!("gap-{n}")))
-                        .px_1()
+                        .w(px(ELLIPSIS))
+                        .text_center()
                         .text_body()
                         .text_color(quiet)
                         .role(Role::Label)
@@ -202,17 +249,22 @@ impl RenderOnce for PageNavigator {
                 ),
             }
         }
-        buttons.push(
-            Button::new(child("next".into()))
-                .small()
-                .ghost()
-                .icon(IconName::ChevronRight)
-                .accessibility_label("Next page")
-                .disabled(page == pages)
-                .focusable_when_disabled(true)
-                .on_click(go(&self.on_page, (page + 1).min(pages)))
-                .into_any_element(),
-        );
+        // Reserve the numbered strip when it fits on a line of its own.
+        // Choose its contents from this frame's layout before painting.
+        let strip = container_query(move |size, _, _| {
+            h_flex()
+                .size_full()
+                .justify_end()
+                .gap(px(GAP))
+                .child(previous)
+                .when(size.width >= px(full_width), |this| this.children(buttons))
+                .child(next)
+        })
+        .w(px(full_width.ceil()))
+        .max_w_full()
+        .h(px(BUTTON))
+        .ml_auto()
+        .flex_none();
 
         let size_menu = (!self.sizes.is_empty()).then(|| {
             let sizes = self.sizes.clone();
@@ -243,20 +295,24 @@ impl RenderOnce for PageNavigator {
 
         h_flex()
             .id(self.id.clone())
-            .gap_3()
+            .relative()
+            .w_full()
+            .min_w_0()
+            .gap_x_4()
+            .gap_y_2()
             .justify_between()
             .flex_wrap()
             .role(Role::Navigation)
             .aria_label(format!("Pages, on page {page} of {pages}"))
             .child(
                 h_flex()
-                    .gap_2()
+                    .gap_4()
+                    .min_w_0()
+                    .flex_wrap()
                     .text_body()
                     .text_color(quiet)
                     .when_some(size_menu, |this, menu| {
-                        this.child("Rows per page")
-                            .child(menu)
-                            .child(div().w(px(12.)))
+                        this.child(h_flex().gap_2().child("Rows per page").child(menu))
                     })
                     .child({
                         // The row numbers read in ink, the joining "of" stays quiet.
@@ -271,7 +327,7 @@ impl RenderOnce for PageNavigator {
                         }
                     }),
             )
-            .child(h_flex().gap_0p5().children(buttons))
+            .child(strip)
             .refine_style(&self.style)
     }
 }
@@ -292,6 +348,76 @@ mod tests {
             [Some(1), Some(2), Some(3), Some(4), Some(5), None, Some(10)]
         );
         assert_eq!(page_window(99, 3, 1), [Some(1), Some(2), Some(3)]);
+    }
+
+    #[test]
+    fn button_width_accommodates_the_widest_page() {
+        assert_eq!(page_button_width(9, 8.1), 32.);
+        assert_eq!(page_button_width(10, 8.1), 33.);
+        assert_eq!(page_button_width(100, 8.1), 41.);
+    }
+
+    #[test]
+    fn strip_reserves_the_widest_window_including_the_arrows() {
+        assert_eq!(strip_width(1, 1, 32.), 104.);
+        for pages in 1..=24 {
+            for siblings in 0..=3 {
+                let widest = (1..=pages)
+                    .map(|page| {
+                        let row = page_window(page, pages, siblings);
+                        let mut width = BUTTON * 2. + GAP;
+                        for slot in row {
+                            width += GAP + if slot.is_some() { 33. } else { ELLIPSIS };
+                        }
+                        width
+                    })
+                    .fold(0.0_f32, f32::max);
+                assert_eq!(strip_width(pages, siblings, 33.), widest);
+            }
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn numbers_follow_the_container_on_the_first_frame_after_each_resize(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{
+            Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct View(f32);
+        impl Render for View {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(
+                    div()
+                        .w(px(self.0))
+                        .child(PageNavigator::new("ledger", 5, 312).on_page(|_, _, _| {})),
+                )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (view, cx) = cx.add_window_view(|_, _| View(294.));
+        cx.update(|window, cx| {
+            for (width, numbered) in [(294., false), (606., true), (294., false), (606., true)] {
+                view.update(cx, |this, cx| {
+                    this.0 = width;
+                    cx.notify();
+                });
+                window.render_frame(cx);
+                let previous = window.find_by_label("Previous page");
+                let next = window.find_by_label("Next page");
+                assert!(previous.bounds().right() < next.bounds().left());
+                for label in ["Page 1", "Page 4", "Page 5, current", "Page 6", "Page 16"] {
+                    assert_eq!(
+                        window.try_find_by_label(label).is_some(),
+                        numbered,
+                        "{label}"
+                    );
+                }
+            }
+        });
     }
 
     #[test]

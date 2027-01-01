@@ -2,9 +2,9 @@
 
 `PageNavigator` moves through a long list one page at a time. It says which
 rows are on screen, such as "21–40 of 312", and offers previous and next
-arrows with the page numbers around the current one. The first and last
-pages always show, longer gaps fold into "…", and an optional menu changes
-how many rows a page holds.
+arrows with the page numbers around the current one. The numbered strip keeps both
+endpoints and folds longer gaps into "…". When the strip cannot fit on a
+line by itself, the arrows remain. An optional menu changes the page size.
 
 ## When to use
 
@@ -165,8 +165,8 @@ fn summary(page: usize, per_page: usize, total: usize) -> String {
 
 - The range and the pager sit at the two ends of the row, and wrap onto two
   lines when there is not enough room for both
-- With at most `2 × siblings + 5` slots the row keeps a steady size, however
-  many pages there are
+- The arrows stay available when the full number strip cannot fit on a line
+  of its own. The numbers return as soon as there is room for them.
 - Colors come from the active theme, so light and dark themes work without
   extra setup
 
