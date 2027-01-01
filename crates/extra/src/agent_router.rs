@@ -344,6 +344,14 @@ struct Flight {
     started: Instant,
 }
 
+impl Flight {
+    fn elapsed(&self, cx: &App) -> Duration {
+        cx.background_executor()
+            .now()
+            .saturating_duration_since(self.started)
+    }
+}
+
 /// A router and the agents it sends requests to.
 pub struct AgentRouter {
     id: SharedString,
@@ -419,7 +427,7 @@ impl AgentRouter {
             let to = sent.to.as_ref().and_then(|to| self.column_of(to));
             self.flight = Some(Flight {
                 to,
-                started: Instant::now(),
+                started: cx.background_executor().now(),
             });
         }
         self.requests = requests;
@@ -932,7 +940,7 @@ impl AgentRouter {
         let lit = self
             .flight
             .as_ref()
-            .is_some_and(|f| f.to == Some(ix) && f.started.elapsed() >= LEG * 2);
+            .is_some_and(|f| f.to == Some(ix) && f.elapsed(cx) >= LEG * 2);
         let head = v_flex()
             .id(self.key(format!("agent-{}", agent.id)))
             .test_support()
@@ -1249,7 +1257,7 @@ impl AgentRouter {
         let t = self
             .flight
             .as_ref()
-            .map(|f| f.started.elapsed().as_secs_f32() / LEG.as_secs_f32())
+            .map(|f| f.elapsed(cx).as_secs_f32() / LEG.as_secs_f32())
             .filter(|t| *t < 1.);
         canvas(
             |_, _, _| {},
@@ -1278,7 +1286,7 @@ impl AgentRouter {
         let light = self
             .flight
             .as_ref()
-            .and_then(|f| f.to.map(|to| (to, f.started.elapsed())))
+            .and_then(|f| f.to.map(|to| (to, f.elapsed(cx))))
             .and_then(|(to, e)| {
                 let t = (e.as_secs_f32() - LEG.as_secs_f32()) / LEG.as_secs_f32();
                 (0. ..1.).contains(&t).then_some((to, t))
@@ -1351,7 +1359,7 @@ fn paint_light(_bounds: Bounds<Pixels>, at: (f32, f32), color: Hsla, window: &mu
 impl Render for AgentRouter {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(f) = &self.flight {
-            if f.started.elapsed() < LEG * 3 {
+            if !cx.reduce_motion() && f.elapsed(cx) < LEG * 3 {
                 window.request_animation_frame();
             } else {
                 self.flight = None;
@@ -1441,6 +1449,54 @@ impl Render for AgentRouter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn a_route_lights_up_on_arrival_and_stops_when_motion_is_reduced(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        cx.update(isonomic_ui::init);
+        let (router, cx) = cx.add_window_view(|window, cx| {
+            AgentRouter::new(
+                "desk",
+                "Desk",
+                RouterAgent::new("router", "Router"),
+                window,
+                cx,
+            )
+            .agents(vec![RouterAgent::new("billing", "Billing")])
+        });
+        let routed = |id: &'static str| {
+            RouteRequest::new(id, "Refund")
+                .status(RouteStatus::Routed)
+                .to("billing", 0.95)
+        };
+        router.update(cx, |router, cx| router.set_requests(vec![routed("a")], cx));
+        cx.executor().advance_clock(LEG * 2);
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let flight = router.read(cx).flight.as_ref().expect("arrival");
+            assert_eq!(flight.to, Some(0));
+            assert_eq!(flight.elapsed(cx), LEG * 2);
+        });
+        cx.executor().advance_clock(LEG);
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert!(router.read(cx).flight.is_none());
+        });
+
+        router.update(cx, |router, cx| router.set_requests(vec![routed("b")], cx));
+        cx.update(|window, cx| {
+            assert!(router.read(cx).flight.is_some());
+            for reduced in [true, false] {
+                cx.set_reduce_motion(reduced);
+                window.refresh();
+                window.draw(cx).clear(cx);
+                assert!(router.read(cx).flight.is_none());
+            }
+        });
+    }
 
     #[test]
     fn the_light_walks_the_whole_path() {
