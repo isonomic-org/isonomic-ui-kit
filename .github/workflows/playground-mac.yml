@@ -1,0 +1,43 @@
+name: Playground for Apple silicon
+on:
+  push:
+    branches: [preview/playground-mac-5f5d1c81]
+    paths: [.github/workflows/playground-mac.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 5f5d1c8142dcc26eeca6990e60dd2ccc52cdcb20
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.98"
+      - name: Build and verify Playground
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "5f5d1c8142dcc26eeca6990e60dd2ccc52cdcb20"
+          test "$(uname -m)" = arm64
+          script/bundle-macos --locked
+          app="target/release/Isonomic UI Playground.app"
+          plutil -lint "$app/Contents/Info.plist"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/isonomic-ui-playground"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          ditto -c -k --keepParent "$app" Playground-5f5d1c81-arm64.zip
+          shasum -a 256 Playground-5f5d1c81-arm64.zip | tee SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Playground-5f5d1c81-macOS
+          path: |
+            Playground-5f5d1c81-arm64.zip
+            SHA256SUMS
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
