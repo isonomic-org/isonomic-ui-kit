@@ -92,28 +92,39 @@ impl Render for TicketFilters {
 
 ## Keyboard interactions
 
+The Tab order starts with Clear all when enabled, then each chip's
+remove button. The options form one Tab stop. Shift+Tab follows the
+reverse order. Returning to the options restores the active row.
+
 | Key | Action |
 | --- | --- |
-| Up or Down | Steps through every group header, and through the options of each group that is open |
-| `Enter` or `Space` | Ticks or unticks the option in focus; on a header, folds the group in or out |
-| Right or Left | Right unfolds a group; Left folds it, or returns from an option to its header |
-| `Home` or `End` | Goes to the top row or the bottom row |
+| Up or Down | Move one row among headers and visible options, stopping at either end |
+| `Enter` or `Space` | Toggle the active checkbox or expand or collapse the active group |
+| Right | Expand the active header |
+| Left | Collapse the group and move to its header |
+| `Home` or `End` | Move to the first or last visible row |
 
 ## Accessibility
 
-- The rows form a list box; a group header reads its name, how many
-  options it has and how many are picked, and says whether it is open
-- The list is a single Tab stop, so Tab skips past it in one press
-- Every chip has a remove button named after its filter, "Remove filter
-  Urgent", and a Clear all button removes every chip
+- Each group header is a button that announces its name, option count,
+  expansion state and the number of filters selected when any are active.
+- Options are checkboxes named for their group and option, such as
+  “Priority: Urgent”. Collapsed groups hide their checkboxes.
+- Each chip has a named remove button, such as “Remove filter Urgent”.
+  Clear all stays visible and is disabled when the last chip disappears.
 
 ## Motion
 
-- A group's options appear at once when it opens, while its chevron
-  turns a quarter turn over a short ease
+- Expanding or collapsing a group animates the height of the options
+  panel and rotates the chevron. Closing options stop accepting input
+  as soon as the group collapses.
 
 ## Responsive behavior
 
-- Fills its container up to about 430 px wide
-- Chips wrap onto new lines as more filters are picked
-- Light and dark follow the active theme
+- The menu fills its container up to 432 px, including the tray.
+- Chips follow group and option order and wrap onto new lines. Long
+  labels truncate and show the full name on hover. The selection's
+  `iter` method still returns filters in the order they were picked.
+- Each options panel scrolls vertically when its content exceeds 340 px.
+  Arrow navigation scrolls the active option into view.
+- Light and dark colors follow the active theme.
