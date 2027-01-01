@@ -159,14 +159,22 @@ Source: [`toggle_button_set.rs`](https://github.com/isonomic-org/isonomic-ui-kit
 
 | Key | Action |
 | --- | --- |
-| `Tab` / `Shift-Tab` | Moves to the next or previous button |
-| `Space` or `Enter` | Presses or releases the focused button |
+| `Tab` / `Shift-Tab` | Enters or leaves the group as one stop. Returning to the group restores the last focused button. |
+| `Right` / `Down` | Moves focus to the next button, wrapping at the end. |
+| `Left` / `Up` | Moves focus to the previous button, wrapping at the start. |
+| `Home` / `End` | Moves focus to the first or last button. |
+| `Space` or `Enter` | Changes the focused button's pressed state according to the set's mode. |
+
+When focus first enters, it lands on the first pressed button or, if
+none are pressed, the first button. Moving focus leaves the current
+choices unchanged.
 
 ## Accessibility
 
-- The set is a toolbar named by `label`, made of real buttons.
-- Each button's spoken name ends in "on" or "off", so screen readers say
-  whether it is pressed.
+- `label` gives the group its accessible name.
+- Each button keeps the same name as its state changes. Screen readers
+  announce its pressed state separately. Tests can find the button by
+  label and read `checked()` to verify the state.
 - Icon buttons need their label, which is both their spoken name and
   their tooltip.
 

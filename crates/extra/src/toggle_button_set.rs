@@ -8,7 +8,7 @@
 //! pressed one releases it unless the set must keep one pressed. Buttons
 //! can be icons with a label for screen readers, or text.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
@@ -18,7 +18,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, prelude::FluentBuilder as _, px,
+    TestSupportExt as _, Toggled, Window, prelude::FluentBuilder as _, px,
 };
 
 /// How many buttons can be pressed at once.
@@ -184,6 +184,19 @@ impl RenderOnce for ToggleButtonSet {
                     .clone()
             })
             .collect();
+        // One Tab stop per group. Arrow and pointer focus update the entry
+        // point without selecting anything or leaving it on a removed item.
+        let entry = window.use_keyed_state(
+            ElementId::NamedChild(self.id.clone().into(), "entry".into()),
+            cx,
+            |_, _| Cell::new(pressed.iter().position(|on| *on).unwrap_or(0)),
+        );
+        let entry = entry.read(cx);
+        let tab_stop = handles
+            .iter()
+            .position(|handle| handle.is_focused(window))
+            .unwrap_or_else(|| entry.get().min(count.saturating_sub(1)));
+        entry.set(tab_stop);
         let handles = Rc::new(handles);
         let buttons = self.items.into_iter().enumerate().map(|(ix, item)| {
             let square = item.icon.is_some();
@@ -191,7 +204,7 @@ impl RenderOnce for ToggleButtonSet {
             let change = self.on_change.clone();
             let now = pressed.clone();
             let mode = self.mode;
-            let handle = handles[ix].clone();
+            let handle = handles[ix].clone().tab_stop(ix == tab_stop);
             let ring = keyboard && handle.is_focused(window);
             let around = handles.clone();
             let rest = match (segmented, on) {
@@ -204,10 +217,11 @@ impl RenderOnce for ToggleButtonSet {
                     self.id.clone().into(),
                     format!("toggle-{ix}").into(),
                 ))
+                .test_support()
                 .track_focus(&handle)
                 .role(Role::Button)
-                .aria_label(format!("{}, {}", item.label, if on { "on" } else { "off" }))
-                .aria_selected(on)
+                .aria_label(item.label.clone())
+                .aria_toggled(if on { Toggled::True } else { Toggled::False })
                 .flex_none()
                 .justify_center()
                 .cursor_pointer()
@@ -266,10 +280,11 @@ impl RenderOnce for ToggleButtonSet {
         });
         h_flex()
             .id(self.id.clone())
+            .test_support()
             .flex_none()
             .self_start()
             .text_body()
-            .role(Role::Toolbar)
+            .role(Role::Group)
             .aria_label(self.label.clone())
             .map(|this| {
                 if segmented {
@@ -287,6 +302,82 @@ impl RenderOnce for ToggleButtonSet {
 mod tests {
     use super::*;
     use isonomic_ui::component::IconName;
+
+    #[isonomic_ui::test]
+    fn toggle_buttons_keep_their_names_and_share_a_tab_stop(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Render, div,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Fields(Vec<bool>);
+        impl Render for Fields {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let owner = cx.entity();
+                div()
+                    .child(
+                        ToggleButtonSet::new(
+                            "fields",
+                            vec![ToggleItem::text("Name"), ToggleItem::text("Notes")],
+                            self.0.clone(),
+                        )
+                        .label("Visible fields")
+                        .on_change(move |next, _, cx| {
+                            owner.update(cx, |this, cx| {
+                                this.0 = next;
+                                cx.notify();
+                            });
+                        }),
+                    )
+                    .child(
+                        ToggleButtonSet::new(
+                            "format",
+                            vec![ToggleItem::icon(IconName::Search, "Find")],
+                            vec![false],
+                        )
+                        .label("Tools"),
+                    )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, _| Fields(vec![true, false]));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(
+                window.find_by_label("Visible fields").role(),
+                Some(Role::Group)
+            );
+            let first = window.find_by_label("Name");
+            assert_eq!(first.role(), Some(Role::Button));
+            assert_eq!(first.checked(), Some(true));
+            assert_eq!(first.selected(), None);
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Name").focused(), Some(true));
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Find").focused(), Some(true));
+            window.focus_prev(cx);
+            window.render_frame(cx);
+            window.press("right", cx);
+            assert_eq!(window.find_by_label("Notes").focused(), Some(true));
+            assert_eq!(window.find_by_label("Notes").checked(), Some(false));
+            assert_eq!(window.find_by_label("Name").checked(), Some(true));
+            window.press("space", cx);
+            assert_eq!(window.find_by_label("Notes").checked(), Some(true));
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Find").focused(), Some(true));
+            window.focus_prev(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Notes").focused(), Some(true));
+            window.press("enter", cx);
+            assert_eq!(window.find_by_label("Notes").checked(), Some(false));
+            window.click((ElementId::from("fields"), "toggle-0"), cx);
+            assert_eq!(window.find_by_label("Name").checked(), Some(false));
+        });
+    }
 
     #[test]
     fn modes_press_differently() {
