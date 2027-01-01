@@ -2,9 +2,13 @@
 
 A row of stars for giving a score or showing one, in whole or half steps,
 with an optional count of ratings beside it. Clicking a star sets the
-score; with half steps, the left half of a star sets a half. Clicking the
+score; with half steps, the leading half of a star sets a half. Clicking the
 current score again clears it. Without a change handler the stars only
 show the score, and a screen reader hears it as "3.5 out of 5".
+
+The stars use the IBM Carbon filled star with a clipped second layer for
+half steps. Use a wrapping row for an adjacent long label when space is
+limited. The targets can still wrap within a constrained rating.
 
 ## When to use
 
@@ -51,8 +55,9 @@ impl Render for RunFeedback {
 
 ### Half stars, larger, without clearing
 
-`half_steps(true)` lets the left half of each star set a half. `large`
-draws 24-pixel stars for a form, and `clearable(false)` keeps a second
+`half_steps(true)` uses the left half in left-to-right layouts and the right
+half in right-to-left layouts. `large`
+draws 26-pixel stars for a form, and `clearable(false)` keeps a second
 click on the current score from clearing it.
 
 ```rust
@@ -71,8 +76,9 @@ fn review_form(score: f32) -> impl IntoElement {
 ### An average, read-only
 
 Without `on_change` the stars are a picture. `count` writes the score and
-the number of ratings beside the stars; with half steps on, the stars show
-the average to the nearest half.
+the number of ratings beside the stars. With half steps on, the stars show
+the average to the nearest half. The count and spoken label keep the
+average to one decimal place.
 
 ```rust
 use isonomic_ui::*;
@@ -104,12 +110,13 @@ fn ten_point(score: f32) -> impl IntoElement {
 
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
-| `ScoreRating::new` | `(impl Into<ElementId>, f32)` | none | Creates a rating showing this score out of five; the score is rounded to the steps allowed. |
+| `ScoreRating::new` | `(impl Into<ElementId>, f32)` | none | Shows a score out of five. Editable values snap to steps. Read-only averages keep their decimal value in the count and spoken label. |
 | `max` | `u8` | `5` | How many stars there are. |
 | `half_steps` | `bool` | `false` | Allows half stars, both to show and to pick. |
-| `clearable` | `bool` | `true` | Whether clicking the current score clears it to zero. |
+| `clearable` | `bool` | `true` | Allow clearing by clicking the current score or using a clear key. |
 | `count` | `usize` | none | Writes the score and how many ratings it comes from beside the stars. |
-| `large` | none | 16-pixel stars | Draws 24-pixel stars, for a form. |
+| `accessibility_label` | `impl Into<SharedString>` | Rating | Names an editable group of stars. |
+| `large` | none | 20-pixel stars | Draws 26-pixel stars, for a form. |
 | `on_change` | `Fn(f32, &mut Window, &mut App)` | read-only | Runs with the new score; without it the rating only shows the score. |
 
 The rating implements `Styled`. The module also exports `snap_score`,
@@ -122,19 +129,26 @@ The rating implements `Styled`. The module also exports `snap_score`,
 | `Tab` | One stop for the whole row, when the rating can change. |
 | `Right` or `Up` | One step more: a half star or a whole one. |
 | `Left` or `Down` | One step less. |
-| `Home` | Clears the score. |
+| `Space` or `Enter` | Picks the focused star or clears it when allowed. Clearing keeps focus on the same step. |
+| `Home` | Selects the first step. Arrows stop here. |
+| `Delete`, `Backspace` or `0` | Clears the score when allowed. |
 | `End` | Fills every star. |
 | `1` to `9` | Picks that many stars. |
 
+In right-to-left layouts, Left increases the score and Right decreases it.
+
 ## Accessibility
 
-- A rating that can change is a slider with its value, range and step,
-  and each star part is a radio button named "Rate 3 out of 5".
+- An editable rating is a radio group with one keyboard stop. Each step is
+  a radio button named "Rate 3 out of 5". The selected step, or the first
+  one when empty, receives focus on entry.
+- The two thumbs share one keyboard stop. Arrow keys switch the vote.
+  Delete or Backspace clears it.
 - A read-only rating is one image named by its score, such as "4.5 out of
   5", with the count added: "4.5 out of 5, from 212 ratings". A list of
   averages is not a list of buttons.
 - A rating of zero reads "Not rated", and its count shows a dash.
-- A ring shows around the row while it has keyboard focus.
+- A ring shows around the active star during keyboard navigation.
 
 ## Motion
 
@@ -143,7 +157,10 @@ The rating implements `Styled`. The module also exports `snap_score`,
 
 ## Responsive behavior
 
-- A half star is the left half of a lit star laid on an unlit one.
+- A half star fills from the leading edge, on the right in RTL.
+- The run row uses a 20 px star in a 26 px target. The large form uses a
+  26 px star in a 32 px target. Interactive targets have a 2 px gap.
+  Read-only stars omit that padding. Stars wrap as whole targets in narrow rows.
 - Lit stars use the theme's warning colour and unlit ones a faded muted
   colour, so light and dark modes follow the rest of the app.
 
