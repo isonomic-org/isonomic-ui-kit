@@ -160,6 +160,49 @@ fn keyed_keyframes_follow_timing_and_stop_after_completion(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn an_initially_absent_item_stays_unmounted_until_its_first_entry(cx: &mut TestAppContext) {
+    let fixture = PresenceFixture::open(cx, false);
+    let sample = *fixture.samples.borrow().last().unwrap();
+    assert_eq!(sample.phase, PresencePhase::Absent);
+    assert_eq!(sample.status, MotionStatus::Finished);
+    assert!(!sample.should_render());
+    assert_eq!(
+        fixture
+            .window
+            .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+            .unwrap(),
+        0
+    );
+
+    assert_eq!(fixture.render(cx, true).phase, PresencePhase::Entering);
+    cx.executor().advance_clock(Duration::from_millis(50));
+    assert_eq!(fixture.render(cx, true).progress, 0.5);
+}
+
+#[gpui::test]
+fn restoring_motion_does_not_replay_a_finished_presence(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let fixture = PresenceFixture::open(cx, true);
+    let present = *fixture.samples.borrow().last().unwrap();
+    assert_eq!(present.phase, PresencePhase::Present);
+    cx.update(|cx| cx.set_reduce_motion(false));
+    assert_eq!(fixture.render(cx, true), present);
+
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let absent = fixture.render(cx, false);
+    assert_eq!(absent.phase, PresencePhase::Absent);
+    cx.update(|cx| cx.set_reduce_motion(false));
+    assert_eq!(fixture.render(cx, false), absent);
+    assert_eq!(
+        fixture
+            .window
+            .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+            .unwrap(),
+        0
+    );
+}
+
+#[gpui::test]
 fn reduced_motion_resolves_presence_without_a_pending_frame(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let fixture = PresenceFixture::open(cx, true);
