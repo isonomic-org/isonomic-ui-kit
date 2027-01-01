@@ -3,6 +3,8 @@
 
 //! Keyboard reach for extra components, checked in a headless window.
 
+#[path = "keyboard/card_focus.rs"]
+mod card_focus;
 #[path = "keyboard/composer.rs"]
 mod composer;
 #[path = "keyboard/page_navigator.rs"]
