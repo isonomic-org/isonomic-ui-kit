@@ -75,8 +75,10 @@ impl Render for Vendors {
 
 ### Read only
 
-Leave out `on_sort` and `on_select` and the table only shows its rows in
-the order given; `sort` can still fix a starting order.
+Omit `on_select` to remove the checkbox column, including its space in
+the totals row. The first column starts at the table padding. Keep
+`on_sort` to let people change the sort, or supply only `sort` to fix
+the order.
 
 ```rust
 use isonomic_ui::*;
@@ -129,7 +131,7 @@ fn expenses(rows: Vec<TableRow>) -> impl IntoElement {
 | `sort` | `Option<(usize, bool)>` | `None` | The column to sort by and whether it runs ascending. |
 | `on_sort` | `Fn(usize, &mut Window, &mut App)` | none | Runs with the column whose heading was pressed; headings become focusable. |
 | `selected` | `Vec<SharedString>` | empty | The ids of the selected rows. |
-| `on_select` | `Fn(Vec<SharedString>, &mut Window, &mut App)` | none | Runs with the new selection after a checkbox is pressed. |
+| `on_select` | `Fn(Vec<SharedString>, &mut Window, &mut App)` | none | Adds the checkbox column and runs with the new selection. |
 | `empty` | `impl Into<SharedString>` | `"Nothing to show."` | The words for a table without rows. |
 | Styled methods | `Styled` | none | Width, height and margins of the table. |
 
