@@ -390,16 +390,13 @@ impl DraftReviewCard {
         cx.notify();
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         match keys.key.as_str() {
             "escape" if self.editing => {
                 self.stop_editing(cx);
                 cx.stop_propagation();
             }
-            // Outside the editor, Escape lets go of the card and keeps going
-            // up, so a dialog holding the card can still close.
-            "escape" => window.blur(cx),
             // The editor sends on its own; from anywhere else in the card the
             // same keys send too.
             "enter" if !self.editing && keys.modifiers.secondary(cx) => {
@@ -832,6 +829,47 @@ impl Render for DraftReviewCard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn escape_outside_the_editor_keeps_focus_and_reaches_the_host(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+        use std::cell::Cell;
+
+        struct Host(Entity<DraftReviewCard>, Rc<Cell<bool>>);
+        impl Render for Host {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let received = self.1.clone();
+                div()
+                    .on_key_down(move |event: &KeyDownEvent, _, _| {
+                        if event.keystroke.key == "escape" {
+                            received.set(true);
+                        }
+                    })
+                    .child(self.0.clone())
+            }
+        }
+        cx.update(isonomic_ui::init);
+        let (host, cx) = cx.add_window_view(|window, cx| {
+            let card = cx.new(|cx| {
+                DraftReviewCard::new(window, cx)
+                    .contact(DraftContact::new("Imani", "imani@example.com"))
+                    .tone(DraftTone::new("Plain", |_| "Hello".into()))
+            });
+            Host(card, Rc::new(Cell::new(false)))
+        });
+        cx.update(|window, cx| {
+            let to = "To Imani, imani@example.com";
+            window.render_frame(cx);
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label(to).focused(), Some(true));
+            window.press("escape", cx);
+            assert!(host.read(cx).1.get());
+            assert_eq!(window.find_by_label(to).focused(), Some(true));
+        });
+    }
 
     #[test]
     fn a_greeting_uses_the_first_name() {
