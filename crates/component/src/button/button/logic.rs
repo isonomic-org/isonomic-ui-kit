@@ -240,6 +240,12 @@ impl Button {
         self
     }
 
+    /// Retain the button's focus order while disabled, without allowing activation.
+    pub fn focusable_when_disabled(mut self, keep: bool) -> Self {
+        self.base = self.base.focusable_when_disabled(keep);
+        self
+    }
+
     /// Set the tab stop of the button, if true, the button will be focusable by tab key.
     ///
     /// Default is true.

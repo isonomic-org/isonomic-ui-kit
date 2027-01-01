@@ -5,6 +5,8 @@
 
 #[path = "keyboard/composer.rs"]
 mod composer;
+#[path = "keyboard/page_navigator.rs"]
+mod page_navigator;
 #[path = "keyboard/task_board.rs"]
 mod task_board;
 #[path = "keyboard/usage_meter.rs"]

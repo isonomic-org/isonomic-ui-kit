@@ -162,6 +162,7 @@ impl RenderOnce for PageNavigator {
                 .icon(IconName::ChevronLeft)
                 .accessibility_label("Previous page")
                 .disabled(page == 1)
+                .focusable_when_disabled(true)
                 .on_click(go(&self.on_page, page.saturating_sub(1).max(1)))
                 .into_any_element(),
         );
@@ -208,6 +209,7 @@ impl RenderOnce for PageNavigator {
                 .icon(IconName::ChevronRight)
                 .accessibility_label("Next page")
                 .disabled(page == pages)
+                .focusable_when_disabled(true)
                 .on_click(go(&self.on_page, (page + 1).min(pages)))
                 .into_any_element(),
         );
