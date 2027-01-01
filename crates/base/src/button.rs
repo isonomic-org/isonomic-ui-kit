@@ -42,6 +42,7 @@ pub struct Button {
     tab_index: isize,
     tab_stop: bool,
     focusable: bool,
+    focusable_when_disabled: bool,
 }
 
 impl Button {
@@ -66,19 +67,27 @@ impl Button {
             tab_index: 0,
             tab_stop: true,
             focusable: true,
+            focusable_when_disabled: false,
         }
     }
 
     /// Sets whether the button ignores pointer and keyboard activation.
     ///
-    /// Disabled buttons are skipped during Tab traversal. If this button already
-    /// owns focus when it becomes disabled, it retains the focus binding until
-    /// focus moves away, so keyboard traversal can continue in either direction.
+    /// By default, disabled buttons are skipped during Tab traversal.
+    /// When a focused button becomes disabled it retains its focus binding
+    /// until focus moves away, so traversal can continue in either direction.
     ///
     /// While disabled, the `hover`, `active`, `group_hover` and `group_active`
     /// styles are not applied; use [`ButtonStyles::disabled`] for its look.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Keep this control in its usual focus order even when disabled.
+    /// It still reports disabled and ignores pointer and keyboard activation.
+    pub fn focusable_when_disabled(mut self, keep: bool) -> Self {
+        self.focusable_when_disabled = keep;
         self
     }
 
@@ -262,6 +271,7 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let focus_handle = self.focus_handle(window, cx);
         let disabled = self.disabled;
+        let in_focus_order = !disabled || self.focusable_when_disabled;
         let style = self.resolved_style();
         let on_click = self.on_click;
         let pointer_style = move |style: StyleRefinement| {
@@ -296,12 +306,12 @@ impl RenderOnce for Button {
             // Keep the current focus in the dispatch tree when activation
             // disables this button, so Tab can still leave it in either direction.
             .when(
-                self.focusable && (!disabled || focus_handle.is_focused(window)),
+                self.focusable && (in_focus_order || focus_handle.is_focused(window)),
                 |this| {
                     this.track_focus(
                         &focus_handle
                             .tab_index(self.tab_index)
-                            .tab_stop(self.tab_stop && !disabled),
+                            .tab_stop(self.tab_stop && in_focus_order),
                     )
                 },
             )
@@ -458,6 +468,74 @@ mod tests {
 
         assert_eq!(button_clicks.get(), 0);
         assert_eq!(parent_clicks.get(), 0);
+    }
+
+    #[gpui::test]
+    fn disabled_tab_stop_is_reachable_but_inert(cx: &mut TestAppContext) {
+        struct Navigation {
+            disabled: FocusHandle,
+            next: FocusHandle,
+            clicks: usize,
+        }
+
+        impl Render for Navigation {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .flex()
+                    .tab_group()
+                    .child(
+                        Button::new("previous")
+                            .track_focus(&self.disabled)
+                            .disabled(true)
+                            .focusable_when_disabled(true)
+                            .size(px(40.))
+                            .on_click(cx.listener(|this, _, _, _| this.clicks += 1)),
+                    )
+                    .child(
+                        Button::new("next")
+                            .track_focus(&self.next)
+                            .size(px(40.))
+                            .on_click(cx.listener(|this, _, _, _| this.clicks += 1)),
+                    )
+            }
+        }
+
+        cx.update(crate::init);
+        let controls = cx.new(|cx| Navigation {
+            disabled: cx.focus_handle(),
+            next: cx.focus_handle(),
+            clicks: 0,
+        });
+        let (_, cx) =
+            cx.add_window_view(|window, cx| crate::Root::new(controls.clone(), window, cx));
+        cx.update(|window, cx| {
+            window.activate_window();
+            window.draw(cx).clear(cx);
+            let next = controls.read(cx).next.clone();
+            next.focus(window, cx);
+            window.draw(cx).clear(cx);
+        });
+        press_transition_key(cx, "shift-tab");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(controls.read(cx).disabled.is_focused(window));
+        });
+        for key in ["enter", "space"] {
+            press_transition_key(cx, key);
+        }
+        cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(controls.read(cx).clicks, 0);
+            assert!(controls.read(cx).disabled.is_focused(window));
+        });
+        press_transition_key(cx, "tab");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(controls.read(cx).next.is_focused(window));
+        });
+        press_transition_key(cx, "enter");
+        cx.update(|_, cx| assert_eq!(controls.read(cx).clicks, 1));
     }
 
     struct DisableDuringFocus {
