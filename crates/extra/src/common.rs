@@ -142,7 +142,11 @@ const TRAY_EDGE: f32 = 0.5;
 /// sits in by the edge and the padding, so the tray's corners grow by both
 /// and the two curves stay parallel.
 pub fn tray_radius(inner: Pixels) -> Pixels {
-    inner + px(TRAY_PAD + TRAY_EDGE)
+    outer_radius(inner, px(TRAY_PAD), px(TRAY_EDGE))
+}
+
+fn outer_radius(inner: Pixels, padding: Pixels, edge: Pixels) -> Pixels {
+    inner + padding + edge
 }
 
 /// Outer frame of a component built from layers: a quiet tray with a
@@ -150,12 +154,22 @@ pub fn tray_radius(inner: Pixels) -> Pixels {
 /// [`tray_radius`]). Headers and footers sit in the shell's padding,
 /// content sits in a [`panel`]. Its corners follow the theme's large radius.
 pub fn shell(cx: &App) -> Div {
+    tray(cx, px(TRAY_PAD), px(TRAY_EDGE))
+}
+
+/// A roomier shell for grouped controls. Keep the outside corners parallel
+/// with the panel even when an application changes its spacing scale.
+pub(crate) fn inset_shell(cx: &App) -> Div {
+    tray(cx, cx.theme().spacing_tokens().sm, px(1.))
+}
+
+fn tray(cx: &App, padding: Pixels, edge: Pixels) -> Div {
     let theme = cx.theme();
     div()
         .w_full()
-        .p(px(TRAY_PAD))
-        .rounded(tray_radius(theme.radius_lg))
-        .border(px(TRAY_EDGE))
+        .p(padding)
+        .rounded(outer_radius(theme.radius_lg, padding, edge))
+        .border(edge)
         .border_color(look::ink::hairline(cx))
         .bg(look::ink::tray(cx))
 }
