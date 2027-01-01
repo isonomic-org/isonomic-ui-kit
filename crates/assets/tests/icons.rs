@@ -26,6 +26,21 @@ fn every_named_icon_is_available_in_the_asset_source() {
 }
 
 #[test]
+fn drawing_tools_use_bundled_carbon_artwork() {
+    use IconName::*;
+    for (name, drawing) in [
+        (CrossOutline, HealthCross),
+        (OctagonOutline, StopSign),
+        (MindMap, Concept),
+        (Highlighter, TextHighlight),
+    ] {
+        let alias = AllAssets.load(&name.path()).unwrap().unwrap();
+        let canonical = AllAssets.load(&drawing.path()).unwrap().unwrap();
+        assert_eq!(alias, canonical, "{name:?} should draw {drawing:?}");
+    }
+}
+
+#[test]
 fn shared_names_work_without_component() {
     assert_eq!(IconName::Accessibility.path(), "icons/accessibility.svg");
     assert_eq!(IconName::ALargeSmall.path(), "icons/a-large-small.svg");
@@ -78,4 +93,24 @@ fn default_assets_preserve_the_component_bundle_without_the_full_catalog() {
     assert!(Assets.load("").unwrap().is_none());
     assert!(Assets.load("icons/accessibility.svg").is_err());
     assert!(AllAssets.load("icons/accessibility.svg").unwrap().is_some());
+}
+
+#[test]
+fn compatibility_names_keep_their_carbon_drawings() {
+    use IconName::*;
+    for (name, drawing) in [
+        (Inbox, Email),
+        (HeartOff, FavoriteHalf),
+        (StarOff, StarHalf),
+        (Frame, FitToScreen),
+        (MemoryStick, DataVolume),
+        (Replace, Replicate),
+        (HardDrive, VmdkDisk),
+        (Loader, Fade),
+        (Sparkles, MagicWand),
+    ] {
+        let alias = AllAssets.load(&name.path()).unwrap().unwrap();
+        let canonical = AllAssets.load(&drawing.path()).unwrap().unwrap();
+        assert_eq!(alias, canonical, "{name:?} should draw {drawing:?}");
+    }
 }

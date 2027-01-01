@@ -20,6 +20,30 @@ Depending on the kit does not embed every icon in your binary. The default
 `IconName` on its own does not. On the web, both sources load icons on
 demand the first time they are drawn.
 
+## Compatibility names
+
+The kit keeps these names and their existing drawings so upgrading does
+not change an app's icons. For new uses, pick the name in the second
+column from `isonomic_ui::assets::IconName`. The gallery's Icon story
+shows each pair in the current theme.
+
+| Existing name | Carbon drawing in the catalog |
+| --- | --- |
+| `Inbox` | `Email` |
+| `HeartOff` | `FavoriteHalf` |
+| `StarOff` | `StarHalf` |
+| `Frame` | `FitToScreen` |
+| `MemoryStick` | `DataVolume` |
+| `Replace` | `Replicate` |
+| `HardDrive` | `VmdkDisk` |
+| `Loader` | `Fade` |
+| `Sparkles` | `MagicWand` |
+
+`Inbox` shows an envelope. Use `Heart` and `Star` for empty outlines.
+The two `Off` names show half ratings. `Sparkles` belongs to the full
+catalog. The other eight names also work in the default component set.
+Register the catalog names your app uses as described below.
+
 ## Additional application icons
 
 Keep the default `Assets` source registered. For extra icons from the set,
