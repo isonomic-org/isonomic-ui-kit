@@ -129,8 +129,8 @@ fn calendar_turn() -> impl IntoElement {
 
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
-| `ToolCallCard::new` | `(impl Into<ElementId>, name, ToolCallStatus)` | none | The tool's name as the assistant calls it, shown in a monospace face, and the call's state: `Running` with a spinner and live timer, `Success` with a check and the time taken, or `Failed`. |
-| `summary` | `impl Into<SharedString>` | none | A short line in plain words beside the name; it ends in an ellipsis when long. |
+| `ToolCallCard::new` | `(impl Into<ElementId>, name, ToolCallStatus)` | none | The tool name uses medium body text. The state is `Running` with a spinner and live timer, `Success` with a check and elapsed time, or `Failed`. |
+| `summary` | `impl Into<SharedString>` | none | A muted caption beside the name. Long summaries end in an ellipsis. |
 | `icon` | `IconName` | `SquareTerminal` | The icon on the left. |
 | `arguments` | `impl Into<SharedString>` | none | What the tool was called with. JSON is laid out and coloured, anything else shown as it is; with no arguments the section is left out. |
 | `result` | `impl Into<SharedString>` | none | What the tool returned, treated like the arguments. |
