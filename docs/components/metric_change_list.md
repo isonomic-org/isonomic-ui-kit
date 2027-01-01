@@ -83,7 +83,7 @@ fn sidebar_recap(changes: Vec<MetricChange>) -> impl IntoElement {
 | `title` | `impl Into<SharedString>` | `"Changes"` | The card's heading, shown on its top row. |
 | `period` | `impl Into<SharedString>` | none | Small text at the end of the heading. |
 | `icon` | `impl Into<Icon>` | a swap icon | Swaps out the heading's leading icon. |
-| `stacked` | `bool` | `false` | Puts each metric above its change, for narrow columns. |
+| `stacked` | `bool` | `false` | Forces the metric above its change even in a wide column. |
 | `Styled` methods | GPUI styles | none | Width, margin and other styles of the card. |
 
 ### MetricChange
@@ -116,8 +116,10 @@ for a row, for tests or a summary of your own.
 
 - Colours come from the active theme, so the card follows light and dark
   themes with no extra work
-- Side by side, the metric takes about two fifths of the width and long
-  labels are cut off; use `stacked(true)` in narrow places
+- At widths up to 400 px, each change sits below its metric. At wider
+  sizes, the metric takes two fifths of the space between the insets and
+  the change takes the rest. Long text wraps in either layout.
+- Use `stacked(true)` to keep a single column as the list grows wider.
 
 ## Related
 
