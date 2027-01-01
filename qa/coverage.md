@@ -5,8 +5,8 @@ machine of the Component QA workflow (`.github/workflows/component-qa.yml`): the
 runners, Linux and Windows. C12 is the interaction check: hover, pressed, cursor, focus,
 disabled and keyboard for every interactive part, data grid rows, cells and headers included.
 
-- Components and pieces: 387 (14 modules exempt: they draw nothing)
-- Covered by a story, so by C1 to C12: **387 of 387 (100%)**
+- Components and pieces: 388 (14 modules exempt: they draw nothing)
+- Covered by a story, so by C1 to C12: **388 of 388 (100%)**
 - With their own script (C4, C5): 66
 
 Tests: C1–C12 run on the story in every Component QA run; S, its own script.
@@ -325,6 +325,7 @@ Each component's story has its name, with `-` for `_`.
 | onboarding_checklist | C1–C12 S |
 | onboarding_frame | C1–C12 |
 | option_tree | C1–C12 |
+| orb | C1–C12 |
 | page_navigator | C1–C12 |
 | path_breadcrumb | C1–C12 |
 | period_picker | C1–C12 |

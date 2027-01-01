@@ -22,6 +22,7 @@
 
 use std::{rc::Rc, time::Instant};
 
+use crate::orb::{AgentOrb, AgentOrbState};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{Button as Pressable, TestSupportExt as _, TestTextExt as _};
 use isonomic_ui::component::look::corner;
@@ -334,6 +335,7 @@ pub struct ThinkingIndicator {
     id: ElementId,
     style: StyleRefinement,
     state: OrbState,
+    orb: Option<AgentOrb>,
     label: Option<SharedString>,
     elapsed: Option<SharedString>,
     finished: bool,
@@ -385,6 +387,7 @@ impl ThinkingIndicator {
             id: id.into(),
             style: StyleRefinement::default(),
             state,
+            orb: None,
             label: None,
             elapsed: None,
             finished: false,
@@ -395,6 +398,26 @@ impl ThinkingIndicator {
             words: Vec::new(),
             word_ms: 1800,
         }
+    }
+
+    /// Use an agent orb in place of the regular activity mark.
+    pub fn with_orb(id: impl Into<ElementId>, orb: AgentOrb) -> Self {
+        Self::new(id, OrbState::Reasoning).orb(orb)
+    }
+
+    /// Choose a movement and the matching default label. A label supplied
+    /// by the caller takes precedence.
+    pub fn orb(mut self, orb: AgentOrb) -> Self {
+        self.state = match orb.state() {
+            AgentOrbState::Searching => OrbState::Searching,
+            AgentOrbState::Using => OrbState::Using,
+            AgentOrbState::Waiting => OrbState::Waiting,
+            AgentOrbState::Retrying => OrbState::Retrying,
+            AgentOrbState::Compacting => OrbState::Compacting,
+            _ => OrbState::Reasoning,
+        };
+        self.orb = Some(orb.decorative());
+        self
     }
 
     /// Roll through these words in place of the label while working, such
@@ -479,11 +502,17 @@ impl RenderOnce for ThinkingIndicator {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = cx.theme().muted_foreground;
         let shine = shine(cx);
-        let still = cx.reduce_motion();
+        let still = cx.reduce_motion() || self.orb.as_ref().is_some_and(AgentOrb::quiet_label);
         let finished = self.finished;
-        let label = self
-            .label
-            .unwrap_or_else(|| self.state.default_label().into());
+        let label = self.label.unwrap_or_else(|| {
+            match self.orb.as_ref().map(AgentOrb::state) {
+                Some(AgentOrbState::Working) => "Working…",
+                Some(AgentOrbState::Idle) => "Idle",
+                Some(AgentOrbState::Background) => "Working in the background…",
+                _ => self.state.default_label(),
+            }
+            .into()
+        });
         let elapsed = self.elapsed.filter(|_| !finished);
         let words = spoken(&label, elapsed.as_deref());
         let shimmer = !finished && self.state != OrbState::Waiting && !still;
@@ -506,6 +535,8 @@ impl RenderOnce for ThinkingIndicator {
                         .text_color(quiet),
                 )
                 .into_any_element()
+        } else if let Some(orb) = self.orb {
+            orb.id(part("orb")).into_any_element()
         } else {
             ActivityOrb::new(part("orb"), self.state)
                 .size(m.orb)
@@ -521,16 +552,15 @@ impl RenderOnce for ThinkingIndicator {
                 let start = *window
                     .use_keyed_state(part("words-start"), cx, |_, _| Instant::now())
                     .read(cx);
-                if count > 1 {
+                if count > 1 && !still {
                     window.request_animation_frame();
                 }
                 let elapsed = start.elapsed().as_secs_f32() * 1000.;
-                let (ix, up) = if count > 1 {
+                let (ix, up) = if count > 1 && !still {
                     rolling_word(elapsed, word_ms as f32, count)
                 } else {
                     (0, 1.)
                 };
-                let up = if still { 1. } else { up };
                 let word = SharedString::from(format!("{}\u{2026}", rolling[ix]));
                 this.h(px(line)).overflow_hidden().child(
                     div()
