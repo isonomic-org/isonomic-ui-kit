@@ -28,7 +28,9 @@ jobs:
           script/bundle-macos --locked
           app="target/release/Isonomic UI Playground.app"
           plutil -lint "$app/Contents/Info.plist"
-          lipo -verify_arch x86_64 "$app/Contents/MacOS/isonomic-ui-playground"
+          archs="$(lipo -archs "$app/Contents/MacOS/isonomic-ui-playground")"
+          echo "Playground architecture: $archs"
+          test "$archs" = x86_64
           codesign --verify --deep --strict --verbose=2 "$app"
           otool -L "$app/Contents/MacOS/isonomic-ui-playground"
           ditto -c -k --keepParent "$app" Playground-5f5d1c81-x86_64.zip
