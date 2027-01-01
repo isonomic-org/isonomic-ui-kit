@@ -5,6 +5,13 @@ the language and holds a copy button; the body keeps exact spacing, can
 number and mark lines, scrolls long lines sideways inside the panel, and is
 colored by the kit's syntax highlighter.
 
+## Keyboard
+
+Tab reaches the code after the header controls when some of it is out of view.
+Left and Right scroll long unwrapped lines. Up and Down move one line at a time.
+Page Up and Page Down move a page, and Home and End jump to the top and bottom.
+When the whole snippet fits, Tab moves straight to the next control.
+
 ## When to use
 
 - Code someone is going to copy: a terminal command, a configuration file,
