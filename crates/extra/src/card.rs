@@ -18,7 +18,7 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AnyElement, App, BoxShadow, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
     ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
+    StyleRefinement, Styled, Toggled, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::common::{lifted_shadow, resting_shadow};
@@ -33,7 +33,7 @@ pub struct Card {
     header: Option<CardHeader>,
     children: Vec<AnyElement>,
     footer: Option<CardFooter>,
-    selected: bool,
+    selected: Option<bool>,
     disabled: bool,
     on_click: Option<ClickHandler>,
     accessibility_label: Option<SharedString>,
@@ -49,7 +49,7 @@ impl Card {
             header: None,
             children: Vec::new(),
             footer: None,
-            selected: false,
+            selected: None,
             disabled: false,
             on_click: None,
             accessibility_label: None,
@@ -111,14 +111,15 @@ impl Styled for Card {
 }
 
 impl Selectable for Card {
-    /// Show the card as picked: a gray fill and a firmer edge, no colored ring.
+    /// Show the pick with a gray fill. Setting either value on a clickable
+    /// card also exposes a pressed button state.
     fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
+        self.selected = Some(selected);
         self
     }
 
     fn is_selected(&self) -> bool {
-        self.selected
+        self.selected.unwrap_or_default()
     }
 }
 
@@ -161,7 +162,8 @@ impl RenderOnce for Card {
         // A chosen card sinks into a quiet gray fill, keeping its hairline
         // edge, so the choice reads without a ring or a mark. The gray is
         // laid on the page colour so the card's shadow cannot show through.
-        let fill = if self.selected {
+        let selected = self.is_selected();
+        let fill = if selected {
             theme.background.blend(theme.secondary)
         } else {
             theme.background
@@ -203,7 +205,7 @@ impl RenderOnce for Card {
             .read(cx)
             .clone();
         let is_focused = focus_handle.is_focused(window);
-        let can_lift = !self.selected && !self.disabled;
+        let can_lift = !selected && !self.disabled;
         let (lift, lift_hover) = isonomic_ui::component::look::tracked_hover(
             (self.id.clone(), "lift"),
             can_lift,
@@ -221,8 +223,14 @@ impl RenderOnce for Card {
         )
         .debug_selector(move || selector)
         .disabled(self.disabled)
-        .selected(self.selected)
-        .aria_selected(self.selected)
+        .selected(selected)
+        .when_some(self.selected, |this, pressed| {
+            this.aria_toggled(if pressed {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
+        })
         .when_some(name, |this, label| this.accessibility_label(label))
         .on_click(move |event, window, cx| on_click(event, window, cx))
         .when(self.disabled, |this| this.opacity(0.5))
@@ -231,7 +239,7 @@ impl RenderOnce for Card {
         // pointer instead and a little more while held.
         .when(!self.disabled, |this| {
             let (hover, held) = isonomic_ui::component::press_fills(fill, cx);
-            if self.selected {
+            if selected {
                 this.hover(move |style| style.bg(hover))
                     .active(move |style| style.bg(held))
             } else {
@@ -392,6 +400,61 @@ impl RenderOnce for CardFooter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn only_selectable_cards_announce_a_pressed_state(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Render, px,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Choice(bool);
+        impl Render for Choice {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .w(px(320.))
+                    .child(
+                        Card::new("choice")
+                            .header(CardHeader::new().title("Review"))
+                            .selected(self.0)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.0 = !this.0;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Card::new("action")
+                            .header(CardHeader::new().title("Details"))
+                            .on_click(|_, _, _| {}),
+                    )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, _| Choice(false));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let choice = window.find_by_label("Review");
+            assert_eq!(choice.role(), Some(Role::Button));
+            assert_eq!(choice.checked(), Some(false));
+            assert_eq!(choice.selected(), None);
+            let action = window.find_by_label("Details");
+            assert_eq!(action.role(), Some(Role::Button));
+            assert_eq!(action.checked(), None);
+            assert_eq!(action.selected(), None);
+
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Review").focused(), Some(true));
+            window.press("space", cx);
+            assert_eq!(window.find_by_label("Review").checked(), Some(true));
+            window.press("enter", cx);
+            assert_eq!(window.find_by_label("Review").checked(), Some(false));
+            window.click("choice", cx);
+            assert_eq!(window.find_by_label("Review").checked(), Some(true));
+            assert_eq!(window.find_by_label("Details").checked(), None);
+        });
+    }
 
     #[test]
     fn a_card_is_not_selected_until_asked() {

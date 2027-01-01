@@ -201,7 +201,7 @@ pub struct CatalogCard {
     badge: Option<SharedString>,
     links: Vec<CatalogLink>,
     layout: CatalogLayout,
-    selected: bool,
+    selected: Option<bool>,
     on_click: Option<ClickHandler>,
     on_link: Option<LinkHandler>,
     statuses: Vec<AnyElement>,
@@ -230,7 +230,7 @@ impl CatalogCard {
             badge: None,
             links: Vec::new(),
             layout: CatalogLayout::Card,
-            selected: false,
+            selected: None,
             on_click: None,
             on_link: None,
             statuses: Vec::new(),
@@ -317,7 +317,7 @@ impl CatalogCard {
 
     /// Show the entry as picked.
     pub fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
+        self.selected = Some(selected);
         self
     }
 
@@ -516,7 +516,7 @@ impl RenderOnce for CatalogCard {
         });
 
         let mut card = Card::new(self.id.clone())
-            .selected(self.selected)
+            .when_some(self.selected, |card, selected| card.selected(selected))
             .accessibility_label(spoken);
         if let Some(role) = self.role {
             card = card.role(role);
@@ -594,6 +594,37 @@ impl RenderOnce for CatalogCard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn opening_a_catalog_entry_does_not_imply_a_press_state(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Entries;
+        impl Render for Entries {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let entry = |id: &'static str| CatalogCard::new(id, id).on_click(|_, _, _| {});
+                v_flex()
+                    .w(px(360.))
+                    .child(entry("Open details"))
+                    .child(entry("Alternate").selected(false))
+                    .child(entry("Primary").selected(true))
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, _| Entries);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let action = window.find_by_label("Open details");
+            assert_eq!(action.role(), Some(Role::Button));
+            assert_eq!(action.checked(), None);
+            assert_eq!(window.find_by_label("Alternate").checked(), Some(false));
+            assert_eq!(window.find_by_label("Primary").checked(), Some(true));
+        });
+    }
 
     #[test]
     fn the_byline_names_the_maker_and_on_a_card_the_kind() {

@@ -2,8 +2,8 @@
 
 `Card` is the surface most screens are assembled from. It has an optional
 header with a title, a quiet line and an action, then your content, then a
-footer. Give it a click handler and the whole card becomes one target; mark
-it selected and it gets a firm ink edge and a filled check.
+footer. Give it a click handler to make the whole card one target.
+A selected card uses a gray fill.
 
 ## When to use
 
@@ -82,11 +82,9 @@ fn open_project() -> impl IntoElement {
 
 ### Pick one of a few
 
-Keep the chosen option in your view and set `selected` on the matching
-card. The selected card keeps its normal fill and gets a 1.5px edge in the
-text colour, with an 18px filled check in its top end corner. A clickable
-card's header always keeps clear of that corner, so choosing a card never
-moves its text.
+Keep the chosen option in your view. On each card, pass
+`selected(self.picked == ix)` to show which option is active. The chosen
+card keeps its hairline edge. Its fill changes without moving the header.
 
 ```rust
 use isonomic_ui::component::Selectable as _;
@@ -196,8 +194,10 @@ in.
   `accessibility_label` when the title is an element
 - Buttons inside a clickable card stay separate targets; avoid adding a
   second control that does the same as the card
-- The selected state is reported to assistive technology as well as shown
-  with a fill and an edge, so it never depends on color alone
+- On a clickable card, `selected(true)` and `selected(false)` expose
+  pressed and released states under the same accessible name
+- Omit `selected` for an action such as opening details. Assistive
+  technology then announces a button without a toggle state
 - A disabled card is dimmed and does not respond
 
 ## Motion
