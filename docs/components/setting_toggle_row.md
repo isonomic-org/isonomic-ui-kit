@@ -8,7 +8,7 @@ saved, that the save failed, or that the setting is locked.
 ## Overview
 
 A settings row for choices that take effect as soon as they change. While
-your application saves the new value, the switch gives way to a short
+your application saves the new value, the switch keeps its focus beside a short
 "Saving…" note; a failed save puts its reason under the row in the danger
 colour, and a locked row explains why it cannot be changed.
 
@@ -88,7 +88,7 @@ fn locked_row() -> impl IntoElement {
 | --- | --- | --- | --- |
 | `new` | `(impl Into<ElementId>, impl Into<SharedString>, bool)` | required | The row's id, its title and whether the setting is on. |
 | `description` | `impl Into<SharedString>` | none | A muted second line under the title. |
-| `saving` | `bool` | `false` | Swaps the switch for a "Saving…" note and ignores clicks. |
+| `saving` | `bool` | `false` | Keeps the switch in place, shows “Saving…” and ignores presses. |
 | `error` | `Option<SharedString>` | `None` | Why the last change did not save, shown under the row. |
 | `locked` | `impl Into<SharedString>` | none | Locks the setting and shows the reason. |
 | `on_change` | `Fn(bool, &mut Window, &mut App)` | none | Called with the value asked for, from the switch or the row. |

@@ -86,7 +86,9 @@ impl Render for SettingToggleRowStory {
         let receipts = cx.entity();
         let digest = cx.entity();
         v_flex()
-            .w(px(460.))
+            .w_full()
+            .min_w_0()
+            .max_w(px(460.))
             .p_1()
             .gap_0p5()
             .rounded(px(8.))

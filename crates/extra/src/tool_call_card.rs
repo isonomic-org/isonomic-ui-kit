@@ -407,6 +407,12 @@ fn count_label(count: usize) -> String {
     }
 }
 
+// Cards can sit inside a message whose prose uses the serif face.
+// Both a call and the group above it use the theme's interface family.
+fn call_header(id: ElementId, cx: &App) -> Pressable {
+    Pressable::new((id, "head")).font_family(cx.theme().font_family.clone())
+}
+
 /// What a screen reader hears for a call's header: the tool, what it does and
 /// where it stands, as in "ledger.search, Search March, done in 1.4s".
 fn call_name(
