@@ -228,7 +228,8 @@ the drawer and notifications under it too.
 | `dashboard_width` | 1080 | a dashboard of several columns (for apps) |
 | `side_pane_width` | 300 | a pane beside the main column (for apps) |
 | `sheet_width` | 640 | a sheet over the side of a window (for apps) |
-| `palette_width`, `palette_top_share`, `palette_list_height` | 640, 14 % of the window, 420 | a search or command palette (for apps) |
+| `palette_width`, `palette_top_share`, `palette_list_height` | 600, 14 % of the window, 420 | a search or command palette (for apps) |
+| `model_picker_width` | 320 | a compact model picker (for apps) |
 | `menu_width` | 220 | a row's or a title's menu (for apps) |
 | `dialog_width`, `dialog_wide_width` | 440, 560 | a dialog that asks one thing, and one with a form (for apps) |
 | `control_width` | 300 | a field or slider at a settings row's end, a field renamed in place (for apps) |
@@ -240,7 +241,10 @@ the drawer and notifications under it too.
 
 `sidebar_breakpoint()` (sidebar, reading column and two gaps: 1008) and
 `side_pane_breakpoint()` (and a side pane and a gap: 1316) say when to fold
-the sidebar and close the pane; they follow the sizes above.
+the sidebar and close the pane. Call `layout.fits_sidebar(width)` and
+`layout.fits_side_pane(width)` with the available window width. Each
+returns true at its breakpoint and above. Both follow changes to the
+theme's widths and gaps.
 
 ## Elevation
 
