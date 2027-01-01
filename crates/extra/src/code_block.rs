@@ -35,15 +35,29 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AnyElement, App, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, StyledText, Window, div, linear_color_stop, linear_gradient,
-    prelude::FluentBuilder as _, px,
+    ParentElement as _, Pixels, Refineable as _, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, StyledText, TestSupportExt as _,
+    Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
+
+use crate::common::KeyStopExt as _;
 
 const LINE_HEIGHT: Pixels = px(20.);
 const INSET: Pixels = px(16.);
-/// Width of the line number column.
-const GUTTER: Pixels = px(40.);
+const SNIPPET_SIZE: Pixels = px(12.5);
+const NUMBER_GAP: Pixels = px(14.);
+
+/// Both the filename and the code use the same scale with different leading.
+fn snippet_text<T: Styled>(element: T) -> T {
+    element.text_size(SNIPPET_SIZE)
+}
+
+fn gutter_width(total: usize, advance: Pixels) -> Pixels {
+    let digits = total.max(1).ilog10() + 1;
+    // Keep 18 px before the widest number and 14 px between number and code.
+    px(18.) + advance * digits as f32 + NUMBER_GAP
+}
+
 /// Height of the fade over a folded snippet's last lines.
 const FOLD_FADE: Pixels = px(96.);
 
@@ -228,6 +242,49 @@ struct View {
     wrap: Option<bool>,
     /// The reader's fold choice; until they choose, the default holds.
     expanded: Option<bool>,
+    horizontal: ScrollHandle,
+    vertical: ScrollHandle,
+}
+
+impl View {
+    fn overflows(&self, wrap: bool) -> bool {
+        self.vertical.max_offset().y > px(0.) || (!wrap && self.horizontal.max_offset().x > px(0.))
+    }
+
+    fn scroll(&self, key: &str, wrap: bool) -> bool {
+        if !wrap && matches!(key, "left" | "right") {
+            let mut offset = self.horizontal.offset();
+            let delta = if key == "left" {
+                LINE_HEIGHT
+            } else {
+                -LINE_HEIGHT
+            };
+            offset.x = (offset.x + delta).clamp(-self.horizontal.max_offset().x, px(0.));
+            if offset == self.horizontal.offset() {
+                return false;
+            }
+            self.horizontal.set_offset(offset);
+            return true;
+        }
+        let mut offset = self.vertical.offset();
+        let most = self.vertical.max_offset().y;
+        let page = (self.vertical.bounds().size.height - LINE_HEIGHT).max(LINE_HEIGHT);
+        offset.y = match key {
+            "up" => offset.y + LINE_HEIGHT,
+            "down" => offset.y - LINE_HEIGHT,
+            "pageup" => offset.y + page,
+            "pagedown" | "space" => offset.y - page,
+            "home" => px(0.),
+            "end" => -most,
+            _ => return false,
+        }
+        .clamp(-most, px(0.));
+        if offset == self.vertical.offset() {
+            return false;
+        }
+        self.vertical.set_offset(offset);
+        true
+    }
 }
 
 /// How many lines a folded block shows, or `None` when it is short enough
@@ -332,10 +389,9 @@ impl RenderOnce for CodeBlock {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
-        // One quiet surface: the header over a hairline, the code under it.
-        let surface = look::ink::tray(cx);
-        let hairline = look::ink::hairline(cx);
-        let radius = theme.radius_lg + px(2.);
+        // Keep the controls on the tray and the text on an inset reading surface.
+        let surface = theme.background;
+        let radius = look::corner::xl(cx);
         let mark = theme.info.opacity(0.1);
         let mark_ink = theme.info;
         let mono = theme.mono_font_family.clone();
@@ -398,6 +454,20 @@ impl RenderOnce for CodeBlock {
             .map(language_label);
         let has_header = title.is_some() || tag.is_some() || self.copyable || self.wrap_toggle;
         let line_numbers = self.line_numbers;
+        // Count all lines so folding does not shift the code column.
+        let gutter = if line_numbers {
+            let mut style = window.text_style();
+            style.refine(&self.style.text);
+            let mut font = style.font();
+            font.family = mono.clone();
+            let fonts = window.text_system();
+            let advance = fonts
+                .ch_advance(fonts.resolve_font(&font), SNIPPET_SIZE)
+                .unwrap_or(SNIPPET_SIZE * 0.6);
+            gutter_width(total, advance)
+        } else {
+            Pixels::ZERO
+        };
         let lines = &lines[..shown];
         let is_marked = |ix: usize| self.marked.contains(&(ix + 1));
 
@@ -414,9 +484,9 @@ impl RenderOnce for CodeBlock {
         let number = |ix: usize| {
             div()
                 .flex_none()
-                .w(GUTTER)
+                .w(gutter)
                 .h(LINE_HEIGHT)
-                .pr(px(12.))
+                .pr(NUMBER_GAP)
                 // A marked line's wash takes the muted ink under 4.5:1.
                 .text_color(if is_marked(ix) { ink } else { quiet })
                 .text_right()
@@ -466,12 +536,24 @@ impl RenderOnce for CodeBlock {
                 .w_full()
                 .children(numbers)
                 .child(
-                    div()
+                    // Measure the line column at its natural width. A block
+                    // child fills the viewport even when its text paints past
+                    // it, leaving no scroll range for the hidden characters.
+                    h_flex()
+                        .items_start()
                         .id("code")
                         .flex_1()
                         .min_w_0()
                         .overflow_x_scroll()
-                        .child(v_flex().min_w_full().children(rows)),
+                        .track_scroll(&view.read(cx).horizontal)
+                        .child(
+                            v_flex()
+                                .id((self.id.clone(), "lines"))
+                                .test_support()
+                                .flex_none()
+                                .min_w_full()
+                                .children(rows),
+                        ),
                 )
                 .into_any_element()
         };
@@ -481,9 +563,9 @@ impl RenderOnce for CodeBlock {
             let on_wrap_change = self.on_wrap_change.clone();
             Button::new((self.id.clone(), "wrap"))
                 .ghost()
-                .large()
-                .icon_size(Size::Small)
-                .rounded_full_style(cx)
+                .with_size(px(26.))
+                .icon_size(Size::Size(px(15.)))
+                .rounded(look::corner::lg(cx))
                 .icon(CatalogIcon::TextWrap)
                 .selected(wrap)
                 .toggled(wrap)
@@ -505,6 +587,7 @@ impl RenderOnce for CodeBlock {
                 .into_any_element()
         });
         let toggle_fold = {
+            let view = view.clone();
             let on_expand_change = self.on_expand_change.clone();
             move |_: &isonomic_ui::ClickEvent, window: &mut Window, cx: &mut App| {
                 view.update(cx, |view, cx| {
@@ -555,13 +638,19 @@ impl RenderOnce for CodeBlock {
             )
         });
 
+        let scrollable = view.read(cx).overflows(wrap);
+        let measure = view.clone();
+        let vertical = view.read(cx).vertical.clone();
+        let scroll_label = title.as_ref().map(|name| format!("{name}, code"));
+        let focus = window.use_keyed_state((self.id.clone(), "code-focus"), cx, |_, cx| {
+            cx.focus_handle().tab_stop(true)
+        });
         div()
             .id(self.id.clone())
             .w_full()
             .rounded(radius)
-            .border_1()
-            .border_color(hairline)
-            .bg(surface)
+            .p(px(3.))
+            .bg(look::ink::tray(cx))
             .min_w_0()
             .role(Role::Group)
             .aria_label(
@@ -577,8 +666,8 @@ impl RenderOnce for CodeBlock {
                     wrap_button,
                     self.copyable.then(|| {
                         CopyButton::new((self.id.clone(), "copy"))
-                            .large()
-                            .icon_size(Size::Small)
+                            .with_size(px(26.))
+                            .icon_size(Size::Size(px(15.)))
                             .accessibility_label("Copy code")
                             .tooltip("Copy code")
                             .value(self.code.clone())
@@ -593,18 +682,43 @@ impl RenderOnce for CodeBlock {
                 div()
                     .relative()
                     .w_full()
-                    .rounded_b(radius)
-                    .when(has_header, |this| this.border_t_1().border_color(hairline))
+                    .rounded(radius * 0.75)
+                    .bg(surface)
+                    .shadow(look::surface::resting(cx))
                     .overflow_hidden()
                     .child(
                         div()
+                            // A fitting snippet needs no extra Tab stop. Recheck after layout
+                            // when the viewport, the code or a wrapping choice changes.
+                            .on_children_prepainted(move |_, window, cx| {
+                                if measure.read(cx).overflows(wrap) != scrollable {
+                                    window.request_animation_frame();
+                                }
+                            })
                             .id("scroll")
+                            .test_support()
+                            .when(scrollable, |this| {
+                                this.role(Role::Region)
+                                    .aria_label(scroll_label.unwrap_or_else(|| "Code".to_owned()))
+                                    .track_focus(focus.read(cx))
+                                    .key_stop_inside(cx)
+                                    .on_key_down(move |event, window, cx| {
+                                        let stroke = &event.keystroke;
+                                        if !stroke.modifiers.modified()
+                                            && view.read(cx).scroll(&stroke.key, wrap)
+                                        {
+                                            window.refresh();
+                                            cx.stop_propagation();
+                                        }
+                                    })
+                            })
+                            .track_scroll(&vertical)
                             .w_full()
                             .py_3()
                             .overflow_y_scroll()
                             .when_some(self.max_height, |this, max_height| this.max_h(max_height))
                             .font_family(mono)
-                            .text_size(px(12.))
+                            .map(snippet_text)
                             .line_height(LINE_HEIGHT)
                             .child(body),
                     )
@@ -627,14 +741,15 @@ fn header(
     h_flex()
         .flex_none()
         .gap_2()
-        .pl_4()
-        .pr_1p5()
-        .py_1()
+        .pl(px(13.))
+        .pr(px(3.))
+        .h_8()
         .children(title.map(|title| {
             div()
                 .min_w_0()
                 .truncate()
-                .text_body()
+                .text_label_small()
+                .map(snippet_text)
                 .text_color(quiet)
                 .child(title)
         }))
@@ -649,6 +764,79 @@ mod tests {
     use super::*;
     use crate::contrast_color_picker::contrast_ratio;
 
+    #[isonomic_ui::test]
+    fn tab_reaches_clipped_code_and_keys_scroll_both_axes(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            AppContext as _, Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Snippets;
+        impl Render for Snippets {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .w(px(240.))
+                    .child(CodeBlock::new("short", "x").copyable(false))
+                    .child(
+                        CodeBlock::new("clip", "W".repeat(120))
+                            .filename("clip.rs")
+                            .copyable(false),
+                    )
+                    .child(
+                        CodeBlock::new("log", "row\n".repeat(18))
+                            .filename("log.txt")
+                            .max_height(px(100.))
+                            .copyable(false),
+                    )
+                    .child(Button::new("done").label("Done").on_click(|_, _, _| {}))
+            }
+        }
+        let line = |window: &Window| window.find((ElementId::from("clip"), "lines")).bounds();
+        let log = |window: &Window| window.find((ElementId::from("log"), "lines")).bounds();
+        cx.update(isonomic_ui::init);
+        let (window, _) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |_, cx| cx.new(|_| Snippets))
+                .expect("open snippets")
+        });
+        cx.update_window(window, |_, window, cx| {
+            // Let layout report overflow before entering the first Tab stop.
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let viewport = window.within("clip").find("scroll").bounds();
+            assert!(
+                line(window).size.width > viewport.size.width,
+                "line {:?}, viewport {viewport:?}",
+                line(window)
+            );
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("clip.rs, code").focused(), Some(true));
+            let start = line(window);
+            window.press("right", cx);
+            assert!(line(window).left() < start.left());
+            window.press("left", cx);
+            assert_eq!(line(window).left(), start.left());
+            window.press("tab", cx);
+            assert_eq!(window.find_by_label("log.txt, code").focused(), Some(true));
+            let start = log(window);
+            window.press("down", cx);
+            let down = log(window).top();
+            assert!(down < start.top());
+            window.press("pagedown", cx);
+            assert!(log(window).top() < down);
+            window.press("end", cx);
+            let end = log(window).top();
+            assert!(end < down);
+            window.press("pagedown", cx);
+            assert_eq!(log(window).top(), end);
+            window.press("home", cx);
+            assert_eq!(log(window).top(), start.top());
+            window.press("tab", cx);
+            assert_eq!(window.find("done").focused(), Some(true));
+        })
+        .unwrap();
+    }
+
     /// Line numbers are text to read: 4.5:1 on the block, and on a marked
     /// line, where they take the full ink.
     #[isonomic_ui::test]
@@ -659,10 +847,7 @@ mod tests {
             cx.update(|cx| {
                 Theme::change(mode, None, cx);
                 let theme = cx.theme();
-                let surface = theme
-                    .background
-                    .to_rgb()
-                    .blend(look::ink::tray(cx).to_rgb());
+                let surface = theme.background.to_rgb();
                 let marked = surface.blend(theme.info.opacity(0.1).to_rgb());
                 for (ink, ground) in [
                     (theme.muted_foreground, surface),
@@ -677,6 +862,22 @@ mod tests {
 
     fn colored(range: Range<usize>) -> (Range<usize>, HighlightStyle) {
         (range, HighlightStyle::default())
+    }
+
+    #[test]
+    fn gutter_reserves_the_full_line_count_at_each_digit_boundary() {
+        for (lines, width) in [
+            (0, 39.5),
+            (9, 39.5),
+            (10, 47.),
+            (99, 47.),
+            (100, 54.5),
+            (999, 54.5),
+            (1000, 62.),
+        ] {
+            assert_eq!(gutter_width(lines, px(7.5)), px(width));
+        }
+        assert_eq!(gutter_width(10, px(8.)), px(48.));
     }
 
     #[test]
