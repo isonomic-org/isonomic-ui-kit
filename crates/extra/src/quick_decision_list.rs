@@ -20,10 +20,12 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Task, Window, div, prelude::FluentBuilder as _, px, relative,
+    StyleRefinement, Styled, Task, Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::common::{Unanswered, ease, ease_out, over, pending_line, unanswered_note};
+use crate::common::{
+    Unanswered, ease, ease_out, inset_shell, over, panel, pending_line, readable, unanswered_note,
+};
 
 /// How long the confirmation stays before the row leaves.
 const CONFIRM: Duration = Duration::from_millis(1100);
@@ -298,11 +300,12 @@ const EMPTY: &str = "Nothing waiting on you \u{2013} new decisions show up here.
 impl RenderOnce for QuickDecisionList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
+        let highlight = theme.primary_foreground.opacity(0.18);
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let line = look::ink::hairline(cx);
         let warning = theme.warning;
-        let success = theme.success;
+        let success = readable(theme.success, theme.background, cx);
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ListState::default());
         let (rows, waiting, announced) = state.update(cx, |state, _| {
@@ -411,6 +414,7 @@ impl RenderOnce for QuickDecisionList {
 
             let title: AnyElement = if row.open || writing {
                 div()
+                    .text_body_large()
                     .font_medium()
                     .child(pending_line(decision.title.clone(), writing, 0.6))
                     .into_any_element()
@@ -437,8 +441,8 @@ impl RenderOnce for QuickDecisionList {
                     })
                     .justify_start()
                     .w_full()
-                    .text_size(px(16.))
-                    .line_height(px(24.))
+                    .text_sheet_title()
+                    .font_normal()
                     .text_color(quiet)
                     .hover(|style| style.text_color(ink))
                     .when(is_focused, |this| this.focus_ring_style(window, cx))
@@ -525,8 +529,13 @@ impl RenderOnce for QuickDecisionList {
                             .child(
                                 Button::new((row_id.clone(), "primary"))
                                     .primary()
+                                    .border_t_1()
+                                    .border_color(highlight)
                                     .h(px(32.))
-                                    .text_size(px(14.))
+                                    .min_w_0()
+                                    .max_w_full()
+                                    .truncate_label(true)
+                                    .text_label()
                                     .label(decision.primary.clone())
                                     .accessibility_label(name(&decision.primary))
                                     .disabled(writing)
@@ -541,7 +550,10 @@ impl RenderOnce for QuickDecisionList {
                                 Button::new((row_id.clone(), "secondary"))
                                     .outline()
                                     .h(px(32.))
-                                    .text_size(px(14.))
+                                    .min_w_0()
+                                    .max_w_full()
+                                    .truncate_label(true)
+                                    .text_label()
                                     .label(decision.secondary.clone())
                                     .accessibility_label(name(&decision.secondary))
                                     .disabled(writing)
@@ -560,7 +572,7 @@ impl RenderOnce for QuickDecisionList {
                                     Button::new((row_id.clone(), "skip"))
                                         .ghost()
                                         .h(px(32.))
-                                        .text_size(px(14.))
+                                        .text_label()
                                         .label("Skip")
                                         .accessibility_label(skip_name)
                                         .on_click(move |_, window, cx| skip_row(&id, window, cx)),
@@ -578,12 +590,12 @@ impl RenderOnce for QuickDecisionList {
                         .when_some(decision.detail, |this, detail| {
                             this.child(
                                 div()
-                                    .pt_0p5()
+                                    .pt_1()
                                     .text_color(quiet)
                                     .child(pending_line(detail, writing, 0.8)),
                             )
                         })
-                        .child(div().pt_3().child(actions))
+                        .child(div().pt_4().child(actions))
                         .into_any_element(),
                 )
             });
@@ -601,8 +613,8 @@ impl RenderOnce for QuickDecisionList {
             let content = v_flex()
                 .when_some(escape_row, |this, escape| this.on_key_down(escape))
                 .w_full()
-                .px_4()
-                .py_3()
+                .px_5()
+                .py_4()
                 .when(!first, |this| this.border_t_1().border_color(line))
                 .opacity(visible)
                 .child(title)
@@ -627,42 +639,33 @@ impl RenderOnce for QuickDecisionList {
         let head_color = if moved_on && waiting > 0 {
             quiet
         } else {
-            look::mix(warning, success, caught_up)
+            readable(
+                look::mix(warning, success, caught_up),
+                look::ink::tray(cx),
+                cx,
+            )
         };
         let empty = Presence::new(part("empty".into()), is_empty)
             .transition(over(420, ease()).delay(Duration::from_millis(300)))
             .sample(window, cx);
 
-        let hairline = look::ink::hairline(cx);
-        // One white card: the heading on top, split from the decisions by a
-        // hairline.
-        div()
-            .w_full()
-            .rounded(cx.theme().radius_lg)
-            .border_1()
-            .border_color(hairline)
-            .bg(cx.theme().background)
-            .shadow(look::surface::resting(cx))
+        inset_shell(cx)
+            .min_w_0()
             .relative()
             .overflow_hidden()
             .id(self.id)
             .track_focus(&focus)
             .max_w(px(440.))
             .text_color(ink)
-            .text_body()
-            .text_size(px(14.))
-            .line_height(relative(1.5))
+            .text_body_large()
             .child(
                 h_flex()
                     .gap_2p5()
                     .h(px(44.))
                     .text_label()
                     .text_body_large()
-                    .line_height(relative(1.5))
                     .px_4()
-                    .border_b_1()
-                    .border_color(hairline)
-                    .text_color(if moved_on && waiting > 0 { quiet } else { ink })
+                    .text_color(head_color)
                     .child(
                         Icon::new(if waiting > 0 {
                             AssetIcon::WarningAltFilled
@@ -678,20 +681,19 @@ impl RenderOnce for QuickDecisionList {
                         _ => heading(waiting),
                     }),
             )
-            .child(
-                div()
-                    .children(items)
-                    .when(is_empty && empty.should_render(), |this| {
-                        this.child(
-                            div()
-                                .px_4()
-                                .py_3()
-                                .opacity(empty.progress)
-                                .text_color(quiet)
-                                .child(EMPTY),
-                        )
-                    }),
-            )
+            .child(panel(cx).min_w_0().overflow_hidden().children(items).when(
+                is_empty && empty.should_render(),
+                |this| {
+                    this.child(
+                        div()
+                            .px_4()
+                            .py_3()
+                            .opacity(empty.progress)
+                            .text_color(quiet)
+                            .child(EMPTY),
+                    )
+                },
+            ))
             // The status line: it announces the last answer as soon as it is
             // picked, and keeps saying it after the row has left.
             .when_some(announced, |this, announced| {
