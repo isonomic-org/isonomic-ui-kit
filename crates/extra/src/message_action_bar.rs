@@ -687,15 +687,16 @@ impl RenderOnce for MessageActionBar {
                 }
             }
         };
-        let close_row = {
-            let state = state.clone();
-            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                state.update(cx, |state, cx| {
-                    state.row_open = false;
-                    cx.notify();
+        // The row can be opened by either vote. Its buttons disappear on
+        // dismissal, so return focus to the vote that opened it.
+        let vote_focus = self.actions.contains(&MessageAction::Feedback).then(|| {
+            window
+                .use_keyed_state((self.id.clone(), "vote-focus"), cx, |_, cx| {
+                    (cx.focus_handle(), cx.focus_handle())
                 })
-            }
-        };
+                .read(cx)
+                .clone()
+        });
         let send: Handler = {
             let state = state.clone();
             let other = other.clone();
@@ -961,6 +962,7 @@ impl RenderOnce for MessageActionBar {
                 MessageAction::Feedback => bar
                     .child(
                         Button::new((self.id.clone(), "up"))
+                            .when_some(vote_focus.as_ref(), |this, (up, _)| this.track_focus(up))
                             .ghost()
                             .with_size(size)
                             .when_some(icon_size, |this, icon| this.icon_size(icon))
@@ -972,6 +974,9 @@ impl RenderOnce for MessageActionBar {
                     )
                     .child(
                         Button::new((self.id.clone(), "down"))
+                            .when_some(vote_focus.as_ref(), |this, (_, down)| {
+                                this.track_focus(down)
+                            })
                             .ghost()
                             .with_size(size)
                             .when_some(icon_size, |this, icon| this.icon_size(icon))
@@ -1030,6 +1035,35 @@ impl RenderOnce for MessageActionBar {
             "What was off?"
         };
         let row = row_open.then(|| {
+            let row_focus = window
+                .use_keyed_state((self.id.clone(), "feedback-row"), cx, |_, cx| {
+                    cx.focus_handle()
+                })
+                .read(cx)
+                .clone();
+            let close_row = {
+                let state = state.clone();
+                let row_focus = row_focus.clone();
+                let trigger = vote_focus.as_ref().map(|(up, down)| {
+                    if row_vote == Some(Vote::Up) {
+                        up.clone()
+                    } else {
+                        down.clone()
+                    }
+                });
+                move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    state.update(cx, |state, cx| {
+                        state.row_open = false;
+                        cx.notify();
+                    });
+                    // A pointer may close this row while the user is typing elsewhere.
+                    if let Some(trigger) = &trigger
+                        && row_focus.contains_focused(window, cx)
+                    {
+                        trigger.focus(window, cx);
+                    }
+                }
+            };
             // With a note always on offer, "Something else" is not needed.
             let labels: Vec<SharedString> = if self.note {
                 row_reasons.clone()
@@ -1041,6 +1075,8 @@ impl RenderOnce for MessageActionBar {
                     .collect()
             };
             v_flex()
+                .track_focus(&row_focus)
+                .tab_stop(false)
                 .gap_2()
                 .pt_2()
                 .on_key_down({
@@ -1119,8 +1155,8 @@ impl RenderOnce for MessageActionBar {
                 })
         });
 
-        // Escape stops a reading; with nothing going, it lets go of the
-        // keyboard so the focus ring goes.
+        // Escape stops a reading. Otherwise the host keeps the key and
+        // the focused action stays reachable.
         let escape = {
             let toggle_speak = toggle_speak.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
@@ -1130,10 +1166,6 @@ impl RenderOnce for MessageActionBar {
                 if playing {
                     toggle_speak(&ClickEvent::default(), window, cx);
                     cx.stop_propagation();
-                } else {
-                    // Nothing to stop, so the key still reaches the page.
-                    window.blur(cx);
-                    window.refresh();
                 }
             }
         };
@@ -1175,6 +1207,114 @@ impl RenderOnce for MessageActionBar {
 mod tests {
     use super::*;
     use crate::contrast_color_picker::contrast_ratio;
+
+    #[isonomic_ui::test]
+    fn closing_feedback_returns_focus_to_the_vote_that_opened_it(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{
+            AppContext as _, Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        use std::cell::Cell;
+
+        struct Host(Rc<Cell<bool>>);
+        impl Render for Host {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let received = self.0.clone();
+                div()
+                    .on_key_down(move |event: &KeyDownEvent, _, _| {
+                        if event.keystroke.key == "escape" {
+                            received.set(true);
+                        }
+                    })
+                    .child(
+                        MessageActionBar::new("reply")
+                            .actions([MessageAction::Feedback])
+                            .reasons(["Missing details"])
+                            .up_reasons(["Clear explanation"]),
+                    )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (window, host) = cx
+            .update(|cx| {
+                isonomic_ui::open_window(Default::default(), cx, |_, cx| {
+                    cx.new(|_| Host(Rc::new(Cell::new(false))))
+                })
+            })
+            .expect("open feedback");
+        cx.update_window(window, |_, window, cx| {
+            let action = |name: &'static str| (ElementId::from("reply"), name);
+            window.render_frame(cx);
+            window.focus_next(cx);
+            window.press("tab", cx);
+            assert_eq!(window.find(action("down")).focused(), Some(true));
+            window.press("enter", cx);
+            window.press("tab", cx);
+            assert_eq!(window.find(action("close-row")).focused(), Some(true));
+            window.press("tab", cx);
+            assert_eq!(
+                window.find_by_label("Missing details").focused(),
+                Some(true)
+            );
+            window.press("escape", cx);
+            assert!(window.try_find(action("close-row")).is_none());
+            assert_eq!(window.find(action("down")).focused(), Some(true));
+            assert!(!host.read(cx).0.get());
+
+            // With the row gone, Escape belongs to the host.
+            window.press("escape", cx);
+            assert!(host.read(cx).0.get());
+            assert_eq!(window.find(action("down")).focused(), Some(true));
+
+            // A bar can also ask for reasons after a positive vote.
+            window.press("shift-tab", cx);
+            assert_eq!(window.find(action("up")).focused(), Some(true));
+            window.press("enter", cx);
+            window.press("tab", cx);
+            window.press("tab", cx);
+            assert_eq!(window.find(action("close-row")).focused(), Some(true));
+            window.press("enter", cx);
+            assert!(window.try_find(action("close-row")).is_none());
+            assert_eq!(window.find(action("up")).focused(), Some(true));
+        })
+        .unwrap();
+    }
+
+    #[isonomic_ui::test]
+    fn closing_feedback_with_the_mouse_keeps_focus_outside_the_bar(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{AppContext as _, Context, Render, test::TestWindowExt as _};
+
+        struct Host;
+        impl Render for Host {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .child(Button::new("before").label("Before").on_click(|_, _, _| {}))
+                    .child(MessageActionBar::new("reply").actions([MessageAction::Feedback]))
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (window, _) = cx
+            .update(|cx| isonomic_ui::open_window(Default::default(), cx, |_, cx| cx.new(|_| Host)))
+            .expect("open feedback");
+        cx.update_window(window, |_, window, cx| {
+            let action = |name: &'static str| (ElementId::from("reply"), name);
+            window.render_frame(cx);
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find("before").focused(), Some(true));
+            window.click(action("down"), cx);
+            window.click(action("close-row"), cx);
+            assert!(window.try_find(action("close-row")).is_none());
+            assert_eq!(window.find("before").focused(), Some(true));
+        })
+        .unwrap();
+    }
 
     #[isonomic_ui::test]
     fn the_pager_count_reads_while_the_bar_rests(cx: &mut isonomic_ui::TestAppContext) {

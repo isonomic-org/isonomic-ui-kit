@@ -196,7 +196,7 @@ impl Render for Spoken {
 | `Tab` | Goes from action to action, then the arrows of the switcher, then any open reason chips and Send |
 | `Enter` or `Space` | Activates the focused action, toggles a reason chip, or sends |
 | `Enter` | In the "Something else" field: sends |
-| `Escape` | Closes the reasons row |
+| `Escape` | In the reasons row, closes it and returns focus to the vote that opened it |
 | `Left`, `Right`, `Home`, `End` | In the branch map: moves between versions |
 
 ## Accessibility
