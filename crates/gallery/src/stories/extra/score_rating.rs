@@ -82,6 +82,7 @@ impl Render for ScoreRatingStory {
             .child(
                 h_flex()
                     .gap_3()
+                    .flex_wrap()
                     .child(row("How did the March close go?"))
                     .child(
                         ScoreRating::new("close-score", self.given)
