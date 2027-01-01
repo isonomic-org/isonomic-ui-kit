@@ -225,6 +225,11 @@ impl RenderOnce for EmptyStatePanel {
         let color = if filled { quiet } else { color };
         let failed = self.reason == EmptyReason::Failed;
         let busy = self.busy;
+        let wash = isonomic_ui::component::look::ink::wash_strong(cx);
+        // The filled panel puts a raised button's edge and shadow over a
+        // tinted surface. Keep enough contrast across all three ring pixels.
+        let action_ring = (filled && !self.compact && theme.ring.a == 1.)
+            .then(|| crate::common::readable(theme.ring, wash, cx));
         let button = |which: &'static str, action: Option<(SharedString, Handler)>, main: bool| {
             action.map(|(label, handler)| {
                 Button::new(ElementId::NamedChild(self.id.clone().into(), which.into()))
@@ -238,6 +243,7 @@ impl RenderOnce for EmptyStatePanel {
                     .when(main && filled, |b| {
                         b.with_size(Size::Medium).icon(IconName::Plus)
                     })
+                    .when_some(action_ring, |b, color| b.focus_ring_color(color))
                     .label(label)
                     .when(main, |b| b.loading(busy))
                     .on_click(move |_, window, cx| handler(window, cx))
@@ -324,7 +330,7 @@ impl RenderOnce for EmptyStatePanel {
                     .rounded(corner::xxl(cx))
                     .border_1()
                     .border_color(line)
-                    .bg(isonomic_ui::component::look::ink::wash_strong(cx))
+                    .bg(wash)
             })
             .text_body()
             .role(role)

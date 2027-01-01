@@ -3,27 +3,34 @@
 
 use super::open_window_with;
 use isonomic_ui::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, Window, WindowHandle,
+    App, AppContext as _, Context, Entity, Hsla, IntoElement, ParentElement as _, Render,
+    Styled as _, TestAppContext, Window, WindowHandle,
     base::{Button, Root},
-    component::{ActiveTheme as _, v_flex},
+    component::{ActiveTheme as _, Theme, ThemeMode, look, v_flex},
     point, px,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 use isonomic_ui_extra::{
+    contrast_color_picker::contrast_ratio,
     draft_review_card::{DraftContact, DraftReviewCard, DraftTone},
+    empty_state_panel::{EmptyReason, EmptyStatePanel},
     recommendation_card::{RecommendationCard, RecommendationOption},
 };
 
 enum Card {
     Draft(Entity<DraftReviewCard>),
     Recommendation,
+    Empty,
 }
 
 impl Render for Card {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let card = match self {
             Self::Draft(draft) => draft.clone().into_any_element(),
+            Self::Empty => EmptyStatePanel::of("empty", EmptyReason::Fresh)
+                .filled(true)
+                .primary("Create", |_, _| {})
+                .into_any_element(),
             Self::Recommendation => RecommendationCard::new("pick")
                 .title("Pick a format")
                 .option(RecommendationOption::new("csv", "CSV").reason("Works offline"))
@@ -46,6 +53,15 @@ impl Render for Card {
 }
 
 fn check_ring(handle: WindowHandle<Root>, label: &str, cx: &mut TestAppContext) {
+    check_ring_color(handle, label, cx, |color, cx| color == cx.theme().ring);
+}
+
+fn check_ring_color(
+    handle: WindowHandle<Root>,
+    label: &str,
+    cx: &mut TestAppContext,
+    accepts: impl Fn(Hsla, &App) -> bool,
+) {
     let resting = cx
         .update_window(handle.into(), |_, window, cx| {
             window.render_frame(cx);
@@ -84,12 +100,12 @@ fn check_ring(handle: WindowHandle<Root>, label: &str, cx: &mut TestAppContext) 
                 let sample = point.scale(scale);
                 assert!(
                     quads.iter().any(|quad| {
-                        quad.border_color == cx.theme().ring
-                            && (quad.border_widths.top.0 - 3. * scale).abs() < 0.01
+                        (quad.border_widths.top.0 - 3. * scale).abs() < 0.01
                             && quad.bounds.contains(&sample)
                             && quad.content_mask.bounds.contains(&sample)
+                            && accepts(quad.border_color, cx)
                     }),
-                    "{label} focus is clipped at {point:?}",
+                    "{label} focus ring is missing or has the wrong color at {point:?}",
                 );
             }
         }
@@ -116,4 +132,29 @@ fn recipient_trigger_fits_and_keeps_its_keyboard_ring(cx: &mut TestAppContext) {
 fn recommendation_heading_keeps_its_keyboard_ring(cx: &mut TestAppContext) {
     let handle = open_window_with(cx, |_, cx| cx.new(|_| Card::Recommendation));
     check_ring(handle, "Pick a format", cx);
+}
+
+fn check_filled_panel(cx: &mut TestAppContext, mode: ThemeMode) {
+    let handle = open_window_with(cx, move |_, cx| {
+        Theme::change(mode, None, cx);
+        cx.new(|_| Card::Empty)
+    });
+    check_ring_color(handle, "Create", cx, |ring, cx| {
+        // The button's resting edge occupies the inner part of the band.
+        let panel = cx.theme().background.blend(look::ink::wash_strong(cx));
+        let edge = panel.blend(look::surface::resting(cx)[0].color);
+        [panel, edge]
+            .into_iter()
+            .all(|before| contrast_ratio(before, before.blend(ring)) >= 3.)
+    });
+}
+
+#[isonomic_ui::test]
+fn filled_panel_action_ring_in_light_mode(cx: &mut TestAppContext) {
+    check_filled_panel(cx, ThemeMode::Light);
+}
+
+#[isonomic_ui::test]
+fn filled_panel_action_ring_in_dark_mode(cx: &mut TestAppContext) {
+    check_filled_panel(cx, ThemeMode::Dark);
 }
