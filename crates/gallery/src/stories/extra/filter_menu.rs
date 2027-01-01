@@ -4,7 +4,7 @@
 //! Gallery story for the filter menu.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, SpacingTokens, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div,
@@ -32,6 +32,12 @@ impl Story for FilterMenuStory {
 
     fn description() -> &'static str {
         "A few groups of options to filter a list, table or board by."
+    }
+
+    fn standalone_end_padding() -> Option<isonomic_ui::Pixels> {
+        // The tray surrounds the panel with 6px on each side. Give it that
+        // room from the end gutter and keep the leading edge aligned.
+        Some(SpacingTokens::default().xs)
     }
 
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render> {
@@ -91,5 +97,99 @@ impl Render for FilterMenuStory {
                     .text_color(cx.theme().muted_foreground)
                     .child(self.last.clone()),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FilterMenuStory, Story};
+    use isonomic_ui::{
+        Bounds, VisualTestContext, WindowBounds, WindowOptions,
+        base::LayoutDirection,
+        px, size,
+        test::{TestQueryExt as _, TestWindowExt as _},
+    };
+
+    #[test]
+    fn standalone_filter_tray_keeps_room_for_its_panel() {
+        crate::stories::in_app(|cx| {
+            cx.update(|cx| cx.set_reduce_motion(true));
+            for (width, expected) in [(360., 340.), (320., 300.), (960., 432.)] {
+                let (handle, _) = cx
+                    .update(|cx| {
+                        isonomic_ui::open_window(
+                            WindowOptions {
+                                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                                    origin: Default::default(),
+                                    size: size(px(width), px(900.)),
+                                })),
+                                ..Default::default()
+                            },
+                            cx,
+                            |window, cx| {
+                                crate::Gallery::embedded_view(FilterMenuStory::title(), window, cx)
+                            },
+                        )
+                    })
+                    .expect("the filter panel opens");
+                let mut visual = VisualTestContext::from_window(handle, cx);
+                visual.run_until_parked();
+                for direction in [LayoutDirection::Ltr, LayoutDirection::Rtl] {
+                    visual.update(|window, cx| {
+                        direction.set_global(cx);
+                        window.render_frame(cx);
+                        let scale = window.scale_factor();
+                        let (left, right) = if direction.is_rtl() {
+                            (4., 16.)
+                        } else {
+                            (16., 4.)
+                        };
+                        assert!(
+                            window.painted_quads().iter().any(|quad| {
+                                let b = quad.bounds;
+                                let x = b.origin.x.as_f32() / scale;
+                                let w = b.size.width.as_f32() / scale;
+                                (b.origin.y.as_f32() / scale - 16.).abs() < 0.5
+                                    && (w - expected).abs() < 0.5
+                                    && x >= left - 0.5
+                                    && x + w <= width - right + 0.5
+                            }),
+                            "tray at {width} in {direction:?}"
+                        );
+                        let row = window.find_by_label("Status: Draft").bounds();
+                        assert_eq!(row.size.height, px(34.));
+                        assert!(row.left() >= px(left) && row.right() <= px(width - right));
+                    });
+                }
+                visual.update(|window, _| window.remove_window());
+            }
+        });
+    }
+
+    #[test]
+    fn regular_and_documented_stories_keep_symmetric_insets() {
+        use crate::StoryContainer;
+        use isonomic_ui::Styled as _;
+
+        crate::stories::in_app(|cx| {
+            let cx = cx.add_empty_window();
+            cx.update(|window, cx| {
+                let regular =
+                    StoryContainer::panel::<crate::stories::extra::StatusBadgeStory>(window, cx);
+                regular.update(cx, |panel, _| panel.docs = None);
+                let documented = StoryContainer::panel::<FilterMenuStory>(window, cx);
+                assert!(documented.read(cx).docs.is_some());
+                let edge = StoryContainer::panel::<crate::WelcomeStory>(window, cx);
+                edge.update(cx, |panel, _| panel.docs = None);
+                for (panel, inset) in [(regular, 16.), (documented, 16.), (edge, 0.)] {
+                    let mut frame = panel.read(cx).demo_frame(cx);
+                    let padding = &frame.style().padding;
+                    assert_eq!(padding.left, Some(px(inset).into()));
+                    assert_eq!(padding.right, padding.left);
+                    assert_eq!(padding.top, padding.left);
+                    assert_eq!(padding.bottom, padding.left);
+                }
+            });
+        });
     }
 }

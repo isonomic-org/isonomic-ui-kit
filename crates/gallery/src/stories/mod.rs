@@ -280,6 +280,13 @@ pub trait Story: Render + Sized {
         px(16.)
     }
 
+    /// Optional logical end padding when the panel shows the demo alone.
+    /// By default every edge uses [`Self::paddings`]. A demo above its
+    /// documentation keeps that same inset on both sides.
+    fn standalone_end_padding() -> Option<Pixels> {
+        None
+    }
+
     fn new_view(window: &mut Window, cx: &mut App) -> Entity<impl Render>;
 
     /// A small demo for the story's card in the library, drawn in place of

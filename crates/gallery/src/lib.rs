@@ -1,6 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use isonomic_ui::base::LogicalStyledExt as _;
 use isonomic_ui::component::{
     ActiveTheme, IconName, Root, Sizable as _, Size as ComponentSize, StyledExt as _, TitleBar,
     WindowExt,
@@ -646,6 +647,7 @@ pub struct StoryContainer {
     closable: bool,
     zoomable: Option<PanelControl>,
     paddings: Pixels,
+    standalone_end_padding: Option<Pixels>,
     on_active: Option<fn(AnyView, bool, &mut Window, &mut App)>,
     /// Scrolls the panel; the documentation jumps to its parts with it.
     scroll_handle: ScrollHandle,
@@ -688,6 +690,7 @@ impl StoryContainer {
             closable: true,
             zoomable: Some(PanelControl::default()),
             paddings: px(16.),
+            standalone_end_padding: None,
             on_active: None,
             scroll_handle: ScrollHandle::default(),
             docs: None,
@@ -715,12 +718,20 @@ impl StoryContainer {
             story.description = description.into();
             story.title_bg = S::title_bg();
             story.paddings = S::paddings();
+            story.standalone_end_padding = S::standalone_end_padding();
             story.make_story = Some(|window, cx| S::new_view(window, cx).into());
             story.card_preview = S::card_preview();
             story
         });
 
         view
+    }
+
+    fn demo_frame(&self, cx: &App) -> Div {
+        let end = self.standalone_end_padding.filter(|_| self.docs.is_none());
+        div()
+            .p(self.paddings)
+            .when_some(end, |frame, padding| frame.pe(padding, cx))
     }
 
     pub fn width(mut self, width: isonomic_ui::Pixels) -> Self {
@@ -938,7 +949,7 @@ impl Focusable for StoryContainer {
     }
 }
 impl Render for StoryContainer {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("story-container")
             .size_full()
@@ -957,8 +968,7 @@ impl Render for StoryContainer {
                     .filter(|height| self.docs.is_some() && *height > px(0.));
                 let bottom = Rc::new(Cell::new(px(0.)));
                 this.child(
-                    div()
-                        .p(self.paddings)
+                    self.demo_frame(cx)
                         .map(|this| match (fills, viewport) {
                             // Under documentation, the room is the height
                             // the panel shows, as a length: a share of the
