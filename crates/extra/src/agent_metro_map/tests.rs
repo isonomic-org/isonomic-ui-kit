@@ -93,6 +93,45 @@ fn narrow_map_keeps_both_end_stations_inside_the_scrollable_grid() {
 }
 
 #[test]
+fn narrow_release_map_keeps_room_for_each_station_name() {
+    let stations = [
+        MetroStation::new("brief", "Brief", 0, 1),
+        MetroStation::new("split", "Share out", 1, 1),
+        MetroStation::new("fix", "Make patch", 2, 0).label_side(LabelSide::Above),
+        MetroStation::new("tests", "Tests", 3, 0).label_side(LabelSide::Above),
+        MetroStation::new("notes", "Sum it up", 2, 2),
+        MetroStation::new("review", "Review", 4, 1),
+        MetroStation::new("ship", "Ship", 5, 1).status(StationStatus::Waiting),
+    ];
+    let lines = [
+        MetroLine::new("lead", "Lead", ["brief", "split", "review", "ship"]).at("ship"),
+        MetroLine::new("coder", "Coder", ["split", "fix", "tests", "review"]),
+        MetroLine::new("writer", "Writer", ["split", "notes", "review"]),
+    ];
+    let (stations, routes) = clean(&stations, &lines);
+    // At 360px the gallery leaves a 286px viewport inside the map panel.
+    let grid = lay_out(&stations, &routes, 286.);
+    let width = minimum_width(&stations);
+    // Rounded-up advances for the full names in the 13px body font.
+    let advances = [28., 57., 68., 31., 56., 42., 26.];
+    for (ix, label) in grid.labels.iter().enumerate() {
+        assert!(label.width >= advances[ix] + 8., "{}", stations[ix].label);
+        assert!(label.left >= 0. && label.left + label.width <= width);
+        let x = grid.stations[ix].0;
+        let left = label.left.min(x - HUB_R - 4.);
+        let right = (label.left + label.width).max(x + HUB_R + 4.);
+        assert!(right - left <= 286.);
+        for other in &grid.labels[ix + 1..] {
+            assert!(
+                label.left + label.width <= other.left
+                    || other.left + other.width <= label.left
+                    || (label.top - other.top).abs() >= LABEL_H
+            );
+        }
+    }
+}
+
+#[test]
 fn edge_labels_stay_on_the_grid_and_use_the_requested_side_when_it_fits() {
     let stations = [
         MetroStation::new("start", "Starting point for the journey", 0, 0)
@@ -100,6 +139,7 @@ fn edge_labels_stay_on_the_grid_and_use_the_requested_side_when_it_fits() {
         MetroStation::new("end", "Destination of the journey", 1, 0).label_side(LabelSide::Right),
     ];
     let minimum = minimum_width(&stations);
+    assert_eq!(minimum, 2. * MARGIN_X + COL_MAX);
     for width in [minimum, 2. * MARGIN_X + COL_MAX, 900.] {
         let grid = lay_out(&stations, &[], width);
         for label in &grid.labels {

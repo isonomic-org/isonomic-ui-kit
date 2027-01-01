@@ -230,8 +230,9 @@ Source: [`AgentMetroMap`].
   grid to keep tracks apart
 - Stations off the grid, stops that do not exist and duplicate ids are
   dropped; when a train's station is missing it begins at the first stop
-- A station's name takes the first free spot around it; long names end in
-  an ellipsis
+- The grid reserves space for station names and scrolls horizontally on
+  narrow screens. Keyboard focus brings the station and its name into view.
+  Names that exceed the maximum column width end in an ellipsis.
 - Colours come from the active theme, so light and dark follow the
   application
 
