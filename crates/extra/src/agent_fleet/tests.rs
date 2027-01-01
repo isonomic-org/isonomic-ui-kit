@@ -60,3 +60,49 @@ fn costs_and_times_read_plainly() {
     assert_eq!(format_took(Duration::from_secs(846)), "14m 06s");
     assert_eq!(format_took(Duration::from_secs(3720)), "1h 02m");
 }
+
+#[isonomic_ui::test]
+fn fading_and_pressing_a_fleet_card_preserve_its_labels(cx: &mut isonomic_ui::TestAppContext) {
+    use crate::contrast_color_picker::contrast_ratio;
+    use isonomic_ui::component::{Theme, ThemeMode, press_fills};
+
+    cx.update(isonomic_ui::component::init);
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        cx.update(|cx| {
+            Theme::change(mode, None, cx);
+            let theme = cx.theme();
+            let page = theme.background;
+            let (hover, held) = press_fills(page, cx);
+            for fade in [0.45, 0.6, 0.85, 1.] {
+                let colors = CardInk::new(fade, true, cx);
+                for bg in [page, hover, held] {
+                    for ink in [
+                        theme.foreground,
+                        look::ink::muted(cx),
+                        theme.muted_foreground,
+                        theme.warning,
+                        theme.danger,
+                    ] {
+                        let text = colors.label(ink, cx);
+                        let ratio = contrast_ratio(bg.blend(text), bg);
+                        assert!(
+                            ratio >= 4.5,
+                            "{mode:?} {fade} {ink:?} on {bg:?} reads at {ratio}"
+                        );
+                    }
+                    let (mark, tint, text) = colors.badge(FleetStatus::Running, cx);
+                    let (accent, _) = FleetStatus::Running.colors(cx);
+                    assert_eq!(mark, accent.opacity(fade));
+                    let chip = bg.blend(tint);
+                    let ratio = contrast_ratio(chip.blend(text), chip);
+                    assert!(
+                        ratio >= 4.5,
+                        "{mode:?} {fade} running badge reads at {ratio}"
+                    );
+                }
+            }
+            let still = CardInk::new(1., false, cx);
+            assert_eq!(still.label(theme.foreground, cx), theme.foreground);
+        });
+    }
+}

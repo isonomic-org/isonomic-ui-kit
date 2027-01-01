@@ -228,11 +228,46 @@ pub struct AgentFleet {
     leads: Vec<FocusHandle>,
 }
 
+// The fade dims the decoration. Apply it to each text color before
+// checking contrast, since fading the entire card also dims its labels.
+#[derive(Clone, Copy)]
+struct CardInk {
+    fade: f32,
+    surface: Hsla,
+}
+
+impl CardInk {
+    fn new(fade: f32, clickable: bool, cx: &App) -> Self {
+        let page = cx.theme().background;
+        let surface = if clickable {
+            crate::common::held_surface(page, page, cx)
+        } else {
+            page
+        };
+        Self { fade, surface }
+    }
+
+    fn label(self, ink: Hsla, cx: &App) -> Hsla {
+        crate::common::readable(ink.opacity(self.fade), self.surface, cx)
+    }
+
+    fn badge(self, status: FleetStatus, cx: &App) -> (Hsla, Hsla, Hsla) {
+        let (ink, fill) = status.colors(cx);
+        let page = cx.theme().background;
+        let row = crate::common::held_surface(page, page, cx);
+        let mark = ink.opacity(self.fade);
+        let fill = fill.opacity(self.fade);
+        (
+            mark,
+            fill,
+            crate::common::readable(mark, row.blend(fill), cx),
+        )
+    }
+}
+
 /// The status chip: a mark and the status in words.
-fn status_chip(status: FleetStatus, cx: &App) -> impl IntoElement {
-    let (ink, fill) = status.colors(cx);
-    let page = cx.theme().background;
-    let row = crate::common::held_surface(page, page, cx);
+fn status_chip(status: FleetStatus, colors: CardInk, cx: &App) -> impl IntoElement {
+    let (ink, fill, text) = colors.badge(status, cx);
     let icon = |name: AssetIcon| {
         Icon::new(name)
             .size(px(12.))
@@ -258,14 +293,14 @@ fn status_chip(status: FleetStatus, cx: &App) -> impl IntoElement {
         .pr(px(6.))
         .rounded(corner::sm(cx))
         .bg(fill)
-        .text_color(crate::common::readable(ink, row.blend(fill), cx))
+        .text_color(text)
         .text_badge()
         .child(mark)
         .child(status.word())
 }
 
 /// Overlapping tiles with the tools' marks.
-fn tool_tiles(tools: &[AssetIcon], cx: &App) -> impl IntoElement {
+fn tool_tiles(tools: &[AssetIcon], fade: f32, cx: &App) -> impl IntoElement {
     let card = cx.theme().background;
     h_flex()
         .flex_none()
@@ -275,6 +310,7 @@ fn tool_tiles(tools: &[AssetIcon], cx: &App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .size(px(16.))
+                .opacity(fade)
                 .when(ix > 0, |this| this.ml(px(-4.)))
                 .rounded(corner::sm(cx))
                 .bg(card)
@@ -295,14 +331,18 @@ fn tool_tiles(tools: &[AssetIcon], cx: &App) -> impl IntoElement {
                     .text_size(px(9.))
                     .line_height(px(16.))
                     .font_semibold()
-                    .text_color(cx.theme().muted_foreground)
+                    .text_color(crate::common::readable(
+                        cx.theme().muted_foreground.opacity(fade),
+                        card,
+                        cx,
+                    ))
                     .child(format!("+{}", tools.len() - 3)),
             )
         })
 }
 
 /// Name, model and status: the top of every card.
-fn card_top(agent: &FleetAgent, cx: &App) -> impl IntoElement {
+fn card_top(agent: &FleetAgent, colors: CardInk, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     h_flex()
         .items_start()
@@ -315,6 +355,7 @@ fn card_top(agent: &FleetAgent, cx: &App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .size(px(22.))
+                .opacity(colors.fade)
                 .rounded(corner::md(cx))
                 .bg(theme.background)
                 .shadow(look::surface::resting(cx))
@@ -331,7 +372,7 @@ fn card_top(agent: &FleetAgent, cx: &App) -> impl IntoElement {
                         .text_size(px(13.))
                         .line_height(px(16.))
                         .font_medium()
-                        .text_color(look::ink::strong(cx))
+                        .text_color(colors.label(look::ink::strong(cx), cx))
                         .child(agent.name.clone()),
                 )
                 .children(agent.model.clone().map(|model| {
@@ -339,21 +380,21 @@ fn card_top(agent: &FleetAgent, cx: &App) -> impl IntoElement {
                         .truncate()
                         .text_size(px(11.))
                         .line_height(px(14.))
-                        .text_color(theme.muted_foreground)
+                        .text_color(colors.label(theme.muted_foreground, cx))
                         .child(model)
                 })),
         )
-        .child(status_chip(agent.status, cx))
+        .child(status_chip(agent.status, colors, cx))
 }
 
-fn task_line(agent: &FleetAgent, cx: &App) -> impl IntoElement {
+fn task_line(agent: &FleetAgent, colors: CardInk, cx: &App) -> impl IntoElement {
     h_flex()
         .gap(px(6.))
         .min_w_0()
         .text_caption()
-        .text_color(look::ink::muted(cx))
+        .text_color(colors.label(look::ink::muted(cx), cx))
         .when(!agent.tools.is_empty(), |this| {
-            this.child(tool_tiles(&agent.tools, cx))
+            this.child(tool_tiles(&agent.tools, colors.fade, cx))
         })
         .child(
             div()
@@ -364,7 +405,7 @@ fn task_line(agent: &FleetAgent, cx: &App) -> impl IntoElement {
         )
 }
 
-fn cost_line(cost: f64, took: Option<Duration>, cx: &App) -> impl IntoElement {
+fn cost_line(cost: f64, took: Option<Duration>, colors: CardInk, cx: &App) -> impl IntoElement {
     h_flex()
         .flex_none()
         .gap(px(4.))
@@ -373,12 +414,12 @@ fn cost_line(cost: f64, took: Option<Duration>, cx: &App) -> impl IntoElement {
         .child(
             div()
                 .font_medium()
-                .text_color(cx.theme().foreground)
+                .text_color(colors.label(cx.theme().foreground, cx))
                 .child(format_cost(cost)),
         )
         .children(took.map(|took| {
             div()
-                .text_color(cx.theme().muted_foreground)
+                .text_color(colors.label(cx.theme().muted_foreground, cx))
                 .child(format!("· {}", format_took(took)))
         }))
 }

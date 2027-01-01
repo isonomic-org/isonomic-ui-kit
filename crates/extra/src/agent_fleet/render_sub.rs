@@ -56,6 +56,7 @@ impl AgentFleet {
         } else {
             cx.theme().muted_foreground
         };
+        let colors = CardInk::new(opacity, true, cx);
         let ring_color = say_color;
         let entity = cx.entity().downgrade();
         let focus = lead.clone();
@@ -91,20 +92,19 @@ impl AgentFleet {
                 focus.focus(window, cx);
                 _ = entity.update(cx, |this, cx| this.toggle(ix, cx));
             })
-            .child(div().opacity(opacity).child(card_top(agent, cx)))
-            .child(div().opacity(opacity).child(task_line(agent, cx)))
+            .child(div().child(card_top(agent, colors, cx)))
+            .child(div().child(task_line(agent, colors, cx)))
             .child(
                 h_flex()
                     .gap(px(8.))
                     .min_h(px(20.))
-                    .opacity(opacity)
                     .child(
                         h_flex()
                             .flex_1()
                             .min_w_0()
                             .gap(px(5.))
                             .text_badge()
-                            .text_color(say_color)
+                            .text_color(colors.label(say_color, cx))
                             .child(
                                 canvas(
                                     |_, _, _| {},
@@ -113,11 +113,12 @@ impl AgentFleet {
                                     },
                                 )
                                 .flex_none()
-                                .size(px(10.)),
+                                .size(px(10.))
+                                .opacity(opacity),
                             )
                             .child(div().min_w_0().truncate().child(say)),
                     )
-                    .child(cost_line(agent.branch_cost(), agent.took, cx)),
+                    .child(cost_line(agent.branch_cost(), agent.took, colors, cx)),
             )
             .into_any_element()
     }
@@ -139,6 +140,7 @@ impl AgentFleet {
         let popped = self.popped.as_ref() == Some(&agent.id);
         let quiet = agent.status.quiet();
         let clickable = agent.has_window();
+        let colors = CardInk::new(if quiet { 0.6 } else { 1. }, clickable, cx);
         let tasks = match agent.steps.len() {
             0 => None,
             1 => Some("1 task".to_string()),
@@ -182,22 +184,13 @@ impl AgentFleet {
                         });
                     })
             })
-            .child(
-                div()
-                    .when(quiet, |this| this.opacity(0.6))
-                    .child(card_top(agent, cx)),
-            )
-            .child(
-                div()
-                    .when(quiet, |this| this.opacity(0.6))
-                    .child(task_line(agent, cx)),
-            )
+            .child(div().child(card_top(agent, colors, cx)))
+            .child(div().child(task_line(agent, colors, cx)))
             .child(
                 h_flex()
                     .gap(px(8.))
                     .min_h(px(20.))
-                    .when(quiet, |this| this.opacity(0.6))
-                    .child(cost_line(agent.cost, agent.took, cx))
+                    .child(cost_line(agent.cost, agent.took, colors, cx))
                     .child(div().flex_1())
                     .map(|this| {
                         if agent.needs_answer() {
@@ -227,7 +220,7 @@ impl AgentFleet {
                                 div()
                                     .text_size(px(11.))
                                     .line_height(px(16.))
-                                    .text_color(cx.theme().muted_foreground)
+                                    .text_color(colors.label(cx.theme().muted_foreground, cx))
                                     .child(tasks)
                             }))
                         }

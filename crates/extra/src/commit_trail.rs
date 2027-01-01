@@ -352,6 +352,29 @@ impl Focusable for CommitTrail {
     }
 }
 
+// The release tag and elapsed time sit directly on the interactive row.
+// A file or branch name has another layer of tint behind its text.
+#[derive(Clone, Copy)]
+struct RowInk(Hsla);
+
+impl RowInk {
+    fn new(resting: Hsla, cx: &App) -> Self {
+        Self(crate::common::held_surface(
+            CommitTrail::card_fill(cx),
+            resting,
+            cx,
+        ))
+    }
+
+    fn plain(self, ink: Hsla, cx: &App) -> Hsla {
+        crate::common::readable(ink, self.0, cx)
+    }
+
+    fn tinted(self, ink: Hsla, tint: Hsla, cx: &App) -> Hsla {
+        crate::common::readable(ink, self.0.blend(tint), cx)
+    }
+}
+
 impl CommitTrail {
     /// A trail for this branch.
     pub fn new(
@@ -621,7 +644,13 @@ impl CommitTrail {
         }
     }
 
-    fn render_message(&self, commit: &TrailCommit, small: bool, cx: &App) -> AnyElement {
+    fn render_message(
+        &self,
+        commit: &TrailCommit,
+        small: bool,
+        ink: RowInk,
+        cx: &App,
+    ) -> AnyElement {
         let size = if small { 10.5 } else { 11. };
         h_flex()
             .min_w_0()
@@ -660,7 +689,11 @@ impl CommitTrail {
                                     .font_family(cx.theme().mono_font_family.clone())
                                     .text_size(px(size))
                                     .line_height(px(16.))
-                                    .text_color(look::ink::muted(cx))
+                                    .text_color(ink.tinted(
+                                        look::ink::muted(cx),
+                                        look::ink::wash(cx),
+                                        cx,
+                                    ))
                                     .child(name),
                             )
                             .into_any_element()
@@ -677,7 +710,7 @@ impl CommitTrail {
                         .border_color(look::ink::hairline(cx))
                         .text_size(px(11.))
                         .line_height(px(16.))
-                        .text_color(look::ink::subtle(cx))
+                        .text_color(ink.plain(look::ink::subtle(cx), cx))
                         .child(tag),
                 )
             })
@@ -829,6 +862,12 @@ impl CommitTrail {
         let dim = self.open.is_some() && !open;
         let spoken = spoken_commit(&commit, open, unfolded);
         let open_fill = look::ink::wash(cx);
+        let resting = if open {
+            open_fill
+        } else {
+            cx.theme().transparent
+        };
+        let ink = RowInk::new(resting, cx);
         // A merge shows whether its branch is folded; the chevron folds it as
         // the row does, leaving focus on the row.
         let fold = unfolded.map(|unfolded| {
@@ -894,34 +933,27 @@ impl CommitTrail {
                     .flex()
                     .text_size(px(if sub { 13. } else { 14. }))
                     .line_height(px(if sub { 18. } else { 20. }))
-                    .text_color(if open {
-                        look::ink::strong(cx)
-                    } else if !dim && !sub {
-                        look::ink::muted(cx)
-                    } else {
-                        look::ink::subtle(cx)
-                    })
-                    .child(self.render_message(&commit, sub, cx)),
+                    .text_color(ink.plain(
+                        if open {
+                            look::ink::strong(cx)
+                        } else if !dim && !sub {
+                            look::ink::muted(cx)
+                        } else {
+                            look::ink::subtle(cx)
+                        },
+                        cx,
+                    ))
+                    .child(self.render_message(&commit, sub, ink, cx)),
             )
             .when_some(commit.kind.clone().filter(|_| !sub), |d, kind| {
                 let color = kind_color(&kind, cx);
-                let resting = if open {
-                    open_fill
-                } else {
-                    cx.theme().transparent
-                };
-                let row = crate::common::held_surface(Self::card_fill(cx), resting, cx);
                 d.child(
                     div()
                         .flex_none()
                         .px(px(7.))
                         .rounded(corner::md(cx))
                         .bg(color.opacity(0.12))
-                        .text_color(crate::common::readable(
-                            color,
-                            row.blend(color.opacity(0.12)),
-                            cx,
-                        ))
+                        .text_color(ink.tinted(color, color.opacity(0.12), cx))
                         .text_size(px(12.))
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
@@ -943,7 +975,7 @@ impl CommitTrail {
                     .text_right()
                     .text_size(px(12.))
                     .line_height(px(16.))
-                    .text_color(look::ink::faint(cx))
+                    .text_color(ink.plain(look::ink::faint(cx), cx))
                     .child(commit.ago.clone())
                     .into_any_element()
             })
@@ -1231,6 +1263,50 @@ impl Render for CommitTrail {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn tags_names_and_timestamps_remain_readable_on_a_held_commit(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use crate::contrast_color_picker::contrast_ratio;
+        use isonomic_ui::component::{Theme, ThemeMode, press_fills};
+
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let card = CommitTrail::card_fill(cx);
+                let wash = look::ink::wash(cx);
+                for rest in [cx.theme().transparent, wash] {
+                    let ink = RowInk::new(rest, cx);
+                    let (hover, held) = press_fills(rest, cx);
+                    for state in [rest, hover, held] {
+                        let row = card.blend(state);
+                        for original in [
+                            look::ink::strong(cx),
+                            look::ink::muted(cx),
+                            look::ink::subtle(cx),
+                            look::ink::faint(cx),
+                        ] {
+                            let text = ink.plain(original, cx);
+                            let ratio = contrast_ratio(row.blend(text), row);
+                            assert!(
+                                ratio >= 4.5,
+                                "{mode:?} {original:?} on {row:?} reads at {ratio}"
+                            );
+                        }
+                        let chip = row.blend(wash);
+                        let text = ink.tinted(look::ink::muted(cx), wash, cx);
+                        let ratio = contrast_ratio(chip.blend(text), chip);
+                        assert!(
+                            ratio >= 4.5,
+                            "{mode:?} reference on {chip:?} reads at {ratio}"
+                        );
+                    }
+                }
+            });
+        }
+    }
 
     #[test]
     fn backticks_become_file_and_branch_chips() {
