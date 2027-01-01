@@ -1,4 +1,4 @@
-name: Playground for Apple silicon
+name: Playground for Intel Mac
 on:
   push:
     branches: [preview/playground-mac-5f5d1c81]
@@ -9,8 +9,8 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-latest
-    timeout-minutes: 85
+    runs-on: macos-15-intel
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -24,19 +24,20 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "5f5d1c8142dcc26eeca6990e60dd2ccc52cdcb20"
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = x86_64
           script/bundle-macos --locked
           app="target/release/Isonomic UI Playground.app"
           plutil -lint "$app/Contents/Info.plist"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/isonomic-ui-playground"
+          lipo -verify_arch x86_64 "$app/Contents/MacOS/isonomic-ui-playground"
           codesign --verify --deep --strict --verbose=2 "$app"
-          ditto -c -k --keepParent "$app" Playground-5f5d1c81-arm64.zip
-          shasum -a 256 Playground-5f5d1c81-arm64.zip | tee SHA256SUMS
+          otool -L "$app/Contents/MacOS/isonomic-ui-playground"
+          ditto -c -k --keepParent "$app" Playground-5f5d1c81-x86_64.zip
+          shasum -a 256 Playground-5f5d1c81-x86_64.zip | tee SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Playground-5f5d1c81-macOS
+          name: Playground-5f5d1c81-macOS-Intel
           path: |
-            Playground-5f5d1c81-arm64.zip
+            Playground-5f5d1c81-x86_64.zip
             SHA256SUMS
           retention-days: 1
           compression-level: 0
