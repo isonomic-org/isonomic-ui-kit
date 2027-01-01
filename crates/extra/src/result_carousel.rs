@@ -40,6 +40,7 @@ pub struct ResultItem {
     id: SharedString,
     title: SharedString,
     meta: Option<SharedString>,
+    description: Option<SharedString>,
     price: Option<SharedString>,
     rating: Option<f32>,
     tint: Option<Hsla>,
@@ -54,6 +55,7 @@ impl ResultItem {
             id: id.into(),
             title: title.into(),
             meta: None,
+            description: None,
             price: None,
             rating: None,
             tint: None,
@@ -65,6 +67,17 @@ impl ResultItem {
     /// A quieter line under the title.
     pub fn meta(mut self, meta: impl Into<SharedString>) -> Self {
         self.meta = Some(meta.into());
+        self
+    }
+
+    /// Up to 240 characters below the quieter line. The card shows three
+    /// lines and includes the full description in its accessible name.
+    pub fn description(mut self, text: impl Into<SharedString>) -> Self {
+        let text = text.into();
+        self.description = Some(match text.char_indices().nth(240) {
+            Some((end, _)) => text[..end].to_string().into(),
+            None => text,
+        });
         self
     }
 
@@ -125,6 +138,9 @@ pub fn at_edges(scrolled: f32, most: f32) -> (bool, bool) {
 /// What a screen reader hears for a card.
 pub fn slide_label(ix: usize, count: usize, item: &ResultItem) -> String {
     let mut spoken = format!("{} of {count}: {}", ix + 1, item.title);
+    if let Some(description) = &item.description {
+        spoken.push_str(&format!(", {description}"));
+    }
     if let Some(rating) = item.rating {
         spoken.push_str(&format!(", {rating:.1} out of 5"));
     }
@@ -154,6 +170,7 @@ pub struct ResultCarousel {
     subtitle: Option<SharedString>,
     items: Vec<ResultItem>,
     compact: bool,
+    chosen: Option<SharedString>,
     on_action: Option<ItemHandler>,
     on_open: Option<ItemHandler>,
     writing: bool,
@@ -173,6 +190,7 @@ impl ResultCarousel {
             subtitle: None,
             items,
             compact: false,
+            chosen: None,
             on_action: None,
             on_open: None,
             writing: false,
@@ -197,6 +215,13 @@ impl ResultCarousel {
     /// Narrower cards without the picture area.
     pub fn compact(mut self) -> Self {
         self.compact = true;
+        self
+    }
+
+    /// Mark a recorded choice and hide every action button. Results can
+    /// still be browsed and opened. An unknown id leaves all cards unmarked.
+    pub fn chosen(mut self, id: impl Into<SharedString>) -> Self {
+        self.chosen = Some(id.into());
         self
     }
 
@@ -227,6 +252,13 @@ impl Styled for ResultCarousel {
 
 impl RenderOnce for ResultCarousel {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let recorded = self
+            .chosen
+            .as_ref()
+            .and_then(|id| self.items.iter().position(|item| &item.id == id));
+        if self.chosen.is_some() {
+            self.on_action = None;
+        }
         let writing = self.writing;
         if writing {
             self.on_open = None;
@@ -248,6 +280,7 @@ impl RenderOnce for ResultCarousel {
         let quiet = theme.muted_foreground;
         let surface = theme.background;
         let star = theme.warning;
+        let success = theme.success;
         let default_tint = theme.chart_1;
         let wash = look::ink::wash_strong(cx);
         let slide_time = theme.motion_tokens().duration_slow;
@@ -317,6 +350,11 @@ impl RenderOnce for ResultCarousel {
         };
 
         let cards = self.items.iter().enumerate().map(|(ix, item)| {
+            let chosen = recorded == Some(ix);
+            let mut label = slide_label(ix, count, item);
+            if chosen {
+                label.push_str(", chosen");
+            }
             let tint = item.tint.unwrap_or(default_tint);
             let open = self.on_open.clone();
             let picture = (!self.compact).then(|| {
@@ -411,6 +449,17 @@ impl RenderOnce for ResultCarousel {
                             .child(pending_line(meta, writing, 0.5)),
                     )
                 })
+                .when_some(item.description.clone(), |this, description| {
+                    this.child(
+                        div()
+                            .text_body()
+                            .h(px(60.))
+                            .overflow_hidden()
+                            .line_clamp(3)
+                            .text_ellipsis()
+                            .child(pending_line(description, writing, 0.8)),
+                    )
+                })
                 .child(
                     h_flex()
                         .mt_auto()
@@ -439,16 +488,28 @@ impl RenderOnce for ResultCarousel {
                             )
                         }),
                 )
+                .when(chosen, |this| {
+                    this.child(
+                        h_flex()
+                            .gap_1()
+                            .mt_2()
+                            .text_label_small()
+                            .text_color(success)
+                            .child(Icon::new(CatalogIcon::CheckmarkFilled).small())
+                            .child("Chosen"),
+                    )
+                })
                 .children(action);
             let slide = v_flex()
                 .id(part(format!("card-{}", item.id)))
+                .test_support()
                 .relative()
                 .flex_none()
                 .w(px(card))
                 .rounded(corner::xxl(cx))
                 .bg(surface)
                 .role(Role::Group)
-                .aria_label(slide_label(ix, count, item))
+                .aria_label(label)
                 .children(picture)
                 .child(body);
             if still {
@@ -544,6 +605,51 @@ impl RenderOnce for ResultCarousel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn limits_description_on_character_boundaries() {
+        let item = ResultItem::new("a", "Café").description("é".repeat(241));
+        assert_eq!(item.description.unwrap().chars().count(), 240);
+    }
+
+    #[isonomic_ui::test]
+    fn history_marks_only_the_pick_and_hides_actions(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            AppContext as _, Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        struct History;
+        impl Render for History {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                ResultCarousel::new(
+                    "rooms",
+                    "Rooms",
+                    vec![
+                        ResultItem::new("a", "Garden"),
+                        ResultItem::new("b", "Loft")
+                            .meta("Top floor")
+                            .description("City views"),
+                    ],
+                )
+                .compact()
+                .chosen("b")
+                .on_action(|_, _, _| panic!("picked again"))
+            }
+        }
+        cx.update(isonomic_ui::init);
+        let (window, _) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |_, cx| cx.new(|_| History)).unwrap()
+        });
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            for label in ["1 of 2: Garden", "2 of 2: Loft, City views, chosen"] {
+                assert_eq!(window.find_by_label(label).role(), Some(Role::Group));
+            }
+            assert!(window.try_find_by_label("Select").is_none());
+        })
+        .unwrap();
+    }
 
     #[test]
     fn keys_page_by_a_card_or_jump_to_an_end() {

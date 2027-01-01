@@ -58,6 +58,7 @@ fn flight_answer(flights: &[Flight], cx: &App) -> impl IntoElement {
 | `ResultCarousel::new` | `(id, title, Vec<ResultItem>)` | none | The cards in order; the title heads the card and names the carousel. |
 | `subtitle` | `impl Into<SharedString>` | the result count | A line under the title in place of the count. |
 | `compact` | `()` | off | Narrower cards without the picture area. |
+| `chosen` | `impl Into<SharedString>` | none | Mark a recorded pick by id and hide every action button. An unknown id leaves the cards unmarked. Browsing and opening results still work. |
 | `on_action` | `Fn(&SharedString, &mut Window, &mut App)` | none | Adds a button to every card, reporting the result's id; the first card's button is primary. |
 | `on_open` | `Fn(&SharedString, &mut Window, &mut App)` | none | Makes the title and the picture open the result. |
 | `writing` | `bool` | `false` | Draws the card while its input is still arriving: titles, meta and prices not known yet (empty) are bars the height of their line, so each card has its final size. Cards can't be opened or acted on until it is written. |
@@ -68,6 +69,7 @@ fn flight_answer(flights: &[Flight], cx: &App) -> impl IntoElement {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `new` | `(id, title)` | none | A result with its id and title. |
+| `description` | `impl Into<SharedString>` | none | Up to 240 characters below the quieter line. The card reserves three lines and includes the description in its accessible name. |
 | `meta` | `impl Into<SharedString>` | none | One quieter line under the title. |
 | `price` | `impl Into<SharedString>` | none | The price as you want it written, set to the right. |
 | `rating` | `f32` | none | A rating out of five, kept between 0 and 5. |
