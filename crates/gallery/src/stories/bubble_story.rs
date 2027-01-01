@@ -138,7 +138,9 @@ impl Render for BubbleStory {
                                     Button::new("bubble-like")
                                         .ghost()
                                         .small()
-                                        .label("👍 2")
+                                        .icon(IconName::ThumbsUp)
+                                        .label("2")
+                                        .accessibility_label("Like this message, 2 likes")
                                         .tooltip("Like this message"),
                                 ),
                             ),
