@@ -143,25 +143,28 @@ fn project_nodes(projects: &[Project]) -> Vec<TreeNode> {
 | `FolderTree::new` | `(label, Vec<TreeNode>, &mut Context<FolderTree>)` | required | The tree's accessible name and its top-level nodes. Every folder starts closed. |
 | `opened` | `IntoIterator<Item = impl Into<SharedString>>` | none | Folders to open at the start. |
 | `picked` | `-> Option<&SharedString>` | `None` | The id of the picked row. |
-| `TreeEvent::Pick` | `SharedString` | | A different row was picked, by a click or the arrow keys. |
+| `TreeEvent::Pick` | `SharedString` | | A different row was picked by a click, Enter or Space. |
 | `TreeEvent::Open` | `SharedString` | | A file was opened with Enter or a double click. |
 | `TreeNode::file` | `(id, label)` | | A row without children. No two nodes may share an id. |
 | `TreeNode::folder` | `(id, label, Vec<TreeNode>)` | | A row holding others. A folder with no children behaves as a file. |
 | `TreeNode::count` | `usize` | none | A number shown at the end of the row. |
 | `visible_rows` | `fn(&[TreeNode], &HashSet<SharedString>) -> Vec<TreeRow>` | | The rows showing for a set of open folders, with depth and parent. |
 
-A single click on a folder picks it; its chevron or a double click opens or
-closes it.
+A single click on a folder picks it and opens or closes it. Clicking the
+chevron opens or closes the folder without changing the selection.
 
 ## Keyboard interactions
 
 | Key | Action |
 | --- | --- |
-| `Down` or `Up` | Picks the next or the previous row that is showing. |
-| `Home` or `End` | Picks the first or the last row that is showing. |
+| `Down` or `Up` | Focuses the next or the previous row that is showing. |
+| `Home` or `End` | Focuses the first or the last row that is showing. |
 | `Right` | Opens a closed folder; on an open one, steps to its first child. |
 | `Left` | Closes an open folder; otherwise steps to the parent. |
-| `Enter` | Opens a file, or opens and closes a folder. |
+| `Enter` | Picks the focused row and opens the file or toggles the folder. |
+| `Space` | Picks the focused row without opening it. |
+
+In right-to-left layouts, Left enters a folder and Right leaves it.
 
 ## Accessibility
 
@@ -169,14 +172,14 @@ closes it.
   is a tree item with its depth level.
 - Folders announce whether they are open or closed, and report it as
   expanded state.
-- The picked row is marked as selected, and a ring shows around it while
-  the tree has focus.
+- The picked row is marked as selected. The active row has a keyboard focus
+  ring and can move independently of the selection.
 - The whole tree is one focus stop; the arrow keys move inside it.
 
 ## Motion
 
 - Rows fade their hover tint in and out. Folders open and close at once,
-  and the chevron switches between right and down.
+  and the chevron switches between the inline direction and down.
 
 ## Responsive behavior
 
