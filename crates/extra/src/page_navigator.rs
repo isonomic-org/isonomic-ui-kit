@@ -29,28 +29,32 @@ pub fn page_count(total: usize, per_page: usize) -> usize {
     total.div_ceil(per_page.max(1)).max(1)
 }
 
+fn slot_limit(siblings: usize) -> usize {
+    // The current page and its neighbours, plus two ends and two folds.
+    siblings.saturating_mul(2).saturating_add(5)
+}
+
 /// Pages to show around `current`, with `None` where a gap folds.
+/// Near either end, use the spare slots for nearby page numbers.
 pub fn page_window(current: usize, pages: usize, siblings: usize) -> Vec<Option<usize>> {
     let pages = pages.max(1);
     let current = current.clamp(1, pages);
-    let mut shown = vec![1, pages];
-    shown.extend(current.saturating_sub(siblings).max(1)..=(current + siblings).min(pages));
-    shown.sort_unstable();
-    shown.dedup();
-    let mut out = Vec::new();
-    let mut prev = 0;
-    for page in shown {
-        if prev != 0 && page > prev + 1 {
-            out.push(if page == prev + 2 {
-                Some(prev + 1)
-            } else {
-                None
-            });
-        }
-        out.push(Some(page));
-        prev = page;
+    let len = pages.min(slot_limit(siblings));
+    let first = current.saturating_sub(len / 2).clamp(1, pages - len + 1);
+    let last = first + (len - 1);
+    let mut slots: Vec<_> = (first..=last).map(Some).collect();
+
+    // Only a window of at least five slots can leave pages outside it.
+    // Replace the outer pair on each omitted side with its end and fold.
+    if first > 1 {
+        slots[0] = Some(1);
+        slots[1] = None;
     }
-    out
+    if last < pages {
+        slots[len - 2] = None;
+        slots[len - 1] = Some(pages);
+    }
+    slots
 }
 
 const BUTTON: f32 = 32.;
@@ -66,7 +70,7 @@ fn page_button_width(pages: usize, digit: f32) -> f32 {
 fn strip_width(pages: usize, siblings: usize, number_width: f32) -> f32 {
     // Reserve the widest window so numbering stays folded when the user
     // moves to an end. A list longer than the window has at least one gap.
-    let slots = siblings.saturating_mul(2).saturating_add(5);
+    let slots = slot_limit(siblings);
     let folded = usize::from(pages > slots);
     let numbers = pages.min(slots) - folded;
     2. * BUTTON + GAP + numbers as f32 * (number_width + GAP) + folded as f32 * (ELLIPSIS + GAP)
@@ -80,7 +84,7 @@ pub fn range_label(page: usize, per_page: usize, total: usize) -> String {
     let per_page = per_page.max(1);
     let page = page.clamp(1, page_count(total, per_page));
     let first = (page - 1) * per_page + 1;
-    let last = (page * per_page).min(total);
+    let last = page.saturating_mul(per_page).min(total);
     format!("{first}\u{2013}{last} of {total}")
 }
 
@@ -348,6 +352,66 @@ mod tests {
             [Some(1), Some(2), Some(3), Some(4), Some(5), None, Some(10)]
         );
         assert_eq!(page_window(99, 3, 1), [Some(1), Some(2), Some(3)]);
+    }
+
+    #[test]
+    fn the_window_stays_full_at_both_ends() {
+        let start = [Some(1), Some(2), Some(3), Some(4), Some(5), None, Some(10)];
+        let end = [Some(1), None, Some(6), Some(7), Some(8), Some(9), Some(10)];
+        for current in 1..=4 {
+            assert_eq!(page_window(current, 10, 1), start);
+            assert_eq!(page_window(11 - current, 10, 1), end);
+        }
+        assert_eq!(page_window(1, 7, 1), (1..=7).map(Some).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn sibling_counts_control_the_window_at_the_edge_and_in_the_middle() {
+        assert_eq!(
+            page_window(0, 9, 0),
+            [Some(1), Some(2), Some(3), None, Some(9)]
+        );
+        assert_eq!(
+            page_window(5, 9, 0),
+            [Some(1), None, Some(5), None, Some(9)]
+        );
+        assert_eq!(
+            page_window(99, 12, 2),
+            [
+                Some(1),
+                None,
+                Some(6),
+                Some(7),
+                Some(8),
+                Some(9),
+                Some(10),
+                Some(11),
+                Some(12)
+            ]
+        );
+        assert_eq!(page_window(0, 0, 0), [Some(1)]);
+    }
+
+    #[test]
+    fn window_and_range_math_handle_the_largest_page() {
+        let last = usize::MAX;
+        assert_eq!(page_window(last, 3, last), [Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            page_window(last, last, 1),
+            [
+                Some(1),
+                None,
+                Some(last - 4),
+                Some(last - 3),
+                Some(last - 2),
+                Some(last - 1),
+                Some(last)
+            ]
+        );
+        assert_eq!(
+            range_label(last, 2, last),
+            format!("{last}–{last} of {last}")
+        );
     }
 
     #[test]
