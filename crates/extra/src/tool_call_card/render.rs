@@ -12,13 +12,15 @@ impl RenderOnce for ToolCallCard {
         let mono = theme.mono_font_family.clone();
         let highlight_theme = theme.highlight_theme.clone();
 
+        // The ticker and the displayed duration must advance on the same clock.
+        let now = cx.background_executor().now();
         let status = self.status;
         let opens_itself = self.open_on_error && status == ToolCallStatus::Failed;
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| CardState {
             open: self.default_open || opens_itself,
             auto_opened: !self.default_open && opens_itself,
             last_status: status,
-            started: Instant::now(),
+            started: now,
             measured: None,
             show_all: [false; 2],
             arguments_open: self.arguments_open,
@@ -28,10 +30,10 @@ impl RenderOnce for ToolCallCard {
         let (open, elapsed, show_all) = state.update(cx, |state, cx| {
             if state.last_status != status {
                 if status == ToolCallStatus::Running {
-                    state.started = Instant::now();
+                    state.started = now;
                     state.measured = None;
                 } else if state.last_status == ToolCallStatus::Running {
-                    state.measured = Some(state.started.elapsed());
+                    state.measured = Some(now.saturating_duration_since(state.started));
                 }
                 if self.open_on_error {
                     (state.open, state.auto_opened) = after_status_change(
@@ -50,7 +52,11 @@ impl RenderOnce for ToolCallCard {
                 if state.ticker.is_none() {
                     state.ticker = Some(ticker(cx));
                 }
-                (state.open, Some(state.started.elapsed()), state.show_all)
+                (
+                    state.open,
+                    Some(now.saturating_duration_since(state.started)),
+                    state.show_all,
+                )
             } else {
                 state.ticker = None;
                 (state.open, state.measured, state.show_all)

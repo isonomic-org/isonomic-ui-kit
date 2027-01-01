@@ -65,6 +65,7 @@ impl RenderOnce for ToolCallGroup {
             .map(|call| call.icon.clone())
             .collect();
 
+        let now = cx.background_executor().now();
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| GroupState {
             open: self.default_open,
             started: None,
@@ -76,20 +77,20 @@ impl RenderOnce for ToolCallGroup {
                 // Count from the earliest running call that knows when it
                 // started, so the group never shows less than its calls.
                 if state.started.is_none() {
-                    state.started = Some(earliest.unwrap_or_else(Instant::now));
+                    state.started = Some(earliest.unwrap_or(now));
                 }
                 if state.ticker.is_none() {
                     state.ticker = Some(ticker(cx));
                 }
             } else {
                 if let Some(started) = state.started.take() {
-                    state.accumulated += started.elapsed();
+                    state.accumulated += now.saturating_duration_since(started);
                 }
                 state.ticker = None;
             }
-            let live = state
-                .started
-                .map_or(Duration::ZERO, |started| started.elapsed());
+            let live = state.started.map_or(Duration::ZERO, |started| {
+                now.saturating_duration_since(started)
+            });
             (state.open, state.accumulated + live)
         });
         let total = if running {

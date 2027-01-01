@@ -184,3 +184,49 @@ fn names_and_acronyms_keep_their_capitals_mid_sentence() {
         Some("Read a file, ran Python tests")
     );
 }
+
+#[isonomic_ui::test]
+fn a_call_and_its_group_track_running_time_across_retries(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::Render;
+    use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+
+    struct Calls(ToolCallStatus);
+
+    impl Render for Calls {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            v_flex()
+                .child(ToolCallCard::new("single", "lookup", self.0))
+                .child(
+                    ToolCallGroup::new("batch")
+                        .label("Checks")
+                        .running_label("Checking")
+                        .call(ToolCallCard::new("one", "check", self.0)),
+                )
+        }
+    }
+
+    use ToolCallStatus::{Running, Success};
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (view, cx) = cx.add_window_view(|_, _| Calls(Running));
+    cx.update(|window, cx| window.render_frame(cx));
+    for (delay, status, single, group) in [
+        (500, Running, "lookup, running, 0.5s", "Checking, 0.5s"),
+        (1000, Success, "lookup, done in 1.5s", "Checks, 1.5s"),
+        // Time spent idle does not count. Only the group keeps the earlier run.
+        (2000, Running, "lookup, running, 0.0s", "Checking, 1.5s"),
+        (500, Success, "lookup, done in 500ms", "Checks, 2.0s"),
+        (500, Success, "lookup, done in 500ms", "Checks, 2.0s"),
+    ] {
+        cx.executor().advance_clock(Duration::from_millis(delay));
+        view.update(cx, |view, cx| {
+            view.0 = status;
+            cx.notify();
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find_by_label(single).is_some(), "{single}");
+            assert!(window.try_find_by_label(group).is_some(), "{group}");
+        });
+    }
+}
