@@ -59,3 +59,40 @@ fn sources_and_progress_read_in_words() {
     assert_eq!(letter("www.example.test"), "W");
     assert_eq!(letter("9lives.test"), "9");
 }
+
+#[isonomic_ui::test]
+fn queued_section_text_stays_readable_on_pick_hover_and_press(
+    cx: &mut isonomic_ui::TestAppContext,
+) {
+    use crate::contrast_color_picker::contrast_ratio;
+    use isonomic_ui::component::{Theme, ThemeMode, press_fills};
+
+    cx.update(isonomic_ui::component::init);
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        cx.update(|cx| {
+            Theme::change(mode, None, cx);
+            let theme = cx.theme();
+            let mut column = render_sections::section_text(SectionStatus::Queued, cx);
+            let style = column.style();
+            let opacity = style.opacity.unwrap_or(1.);
+            let title = style.text.color.unwrap_or(theme.foreground);
+            let muted = look::ink::muted(cx);
+            let picked = look::mix(theme.background, theme.info, 0.08);
+            for rest in [isonomic_ui::transparent_black(), picked] {
+                let (hover, held) = press_fills(rest, cx);
+                for fill in [rest, hover, held] {
+                    let surface = theme.background.blend(fill);
+                    for ink in [muted, title] {
+                        let ratio = contrast_ratio(surface.blend(ink.opacity(opacity)), surface);
+                        assert!(ratio >= 4.5, "{mode:?} section text reads at {ratio:.3}");
+                    }
+                }
+            }
+            assert_eq!(title, muted);
+            for status in [SectionStatus::Writing, SectionStatus::Done] {
+                let mut column = render_sections::section_text(status, cx);
+                assert_eq!(column.style().text.color, Some(theme.foreground));
+            }
+        });
+    }
+}
