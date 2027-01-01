@@ -148,7 +148,8 @@ impl RenderOnce for ToolCallGroup {
             window,
             cx,
         );
-        let head = call_header(self.id.clone(), cx)
+        let head = Pressable::new((self.id.clone(), "head"))
+            .map(|header| style_call_header(header, cx))
             .accessibility_label(name)
             .aria_expanded(open)
             .track_focus(&focus)
