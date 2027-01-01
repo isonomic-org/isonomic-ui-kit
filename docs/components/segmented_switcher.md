@@ -62,8 +62,10 @@ impl Render for ReportSections {
 
 ### Compact view switch with icons
 
-Use the `Sizable` sizes for a smaller control in a toolbar; icons shrink
-with it.
+Use `tray()` to join adjacent targets in a 30 px small or 36 px medium
+tray. The targets are 26 or 30 px high, with 14 or 15 px icons and a
+6 px gap between icon and label. The standard track keeps its 24 and
+28 px heights and 2 px gap between targets.
 
 ```rust
 use isonomic_ui::component::{IconName, Sizable as _};
@@ -81,6 +83,7 @@ fn layout_switch(current: usize) -> impl IntoElement {
         current,
     )
     .label("Task layout")
+    .tray()
     .small()
 }
 ```
@@ -121,6 +124,7 @@ fn billing_cycle(current: usize, yearly_available: bool) -> impl IntoElement {
 | `on_select` | `Fn(usize, &mut Window, &mut App)` | none | Called with the index picked by pointer or keyboard; not called for the one already on. |
 | `label` | `impl Into<SharedString>` | `"Choices"` | Names the group for screen readers. |
 | `fill` | none | off | Fills its container with equal segments. |
+| `tray` | none | off | Joins small and medium targets in an inset track. Other sizes use the standard track. |
 | `xsmall` / `small` / `medium` / `large` | `Sizable` | `medium` | The control's size; small sizes also use smaller icons and gaps. |
 | `Styled` methods | `mt_2`, `w`, ... | none | Place the control. |
 

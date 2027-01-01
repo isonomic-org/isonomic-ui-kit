@@ -20,6 +20,7 @@ pub(crate) struct MenuItemElement {
     disabled: bool,
     separator: bool,
     selected: bool,
+    active_descendant: bool,
     checked: Option<bool>,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
     on_hover: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
@@ -37,6 +38,7 @@ impl MenuItemElement {
             disabled: false,
             separator: false,
             selected: false,
+            active_descendant: false,
             checked: None,
             on_click: None,
             on_hover: None,
@@ -47,6 +49,11 @@ impl MenuItemElement {
     /// Set ListItem as the selected item style.
     pub(crate) fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    pub(crate) fn active_descendant(mut self) -> Self {
+        self.active_descendant = true;
         self
     }
 
@@ -125,6 +132,10 @@ impl RenderOnce for MenuItemElement {
             })
             .when_some(self.aria_label, |this, label| this.aria_label(label))
             .when(!self.separator, |this| this.aria_selected(self.selected))
+            .when(
+                self.active_descendant && !self.disabled && !self.separator,
+                |this| this.aria_active_descendant(),
+            )
             .when_some(self.checked, |this, checked| {
                 this.aria_toggled(if checked {
                     Toggled::True

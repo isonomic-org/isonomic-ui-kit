@@ -41,6 +41,10 @@ impl PopupMenu {
             .rounded(radius)
             .items_center()
             .selected(selected)
+            .when(
+                self.report_active_item && selected && self.focus_handle.is_focused(window),
+                |item| item.active_descendant(),
+            )
             .on_hover(cx.listener(move |this, hovered, window, cx| {
                 if *hovered {
                     // Pointing elsewhere closes the open submenu; take back

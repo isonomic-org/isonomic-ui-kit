@@ -96,6 +96,7 @@ pub struct PopupMenu {
     /// rendered frame, and the trigger was in it when the menu was not yet.
     pub(crate) trigger_focus_handle: Option<FocusHandle>,
     selected_index: Option<usize>,
+    report_active_item: bool,
     min_width: Option<Pixels>,
     max_width: Option<Pixels>,
     max_height: Option<Pixels>,

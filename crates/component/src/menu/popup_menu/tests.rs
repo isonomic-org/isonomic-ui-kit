@@ -1,6 +1,22 @@
 use super::*;
 
 #[gpui::test]
+fn initial_focus_skips_disabled_items_only_when_requested(cx: &mut gpui::TestAppContext) {
+    cx.update(crate::init);
+    cx.update(|cx| {
+        let menu = PopupMenu::new(cx)
+            .item(PopupMenuItem::new("Unavailable").disabled(true))
+            .item(PopupMenuItem::new("Available"));
+        assert_eq!(menu.selected_index, None);
+        assert!(!menu.report_active_item);
+        let menu = menu.focus_first_item();
+        assert_eq!(menu.selected_index, Some(1));
+        assert!(menu.report_active_item);
+        assert_eq!(PopupMenu::new(cx).focus_first_item().selected_index, None);
+    });
+}
+
+#[gpui::test]
 fn custom_menu_item_preserves_mouse_event(cx: &mut gpui::TestAppContext) {
     use gpui::{Modifiers, MouseButton, MouseUpEvent};
     use std::cell::RefCell;

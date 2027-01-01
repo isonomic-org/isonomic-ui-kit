@@ -39,6 +39,15 @@ pub fn tab_spoken_label(label: &str, count: usize) -> String {
     }
 }
 
+/// A switcher's inset surrounds the whole row. Each tab and the sliding
+/// indicator fill the same height inside it.
+#[derive(Clone, Copy)]
+pub(super) struct SwitcherTray {
+    pub(super) inset: Pixels,
+    pub(super) height: Pixels,
+    pub(super) padding_x: Pixels,
+}
+
 /// Room between two window tabs, see [`super::TabBar::window`].
 pub(super) const WINDOW_TAB_GAP: Pixels = px(2.);
 /// Corner radius of a window tab.
@@ -186,6 +195,7 @@ pub struct Tab {
     /// Set by a window [`super::TabBar`]: the tab fills its height, with
     /// no track around it.
     pub(super) window: bool,
+    pub(super) switcher_tray: Option<SwitcherTray>,
     /// Set by a [`super::TabBar`] with `on_close`: the close button follows
     /// the label.
     pub(super) closable: bool,

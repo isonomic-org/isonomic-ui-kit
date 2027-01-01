@@ -131,6 +131,8 @@ type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 enum Look {
     /// Joined in one track with a raised pill on the chosen one.
     Track,
+    /// An inset track without gaps between targets.
+    Tray,
     /// Separate outlined pills.
     Pills,
     /// A plain row with a line under the chosen one.
@@ -140,7 +142,7 @@ enum Look {
 impl Look {
     fn variant(self) -> TabVariant {
         match self {
-            Look::Track => TabVariant::Segmented,
+            Look::Track | Look::Tray => TabVariant::Segmented,
             Look::Pills => TabVariant::Outline,
             Look::Underline => TabVariant::Underline,
         }
@@ -180,6 +182,13 @@ impl SegmentedSwitcher {
     /// Share the full width equally.
     pub fn fill(mut self) -> Self {
         self.fill = true;
+        self
+    }
+
+    /// Join the targets in an inset tray. A small tray is 30 px high and
+    /// a medium one 36 px. Other sizes use the standard track.
+    pub fn tray(mut self) -> Self {
+        self.look = Look::Tray;
         self
     }
 
@@ -231,6 +240,14 @@ impl RenderOnce for SegmentedSwitcher {
         let badge_ink = cx.theme().foreground;
         let fill = self.fill;
         let look = self.look;
+        let tray = look == Look::Tray && matches!(self.size, Size::Small | Size::Medium);
+        let icon_size = match (tray, self.size) {
+            (true, Size::Small) => Size::Size(px(14.)),
+            (true, Size::Medium) => Size::Size(px(15.)),
+            _ if small => Size::XSmall,
+            _ => Size::Small,
+        };
+        let count_side = if small { px(16.) } else { px(18.) };
 
         let tabs = self.segments.into_iter().enumerate().map(|(ix, segment)| {
             let on = ix == selected;
@@ -243,23 +260,28 @@ impl RenderOnce for SegmentedSwitcher {
                 .child(
                     h_flex()
                         .id(("segment", ix))
-                        .gap(if small { px(4.) } else { px(6.) })
+                        .gap(if small && !tray { px(4.) } else { px(6.) })
                         .when_some(segment.icon, |this, icon| {
-                            this.child(Icon::new(icon).with_size(if small {
-                                Size::XSmall
-                            } else {
-                                Size::Small
-                            }))
+                            this.child(Icon::new(icon).with_size(icon_size))
                         })
                         .child(segment.label.clone())
                         .when_some(segment.count, |this, count| {
                             this.child(
                                 div()
-                                    .px_1()
-                                    .min_w(px(18.))
-                                    .rounded(corner::sm(cx))
+                                    .map(|this| {
+                                        if tray {
+                                            this.flex_none()
+                                                .h(count_side)
+                                                .px(if small { px(4.) } else { px(5.) })
+                                                .min_w(count_side)
+                                                .rounded(corner::full(cx))
+                                        } else {
+                                            this.px_1().min_w(px(18.)).rounded(corner::sm(cx))
+                                        }
+                                    })
                                     .bg(if on { on_chip } else { off_chip })
                                     .text_badge()
+                                    .when(tray, |this| this.line_height(count_side))
                                     .text_center()
                                     .child(short_count(count)),
                             )
@@ -291,6 +313,7 @@ impl RenderOnce for SegmentedSwitcher {
         let pick = self.on_select.clone();
         let bar = TabBar::new(self.id.clone())
             .with_variant(look.variant())
+            .when(tray, |bar| bar.switcher_tray())
             // Let the tab bar's scroll viewport shrink below the labels' width.
             .min_w_0()
             .max_w_full()

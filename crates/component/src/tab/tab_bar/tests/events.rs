@@ -384,3 +384,80 @@ fn vertical_mouse_wheel_respects_the_viewport_and_occluding_surfaces(cx: &mut Te
     assert!(first_after.left() < first_before.left());
     assert_eq!(first_after.top(), first_before.top());
 }
+
+#[gpui::test]
+fn switcher_tray_is_opt_in_and_keeps_pointer_and_arrow_navigation(cx: &mut TestAppContext) {
+    struct Row {
+        size: Size,
+        tray: bool,
+        picked: Rc<Cell<Option<usize>>>,
+    }
+
+    impl Render for Row {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let picked = self.picked.clone();
+            let bar = TabBar::new("segments")
+                .segmented()
+                .when(self.tray, |bar| bar.switcher_tray())
+                .with_size(self.size)
+                .activate_on_focus(true)
+                .selected_index(0)
+                .on_click(move |ix, _, _| picked.set(Some(*ix)))
+                .child(
+                    Tab::new()
+                        .label("List")
+                        .debug_selector(|| "row-first".into()),
+                )
+                .child(
+                    Tab::new()
+                        .label("Board")
+                        .debug_selector(|| "row-next".into()),
+                )
+                .child(Tab::new().label("Map").disabled(true))
+                .child(Tab::new().label("Calendar"));
+            div()
+                .size_full()
+                .child(h_flex().debug_selector(|| "row-bar".into()).child(bar))
+        }
+    }
+
+    cx.update(crate::init);
+    let picked = Rc::new(Cell::new(None));
+    let (row, cx) = cx.add_window_view(|_, _| Row {
+        size: Size::Medium,
+        tray: false,
+        picked: picked.clone(),
+    });
+    for (size, tray, outer, target, gap) in [
+        (Size::Small, false, 24., 24., 2.),
+        (Size::Small, true, 30., 26., 0.),
+        (Size::Medium, true, 36., 30., 0.),
+        (Size::Medium, false, 28., 28., 2.),
+    ] {
+        row.update(cx, |row, cx| {
+            row.size = size;
+            row.tray = tray;
+            cx.notify();
+        });
+        draw(cx);
+        draw(cx);
+        let first = cx.debug_bounds("row-first").unwrap();
+        let second = cx.debug_bounds("row-next").unwrap();
+        assert_eq!(cx.debug_bounds("row-bar").unwrap().size.height, px(outer));
+        assert_eq!(first.size.height, px(target));
+        assert_eq!(second.left() - first.right(), px(gap));
+
+        // The leading edge of the second target owns the next click.
+        cx.simulate_click(
+            point(second.left() + px(1.), second.center().y),
+            Modifiers::default(),
+        );
+        assert_eq!(picked.take(), Some(1));
+        draw(cx);
+        cx.simulate_keystrokes("right");
+        assert_eq!(picked.take(), Some(3), "skip the disabled segment");
+        draw(cx);
+        cx.simulate_keystrokes("home");
+        assert_eq!(picked.take(), Some(0));
+    }
+}

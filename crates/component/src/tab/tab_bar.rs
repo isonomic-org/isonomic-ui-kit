@@ -18,7 +18,7 @@ use smallvec::SmallVec;
 
 use super::{
     Tab, TabVariant,
-    tab::{FOLDER_TAB_GAP, FolderTabMetrics, WINDOW_TAB_GAP, WINDOW_TAB_RADIUS},
+    tab::{FOLDER_TAB_GAP, FolderTabMetrics, SwitcherTray, WINDOW_TAB_GAP, WINDOW_TAB_RADIUS},
 };
 use crate::button::{Button, ButtonVariants as _};
 use crate::menu::{DropdownMenu as _, PopupMenuItem};
@@ -51,6 +51,7 @@ pub struct TabBar {
     variant: TabVariant,
     outlined: bool,
     window: bool,
+    switcher_tray: bool,
     size: Size,
     menu: bool,
     max_width: Option<Pixels>,

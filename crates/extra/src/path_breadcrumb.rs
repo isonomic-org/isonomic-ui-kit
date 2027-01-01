@@ -207,18 +207,23 @@ impl RenderOnce for PathBreadcrumb {
                             .ghost()
                             .icon(IconName::Ellipsis)
                             .accessibility_label(format!("{} more places", entries.len()))
-                            .dropdown_menu(move |menu, _, _| {
-                                entries.iter().fold(menu, |menu, (ix, name)| {
-                                    let go = go.clone();
-                                    let ix = *ix;
-                                    menu.item(PopupMenuItem::new(name.clone()).on_click(
-                                        move |_, window, cx| {
-                                            if let Some(go) = &go {
-                                                go(ix, window, cx);
-                                            }
-                                        },
-                                    ))
-                                })
+                            .dropdown_menu(move |menu, window, _| {
+                                entries
+                                    .iter()
+                                    .fold(menu, |menu, (ix, name)| {
+                                        let go = go.clone();
+                                        let ix = *ix;
+                                        menu.item(PopupMenuItem::new(name.clone()).on_click(
+                                            move |_, window, cx| {
+                                                if let Some(go) = &go {
+                                                    go(ix, window, cx);
+                                                }
+                                            },
+                                        ))
+                                    })
+                                    .when(window.last_input_was_keyboard(), |menu| {
+                                        menu.focus_first_item()
+                                    })
                             })
                             .into_any_element(),
                     );
@@ -253,6 +258,72 @@ impl RenderOnce for PathBreadcrumb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn keyboard_open_starts_at_the_first_folded_place(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            AppContext as _, Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        use std::cell::Cell;
+
+        struct Trail(Rc<Cell<Option<usize>>>);
+        impl Render for Trail {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let picked = self.0.clone();
+                let places = ["Root", "Clients", "Invoices", "March", "Review"]
+                    .map(SharedString::from)
+                    .to_vec();
+                PathBreadcrumb::new("path", places).on_go(move |ix, _, _| picked.set(Some(ix)))
+            }
+        }
+        cx.update(isonomic_ui::init);
+        let picked = Rc::new(Cell::new(None));
+        let (window, _) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |_, cx| {
+                cx.new(|_| Trail(picked.clone()))
+            })
+            .expect("open breadcrumb test window")
+        });
+        let press = |key: &str, cx: &mut isonomic_ui::TestAppContext| {
+            cx.update_window(window, |_, window, cx| window.press(key, cx))
+                .unwrap();
+            cx.run_until_parked();
+        };
+        let inspect = |active: Option<&str>, cx: &mut isonomic_ui::TestAppContext| {
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                if let Some(active) = active {
+                    assert_eq!(window.find("popup-menu").focused(), Some(true));
+                    let menu = window.within("popup-menu");
+                    assert_eq!(menu.find_by_label(active).selected(), Some(true));
+                } else {
+                    assert!(window.try_find("popup-menu").is_none());
+                    assert_eq!(window.find_by_label("2 more places").focused(), Some(true));
+                }
+            })
+            .unwrap();
+        };
+        cx.update_window(window, |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+            window.focus_next(cx);
+        })
+        .unwrap();
+        press("tab", cx);
+        inspect(None, cx);
+        press("enter", cx);
+        inspect(Some("Clients"), cx);
+        press("down", cx);
+        inspect(Some("Invoices"), cx);
+        press("escape", cx);
+        assert_eq!(picked.get(), None);
+        inspect(None, cx);
+        press("enter", cx);
+        inspect(Some("Clients"), cx);
+        press("enter", cx);
+        assert_eq!(picked.get(), Some(1));
+    }
 
     #[test]
     fn long_trails_fold_the_middle() {

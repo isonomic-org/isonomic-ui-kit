@@ -103,6 +103,8 @@ impl TabBar {
         let size = self.size;
         let (inner_height, inner_radius) = if self.window {
             (variant.height(size), WINDOW_TAB_RADIUS)
+        } else if let Some(tray) = self.tray_metrics() {
+            (tray.height, variant.inner_radius(size, cx))
         } else {
             (variant.inner_height(size), variant.inner_radius(size, cx))
         };

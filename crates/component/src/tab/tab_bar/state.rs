@@ -29,6 +29,7 @@ impl TabBar {
             variant: TabVariant::default(),
             outlined: false,
             window: false,
+            switcher_tray: false,
             size: Size::default(),
             last_empty_space: div().w_3().into_any_element(),
             selected_index: None,
@@ -65,6 +66,34 @@ impl TabBar {
         self.variant = TabVariant::Segmented;
         self.window = false;
         self
+    }
+
+    /// Opt a plain segmented bar into the switcher's joined tray.
+    /// Small and medium trays are 30 and 36 px high, with no gaps between
+    /// targets. Other sizes and variants keep their usual measurements.
+    pub fn switcher_tray(mut self) -> Self {
+        self.switcher_tray = true;
+        self
+    }
+
+    pub(super) fn tray_metrics(&self) -> Option<SwitcherTray> {
+        if !self.switcher_tray
+            || self.variant != TabVariant::Segmented
+            || self.window
+            || self.outlined
+        {
+            return None;
+        }
+        let (outer, inset, padding_x) = match self.size {
+            Size::Small => (px(30.), px(2.), px(10.)),
+            Size::Medium => (px(36.), px(3.), px(12.)),
+            _ => return None,
+        };
+        Some(SwitcherTray {
+            inset,
+            height: outer - inset * 2.,
+            padding_x,
+        })
     }
 
     /// Outline tabs whose selected tab is filled grey and keeps the quiet

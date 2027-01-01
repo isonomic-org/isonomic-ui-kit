@@ -8,7 +8,7 @@ use gpui::{
     prelude::FluentBuilder as _, relative,
 };
 
-use isonomic_ui_base::TestTextExt as _;
+use isonomic_ui_base::{TestSupportExt as _, TestTextExt as _};
 
 use crate::{ActiveTheme, StyledExt};
 
@@ -18,6 +18,7 @@ pub struct KeyHint {
     style: StyleRefinement,
     stroke: Keystroke,
     appearance: bool,
+    decorative: bool,
     outline: bool,
     platform: Option<KeyPlatform>,
     text: Option<SharedString>,
@@ -25,14 +26,7 @@ pub struct KeyHint {
 
 impl From<Keystroke> for KeyHint {
     fn from(stroke: Keystroke) -> Self {
-        Self {
-            style: StyleRefinement::default(),
-            stroke,
-            appearance: true,
-            outline: false,
-            platform: None,
-            text: None,
-        }
+        Self::new(stroke)
     }
 }
 
@@ -43,6 +37,7 @@ impl KeyHint {
             style: StyleRefinement::default(),
             stroke,
             appearance: true,
+            decorative: false,
             outline: false,
             platform: None,
             text: None,
@@ -52,17 +47,12 @@ impl KeyHint {
     /// A key cap holding `text` as it is, such as "⌘" or "Ctrl", for a key
     /// written outside a [`Keystroke`]. `spoken` is what a screen reader says.
     pub fn text(text: impl Into<SharedString>, spoken: impl Into<SharedString>) -> Self {
-        let spoken = spoken.into();
         Self {
-            style: StyleRefinement::default(),
-            stroke: Keystroke {
-                key: spoken.to_string(),
-                ..Keystroke::default()
-            },
-            appearance: true,
-            outline: false,
-            platform: None,
             text: Some(text.into()),
+            ..Self::new(Keystroke {
+                key: spoken.into().to_string(),
+                ..Keystroke::default()
+            })
         }
     }
 
@@ -98,6 +88,13 @@ impl KeyHint {
     /// Set the appearance of the keybinding, default is `true`.
     pub fn appearance(mut self, appearance: bool) -> Self {
         self.appearance = appearance;
+        self
+    }
+
+    /// Omit this cap from the accessibility tree when its parent already
+    /// announces the keys. Its text and element identity stay unchanged.
+    pub fn decorative(mut self) -> Self {
+        self.decorative = true;
         self
     }
 
@@ -372,9 +369,10 @@ impl RenderOnce for KeyHint {
             .id(ElementId::Name(SharedString::from(format!(
                 "key_hint-{spoken}"
             ))))
-            // A `Label` node is named by its value.
-            .role(Role::Label)
-            .aria_value(spoken)
+            .when(!self.decorative, |this| {
+                this.role(Role::Label).aria_value(spoken)
+            })
+            .test_support()
             // A key cap is a faint pressed-in chip: a wash with a hairline
             // inner edge, medium 12px ink at the muted level.
             .text_color(crate::look::ink::muted(cx))
