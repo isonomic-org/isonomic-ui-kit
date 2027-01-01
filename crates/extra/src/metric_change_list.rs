@@ -11,7 +11,8 @@ use isonomic_ui::component::{ActiveTheme as _, Icon, IconName, StyledExt as _, h
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    StyleRefinement, Styled, TestSupportExt as _, Window, div, prelude::FluentBuilder as _, px,
+    relative,
 };
 
 use crate::common::{Tone, resting_shadow};
@@ -145,8 +146,7 @@ impl MetricChangeList {
         self
     }
 
-    /// Put each metric above its change instead of beside it. Use this in a
-    /// narrow column so long text wraps instead of being cut off.
+    /// Keep each metric above its change even when both could fit side by side.
     pub fn stacked(mut self, stacked: bool) -> Self {
         self.stacked = stacked;
         self
@@ -171,6 +171,12 @@ impl RenderOnce for MetricChangeList {
         let animate = !cx.reduce_motion();
         let stacked = self.stacked;
         let inset = if stacked { px(14.) } else { px(16.) };
+        let gap = px(16.);
+        // Let flex layout choose the number of lines on the first frame
+        // and on resize. Above 400 px the two columns share the space 2:3.
+        let available = px(401.) - inset * 2. - gap;
+        let label_basis = available * 0.4;
+        let change_basis = available - label_basis;
 
         let mut hovers = (0..self.changes.len())
             .map(|ix| {
@@ -190,37 +196,38 @@ impl RenderOnce for MetricChangeList {
             let (hover_fade, hover_on_hover) = hovers.next().expect("one hover per row");
             let row = div()
                 .id(ix)
+                .test_support()
                 .role(Role::ListItem)
                 .aria_label(spoken)
                 .relative()
                 .flex()
                 .px(inset)
+                .py_2p5()
                 .border_t_1()
                 .border_color(line)
                 .bg(crate::common::faded(wash, hover_fade))
                 .on_hover(hover_on_hover)
                 .map(|this| {
                     if stacked {
-                        this.flex_col().gap_1().py_2p5()
+                        this.flex_col().gap_1()
                     } else {
-                        this.items_center().gap_4().min_h(px(48.))
+                        this.flex_wrap()
+                            .items_center()
+                            .gap_x(gap)
+                            .gap_y_1()
+                            .min_h(px(48.))
                     }
                 })
                 .child(
                     div()
                         .font_medium()
-                        .map(|this| {
-                            if stacked {
-                                this
-                            } else {
-                                this.w(relative(0.4)).flex_none().truncate()
-                            }
-                        })
+                        .min_w_0()
+                        .when(!stacked, |this| this.flex_basis(label_basis).flex_grow(2.))
                         .child(change.label),
                 )
                 .child(
                     h_flex()
-                        .flex_1()
+                        .when(!stacked, |this| this.flex_basis(change_basis).flex_grow(3.))
                         .min_w_0()
                         .gap_2()
                         .when(stacked, |this| this.items_start())
@@ -237,7 +244,7 @@ impl RenderOnce for MetricChangeList {
                                 .text_color(change.tone.color(cx))
                                 .child(Icon::new(mark).size_3()),
                         )
-                        .child(div().flex_1().min_w_0().line_clamp(3).child(change.change)),
+                        .child(div().flex_1().min_w_0().child(change.change)),
                 );
 
             if !animate {
@@ -318,6 +325,53 @@ impl RenderOnce for MetricChangeList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[isonomic_ui::test]
+    fn metric_rows_wrap_to_their_container_on_the_first_frame(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{
+            Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Columns;
+        impl Render for Columns {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let list = |id: &'static str, width, stacked| {
+                    MetricChangeList::new(id)
+                        .w(px(width))
+                        .flex_none()
+                        .stacked(stacked)
+                        .change(MetricChange::new(id, "Up by 2").tone(Tone::Success))
+                };
+                v_flex()
+                    .w(px(480.))
+                    .child(list("Sales", 401., false))
+                    .child(list("Profit", 400., false))
+                    .child(list("Orders", 260., false))
+                    .child(list("Visits", 480., true))
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (_, cx) = cx.add_window_view(|_, _| Columns);
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let row = |name: &str, width| {
+                let line = window.find_by_label(&format!("{name}: Up by 2, rising, good"));
+                assert_eq!(line.role(), Some(Role::ListItem));
+                let size = line.bounds().size;
+                assert_eq!(size.width, px(width));
+                size.height
+            };
+            let side_by_side = row("Sales", 401.);
+            let forced = row("Visits", 480.);
+            assert!(forced > side_by_side);
+            assert_eq!(row("Profit", 400.), forced);
+            assert_eq!(row("Orders", 260.), forced);
+        });
+    }
 
     #[test]
     fn changes_read_in_words() {
