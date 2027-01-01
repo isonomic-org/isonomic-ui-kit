@@ -3,7 +3,7 @@
 
 //! Setting toggle row: one on-or-off setting with a title, a line on what it does, and a switch, where the whole row flips it.
 //!
-//! While the owner saves a change the switch steps aside for a small
+//! While the owner saves a change the switch keeps focus beside a small
 //! "Saving…" note, and a failed save shows its reason under the row. A row
 //! can be locked with a reason, such as a plan that doesn't include it.
 
@@ -119,27 +119,19 @@ impl RenderOnce for SettingToggleRow {
         let row_change = self.on_change.clone();
         let switch_change = self.on_change.clone();
 
-        let control = if self.saving {
-            div()
-                .text_caption()
-                .text_color(quiet)
-                .child("Saving\u{2026}")
-                .into_any_element()
-        } else {
-            Switch::new(ElementId::NamedChild(
-                self.id.clone().into(),
-                "switch".into(),
-            ))
-            .checked(on)
-            .disabled(self.locked.is_some())
-            .accessibility_label(self.title.clone())
-            .on_change(move |value, window, cx| {
-                if let Some(change) = &switch_change {
-                    change(*value, window, cx);
-                }
-            })
-            .into_any_element()
-        };
+        // Keep the same keyed switch while the change is being saved.
+        let control = Switch::new(ElementId::NamedChild(
+            self.id.clone().into(),
+            "switch".into(),
+        ))
+        .checked(on)
+        .disabled(frozen)
+        .accessibility_label(self.title.clone())
+        .on_change(move |value, window, cx| {
+            if let Some(change) = &switch_change {
+                change(*value, window, cx);
+            }
+        });
 
         v_flex()
             .id(self.id.clone())
@@ -194,6 +186,9 @@ impl RenderOnce for SettingToggleRow {
                             .when_some(self.description, |this, text| {
                                 this.child(div().text_caption().text_color(quiet).child(text))
                             })
+                            .when(self.saving, |this| {
+                                this.child(div().text_caption().text_color(quiet).child("Saving…"))
+                            })
                             .when_some(self.locked, |this, reason| {
                                 this.child(div().text_caption().text_color(quiet).child(reason))
                             }),
@@ -232,5 +227,85 @@ mod tests {
             spoken_setting("Multi-currency", false, false, Some("Not on your plan")),
             "Multi-currency, off, locked: Not on your plan"
         );
+    }
+
+    #[derive(Default)]
+    struct Settings {
+        on: bool,
+        saving: bool,
+        requests: Vec<bool>,
+    }
+
+    impl isonomic_ui::Render for Settings {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            cx: &mut isonomic_ui::Context<Self>,
+        ) -> impl IntoElement {
+            let owner = cx.entity();
+            v_flex().w(isonomic_ui::px(320.)).child(
+                SettingToggleRow::new("receipts", "Email receipts", self.on)
+                    .description("Send a copy of each paid invoice to the client.")
+                    .saving(self.saving)
+                    .on_change(move |next, _, cx| {
+                        owner.update(cx, |this, cx| {
+                            this.requests.push(next);
+                            this.saving = true;
+                            cx.notify();
+                        })
+                    }),
+            )
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn saving_keeps_the_keyboard_target_and_ignores_repeat_presses(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{
+            AppContext as _,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        cx.update(isonomic_ui::init);
+        let row = cx.update(|cx| cx.new(|_| Settings::default()));
+        let (handle, _) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |_, _| row.clone()).unwrap()
+        });
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.focus_next(cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Email receipts").focused(), Some(true));
+            window.press("space", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            let control = window.find_by_label("Email receipts");
+            assert_eq!(control.focused(), Some(true));
+            assert_eq!(control.disabled(), Some(true));
+            assert!(control.bounds().right() <= isonomic_ui::px(320.));
+            window.press("space", cx);
+            window.press("enter", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        row.update(cx, |this, cx| {
+            assert_eq!(this.requests, [true]);
+            this.on = true;
+            this.saving = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Email receipts").focused(), Some(true));
+            window.press("space", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| assert_eq!(row.read(cx).requests, [true, false]));
     }
 }
