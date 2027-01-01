@@ -69,9 +69,11 @@ impl Render for InvoiceList {
 
 ### More numbers around the current page
 
-`siblings` sets how many neighbours of the current page are numbered to
-its left and right. Counting the first page, the last page and two folds, the row holds at most
-`2 × siblings + 5` slots.
+`siblings` sets how many neighbours appear on each side of the current
+page in the middle of a list. The row has up to `2 × siblings + 5` slots,
+including both endpoints and any folds. At either end, spare slots show
+more nearby pages. With one sibling and ten pages, the first page shows
+`1 2 3 4 5 … 10` and the last shows `1 … 6 7 8 9 10`.
 
 ```rust
 use isonomic_ui::*;
