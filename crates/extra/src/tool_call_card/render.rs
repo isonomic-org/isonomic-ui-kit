@@ -301,8 +301,9 @@ impl RenderOnce for ToolCallCard {
             .children(time.map(|time| {
                 div()
                     .flex_none()
-                    // Beside a question, level with the disc's middle.
-                    .when(asks, |this| this.mt(px(2.)))
+                    // Center the 16 px caption on the question's first 20 px line
+                    // below its 2 px top padding, just like the chevron.
+                    .when(asks, |this| this.mt(px(4.)))
                     .debug_selector(|| "tool-call-time".into())
                     .text_caption()
                     .text_color(if status == ToolCallStatus::Failed {
