@@ -93,6 +93,70 @@ fn open_gallery(cx: &mut TestAppContext) -> (Entity<Gallery>, VisualTestContext)
     (gallery, VisualTestContext::from_window(handle, cx))
 }
 
+#[test]
+fn registering_stories_leaves_focus_to_the_host() {
+    #[derive(Clone, Copy)]
+    enum Choice {
+        Empty,
+        Before,
+        After,
+    }
+
+    struct Host {
+        owner: FocusHandle,
+        body: FocusHandle,
+        gallery: Entity<Gallery>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().track_focus(&self.owner).child(
+                div()
+                    .size_full()
+                    .track_focus(&self.body)
+                    .child(self.gallery.clone()),
+            )
+        }
+    }
+
+    on_big_stack(|cx| {
+        for choice in [Choice::Empty, Choice::Before, Choice::After] {
+            let (window, host) = cx
+                .update(|cx| {
+                    isonomic_ui::open_window(Default::default(), cx, |window, cx| {
+                        let owner = cx.focus_handle().tab_stop(false);
+                        let body = cx.focus_handle().tab_stop(false);
+                        if matches!(choice, Choice::Before) {
+                            window.focus(&owner, cx);
+                        }
+                        let gallery = Gallery::embedded_view("Score rating", window, cx);
+                        if matches!(choice, Choice::After) {
+                            window.focus(&owner, cx);
+                        }
+                        cx.new(|_| Host {
+                            owner,
+                            body,
+                            gallery,
+                        })
+                    })
+                })
+                .expect("the host opens");
+            let mut visual = VisualTestContext::from_window(window, cx);
+            visual.run_until_parked();
+            visual.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                if matches!(choice, Choice::Empty) {
+                    assert!(window.focused(cx).is_none());
+                    window.focus_next(cx);
+                    assert!(host.read(cx).body.contains_focused(window, cx));
+                } else {
+                    assert!(host.read(cx).owner.is_focused(window));
+                }
+            });
+        }
+    });
+}
+
 fn names(gallery: &Entity<Gallery>, ixs: &[usize], cx: &mut VisualTestContext) -> Vec<String> {
     gallery.read_with(cx, |gallery, cx| {
         ixs.iter()
