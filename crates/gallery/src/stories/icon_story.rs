@@ -1,6 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable,
     button::{Button, ButtonVariant, ButtonVariants},
@@ -170,6 +171,36 @@ impl Render for IconStory {
                     .child(IconName::Calendar)
                     .child(IconName::Globe)
                     .child(IconName::Heart),
+            )
+            .child(
+                section("Carbon compatibility names")
+                    .description(
+                        "Existing names on the left and the matching catalog names on the right.",
+                    )
+                    .w(px(480.))
+                    .child(
+                        v_flex().gap_2().children(
+                            [
+                                (CatalogIcon::Inbox, CatalogIcon::Email),
+                                (CatalogIcon::HeartOff, CatalogIcon::FavoriteHalf),
+                                (CatalogIcon::StarOff, CatalogIcon::StarHalf),
+                                (CatalogIcon::Frame, CatalogIcon::FitToScreen),
+                                (CatalogIcon::MemoryStick, CatalogIcon::DataVolume),
+                                (CatalogIcon::Replace, CatalogIcon::Replicate),
+                                (CatalogIcon::HardDrive, CatalogIcon::VmdkDisk),
+                                (CatalogIcon::Loader, CatalogIcon::Fade),
+                                (CatalogIcon::Sparkles, CatalogIcon::MagicWand),
+                            ]
+                            .map(|(name, drawing)| {
+                                h_flex()
+                                    .gap_2()
+                                    .child(Icon::new(name))
+                                    .child(format!("{name:?}"))
+                                    .child(Icon::new(drawing))
+                                    .child(format!("{drawing:?}"))
+                            }),
+                        ),
+                    ),
             )
             .child(
                 section("Color")

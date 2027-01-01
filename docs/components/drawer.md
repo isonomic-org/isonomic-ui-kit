@@ -38,6 +38,32 @@ fn show_details(window: &mut Window, cx: &mut App) {
 }
 ```
 
+### Content with its own header
+
+Set `title_bar(false)` to remove the whole title row, including its close
+button and padding. Connect the content's close button to `Drawer::dismiss`
+so it runs `on_close` just like Escape and a click on the overlay. Use
+`window.close_drawer(cx)` for a programmatic close without notification.
+
+```rust
+use isonomic_ui::component::{WindowExt as _, button::Button, drawer::Drawer, h_flex};
+use isonomic_ui::*;
+
+fn details(window: &mut Window, cx: &mut App) {
+    window.open_drawer(cx, |drawer, _, _| {
+        drawer
+            .title_bar(false)
+            .child(
+                h_flex()
+                    .justify_between()
+                    .child("Version history")
+                    .child(Button::new("done").label("Done").on_click(Drawer::dismiss)),
+            )
+            .child("No earlier versions.")
+    });
+}
+```
+
 ### Drawer with Placement
 
 Without a placement a drawer comes in from the right. `open_drawer_at` picks
@@ -319,6 +345,7 @@ fn close_if_open(window: &mut Window, cx: &mut App) {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `title` | `impl IntoElement` | none | The heading at the top of the drawer |
+| `title_bar` | `bool` | `true` | Show the standard title row and close button |
 | `child` / `children` | `impl IntoElement` | none | Content of the body |
 | `footer` | `impl IntoElement` | none | A row at the bottom, usually actions |
 | `size` | `impl Into<DefiniteLength>` | `px(350.)` | Width for left and right drawers, height for top and bottom |

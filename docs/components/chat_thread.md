@@ -155,6 +155,14 @@ impl Render for History {
 }
 ```
 
+## Guest turns
+
+Use `Speaker::Assistant` for a guest on the reply side. Set `author` to
+the displayed name and `group_key` to a stable id. A change in either
+starts a new group. Guests have headers even when `headers(false)` keeps
+ordinary replies plain. Each turn's accessible name starts with its own
+author. Use `place_messages` to compute the same groups outside the view.
+
 ## Props
 
 | Method | Type | Default | Description |
@@ -181,6 +189,8 @@ Each turn is a `ThreadMessage`:
 | --- | --- | --- | --- |
 | `ThreadMessage::model` | `impl Into<SharedString>` | none | The model that wrote an assistant's turn, shown before the time under the reply, or in its header. |
 | `ThreadMessage::new` | `impl Into<SharedString>`, `Speaker`, `impl Into<SharedString>`, `i64` | none | Id, side, text and the time it was said, in seconds since the epoch. |
+| `ThreadMessage::group_key` | `impl Into<SharedString>` | none | A stable id that separates authors with the same name. Pass it on each turn. |
+| `ThreadMessage::avatar` | `impl IntoElement` | automatic | A 16px author mark. Named guests default to initials. |
 | `ThreadMessage::author` | `impl Into<SharedString>` | the side's name | A name for this turn alone. |
 | `ThreadMessage::streaming` | `bool` | `false` | Still being written: ends in a pulsing bar and keeps the thread pinned as it grows. |
 | `ThreadMessage::content` | `impl IntoElement` | the text | An element shown instead of the text. |

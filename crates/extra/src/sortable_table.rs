@@ -5,8 +5,8 @@
 //!
 //! Clicking a header sorts by it; clicking again flips the order, and the
 //! header says which way it runs. Numbers sort as numbers and line up on
-//! the right. A box at the start of each row selects it, and the header's
-//! box selects all. Numeric columns can be totalled in a footer row, over
+//! the right. With `on_select`, a box at the start of each row selects it,
+//! and the box in the header selects all. Numeric columns can be totalled in a footer row, over
 //! the selection when there is one.
 //!
 //! Opt-in data table parts: a filter field over the rows that matches any
@@ -310,7 +310,7 @@ impl SortableTable {
         self
     }
 
-    /// Run with the new selection.
+    /// Show the checkbox column and run with the new selection.
     pub fn on_select(
         mut self,
         handler: impl Fn(Vec<SharedString>, &mut Window, &mut App) + 'static,
@@ -346,6 +346,8 @@ fn money(value: f64) -> String {
 
 impl RenderOnce for SortableTable {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Reserve the same space while writing, before disabling interaction.
+        let selectable = self.on_select.is_some();
         let writing = self.writing;
         if writing {
             self.on_sort = None;
@@ -420,7 +422,7 @@ impl RenderOnce for SortableTable {
                 .bg(chip.opacity(0.4))
                 .text_label_small()
                 .text_color(quiet)
-                .child(
+                .children(selectable.then(|| {
                     div().w(px(36.)).flex_none().pl_3().child(
                         Checkbox::new(ElementId::NamedChild(self.id.clone().into(), "all".into()))
                             .checked(all)
@@ -434,8 +436,8 @@ impl RenderOnce for SortableTable {
                                     );
                                 }
                             }),
-                    ),
-                )
+                    )
+                }))
                 .children(self.columns.iter().enumerate().map(|(col, c)| {
                     let sort = self.on_sort.clone();
                     let here = self.sort.filter(|(s, _)| *s == col).map(|(_, asc)| asc);
@@ -569,8 +571,8 @@ impl RenderOnce for SortableTable {
                             cx.notify();
                         })
                     })
-                    .aria_selected(picked)
-                    .child(
+                    .when(selectable, |this| this.aria_selected(picked))
+                    .children(selectable.then(|| {
                         div().w(px(36.)).flex_none().pl_3().child(
                             Checkbox::new(ElementId::NamedChild(
                                 self.id.clone().into(),
@@ -591,8 +593,8 @@ impl RenderOnce for SortableTable {
                                     select(next, window, cx);
                                 }
                             }),
-                        ),
-                    )
+                        )
+                    }))
                     .children(
                         row.cells
                             .iter()
@@ -611,7 +613,7 @@ impl RenderOnce for SortableTable {
             h_flex()
                 .h(px(34.))
                 .bg(chip.opacity(0.4))
-                .child(div().w(px(36.)).flex_none())
+                .when(selectable, |this| this.child(div().w(px(36.)).flex_none()))
                 .children(self.columns.iter().enumerate().map(|(col, c)| {
                     let text: SharedString = if writing {
                         SharedString::default()
@@ -765,6 +767,62 @@ impl RenderOnce for SortableTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use isonomic_ui::{
+        Context, Render, TestAppContext, WindowOptions,
+        test::{TestQueryExt as _, TestWindowExt as _},
+    };
+
+    struct Table(bool);
+
+    impl Render for Table {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            SortableTable::new(
+                "orders",
+                vec![
+                    TableColumn::text("Item"),
+                    TableColumn::number("Cost").totalled(),
+                ],
+                vec![TableRow::new("one", vec!["Paper", "1.20"])],
+            )
+            .sort(Some((0, true)))
+            .on_sort(|_, _, _| {})
+            .when(self.0, |table| table.on_select(|_, _, _| {}))
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn checkbox_column_is_opt_in(cx: &mut TestAppContext) {
+        cx.update(isonomic_ui::init);
+        let mut left = None;
+        for selectable in [false, true] {
+            let handle = cx.update(|cx| {
+                isonomic_ui::open_window(WindowOptions::default(), cx, |_, cx| {
+                    cx.new(|_| Table(selectable))
+                })
+                .unwrap()
+                .0
+            });
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                let header = window.find_by_label("Item, sorted up");
+                assert_eq!(header.role(), Some(Role::ColumnHeader));
+                for name in ["Select every row", "Select Paper"] {
+                    assert_eq!(window.try_find_by_label(name).is_some(), selectable);
+                }
+                let boxes = window.find_all_by_role(Role::CheckBox);
+                if selectable {
+                    assert_eq!(boxes.len(), 2);
+                    assert_eq!(header.bounds().left(), left.unwrap() + px(36.));
+                } else {
+                    assert!(boxes.is_empty());
+                    left = Some(header.bounds().left());
+                }
+            })
+            .unwrap();
+        }
+    }
 
     #[test]
     fn numbers_read_and_sort_as_numbers() {

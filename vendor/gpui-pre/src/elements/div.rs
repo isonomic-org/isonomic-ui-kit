@@ -3690,6 +3690,12 @@ impl Interactivity {
         }
         if let Some(value) = &self.aria.value {
             node.set_value(value.to_string());
+        } else if node.role() == accesskit::Role::Label
+            && node.value().is_none()
+            && let Some(label) = &self.aria.label
+        {
+            // Platform adapters read a static label's name from its value.
+            node.set_value(label.to_string());
         }
         if let Some(placeholder) = &self.aria.placeholder {
             node.set_placeholder(placeholder.to_string());
