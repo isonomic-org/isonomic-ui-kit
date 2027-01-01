@@ -160,6 +160,7 @@ pub struct Button {
     loading: bool,
     loading_icon: Option<Icon>,
     focus_ring_enabled: bool,
+    focus_ring_color: Option<Hsla>,
     focus_handle: Option<FocusHandle>,
 
     tab_index: isize,

@@ -407,7 +407,7 @@ impl RenderOnce for Button {
             }
         })
         .when(is_focused && self.focus_ring_enabled, |this| {
-            focus_style(this, focus_line, window, cx)
+            focus_style(this, focus_line, self.focus_ring_color, window, cx)
         })
     }
 }

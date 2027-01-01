@@ -120,6 +120,7 @@ impl Button {
             tooltip_builder: None,
             on_click: None,
             focus_ring_enabled: true,
+            focus_ring_color: None,
             focus_handle: None,
             on_hover: None,
             loading: false,

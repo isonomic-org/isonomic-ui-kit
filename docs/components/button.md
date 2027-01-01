@@ -590,6 +590,7 @@ fn add_row() -> impl IntoElement {
 | `on_hover` | `Fn(&bool, &mut Window, &mut App)` | none | Runs when the pointer enters or leaves. |
 | `accessibility_label` | `impl Into<SharedString>` | the label | The name screen readers announce. |
 | `toggled` | `bool` | none | Announces the button as a toggle with this pressed state. |
+| `focus_ring_color` | `Hsla` | theme ring | Sets the keyboard ring and matching border on a tinted surface. Ring visibility still follows the theme. |
 | `track_focus` / `tab_index` / `tab_stop` | `&FocusHandle` / `isize` / `bool` | own handle / `0` / `true` | How the button joins keyboard focus; your own handle lets you focus it and restore focus to it. |
 
 ## Keyboard interactions

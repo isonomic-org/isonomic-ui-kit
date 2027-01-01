@@ -56,6 +56,14 @@ impl Button {
         self
     }
 
+    /// Set the outer keyboard focus ring and matching border to a color
+    /// that contrasts with the surrounding surface. This leaves the theme's
+    /// ring visibility and its fallback focus line unchanged.
+    pub fn focus_ring_color(mut self, color: Hsla) -> Self {
+        self.focus_ring_color = Some(color);
+        self
+    }
+
     /// Use a caller-owned focus handle instead of the one the button keeps for
     /// itself, so the application can focus the button and restore focus to it.
     ///

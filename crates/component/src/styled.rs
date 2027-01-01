@@ -160,7 +160,7 @@ impl<T: Styled + Sized> ThemeStyled for T {
     where
         Self: ParentElement,
     {
-        focus_style(self, FocusLine::Edge, window, cx)
+        focus_style(self, FocusLine::Edge, None, window, cx)
     }
 
     fn popover_style(self, cx: &App) -> Self {
@@ -237,6 +237,7 @@ pub(crate) enum FocusLine {
 pub(crate) fn focus_style<T: Styled + ParentElement>(
     mut element: T,
     line: FocusLine,
+    ring_color: Option<Hsla>,
     window: &Window,
     cx: &App,
 ) -> T {
@@ -247,8 +248,9 @@ pub(crate) fn focus_style<T: Styled + ParentElement>(
     }
     let theme = cx.theme();
     if theme.focus_ring {
-        // The theme controls the whole color, including translucent rings.
-        return focus_ring(element.border_color(theme.ring), window, theme.ring);
+        // Preserve the complete color, including its alpha.
+        let ring = ring_color.unwrap_or(theme.ring);
+        return focus_ring(element.border_color(ring), window, ring);
     }
 
     // The ring is painted outside the border, so a clipping ancestor cuts it
