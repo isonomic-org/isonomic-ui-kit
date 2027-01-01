@@ -102,3 +102,36 @@ fn search_looks_through_the_whole_run() {
     assert!(agents.is_empty() && files.is_empty());
     assert!(run_totals(&run).0 >= run.len());
 }
+
+#[isonomic_ui::test]
+fn a_click_selects_the_item_and_only_empty_space_clears_it(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::test::TestWindowExt as _;
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (finder, cx) = cx.add_window_view(|_, cx| AgentFinder::new("Run", run(), cx));
+    cx.update(|window, cx| {
+        let planner = FinderItem::Agent("planner".into());
+        for (view, id) in [
+            (FinderView::Icons, "finder-icon-planner"),
+            (FinderView::List, "finder-row-planner"),
+        ] {
+            finder.update(cx, |finder, cx| finder.set_view(view, cx));
+            window.click(id, cx);
+            assert_eq!(finder.read(cx).selected(), Some(&planner));
+            assert!(finder.read(cx).focus.is_focused(window));
+
+            // Below the items and above the path bar.
+            let height = window.find("agent-finder").bounds().size.height;
+            window.click_at(
+                "agent-finder",
+                isonomic_ui::point(px(32.), height - px(40.)),
+                cx,
+            );
+            assert!(finder.read(cx).selected().is_none());
+        }
+
+        window.double_click("finder-row-planner", cx);
+        assert_eq!(finder.read(cx).path, [SharedString::from("planner")]);
+        assert!(finder.read(cx).selected().is_some());
+    });
+}
