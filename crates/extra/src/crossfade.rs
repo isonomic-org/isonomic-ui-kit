@@ -134,7 +134,9 @@ impl RenderOnce for Crossfade {
                 swap.current = key.clone();
                 swap.since = now;
             }
-            if swap.leaving.is_some() && now.saturating_duration_since(swap.since) >= self.duration
+            // The preference can change while the same key is fading in.
+            if swap.leaving.is_some()
+                && (still || now.saturating_duration_since(swap.since) >= self.duration)
             {
                 swap.leaving = None;
             }
@@ -237,6 +239,44 @@ impl RenderOnce for Crossfade {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Example(&'static str);
+
+    impl isonomic_ui::Render for Example {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut isonomic_ui::Context<Self>,
+        ) -> impl IntoElement {
+            Crossfade::new("swap", self.0, |_, _, _| {
+                div().size(px(20.)).into_any_element()
+            })
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn reducing_motion_finishes_an_active_swap(cx: &mut isonomic_ui::TestAppContext) {
+        let (page, cx) = cx.add_window_view(|_, _| Example("first"));
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            page.update(cx, |view, _| view.0 = "second");
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert!(window.simulate_next_frame(cx) > 0);
+
+            for reduced in [true, false] {
+                cx.set_reduce_motion(reduced);
+                window.refresh();
+                window.draw(cx).clear(cx);
+                assert_eq!(window.simulate_next_frame(cx), 0);
+            }
+
+            page.update(cx, |view, _| view.0 = "third");
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert!(window.simulate_next_frame(cx) > 0);
+        });
+    }
 
     #[test]
     fn the_swap_eases_from_start_to_end() {
