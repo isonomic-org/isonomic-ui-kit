@@ -1,8 +1,12 @@
 # Sortable table
 
-A table of rows under headings that sort when pressed, with a checkbox to
-select each row, an optional totals row, and an optional filter, pager and
-Copy as CSV button.
+A table with sortable headings, optional row selection, totals, a filter,
+a pager and a Copy as CSV button. Leave out `on_select` for a read-only
+table without checkboxes.
+
+On a narrow screen, scroll sideways to see the remaining columns. Tab moves
+to the next control and brings its column into view. The filter and pager
+stay in place.
 
 ## When to use
 

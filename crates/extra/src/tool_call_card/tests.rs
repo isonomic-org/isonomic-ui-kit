@@ -240,7 +240,7 @@ fn tool_headers_choose_the_interface_family_inside_prose(cx: &mut isonomic_ui::T
             theme.serif_font_family = "Prose".into();
             theme.mono_font_family = "Code".into();
         });
-        let mut header = call_header("call".into(), cx);
+        let mut header = style_call_header(Pressable::new("call"), cx);
         assert_eq!(
             header.style().text.font_family.as_deref(),
             Some("Interface")
