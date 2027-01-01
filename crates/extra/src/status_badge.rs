@@ -14,7 +14,7 @@
 use std::rc::Rc;
 
 use isonomic_ui::assets::IconName as CatalogIcon;
-use isonomic_ui::base::PressableExt as _;
+use isonomic_ui::base::{LogicalStyledExt as _, PressableExt as _};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look;
@@ -23,7 +23,7 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex,
 };
 use isonomic_ui::{
-    Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
+    Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
     KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
@@ -56,6 +56,7 @@ pub fn tone_icon(tone: Tone) -> CatalogIcon {
 pub fn spoken_label(label: &str, count: Option<u32>, live: bool) -> String {
     let live = if live { ", in progress" } else { "" };
     match count {
+        Some(n) if label.is_empty() => format!("{n}{live}"),
         Some(n) => format!("{label}, {n}{live}"),
         None => format!("{label}{live}"),
     }
@@ -66,8 +67,36 @@ pub fn spoken_label(label: &str, count: Option<u32>, live: bool) -> String {
 fn shape(medium: bool, tag: bool) -> (f32, f32) {
     match (tag, medium) {
         (true, _) => (18., 6.),
-        (false, true) => (24., 10.),
+        (false, true) => (22., 9.),
         (false, false) => (20., 8.),
+    }
+}
+
+/// Keep the tone, including on the extra layer behind a count.
+fn colors(tone: Tone, solid: bool, cx: &App) -> (Hsla, Hsla) {
+    let theme = cx.theme();
+    if solid {
+        let fill = match tone {
+            Tone::Neutral => theme.foreground,
+            _ => tone.color(cx),
+        };
+        return (fill, theme.background);
+    }
+    if tone == Tone::Neutral {
+        let ink = theme.muted_foreground.blend(theme.foreground.opacity(0.16));
+        return (theme.foreground.opacity(0.07), ink);
+    }
+    (tone.tint(cx), tone.color(cx))
+}
+
+fn count_colors(ink: Hsla, solid: bool, cx: &App) -> (Hsla, Hsla) {
+    // On a solid pill, washing with the reversed text color would make
+    // the count less legible. Deepen the fill instead.
+    let strong = cx.theme().foreground;
+    if solid {
+        (strong.opacity(0.15), ink)
+    } else {
+        (ink.opacity(0.15), ink.blend(strong.opacity(0.20)))
     }
 }
 
@@ -130,21 +159,21 @@ impl StatusBadge {
         self
     }
 
-    /// Show a pulsing dot for something in progress.
+    /// Show a steady dot with a pulsing halo for something in progress.
     pub fn live(mut self, live: bool) -> Self {
         self.live = live;
         self
     }
 
-    /// Show a count, capped at `max`.
+    /// Show a count, capped at `max`. With an empty label the count is
+    /// centered in the pill and the full value remains available to speech.
     pub fn count(mut self, count: u32, max: u32) -> Self {
         self.count = Some(count);
         self.max = max.max(1);
         self
     }
 
-    /// Lead with a still dot in the tone. A live badge's pulsing dot takes
-    /// its place.
+    /// Lead with a steady dot in the tone. A live badge also has a halo.
     pub fn dot(mut self) -> Self {
         self.lead = Lead::Dot;
         self
@@ -162,7 +191,7 @@ impl StatusBadge {
         self
     }
 
-    /// Use the medium size: 24px tall with 12px text and a 14px icon, in
+    /// Use the medium size: 22px tall with 12px text and a 13px icon, in
     /// place of the small 20px pill.
     pub fn medium(mut self) -> Self {
         self.medium = true;
@@ -218,39 +247,35 @@ impl RenderOnce for StatusBadge {
         });
         let theme = cx.theme();
         let ring = theme.ring;
-        let color = match self.tone {
-            Tone::Neutral => theme.foreground,
-            tone => tone.color(cx),
-        };
-        // Tinted: the tone at 15% behind the tone's ink; neutral is a faint
-        // ink wash behind quiet text.
-        let (bg, fg) = match (self.solid, self.tone) {
-            (true, _) => (color, theme.background),
-            (false, Tone::Neutral) => (color.opacity(0.07), theme.muted_foreground),
-            (false, _) => (color.opacity(0.15), color),
-        };
+        let (bg, fg) = colors(self.tone, self.solid, cx);
         let tag = self.tag;
         let medium = self.medium && !tag;
         let dot = !tag;
-        let label = self.label.clone();
+        let standalone = self.label.is_empty() && self.count.is_some();
+        let (label, trailing_count) = match self.count {
+            Some(n) if standalone => (SharedString::from(capped(n, self.max)), None),
+            count => (self.label.clone(), count),
+        };
         let (height, pad_x) = shape(medium, tag);
+        let has_lead = !tag && (self.live || !matches!(self.lead, Lead::None));
         h_flex()
+            .flex_row_dir(cx)
             .id(self.id.clone())
             .flex_none()
-            .gap(px(if medium { 6. } else { 4. }))
+            .max_w_full()
+            .gap(px(if medium { 5. } else { 4. }))
             .h(px(height))
             .px(px(pad_x))
-            .when(self.on_remove.is_some(), |this| this.pr_0p5())
+            .when(standalone && !has_lead, |this| {
+                this.min_w(px(height)).px(px(pad_x - 2.)).justify_center()
+            })
+            .when(has_lead, |this| this.ps(px(pad_x - 2.), cx))
+            .when(self.on_remove.is_some(), |this| this.pe(px(2.), cx))
             .map(|this| {
                 if tag {
                     this.rounded(corner::sm(cx))
                 } else {
-                    // A soft rectangle rather than a pill.
-                    this.rounded(if medium {
-                        corner::md(cx)
-                    } else {
-                        corner::md(cx) * (5. / 6.)
-                    })
+                    this.rounded_full_style(cx)
                 }
             })
             .bg(bg)
@@ -261,22 +286,44 @@ impl RenderOnce for StatusBadge {
                 this.role(Role::Status)
                     .aria_label(spoken_label(&self.label, self.count, self.live))
             })
-            .when(self.live && dot, |this| {
-                this.child(
-                    div()
-                        .size(px(6.))
-                        .rounded_full_style(cx)
-                        .bg(fg)
-                        .with_animation(
-                            ElementId::NamedChild(self.id.clone().into(), "pulse".into()),
-                            Animation::new(std::time::Duration::from_millis(1200)).repeat(),
-                            |dot, delta| dot.opacity(0.35 + 0.65 * (1. - (delta * 2. - 1.).abs())),
-                        ),
-                )
-            })
             .when(
-                dot && !self.live && matches!(self.lead, Lead::Dot),
-                |this| this.child(div().flex_none().size(px(6.)).rounded_full_style(cx).bg(fg)),
+                dot && (self.live || matches!(self.lead, Lead::Dot)),
+                |this| {
+                    let dot_color = if !self.solid && self.tone == Tone::Neutral {
+                        look::mix(fg, theme.background, 0.4)
+                    } else {
+                        fg
+                    };
+                    let mark = div()
+                        .relative()
+                        .flex_none()
+                        .size(px(6.))
+                        .mx(px(1.))
+                        .rounded_full_style(cx)
+                        .bg(dot_color);
+                    this.child(mark.when(self.live && !cx.reduce_motion(), |mark| {
+                        let ease = isonomic_ui::base::animation::cubic_bezier(0.22, 1., 0.36, 1.);
+                        mark.child(
+                            div()
+                                .absolute()
+                                .rounded_full_style(cx)
+                                .bg(dot_color)
+                                .with_animation(
+                                    ElementId::NamedChild(self.id.clone().into(), "pulse".into()),
+                                    Animation::new(std::time::Duration::from_millis(1800))
+                                        .repeat()
+                                        .with_easing(move |t| ease((t / 0.7).min(1.))),
+                                    |halo, delta| {
+                                        let outset = 4.8 * delta;
+                                        halo.top(px(-outset))
+                                            .left(px(-outset))
+                                            .size(px(6. + 2. * outset))
+                                            .opacity(0.5 * (1. - delta))
+                                    },
+                                ),
+                        )
+                    }))
+                },
             )
             .when_some(
                 match self.lead.clone() {
@@ -285,15 +332,17 @@ impl RenderOnce for StatusBadge {
                     _ => None,
                 },
                 |this, icon| {
-                    this.child(icon.size(px(if medium { 14. } else { 12. })).text_color(fg))
+                    this.child(icon.size(px(if medium { 13. } else { 12. })).text_color(fg))
                 },
             )
-            .child(label)
-            .children(self.count.map(|n| {
+            .child(div().min_w_0().truncate().child(label.clone()))
+            .children(trailing_count.map(|n| {
+                let (fill, ink) = count_colors(fg, self.solid, cx);
                 div()
                     .px_1()
                     .rounded_full_style(cx)
-                    .bg(fg.opacity(0.15))
+                    .bg(fill)
+                    .text_color(ink)
                     .child(capped(n, self.max))
             }))
             .children(self.on_remove.zip(remove_focus).map(|(remove, focus)| {
@@ -334,7 +383,7 @@ impl RenderOnce for StatusBadge {
                         });
                         window.refresh();
                     })
-                    .aria_label(format!("Remove {}", self.label))
+                    .aria_label(format!("Remove {label}"))
                     .on_click(move |_, window, cx| remove(window, cx))
                     .child(Icon::new(IconName::Close).xsmall())
             }))
@@ -346,12 +395,81 @@ impl RenderOnce for StatusBadge {
 mod tests {
     use super::*;
 
+    struct LiveBadge;
+
+    impl isonomic_ui::Render for LiveBadge {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut isonomic_ui::Context<Self>,
+        ) -> impl IntoElement {
+            StatusBadge::new("job", "Running")
+                .tone(Tone::Info)
+                .live(true)
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn a_live_dot_needs_no_animation_frames_under_reduced_motion(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        cx.update(isonomic_ui::component::init);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (_, cx) = cx.add_window_view(|_, _| LiveBadge);
+        cx.update(|window, cx| {
+            assert_eq!(window.simulate_next_frame(cx), 0);
+            cx.set_reduce_motion(false);
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert!(window.simulate_next_frame(cx) > 0);
+            cx.set_reduce_motion(true);
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert_eq!(window.simulate_next_frame(cx), 0);
+        });
+    }
+
+    #[isonomic_ui::test]
+    fn labels_and_counts_are_readable_on_each_fill(cx: &mut isonomic_ui::TestAppContext) {
+        use crate::contrast_color_picker::contrast_ratio;
+        use isonomic_ui::component::{Theme, ThemeMode};
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                for tone in [
+                    Tone::Neutral,
+                    Tone::Info,
+                    Tone::Success,
+                    Tone::Warning,
+                    Tone::Danger,
+                ] {
+                    for solid in [false, true] {
+                        let (fill, ink) = colors(tone, solid, cx);
+                        let pill = cx.theme().background.blend(fill);
+                        let (wash, number) = count_colors(ink, solid, cx);
+                        for (text, backdrop) in [(ink, pill), (number, pill.blend(wash))] {
+                            let ratio = contrast_ratio(text, backdrop);
+                            assert!(ratio >= 4.5, "{mode:?} {tone:?} solid={solid}: {ratio}");
+                        }
+                    }
+                }
+            });
+        }
+    }
+
     #[test]
     fn a_tag_is_shorter_and_tighter_than_the_pill() {
         assert_eq!(shape(false, false), (20., 8.));
-        assert_eq!(shape(true, false), (24., 10.));
+        assert_eq!(shape(true, false), (22., 9.));
         assert_eq!(shape(false, true), (18., 6.));
         assert_eq!(shape(true, true), (18., 6.));
+    }
+
+    #[test]
+    fn a_standalone_count_keeps_the_full_value_for_speech() {
+        assert_eq!(spoken_label("", Some(140), false), "140");
+        assert_eq!(spoken_label("", Some(6), true), "6, in progress");
     }
 
     #[test]

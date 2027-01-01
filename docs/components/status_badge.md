@@ -1,7 +1,7 @@
 # Status badge
 
 A small pill that carries a state in a word and a colour: one of five soft
-tones, an optional dot or icon in front, a dot that pulses while something
+tones, an optional dot or icon in front, a halo that pulses while something
 is in progress, a count capped at a limit such as "99+", and a remove
 button for filters and tags.
 
@@ -13,7 +13,7 @@ button for filters and tags.
   it never grows wide
 - A short kind or stage that is not a state, such as Beta or Draft, in the
   neutral tone
-- Work that is happening right now: a live badge pulses its dot
+- Work that is happening right now: a live badge pulses a halo around its dot
 - A removable filter, with a close button that has a name of its own
 
 ## When not to use
@@ -66,6 +66,8 @@ fn shipment_row(id: usize, name: SharedString, state: Shipment) -> impl IntoElem
 
 ### Count
 
+An empty label centers the count on its own. Screen readers get the full number even when the badge shows a capped value.
+
 `count` adds a number after the label, written as the cap followed by a
 plus once it passes `max`.
 
@@ -110,7 +112,7 @@ fn verified() -> StatusBadge {
 | `new` | `(impl Into<ElementId>, impl Into<SharedString>)` | neutral, small | An id and the word or two the badge shows. |
 | `tone` | `Tone` | `Tone::Neutral` | `Neutral`, `Info`, `Success`, `Warning` or `Danger`: a pale tint, its text in a stronger shade of it. |
 | `solid` | `bool` | `false` | Fills the pill with the tone instead of tinting it. |
-| `medium` | none | small | 24px tall with 12px text and a 14px icon, instead of the 20px pill. |
+| `medium` | none | small | 22px tall with 12px text and a 13px icon, instead of the 20px pill. |
 | `dot` | none | none | A still dot in the tone before the label. |
 | `live` | `bool` | `false` | A dot that pulses for work in progress; it takes the place of any dot or icon. |
 | `icon` | `impl Into<Icon>` | none | An icon before the label, drawn in the tone. |
@@ -134,7 +136,7 @@ leads with, and `spoken_label`, what a screen reader hears.
 
 ## Motion
 
-- A live badge's dot fades up and down every 1.2 s; nothing else moves
+- A live badge keeps its dot steady while a halo expands and fades every 1.8 seconds. Reduced motion hides the halo.
 - The close button's tint fades in under the pointer
 
 ## Responsive behavior
@@ -201,7 +203,7 @@ fn job_line(job: &Job) -> impl IntoElement {
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `tone` | `Tone` | `Tone::Neutral` | Tint and text colour; always pair it with a word. |
-| `medium` | none | small | 24px tall instead of 20px. |
+| `medium` | none | small | 22px tall instead of 20px. |
 | `icon` | `impl Into<Icon>` | none | A leading icon from the kit's icon set. |
 | `dot` | none | none | A leading dot instead of an icon. |
 
