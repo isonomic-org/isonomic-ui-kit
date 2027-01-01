@@ -94,6 +94,9 @@ pub struct LayoutTokens {
     pub palette_width: Pixels,
     pub palette_top_share: f32,
     pub palette_list_height: Pixels,
+    /// A compact model picker. For apps; a picker with comparison columns
+    /// can choose a wider menu.
+    pub model_picker_width: Pixels,
     /// A menu opened from a row or a title. For apps; no kit part reads it
     /// yet.
     pub menu_width: Pixels,
@@ -151,9 +154,10 @@ impl LayoutTokens {
         side_pane_width: px(300.),
         sheet_width: px(640.),
 
-        palette_width: px(640.),
+        palette_width: px(600.),
         palette_top_share: 0.14,
         palette_list_height: px(420.),
+        model_picker_width: px(320.),
         menu_width: px(220.),
         dialog_width: px(440.),
         dialog_wide_width: px(560.),
@@ -193,10 +197,20 @@ impl LayoutTokens {
         self.sidebar_width + self.reading_width + self.panel_gap * 2.
     }
 
+    /// Whether a window of `width` has room to keep the sidebar open.
+    pub fn fits_sidebar(&self, width: Pixels) -> bool {
+        width >= self.sidebar_breakpoint()
+    }
+
     /// The narrowest window that also holds a side pane, with the gap beside
     /// it. Narrower, an app closes the pane.
     pub fn side_pane_breakpoint(&self) -> Pixels {
         self.sidebar_breakpoint() + self.side_pane_width + self.panel_gap
+    }
+
+    /// Whether the sidebar, reading column and side pane all fit at `width`.
+    pub fn fits_side_pane(&self, width: Pixels) -> bool {
+        width >= self.side_pane_breakpoint()
     }
 }
 
@@ -242,6 +256,24 @@ mod tests {
     }
 
     #[test]
+    fn panels_fit_at_the_breakpoint_and_follow_the_theme() {
+        let mut layout = LayoutTokens::default();
+        assert!(!layout.fits_sidebar(px(1007.5)));
+        assert!(layout.fits_sidebar(px(1008.)));
+        assert!(!layout.fits_side_pane(px(1315.5)));
+        assert!(layout.fits_side_pane(px(1316.)));
+
+        layout.sidebar_width = px(240.);
+        layout.reading_width = px(640.);
+        layout.panel_gap = px(12.);
+        layout.side_pane_width = px(320.);
+        assert!(!layout.fits_sidebar(px(903.)));
+        assert!(layout.fits_sidebar(px(904.)));
+        assert!(!layout.fits_side_pane(px(1235.)));
+        assert!(layout.fits_side_pane(px(1236.)));
+    }
+
+    #[test]
     fn a_dragged_sidebar_keeps_to_the_range() {
         let mut layout = LayoutTokens::default();
         assert_eq!(layout.clamp_sidebar_width(px(100.)), px(220.));
@@ -264,6 +296,8 @@ mod tests {
     #[test]
     fn a_palette_sits_a_little_down_and_its_list_fits_a_short_window() {
         let layout = LayoutTokens::default();
+        assert_eq!(layout.palette_width, px(600.));
+        assert_eq!(layout.model_picker_width, px(320.));
         assert_eq!(layout.palette_top(px(900.)), px(126.));
         assert_eq!(layout.palette_list_max(px(900.)), px(420.));
         assert_eq!(layout.palette_list_max(px(500.)), px(300.));
