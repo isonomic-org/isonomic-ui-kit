@@ -594,10 +594,14 @@ impl Render for TagInput {
                     )
                     .children(chips)
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(120.))
-                            .child(Input::new(&self.input).appearance(false).disabled(disabled)),
+                        div().flex_1().min_w(px(120.)).child(
+                            Input::new(&self.input)
+                                .appearance(false)
+                                .disabled(disabled)
+                                .when_some(self.label.clone(), |input, label| {
+                                    input.accessibility_label(label)
+                                }),
+                        ),
                     ),
             )
             .when(below.is_some() || counter.is_some(), |this| {
@@ -626,7 +630,7 @@ mod tests {
     fn tab_commits_and_moves_between_editors_and_the_next_action(
         cx: &mut isonomic_ui::TestAppContext,
     ) {
-        use isonomic_ui::test::TestWindowExt as _;
+        use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
 
         struct Form(Entity<TagInput>, Entity<TagInput>);
         impl Render for Form {
@@ -661,6 +665,10 @@ mod tests {
             let a = first.read(cx).input.read(cx).focus_handle(cx);
             let b = second.read(cx).input.read(cx).focus_handle(cx);
             window.render_frame(cx);
+            // Both populated fields have the same placeholder.
+            for name in ["To", "Tags"] {
+                assert_eq!(window.find_by_label(name).role(), Some(Role::TextInput));
+            }
             window.focus_next(cx);
             assert!(a.is_focused(window));
             window.input("Ben", cx);
@@ -680,6 +688,9 @@ mod tests {
             window.press("delete", cx);
             assert!(second.read(cx).tags().is_empty());
             assert!(b.is_focused(window));
+            // Clearing the last chip changes the placeholder, leaving the name intact.
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label("Tags").focused(), Some(true));
         })
         .expect("check tag editor focus");
     }
