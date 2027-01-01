@@ -1,5 +1,15 @@
 use super::*;
 
+// A queued section is still interactive. Mute its title once and leave
+// the number and summary at their own muted ink.
+pub(super) fn section_text(status: SectionStatus, cx: &App) -> isonomic_ui::Div {
+    let title = match status {
+        SectionStatus::Queued => look::ink::muted(cx),
+        SectionStatus::Writing | SectionStatus::Done => look::ink::strong(cx),
+    };
+    v_flex().flex_1().min_w_0().gap(px(1.)).text_color(title)
+}
+
 impl DeepResearchProgress {
     pub(super) fn render_sections(
         &mut self,
@@ -177,11 +187,7 @@ impl DeepResearchProgress {
                             }),
                     )
                     .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(1.))
-                            .when(status == SectionStatus::Queued, |this| this.opacity(0.6))
+                        section_text(status, cx)
                             .child(
                                 h_flex()
                                     .gap(px(6.))
@@ -199,7 +205,6 @@ impl DeepResearchProgress {
                                             .min_w_0()
                                             .truncate()
                                             .font_weight(FontWeight::MEDIUM)
-                                            .text_color(theme.foreground)
                                             .child(if writing && !still {
                                                 ShimmerText::new(section.title.clone())
                                                     .id(self
