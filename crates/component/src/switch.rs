@@ -356,12 +356,8 @@ impl RenderOnce for Switch {
                         // The thumb rests on the start edge and travels to the end.
                         .flex_row_dir(cx)
                         .items_center()
-                        // The thumb inset is a 1px border plus 1px padding,
-                        // not a 2px border: the focus ring tints the border
-                        // solid, and that 1px line is what keeps the ring
-                        // visible on an unchecked track. Its 50% halo alone
-                        // lands within a few values of `switch.background`
-                        // in both default modes.
+                        // Keep the 1px border separate from the 1px padding.
+                        // It still shows keyboard focus if the outer ring is clipped.
                         .border_1()
                         .border_color(cx.theme().transparent)
                         .p(inset - px(1.))
@@ -620,6 +616,34 @@ mod tests {
         cx.simulate_keystrokes("a");
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(cx.debug_bounds("focus-ring").is_some());
+    }
+
+    #[gpui::test]
+    fn keyboard_focus_paints_the_configured_ring_alpha(cx: &mut TestAppContext) {
+        use crate::{Theme, ThemeMode};
+
+        let cx = focus_ring_harness(cx, false, true);
+        cx.simulate_keystrokes("a");
+        cx.update(|window, cx| window.focus_next(cx));
+
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|window, cx| {
+                Theme::change(mode, None, cx);
+                let default = cx.theme().ring;
+                for color in [default, default.alpha(0.7)] {
+                    Theme::update(cx, |theme| theme.colors.ring = color);
+                    window.draw(cx).clear(cx);
+                    // The track has a 1px border as well. Check the actual outer band.
+                    let width = f32::from(crate::styled::FOCUS_RING_WIDTH) * window.scale_factor();
+                    let painted = window
+                        .painted_quads()
+                        .into_iter()
+                        .find(|quad| (quad.border_widths.top.0 - width).abs() < 0.01)
+                        .expect("keyboard focus paints the outer band");
+                    assert_eq!(painted.border_color, color, "{mode:?} focus ring");
+                }
+            });
+        }
     }
 
     #[gpui::test]

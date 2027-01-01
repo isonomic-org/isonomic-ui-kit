@@ -16,10 +16,7 @@ use isonomic_ui_base::{Transition, box_shadow};
 
 pub use isonomic_ui_base::grid_layout::*;
 
-use crate::{
-    styled::{FOCUS_RING_OPACITY, FOCUS_RING_WIDTH},
-    theme::ActiveTheme as _,
-};
+use crate::{styled::FOCUS_RING_WIDTH, theme::ActiveTheme as _};
 
 /// The resize corner, which brightens the grip it holds while hovered.
 const GRIP_GROUP: &str = "grid-layout-resize-grip";
@@ -53,13 +50,7 @@ pub fn grid_layout(
     };
     let selected = box_shadow(0., 0., 0., px(2.), theme.primary);
     let ring = if theme.focus_ring {
-        box_shadow(
-            0.,
-            0.,
-            0.,
-            FOCUS_RING_WIDTH,
-            theme.ring.alpha(FOCUS_RING_OPACITY),
-        )
+        box_shadow(0., 0., 0., FOCUS_RING_WIDTH, theme.ring)
     } else {
         box_shadow(0., 0., 0., px(1.), theme.ring)
     };
