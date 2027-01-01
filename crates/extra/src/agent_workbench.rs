@@ -343,7 +343,7 @@ fn tag(state: ToolState, cx: &App) -> impl IntoElement {
         .px(px(6.))
         .rounded(corner::sm(cx))
         .bg(bg)
-        .text_color(fg)
+        .text_color(crate::common::readable(fg, bg, cx))
         .text_size(px(11.))
         .line_height(px(18.))
         .font_weight(FontWeight::MEDIUM)

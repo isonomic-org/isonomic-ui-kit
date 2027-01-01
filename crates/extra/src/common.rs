@@ -108,15 +108,17 @@ fn display_color(color: Hsla) -> Hsla {
     rgb.into()
 }
 
-/// The colours of a caution badge such as "Risky" or "Your call": a pale
-/// yellow fill and words in the theme's warning lifted toward yellow, so the
-/// badge reads amber rather than brown. Returns `(fill, ink)`.
+/// The pale yellow fill and readable caption of a caution badge such as
+/// "Risky" or "Your call". Returns `(fill, ink)`.
 pub fn caution_badge(cx: &App) -> (Hsla, Hsla) {
+    let fill = cx.theme().yellow.opacity(0.2);
+    (fill, readable(caution_mark(cx), fill, cx))
+}
+
+/// Keep the amber glyph independent of the caption's contrast correction.
+pub(crate) fn caution_mark(cx: &App) -> Hsla {
     let theme = cx.theme();
-    (
-        theme.yellow.opacity(0.2),
-        isonomic_ui::component::look::mix(theme.warning, theme.yellow, 0.3),
-    )
+    isonomic_ui::component::look::mix(theme.warning, theme.yellow, 0.3)
 }
 
 /// Shadow of a surface resting on the page: the library's raised surface,
@@ -1107,6 +1109,29 @@ mod label_contrast {
     use super::*;
     use crate::contrast_color_picker::contrast_ratio;
     use isonomic_ui::component::{Theme, ThemeMode};
+
+    #[isonomic_ui::test]
+    fn caution_badge_keeps_the_fill_and_a_readable_caption(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let theme = cx.theme();
+                let (fill, ink) = caution_badge(cx);
+                assert_eq!(fill, theme.yellow.opacity(0.2));
+                let surface = theme.background.blend(fill);
+                let ratio = |color| {
+                    contrast_ratio(display_color(surface.blend(color)), display_color(surface))
+                };
+                assert!(ratio(ink) >= 4.5, "{mode:?} caution badge");
+                let original = look::mix(theme.warning, theme.yellow, 0.3);
+                assert_eq!(caution_mark(cx), original);
+                if ratio(original) >= 4.5 {
+                    assert_eq!(ink, original);
+                }
+            });
+        }
+    }
 
     #[isonomic_ui::test]
     fn tinted_labels_read_in_both_themes(cx: &mut isonomic_ui::TestAppContext) {

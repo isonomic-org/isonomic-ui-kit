@@ -425,7 +425,11 @@ impl RenderOnce for LatencyRange {
         let tag_value = shown_point.map(|point| {
             (
                 SharedString::from(format(point.p95)),
-                if over_target { theme.danger } else { pink },
+                crate::common::readable(
+                    if over_target { theme.danger } else { pink },
+                    theme.background,
+                    cx,
+                ),
             )
         });
         let value = shown_point.map_or("\u{2013}".to_string(), |point| range_words(point, &format));

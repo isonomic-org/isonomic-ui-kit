@@ -550,18 +550,32 @@ impl RenderOnce for RepoMap {
                                     )
                                 })
                                 .when(added + removed > 0 && *h > 48., |this| {
+                                    // Keep the counts readable at the peak of the conflict pulse.
+                                    let tile_fill = if conflict {
+                                        orange.opacity(if still { 0.28 } else { 0.36 })
+                                    } else {
+                                        fill
+                                    };
+                                    let surface =
+                                        card_bg.blend(ink.opacity(0.025)).blend(tile_fill);
                                     this.child(
                                         h_flex()
                                             .gap_1()
                                             .text_caption()
                                             .child(
                                                 div()
-                                                    .text_color(theme.green)
+                                                    .text_color(crate::common::readable(
+                                                        theme.green,
+                                                        surface,
+                                                        cx,
+                                                    ))
                                                     .child(format!("+{added}")),
                                             )
                                             .child(
                                                 div()
-                                                    .text_color(theme.red)
+                                                    .text_color(crate::common::readable(
+                                                        theme.red, surface, cx,
+                                                    ))
                                                     .child(format!("−{removed}")),
                                             ),
                                     )
@@ -873,13 +887,21 @@ impl RenderOnce for RepoMap {
                         .child(
                             div()
                                 .text_caption()
-                                .text_color(theme.green)
+                                .text_color(crate::common::readable(
+                                    theme.green,
+                                    card_bg.blend(ink.opacity(0.04)),
+                                    cx,
+                                ))
                                 .child(format!("+{}", e.added)),
                         )
                         .child(
                             div()
                                 .text_caption()
-                                .text_color(theme.red)
+                                .text_color(crate::common::readable(
+                                    theme.red,
+                                    card_bg.blend(ink.opacity(0.04)),
+                                    cx,
+                                ))
                                 .child(format!("−{}", e.removed)),
                         )
                         .into_any_element(),

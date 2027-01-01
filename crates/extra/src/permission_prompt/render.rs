@@ -275,13 +275,20 @@ impl RenderOnce for PermissionPrompt {
             PermissionRisk::Safe => None,
             PermissionRisk::Risky => {
                 let (fill, ink) = crate::common::caution_badge(cx);
-                Some(("Risky", fill, ink, IconName::TriangleAlert))
+                Some((
+                    "Risky",
+                    fill,
+                    ink,
+                    IconName::TriangleAlert,
+                    crate::common::caution_mark(cx),
+                ))
             }
             PermissionRisk::Destructive => Some((
                 "Destructive",
                 danger.opacity(0.16),
                 danger,
                 IconName::CircleAlert,
+                danger,
             )),
         };
         let allow_label = match scope {
@@ -451,7 +458,7 @@ impl RenderOnce for PermissionPrompt {
                                         .child(div().truncate().child(target))
                                 })),
                         )
-                        .children(tag.map(|(word, fill, color, icon)| {
+                        .children(tag.map(|(word, fill, color, icon, mark_ink)| {
                             h_flex()
                                 .flex_none()
                                 .gap_1()
@@ -460,7 +467,7 @@ impl RenderOnce for PermissionPrompt {
                                 .bg(fill)
                                 .text_label_small()
                                 .text_color(color)
-                                .child(Icon::new(icon).size_3().text_color(color))
+                                .child(Icon::new(icon).size_3().text_color(mark_ink))
                                 .child(word)
                         })),
                 )

@@ -392,7 +392,7 @@ impl PricingPlans {
             .text_size(px(9.))
             .line_height(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(ink)
+            .text_color(crate::common::readable(ink, fill, cx))
             .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
             .child(initial)
             .into_any_element()
@@ -442,7 +442,11 @@ impl PricingPlans {
                                         .px(px(5.))
                                         .rounded(corner::sm(cx))
                                         .bg(theme.info.opacity(0.14))
-                                        .text_color(theme.info)
+                                        .text_color(crate::common::readable(
+                                            theme.info,
+                                            Self::card_fill(cx).blend(theme.info.opacity(0.14)),
+                                            cx,
+                                        ))
                                         .text_size(px(9.))
                                         .line_height(px(14.))
                                         .font_weight(FontWeight::MEDIUM)
@@ -599,7 +603,11 @@ impl PricingPlans {
                                         .px(px(5.))
                                         .rounded(corner::sm(cx))
                                         .bg(theme.info.opacity(0.14))
-                                        .text_color(theme.info)
+                                        .text_color(crate::common::readable(
+                                            theme.info,
+                                            Self::card_fill(cx).blend(theme.info.opacity(0.14)),
+                                            cx,
+                                        ))
                                         .text_size(px(9.))
                                         .line_height(px(15.))
                                         .font_weight(FontWeight::MEDIUM)
@@ -760,12 +768,21 @@ impl Render for PricingPlans {
             );
         }
         let saving_badge = saving.map(|s| {
+            let surface = if self.billing == Billing::Yearly {
+                theme.background
+            } else {
+                theme.background.blend(look::ink::wash(cx))
+            };
             div()
                 .ml(px(6.))
                 .px(px(5.))
                 .rounded(corner::sm(cx))
                 .bg(theme.info.opacity(0.14))
-                .text_color(theme.info)
+                .text_color(crate::common::readable(
+                    theme.info,
+                    surface.blend(theme.info.opacity(0.14)),
+                    cx,
+                ))
                 .text_size(px(9.))
                 .line_height(px(14.))
                 .font_weight(FontWeight::MEDIUM)

@@ -325,6 +325,11 @@ impl RenderOnce for ContextTreemap {
                             window,
                             cx,
                         );
+                        let surface = fill.blend(color.opacity(if is_selected {
+                            0.18
+                        } else {
+                            0.07 + 0.06 * block_fade
+                        }));
                         div()
                             .id(ElementId::NamedChild(
                                 self.id.clone().into(),
@@ -339,11 +344,7 @@ impl RenderOnce for ContextTreemap {
                             .border_1()
                             .border_color(color.opacity(if is_selected { 0.7 } else { 0.3 }))
                             .rounded(corner::md(cx))
-                            .bg(fill.blend(color.opacity(if is_selected {
-                                0.18
-                            } else {
-                                0.07 + 0.06 * block_fade
-                            })))
+                            .bg(surface)
                             .on_hover(block_hover)
                             .when(shrank, |this| this.border_dashed())
                             .cursor_pointer()
@@ -371,7 +372,7 @@ impl RenderOnce for ContextTreemap {
                                     div()
                                         .text_body()
                                         .truncate()
-                                        .text_color(text)
+                                        .text_color(crate::common::readable(text, surface, cx))
                                         .child(block.label.clone()),
                                 )
                                 .child(

@@ -208,7 +208,11 @@ impl AgentOrgChart {
                                     .rounded(corner::sm(cx))
                                     .bg(amber.opacity(0.14))
                                     .line_height(px(18.))
-                                    .text_color(amber),
+                                    .text_color(crate::common::readable(
+                                        amber,
+                                        tray.blend(amber.opacity(0.14)),
+                                        cx,
+                                    )),
                                 OrgStatus::Idle => this.text_color(look::ink::faint(cx)),
                                 OrgStatus::Working => this.text_color(theme.muted_foreground),
                             })

@@ -334,7 +334,11 @@ impl RenderOnce for LiveCursorsOverlay {
                                 .child(div().line_through().text_color(quiet).child(old))
                                 .child(
                                     div()
-                                        .text_color(color(who))
+                                        .text_color(crate::common::readable(
+                                            color(who),
+                                            fill.blend(color(who).opacity(0.08)),
+                                            cx,
+                                        ))
                                         .child(suggestion.replacement.clone()),
                                 )
                                 .child(
@@ -451,7 +455,11 @@ impl RenderOnce for LiveCursorsOverlay {
                     } else {
                         div()
                             .text_label_small()
-                            .text_color(color(ix))
+                            .text_color(crate::common::readable(
+                                color(ix),
+                                fill.blend(color(ix).opacity(0.18)),
+                                cx,
+                            ))
                             .child(
                                 person
                                     .name
@@ -651,7 +659,7 @@ fn pointer(who: usize, people: &[Collaborator], color: Hsla, cx: &App) -> AnyEle
                     .px_1()
                     .rounded(corner::xs(cx))
                     .bg(color)
-                    .text_color(light)
+                    .text_color(crate::common::readable(light, color, cx))
                     .text_label_small()
                     .whitespace_nowrap()
                     .child(person.name.clone()),

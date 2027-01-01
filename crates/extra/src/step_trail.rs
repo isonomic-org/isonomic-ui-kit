@@ -454,6 +454,7 @@ impl RenderOnce for StepTrail {
         let line = theme.border;
         let chip = theme.muted;
         let accent = theme.blue;
+        let active = crate::common::readable(accent, theme.background, cx);
         let warning = theme.warning;
         let danger = theme.danger;
         let radius = theme.radius;
@@ -616,7 +617,7 @@ impl RenderOnce for StepTrail {
                         .children(
                             step.status
                                 .clone()
-                                .map(|status| div().text_color(accent).font_medium().child(status)),
+                                .map(|status| div().text_color(active).font_medium().child(status)),
                         )
                         .children(step.elapsed().map(|took| {
                             let key = format!("trail-elapsed-{}", step.id);

@@ -736,7 +736,7 @@ impl RenderOnce for TokenFlow {
                     .text_caption()
                     .line_height(px(15.))
                     .font_medium()
-                    .text_color(tone)
+                    .text_color(crate::common::readable(tone, tone.opacity(0.16), cx))
                     .child(words)
             });
         let faint_rule = isonomic_ui::component::look::ink::hairline(cx);

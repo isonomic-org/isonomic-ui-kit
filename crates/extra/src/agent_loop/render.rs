@@ -1000,7 +1000,11 @@ impl RenderOnce for AgentLoop {
                     .bg(state_color.opacity(0.1))
                     .text_body()
                     .font_medium()
-                    .text_color(state_color)
+                    .text_color(crate::common::readable(
+                        state_color,
+                        state_color.opacity(0.1),
+                        cx,
+                    ))
                     .child(div().size(px(6.)).rounded_full_style(cx).bg(state_color))
                     .child(state),
             );

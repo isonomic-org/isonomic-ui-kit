@@ -448,7 +448,11 @@ impl RenderOnce for TraceTimeline {
                                             .ml_auto()
                                             .text_size(px(10.))
                                             .line_height(px(16.))
-                                            .text_color(quiet)
+                                            .text_color(crate::common::readable(
+                                                quiet,
+                                                base.opacity(strength),
+                                                cx,
+                                            ))
                                             .child(
                                                 span.end
                                                     .map(|e| span_time(e - span.start))

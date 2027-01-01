@@ -309,7 +309,7 @@ pub fn masked_text(example: &GuardrailExample) -> String {
 }
 
 /// The masked text with what was caught marked in the stage's colour.
-fn caught_text(example: &GuardrailExample, tone: Hsla) -> StyledText {
+fn caught_text(example: &GuardrailExample, tone: Hsla, cx: &App) -> StyledText {
     let text = masked_text(example);
     let needle = example.replace.clone().or_else(|| example.matched.clone());
     let marks: Vec<_> = needle
@@ -325,7 +325,7 @@ fn caught_text(example: &GuardrailExample, tone: Hsla) -> StyledText {
                 range,
                 HighlightStyle {
                     background_color: Some(tone.opacity(0.16)),
-                    color: Some(tone),
+                    color: Some(crate::common::readable(tone, tone.opacity(0.16), cx)),
                     ..Default::default()
                 },
             )
@@ -925,7 +925,7 @@ impl RenderOnce for GuardrailFunnel {
                                                 .font_family(theme.mono_font_family.clone())
                                                 .text_caption()
                                                 .text_color(ink)
-                                                .child(caught_text(example, tone)),
+                                                .child(caught_text(example, tone, cx)),
                                         )
                                         .child(
                                             h_flex()

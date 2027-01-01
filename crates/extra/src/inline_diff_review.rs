@@ -296,6 +296,7 @@ fn paint(
     decisions: &[Option<bool>],
     current: usize,
     colors: (Hsla, Hsla, Hsla),
+    cx: &App,
 ) -> (
     String,
     Vec<(Range<usize>, HighlightStyle)>,
@@ -342,7 +343,11 @@ fn paint(
                             highlights.push((
                                 from..text.len(),
                                 HighlightStyle {
-                                    color: Some(success),
+                                    color: Some(crate::common::readable(
+                                        success,
+                                        success.opacity(lift),
+                                        cx,
+                                    )),
                                     background_color: Some(success.opacity(lift)),
                                     underline: is_current.then_some(UnderlineStyle {
                                         thickness: px(1.),
@@ -497,8 +502,13 @@ impl RenderOnce for InlineDiffReview {
         });
         // A read-only review marks no change as the current one.
         let marked = if read_only { usize::MAX } else { current };
-        let (text, highlights, ranges) =
-            paint(&self.parts, &decisions, marked, (danger, success, quiet));
+        let (text, highlights, ranges) = paint(
+            &self.parts,
+            &decisions,
+            marked,
+            (danger, success, quiet),
+            cx,
+        );
         let current_start = ranges.get(current).map(|range| range.start);
         let styled = StyledText::new(text).with_highlights(highlights);
         // The choice floats under the change it is about, so its place is

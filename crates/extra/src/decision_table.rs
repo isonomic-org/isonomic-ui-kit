@@ -720,7 +720,17 @@ impl DecisionTable {
                                 .px(px(6.))
                                 .rounded(corner::sm(cx))
                                 .bg(color.opacity(if strong { 0.2 } else { 0.1 }))
-                                .text_color(color)
+                                .text_color(crate::common::readable(
+                                    color,
+                                    Self::card_fill(cx)
+                                        .blend(cx.theme().info.opacity(if strong {
+                                            0.08
+                                        } else {
+                                            0.
+                                        }))
+                                        .blend(color.opacity(if strong { 0.2 } else { 0.1 })),
+                                    cx,
+                                ))
                                 .text_size(px(12.))
                                 .line_height(px(20.))
                                 .font_weight(FontWeight::MEDIUM)
@@ -770,6 +780,14 @@ impl DecisionTable {
         let checked = ix < self.checked;
         let checking = !self.done && ix == self.checked && self.request.is_some();
         let matched = self.matched.contains(&ix);
+        let card = Self::card_fill(cx);
+        let row_fill = if checking {
+            card.blend(look::ink::wash(cx))
+        } else if matched {
+            card.blend(theme.info.opacity(0.08))
+        } else {
+            card
+        };
         let cells = match (&self.request, checked) {
             (Some(req), true) => rule_cells(rule, &self.inputs, req),
             _ => vec![None; self.inputs.len()],
@@ -834,7 +852,7 @@ impl DecisionTable {
                     .flex_none()
                     .text_center()
                     .text_size(px(12.))
-                    .text_color(look::ink::subtle(cx))
+                    .text_color(crate::common::readable(look::ink::subtle(cx), row_fill, cx))
                     .child((ix + 1).to_string()),
             )
             .children(self.inputs.iter().enumerate().map(|(cix, input)| {
@@ -1001,7 +1019,11 @@ impl DecisionTable {
                                     .gap(px(4.))
                                     .min_w_0()
                                     .text_caption()
-                                    .text_color(look::ink::subtle(cx))
+                                    .text_color(crate::common::readable(
+                                        look::ink::subtle(cx),
+                                        Self::card_fill(cx).blend(look::ink::wash(cx)),
+                                        cx,
+                                    ))
                                     .when_some(req.source_icon.clone(), |d, path| {
                                         d.child(
                                             Icon::default()

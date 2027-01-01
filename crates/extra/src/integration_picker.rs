@@ -344,8 +344,9 @@ impl Render for IntegrationPicker {
             .filter(|service| service.connected)
             .count();
 
-        let tile = |service: &Integration, size: f32, ix: usize| {
+        let tile = |service: &Integration, size: f32, ix: usize, cx: &App| {
             let color = service.color.unwrap_or(palette[ix % palette.len()]);
+            let mark_ink = isonomic_ui::white();
             div()
                 .flex_none()
                 .size(px(size))
@@ -354,15 +355,18 @@ impl Render for IntegrationPicker {
                 .justify_center()
                 .rounded(px(size * 0.24))
                 .bg(color)
-                .text_color(isonomic_ui::white())
+                .text_color(mark_ink)
                 .font_medium()
                 .map(|this| match &service.icon {
                     Some(icon) => this.child(
                         Icon::new(icon.clone())
                             .size(px(size * 0.55))
-                            .text_color(isonomic_ui::white()),
+                            .text_color(mark_ink),
                     ),
-                    None => this.text_size(px(size * 0.5)).child(mark(&service.name)),
+                    None => this
+                        .text_size(px(size * 0.5))
+                        .text_color(crate::common::readable(mark_ink, color, cx))
+                        .child(mark(&service.name)),
                 })
         };
 
@@ -399,7 +403,7 @@ impl Render for IntegrationPicker {
                     this.picked = Some(id.clone());
                     cx.notify();
                 }))
-                .child(tile(service, 26., ix))
+                .child(tile(service, 26., ix, cx))
                 .child(
                     v_flex()
                         .min_w_0()
@@ -511,7 +515,7 @@ impl Render for IntegrationPicker {
                                 .small()
                                 .text_color(if service.connected { accent } else { quiet }),
                         )
-                        .child(tile(&service, 48., ix)),
+                        .child(tile(&service, 48., ix, cx)),
                 )
                 .child(
                     h_flex()

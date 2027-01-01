@@ -260,6 +260,7 @@ impl RenderOnce for ProjectSummaryCard {
         let palette = look::data_palette(cx);
         let extra = self.people.len().saturating_sub(4);
         let face = |words: String, tint: Hsla, ix: usize| {
+            let surface = fill.blend(tint.opacity(0.2));
             div()
                 .size(px(26.))
                 .flex_none()
@@ -269,8 +270,8 @@ impl RenderOnce for ProjectSummaryCard {
                 .rounded_full_style(cx)
                 .border_2()
                 .border_color(fill)
-                .bg(fill.blend(tint.opacity(0.2)))
-                .text_color(tint)
+                .bg(surface)
+                .text_color(crate::common::readable(tint, surface, cx))
                 .when(ix > 0, |this| this.ml(px(-7.)))
                 .text_label_small()
                 .child(words)
