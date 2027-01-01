@@ -681,6 +681,15 @@ impl RenderOnce for TaskInboxBoard {
         });
 
         let heading = |section: Section, count: usize| {
+            let surface = match layout {
+                InboxLayout::Board => fill.blend(look::ink::wash(cx)),
+                InboxLayout::List => fill,
+            };
+            let (label, tint) = if section == Section::NeedsYou && count > 0 {
+                (warning, warning.opacity(0.16))
+            } else {
+                (quiet, look::ink::wash_strong(cx))
+            };
             h_flex()
                 .gap_2()
                 .px_1p5()
@@ -704,14 +713,8 @@ impl RenderOnce for TaskInboxBoard {
                         .px_1p5()
                         .rounded(corner::sm(cx))
                         .text_label_small()
-                        .bg(if section == Section::NeedsYou && count > 0 {
-                            warning.opacity(0.16)
-                        } else {
-                            look::ink::wash_strong(cx)
-                        })
-                        .when(section == Section::NeedsYou && count > 0, |this| {
-                            this.text_color(warning)
-                        })
+                        .bg(tint)
+                        .text_color(crate::common::readable(label, surface.blend(tint), cx))
                         .child(count.to_string()),
                 )
         };

@@ -317,6 +317,10 @@ impl RenderOnce for RateLimitCard {
             })
             .collect();
 
+        let surface = cx
+            .theme()
+            .background
+            .blend(isonomic_ui::component::look::ink::tray(cx));
         let status = h_flex()
             .flex_none()
             .gap_1()
@@ -327,13 +331,29 @@ impl RenderOnce for RateLimitCard {
             .map(|this| {
                 if throttled {
                     this.bg(warning.opacity(0.15))
-                        .text_color(warning)
-                        .child(Icon::new(CatalogIcon::Hourglass).size(px(12.)))
+                        .text_color(crate::common::readable(
+                            warning,
+                            surface.blend(warning.opacity(0.15)),
+                            cx,
+                        ))
+                        .child(
+                            Icon::new(CatalogIcon::Hourglass)
+                                .size(px(12.))
+                                .text_color(warning),
+                        )
                         .child("Throttled")
                 } else {
                     this.bg(success.opacity(0.15))
-                        .text_color(success)
-                        .child(Icon::new(CatalogIcon::Checkmark).size(px(12.)))
+                        .text_color(crate::common::readable(
+                            success,
+                            surface.blend(success.opacity(0.15)),
+                            cx,
+                        ))
+                        .child(
+                            Icon::new(CatalogIcon::Checkmark)
+                                .size(px(12.))
+                                .text_color(success),
+                        )
                         .child("Healthy")
                 }
             });
@@ -348,6 +368,7 @@ impl RenderOnce for RateLimitCard {
         let block = (throttled || open > 0.).then(|| {
             let on_retry = self.on_retry.clone();
             let data = &block_data;
+            let quiet = crate::common::readable(quiet, surface.blend(warning.opacity(0.1)), cx);
             v_flex()
                 .mt_1p5()
                 .p_4()

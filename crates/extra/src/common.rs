@@ -55,6 +55,56 @@ impl Tone {
     }
 }
 
+/// Use the strongest row tint to keep a stable text color from rest
+/// through hover and press. Pass a clear fill for a plain pressable row.
+pub(crate) fn held_surface(background: Hsla, resting: Hsla, cx: &App) -> Hsla {
+    let (_, held) = isonomic_ui::component::press_fills(resting, cx);
+    background.blend(held)
+}
+
+/// Keep a passing label unchanged. For a tinted label, pass its fill
+/// or the fully composited surface if it also sits on a tinted row.
+pub(crate) fn readable(ink: Hsla, fill: Hsla, cx: &App) -> Hsla {
+    let surface = cx.theme().background.blend(fill);
+    let base = surface.blend(ink);
+    let ground = display_color(surface);
+    let contrast =
+        |color| crate::contrast_color_picker::contrast_ratio(display_color(color), ground);
+    if contrast(base) >= 4.5 {
+        return ink;
+    }
+
+    // Preserve the hue by mixing in RGB. Leave some headroom for the
+    // rounding of translucent layers as the renderer composites them.
+    let (black, white) = (isonomic_ui::black(), isonomic_ui::white());
+    let end = if contrast(black) >= contrast(white) {
+        black
+    } else {
+        white
+    };
+    let target = contrast(end).min(4.95);
+    let (mut low, mut high) = (0., 1.);
+    for _ in 0..8 {
+        let mid = (low + high) / 2.;
+        if contrast(base.blend(end.opacity(mid))) < target {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    base.blend(end.opacity(high))
+}
+
+// Compare the same byte channels that reach the display.
+fn display_color(color: Hsla) -> Hsla {
+    let mut rgb = color.to_rgb();
+    let channel = |v: f32| (v * 255.).round() / 255.;
+    rgb.r = channel(rgb.r);
+    rgb.g = channel(rgb.g);
+    rgb.b = channel(rgb.b);
+    rgb.into()
+}
+
 /// The colours of a caution badge such as "Risky" or "Your call": a pale
 /// yellow fill and words in the theme's warning lifted toward yellow, so the
 /// badge reads amber rather than brown. Returns `(fill, ink)`.
@@ -1047,4 +1097,103 @@ impl DiagramViewport {
 
 fn reveal_offset(offset: f32, width: f32, left: f32, right: f32) -> f32 {
     offset.min(width - right).max(-left).min(0.)
+}
+
+#[cfg(test)]
+mod label_contrast {
+    use super::*;
+    use crate::contrast_color_picker::contrast_ratio;
+    use isonomic_ui::component::{Theme, ThemeMode};
+
+    #[isonomic_ui::test]
+    fn tinted_labels_read_in_both_themes(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let theme = cx.theme();
+                let page = theme.background;
+                let row = page.blend(look::ink::wash(cx));
+                let tray = page.blend(look::ink::tray(cx));
+                let quiet = theme.muted_foreground;
+                let alert = theme.warning;
+                let (_, held) = isonomic_ui::component::press_fills(look::ink::wash(cx), cx);
+                for (ink, fill) in [
+                    (theme.info, theme.info.opacity(0.16)),
+                    (theme.success, theme.success.opacity(0.16)),
+                    (theme.yellow, theme.yellow.opacity(0.1)),
+                    (theme.blue, page),
+                    (alert, page.blend(held).blend(alert.opacity(0.12))),
+                    (alert, row.blend(alert.opacity(0.16))),
+                    (quiet, row.blend(look::ink::wash_strong(cx))),
+                    (quiet, tray.blend(alert.opacity(0.1))),
+                    (alert, tray.blend(alert.opacity(0.15))),
+                    (theme.foreground, page),
+                ] {
+                    let surface = page.blend(fill);
+                    let ratio = |ink| {
+                        contrast_ratio(display_color(surface.blend(ink)), display_color(surface))
+                    };
+                    let label = readable(ink, fill, cx);
+                    assert!(ratio(label) >= 4.5, "{mode:?} {ink:?} on {surface:?}");
+                    if ratio(ink) >= 4.5 {
+                        assert_eq!(label, ink);
+                    }
+                }
+            });
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn a_row_label_reads_at_rest_and_through_a_press(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let theme = cx.theme();
+                let page = theme.background;
+                let clear = isonomic_ui::transparent_black();
+                for (ink, resting, tint) in [
+                    (theme.info, page, theme.info.opacity(0.16)),
+                    (theme.chart_1, clear, theme.chart_1.opacity(0.12)),
+                    (theme.chart_2, clear, theme.chart_2.opacity(0.12)),
+                    (theme.chart_3, clear, theme.chart_3.opacity(0.12)),
+                    (
+                        theme.warning,
+                        look::ink::wash(cx),
+                        theme.warning.opacity(0.12),
+                    ),
+                    (theme.chart_2, theme.muted, clear),
+                    (theme.chart_2, theme.muted, theme.chart_2.opacity(0.22)),
+                ] {
+                    let row = held_surface(page, resting, cx);
+                    let label = readable(ink, row.blend(tint), cx);
+                    let (hover, held) = isonomic_ui::component::press_fills(resting, cx);
+                    for fill in [resting, hover, held] {
+                        let bg = page.blend(fill).blend(tint);
+                        let ratio =
+                            contrast_ratio(display_color(bg.blend(label)), display_color(bg));
+                        assert!(
+                            ratio >= 4.5,
+                            "{mode:?} {ink:?} on {bg:?} reads at {ratio:.3}"
+                        );
+                    }
+                }
+            });
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn a_mid_tone_uses_the_more_legible_end_of_the_scale(cx: &mut isonomic_ui::TestAppContext) {
+        cx.update(isonomic_ui::component::init);
+        cx.update(|cx| {
+            for value in 0..=255 {
+                let surface = isonomic_ui::hsla(0., 0., value as f32 / 255., 1.);
+                let faint = cx.theme().foreground.opacity(0.3);
+                let ink = readable(faint, surface, cx);
+                let ratio = contrast_ratio(display_color(surface.blend(ink)), surface);
+                assert!(ratio >= 4.5, "gray {value} reads at {ratio:.3}");
+            }
+        });
+    }
 }

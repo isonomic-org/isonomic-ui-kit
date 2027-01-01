@@ -399,7 +399,7 @@ fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
     let mono = theme.mono_font_family.clone();
     let paint = CodePaint {
         keyword: theme.magenta,
-        call: theme.blue,
+        call: crate::common::readable(theme.blue, theme.background, cx),
         string: theme.success,
         number: theme.warning,
     };

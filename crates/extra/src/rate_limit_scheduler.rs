@@ -973,6 +973,17 @@ impl RenderOnce for RateLimitScheduler {
             .map(|(ix, run)| {
                 let color = hue(ix, cx);
                 let on = picked_ix == Some(ix);
+                let resting = if on {
+                    chip
+                } else {
+                    isonomic_ui::transparent_black()
+                };
+                let row_fill = crate::common::held_surface(fill_color, resting, cx);
+                let bar_fill = if run.running {
+                    chip
+                } else {
+                    color.opacity(if on { 0.22 } else { 0.12 })
+                };
                 let rid = run.id.clone();
                 let on_pick = self.on_pick.clone();
                 let on_key_pick = self.on_pick.clone();
@@ -1065,7 +1076,11 @@ impl RenderOnce for RateLimitScheduler {
                                 div()
                                     .w(px(56.))
                                     .flex_none()
-                                    .text_color(if on { color } else { quiet })
+                                    .text_color(crate::common::readable(
+                                        if on { color } else { quiet },
+                                        row_fill,
+                                        cx,
+                                    ))
                                     .child(if running {
                                         "Running".to_string()
                                     } else {
@@ -1084,17 +1099,17 @@ impl RenderOnce for RateLimitScheduler {
                                 .rounded(corner_sm)
                                 .border_1()
                                 .border_color(if running { line } else { color.opacity(0.45) })
-                                .bg(if running {
-                                    chip
-                                } else {
-                                    color.opacity(if on { 0.22 } else { 0.12 })
-                                })
+                                .bg(bar_fill)
                                 .flex()
                                 .items_center()
                                 .justify_end()
                                 .pr_1p5()
                                 .text_caption()
-                                .text_color(if running { quiet } else { color })
+                                .text_color(crate::common::readable(
+                                    if running { quiet } else { color },
+                                    row_fill.blend(bar_fill),
+                                    cx,
+                                ))
                                 .child(format!("{}k", run.peak_k)),
                         ),
                     )

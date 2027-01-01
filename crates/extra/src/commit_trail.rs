@@ -905,13 +905,23 @@ impl CommitTrail {
             )
             .when_some(commit.kind.clone().filter(|_| !sub), |d, kind| {
                 let color = kind_color(&kind, cx);
+                let resting = if open {
+                    open_fill
+                } else {
+                    isonomic_ui::transparent_black()
+                };
+                let row = crate::common::held_surface(Self::card_fill(cx), resting, cx);
                 d.child(
                     div()
                         .flex_none()
                         .px(px(7.))
                         .rounded(corner::md(cx))
                         .bg(color.opacity(0.12))
-                        .text_color(color)
+                        .text_color(crate::common::readable(
+                            color,
+                            row.blend(color.opacity(0.12)),
+                            cx,
+                        ))
                         .text_size(px(12.))
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)

@@ -263,7 +263,7 @@ fn badge(word: impl Into<SharedString>, tone: Option<Hsla>, cx: &App) -> impl In
         .gap(px(5.))
         .rounded(corner::sm(cx))
         .bg(bg)
-        .text_color(fg)
+        .text_color(crate::common::readable(fg, bg, cx))
         .text_caption()
         .font_weight(FontWeight::MEDIUM)
         .child(word.into())

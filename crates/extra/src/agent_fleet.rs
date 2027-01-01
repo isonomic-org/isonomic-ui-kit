@@ -231,20 +231,24 @@ pub struct AgentFleet {
 /// The status chip: a mark and the status in words.
 fn status_chip(status: FleetStatus, cx: &App) -> impl IntoElement {
     let (ink, fill) = status.colors(cx);
+    let page = cx.theme().background;
+    let row = crate::common::held_surface(page, page, cx);
+    let icon = |name: AssetIcon| {
+        Icon::new(name)
+            .size(px(12.))
+            .text_color(ink)
+            .into_any_element()
+    };
     let mark: AnyElement = match status {
         FleetStatus::Running => isonomic_ui::component::spinner::Spinner::new()
             .with_size(px(11.))
             .color(ink)
             .into_any_element(),
-        FleetStatus::Done => Icon::new(AssetIcon::Checkmark)
-            .size(px(12.))
-            .into_any_element(),
-        FleetStatus::Waiting => Icon::new(AssetIcon::WarningAlt)
-            .size(px(12.))
-            .into_any_element(),
-        FleetStatus::Failed => Icon::new(AssetIcon::Close).size(px(12.)).into_any_element(),
-        FleetStatus::Queued => Icon::new(AssetIcon::Time).size(px(12.)).into_any_element(),
-        FleetStatus::Stopped => Icon::new(AssetIcon::Stop).size(px(12.)).into_any_element(),
+        FleetStatus::Done => icon(AssetIcon::Checkmark),
+        FleetStatus::Waiting => icon(AssetIcon::WarningAlt),
+        FleetStatus::Failed => icon(AssetIcon::Close),
+        FleetStatus::Queued => icon(AssetIcon::Time),
+        FleetStatus::Stopped => icon(AssetIcon::Stop),
     };
     h_flex()
         .flex_none()
@@ -254,7 +258,7 @@ fn status_chip(status: FleetStatus, cx: &App) -> impl IntoElement {
         .pr(px(6.))
         .rounded(corner::sm(cx))
         .bg(fill)
-        .text_color(ink)
+        .text_color(crate::common::readable(ink, row.blend(fill), cx))
         .text_badge()
         .child(mark)
         .child(status.word())
