@@ -110,6 +110,8 @@ impl AgentFinder {
         let this = cx.entity().downgrade();
         let focus = self.focus.clone();
         move |event, window, cx| {
+            // Only clicks on empty space should reach the pane's deselect handler.
+            cx.stop_propagation();
             focus.focus(window, cx);
             let item = item.clone();
             let twice = event.click_count() >= 2;
