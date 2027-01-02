@@ -17,7 +17,7 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task,
     Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
@@ -360,6 +360,10 @@ impl RenderOnce for OnboardingChecklist {
                     .gap_3()
                     .child(
                         div()
+                            .id("checklist-title")
+                            .role(Role::Heading)
+                            .aria_level(3)
+                            .aria_label(self.title.clone())
                             .min_w_0()
                             .truncate()
                             .text_size(px(18.))
@@ -381,7 +385,14 @@ impl RenderOnce for OnboardingChecklist {
                     .value(percent)
                     .accessibility_label(self.title),
             )
-            .child(v_flex().children(rows))
+            .child(v_flex().id("checklist-steps").role(Role::List).children(
+                rows.into_iter().enumerate().map(|(index, row)| {
+                    div()
+                        .id(("checklist-step", index))
+                        .role(Role::ListItem)
+                        .child(row)
+                }),
+            ))
             .refine_style(&self.style)
     }
 }

@@ -82,7 +82,7 @@ impl Render for ProfileMenuStory {
                     )
                     .setup(
                         ProfileSetup::new(2, 4)
-                            .title("Workspace setup")
+                            .title("Profile setup")
                             .next("Invite a teammate")
                             .on_continue(report("Continue setup")),
                     ),

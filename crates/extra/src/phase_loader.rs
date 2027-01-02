@@ -28,7 +28,10 @@ use crate::common::resting_shadow;
 
 const DEFAULT_INTERVAL: Duration = Duration::from_millis(2200);
 const SHORTEST_INTERVAL: Duration = Duration::from_millis(200);
-const ROLL: Duration = Duration::from_millis(360);
+const LABEL_IN: Duration = Duration::from_millis(460);
+const LABEL_OUT: Duration = Duration::from_millis(320);
+const CHECK_IN: Duration = Duration::from_millis(360);
+const SWEEP: Duration = Duration::from_millis(1800);
 
 /// How the loader is framed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -147,7 +150,10 @@ impl Styled for PhaseLoader {
 
 /// Write a duration the way a person would say it: `42s`, `1m 15s`, `2h 05m`, `3d 4h`.
 pub fn format_elapsed(elapsed: Duration) -> String {
-    let seconds = elapsed.as_secs().max(1);
+    let seconds = elapsed
+        .as_secs()
+        .saturating_add(u64::from(elapsed.subsec_millis() >= 500))
+        .max(1);
     let minutes = seconds / 60;
     let hours = minutes / 60;
     if seconds < 60 {
@@ -288,9 +294,9 @@ impl RenderOnce for PhaseLoader {
 
         let compact = matches!(self.size, Size::XSmall | Size::Small);
         let (height, line_height, icon_size) = if compact {
-            (px(26.), px(16.), Size::XSmall)
+            (px(28.), px(17.), Size::XSmall)
         } else {
-            (px(32.), px(20.), Size::Small)
+            (px(34.), px(18.), Size::Small)
         };
         let travel = line_height * 0.7;
 
@@ -300,7 +306,7 @@ impl RenderOnce for PhaseLoader {
                 .text_color(accent);
             if animate_check {
                 check
-                    .with_animation("check", Animation::new(ROLL), |this, time| {
+                    .with_animation("check", Animation::new(CHECK_IN), |this, time| {
                         this.opacity(time)
                     })
                     .into_any_element()
@@ -310,7 +316,7 @@ impl RenderOnce for PhaseLoader {
         } else {
             Spinner::new()
                 .rays()
-                .with_size(if compact { px(14.) } else { px(16.) })
+                .with_size(if compact { px(13.) } else { px(15.) })
                 .color(accent)
                 .into_any_element()
         };
@@ -320,6 +326,7 @@ impl RenderOnce for PhaseLoader {
         let arriving = if !done && animate {
             ShimmerText::new(shown.clone())
                 .id(("shine", changes))
+                .duration(SWEEP)
                 .into_any_element()
         } else {
             shown.clone().into_any_element()
@@ -327,10 +334,14 @@ impl RenderOnce for PhaseLoader {
         let arriving = div().relative().child(arriving);
         let arriving = if leaving.is_some() {
             arriving
-                .with_animation(("in", changes), Animation::new(ROLL), move |this, time| {
-                    let eased = 1. - (1. - time).powi(3);
-                    this.opacity(eased).top(travel * (1. - eased))
-                })
+                .with_animation(
+                    ("in", changes),
+                    Animation::new(LABEL_IN),
+                    move |this, time| {
+                        let eased = 1. - (1. - time).powi(3);
+                        this.opacity(eased).top(travel * (1. - eased))
+                    },
+                )
                 .into_any_element()
         } else {
             arriving.into_any_element()
@@ -339,7 +350,7 @@ impl RenderOnce for PhaseLoader {
         let leaving = leaving.map(|text| {
             div().absolute().left_0().child(text).with_animation(
                 ("out", changes),
-                Animation::new(ROLL),
+                Animation::new(LABEL_OUT),
                 move |this, time| {
                     let eased = 1. - (1. - time).powi(3);
                     this.opacity(1. - eased).top(-travel * eased)
@@ -353,33 +364,34 @@ impl RenderOnce for PhaseLoader {
             .role(Role::Status)
             .aria_label(shown)
             .flex_none()
+            // A plain loader drops the capsule, but keeps the same line box.
+            .h(height)
             .max_w_full()
             .text_color(if done { ink } else { quiet })
             .map(|this| {
                 if compact {
-                    this.text_caption().font_medium()
+                    this.text_body().font_medium()
                 } else {
-                    this.text_body().text_size(px(15.))
+                    this.text_body_large()
                 }
             })
             .line_height(line_height)
             .map(|this| {
                 if compact {
-                    this.gap(px(5.))
+                    this.gap(px(7.))
                 } else {
                     this.gap(px(8.))
                 }
             })
             .when(self.variant == PhaseLoaderVariant::Pill, |this| {
-                this.h(height)
-                    .rounded(radius)
+                this.rounded(radius)
                     .bg(fill)
                     .shadow(resting_shadow(cx))
                     .map(|this| {
                         if compact {
-                            this.pl(px(6.)).pr(px(8.))
+                            this.pl(px(10.)).pr(px(12.))
                         } else {
-                            this.pl(px(9.)).pr(px(12.))
+                            this.pl(px(12.)).pr(px(15.))
                         }
                     })
             })
@@ -473,6 +485,14 @@ mod tests {
             "2h 05m"
         );
         assert_eq!(format_elapsed(Duration::from_secs(76 * 3600)), "3d 4h");
+    }
+
+    #[test]
+    fn completion_rounds_to_the_closest_second_before_formatting() {
+        assert_eq!(format_elapsed(Duration::from_millis(3_499)), "3s");
+        assert_eq!(format_elapsed(Duration::from_millis(3_500)), "4s");
+        assert_eq!(format_elapsed(Duration::from_millis(3_921)), "4s");
+        assert_eq!(format_elapsed(Duration::from_millis(59_700)), "1m 0s");
     }
 
     #[test]

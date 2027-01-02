@@ -18,8 +18,8 @@ use std::time::{Duration, SystemTime};
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, Size, StyledExt as _,
-    ThemeStyled as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _, Size,
+    StyledExt as _, ThemeStyled as _,
     avatar::Avatar,
     button::{Button, ButtonCustomVariant, ButtonVariants as _},
     h_flex,
@@ -30,12 +30,12 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, Focusable as _, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, ScrollHandle, SharedString,
+    IntoElement, ParentElement as _, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::common::{FieldWellExt as _, resting_shadow};
+use crate::common::resting_shadow;
 use isonomic_ui::assets::IconName as CatalogIcon;
 
 /// How often the relative times are refreshed.
@@ -363,6 +363,7 @@ impl Render for CommentThread {
                                 cx.listener(move |this, _, _, cx| this.toggle_details(&id, cx)),
                             )
                             .justify_start()
+                            .min_h(px(26.))
                             .gap_1p5()
                             .rounded(radius)
                             .line_height(relative(1.4))
@@ -402,6 +403,9 @@ impl Render for CommentThread {
             });
 
             v_flex()
+                .id(("comment-message", ix))
+                .role(Role::Article)
+                .aria_label(message.author.name.clone())
                 .gap_1()
                 .child(meta(&message.author, Some(ago(elapsed))))
                 .child(
@@ -452,6 +456,9 @@ impl Render for CommentThread {
         };
 
         v_flex()
+            .id("comment-thread")
+            .role(Role::Region)
+            .aria_label(self.title.clone())
             .w_full()
             .max_w(px(448.))
             .overflow_hidden()
@@ -470,7 +477,15 @@ impl Render for CommentThread {
                     .pr_2()
                     .border_b_1()
                     .border_color(line)
-                    .child(div().font_medium().child(self.title.clone()))
+                    .child(
+                        div()
+                            .id("thread-title")
+                            .role(Role::Heading)
+                            .aria_level(3)
+                            .aria_label(self.title.clone())
+                            .font_medium()
+                            .child(self.title.clone()),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -519,7 +534,10 @@ impl Render for CommentThread {
                             .flex_1()
                             .min_w_0()
                             .rounded(radius)
-                            .field_well(cx.theme().transparent, reply_focused, cx)
+                            // Keep the hint on its normal surface. Stacking the focus and
+                            // pointer fills underneath it lowers its contrast in both themes.
+                            .bg(fill)
+                            .when(reply_focused, |this| this.focus_ring_style(window, cx))
                             .cursor_text()
                             .child(Input::new(&self.input).appearance(false)),
                     )
@@ -540,6 +558,7 @@ impl Render for CommentThread {
                             )
                             .icon(IconName::ArrowUp)
                             .accessibility_label("Send reply")
+                            .disabled(self.working || self.input.read(cx).value().trim().is_empty())
                             .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
                     ),
             )
