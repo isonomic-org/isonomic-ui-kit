@@ -6,7 +6,10 @@
 use std::time::Duration;
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{
+    self, corner,
+    spacing::{INLINE, PANEL},
+};
 use isonomic_ui::component::{ActiveTheme as _, Icon, IconName, StyledExt as _, h_flex, v_flex};
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
@@ -15,12 +18,19 @@ use isonomic_ui::{
     relative,
 };
 
-use crate::common::{Tone, resting_shadow};
+use crate::common::{Tone, ease_out, readable, resting_shadow};
 
 /// Rows after this one appear together with it instead of waiting their turn.
 const STAGGER_LIMIT: usize = 12;
 const STAGGER_STEP_MS: f32 = 70.;
-const ENTER_MS: f32 = 420.;
+const ENTER_MS: f32 = 520.;
+const HEAD_START_MS: f32 = 120.;
+const ROW_HEIGHT: f32 = 52.;
+const CARD_BORDER: f32 = 1.;
+
+fn enter_delay(ix: usize) -> f32 {
+    HEAD_START_MS + ix.min(STAGGER_LIMIT) as f32 * STAGGER_STEP_MS
+}
 
 /// Which way a metric moved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -163,24 +173,46 @@ impl RenderOnce for MetricChangeList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
-        let quiet = theme.muted_foreground;
+        let dark = theme.is_dark();
+        let tray = theme.background.blend(if dark {
+            theme.popover.opacity(0.32)
+        } else {
+            theme.secondary_hover
+        });
+        let fill = if dark {
+            look::mix(theme.popover, ink, 0.02)
+        } else {
+            theme.background
+        };
+        let accent = readable(theme.chart_1, tray, cx);
+        let meta = readable(theme.muted_foreground, tray, cx);
+        let quiet = readable(theme.muted_foreground, fill, cx);
         let line = theme.border;
-        let fill = theme.background;
-        let radius = theme.radius_lg;
+        let radius = corner::panel(cx);
         let wash = theme.foreground.opacity(0.02);
         let animate = !cx.reduce_motion();
         let stacked = self.stacked;
-        let inset = if stacked { px(14.) } else { px(16.) };
-        let gap = px(16.);
+        let inset = PANEL;
+        let gap = PANEL;
         // Let flex layout choose the number of lines on the first frame
         // and on resize. Above 400 px the two columns share the space 2:3.
-        let available = px(401.) - inset * 2. - gap;
+        let frame = (INLINE + px(CARD_BORDER)) * 2.;
+        let available = px(401.) - frame - inset * 2. - gap;
         let label_basis = available * 0.4;
         let change_basis = available - label_basis;
 
         let mut hovers = (0..self.changes.len())
             .map(|ix| {
-                isonomic_ui::component::look::tracked_hover(("metric-hover", ix), true, window, cx)
+                look::tracked_hover_for(
+                    ElementId::NamedChild(
+                        self.id.clone().into(),
+                        format!("metric-hover-{ix}").into(),
+                    ),
+                    true,
+                    Duration::from_millis(140),
+                    window,
+                    cx,
+                )
             })
             .collect::<Vec<_>>()
             .into_iter();
@@ -202,9 +234,8 @@ impl RenderOnce for MetricChangeList {
                 .relative()
                 .flex()
                 .px(inset)
-                .py_2p5()
-                .border_t_1()
-                .border_color(line)
+                .py(px(11.))
+                .when(ix > 0, |row| row.border_t_1().border_color(line))
                 .bg(crate::common::faded(wash, hover_fade))
                 .on_hover(hover_on_hover)
                 .map(|this| {
@@ -215,7 +246,7 @@ impl RenderOnce for MetricChangeList {
                             .items_center()
                             .gap_x(gap)
                             .gap_y_1()
-                            .min_h(px(48.))
+                            .min_h(px(ROW_HEIGHT))
                     }
                 })
                 .child(
@@ -239,7 +270,7 @@ impl RenderOnce for MetricChangeList {
                                 .items_center()
                                 .justify_center()
                                 .size_5()
-                                .rounded(corner::sm(cx))
+                                .rounded(corner::md(cx))
                                 .bg(change.tone.tint(cx))
                                 .text_color(change.tone.color(cx))
                                 .child(Icon::new(mark).size_3()),
@@ -253,14 +284,15 @@ impl RenderOnce for MetricChangeList {
 
             // Rows arrive one after another. Each waits its turn inside one
             // animation, so a row never flashes in before its delay is over.
-            let delay = ix.min(STAGGER_LIMIT) as f32 * STAGGER_STEP_MS;
+            let delay = enter_delay(ix);
+            let ease = ease_out();
             let total = delay + ENTER_MS;
             row.with_animation(
                 ("enter", ix),
                 Animation::new(Duration::from_millis(total as u64)),
                 move |this, time| {
                     let progress = ((time * total - delay) / ENTER_MS).clamp(0., 1.);
-                    let eased = 1. - (1. - progress).powi(3);
+                    let eased = ease.sample(progress);
                     this.opacity(eased).top(px(4. * (1. - eased)))
                 },
             )
@@ -277,24 +309,24 @@ impl RenderOnce for MetricChangeList {
             .aria_label(heading)
             .w_full()
             .max_w(px(480.))
-            .overflow_hidden()
-            .rounded(radius)
-            .bg(fill)
+            .rounded(corner::outer(radius, INLINE))
+            .p(INLINE)
+            .bg(tray)
             .text_color(ink)
-            .text_body()
-            .line_height(relative(1.5))
-            .shadow(resting_shadow(cx))
+            .text_body_large()
             .child(
                 h_flex()
                     .justify_between()
                     .gap_3()
-                    .h(px(44.))
-                    .px(inset)
+                    .pt(px(11.))
+                    .pb(px(10.))
+                    .px(px(18.))
                     .child(
                         h_flex()
                             .gap_2()
                             .min_w_0()
                             .font_medium()
+                            .text_color(accent)
                             .child(
                                 self.icon
                                     .unwrap_or_else(|| {
@@ -302,22 +334,31 @@ impl RenderOnce for MetricChangeList {
                                     })
                                     .size_4()
                                     .flex_none()
-                                    .text_color(quiet),
+                                    .text_color(accent),
                             )
-                            .child(div().min_w_0().truncate().child(self.title)),
+                            .child(div().min_w_0().child(self.title)),
                     )
                     .when_some(self.period, |this, period| {
                         this.child(
                             div()
                                 .max_w(relative(0.5))
                                 .truncate()
-                                .text_caption()
-                                .text_color(quiet)
+                                .text_body()
+                                .text_color(meta)
                                 .child(period),
                         )
                     }),
             )
-            .children(rows)
+            .child(
+                v_flex()
+                    .overflow_hidden()
+                    .rounded(radius)
+                    .border(px(CARD_BORDER))
+                    .border_color(line)
+                    .bg(fill)
+                    .shadow(resting_shadow(cx))
+                    .children(rows),
+            )
             .refine_style(&self.style)
     }
 }
@@ -362,15 +403,23 @@ mod tests {
                 let line = window.find_by_label(&format!("{name}: Up by 2, rising, good"));
                 assert_eq!(line.role(), Some(Role::ListItem));
                 let size = line.bounds().size;
-                assert_eq!(size.width, px(width));
+                assert_eq!(size.width, px(width) - (INLINE + px(CARD_BORDER)) * 2.);
                 size.height
             };
             let side_by_side = row("Sales", 401.);
             let forced = row("Visits", 480.);
-            assert!(forced > side_by_side);
+            assert_eq!(side_by_side, px(52.));
+            assert_eq!(forced, px(66.));
             assert_eq!(row("Profit", 400.), forced);
             assert_eq!(row("Orders", 260.), forced);
         });
+    }
+
+    #[test]
+    fn stagger_waits_for_the_header_and_caps_the_last_delay() {
+        assert_eq!(enter_delay(0), 120.);
+        assert_eq!(enter_delay(3) + ENTER_MS, 850.);
+        assert_eq!(enter_delay(usize::MAX), enter_delay(STAGGER_LIMIT));
     }
 
     #[test]
