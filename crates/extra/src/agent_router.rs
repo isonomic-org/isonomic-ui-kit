@@ -1054,6 +1054,11 @@ impl AgentRouter {
             .iter()
             .map(|r| self.render_queued(r, window, cx))
             .collect();
+        let queue_fill = cx
+            .theme()
+            .background
+            .blend(look::ink::wash(cx))
+            .blend(look::ink::wash(cx));
         v_flex()
             .flex_1()
             .min_w_0()
@@ -1073,10 +1078,7 @@ impl AgentRouter {
                             .text_caption()
                             .text_color(crate::common::readable(
                                 look::ink::subtle(cx),
-                                cx.theme()
-                                    .background
-                                    .blend(look::ink::wash(cx))
-                                    .blend(look::ink::wash(cx)),
+                                queue_fill,
                                 cx,
                             ))
                             .child("Task queue")
@@ -1088,7 +1090,11 @@ impl AgentRouter {
                                 .py(px(12.))
                                 .text_center()
                                 .text_caption()
-                                .text_color(look::ink::faint(cx))
+                                .text_color(crate::common::readable(
+                                    look::ink::faint(cx),
+                                    queue_fill,
+                                    cx,
+                                ))
                                 .child("No tasks yet"),
                         )
                     })

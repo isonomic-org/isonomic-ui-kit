@@ -663,25 +663,25 @@ impl DecisionTable {
         }
     }
 
-    fn chip(text: String, cx: &App) -> AnyElement {
+    fn chip(text: String, fade: f32, cx: &App) -> AnyElement {
         div()
             .flex_none()
             .px(px(6.))
             .rounded(corner::sm(cx))
-            .bg(look::ink::wash(cx))
+            .bg(look::ink::wash(cx).opacity(fade))
             .text_size(px(12.))
             .line_height(px(20.))
-            .text_color(look::ink::strong(cx))
             .child(text)
             .into_any_element()
     }
 
-    fn mark(ok: bool, cx: &App) -> AnyElement {
+    fn mark(ok: bool, fade: f32, cx: &App) -> AnyElement {
         let theme = cx.theme();
         let color = if ok { theme.success } else { theme.danger };
         div()
             .flex_none()
             .size(px(14.))
+            .opacity(fade)
             .rounded_full_style(cx)
             .flex()
             .items_center()
@@ -786,8 +786,10 @@ impl DecisionTable {
         } else if matched {
             card.blend(theme.info.opacity(0.08))
         } else {
-            card
+            // Only these rows take the stronger tint while pressed.
+            card.blend(look::ink::wash_strong(cx))
         };
+        let row_detail = crate::common::readable(look::ink::subtle(cx), row_fill, cx);
         let cells = match (&self.request, checked) {
             (Some(req), true) => rule_cells(rule, &self.inputs, req),
             _ => vec![None; self.inputs.len()],
@@ -852,7 +854,7 @@ impl DecisionTable {
                     .flex_none()
                     .text_center()
                     .text_size(px(12.))
-                    .text_color(crate::common::readable(look::ink::subtle(cx), row_fill, cx))
+                    .text_color(row_detail)
                     .child((ix + 1).to_string()),
             )
             .children(self.inputs.iter().enumerate().map(|(cix, input)| {
@@ -865,7 +867,21 @@ impl DecisionTable {
                     _ => None,
                 };
                 let after_fail = failed_at.is_some_and(|f| cix > f);
+                let dimmed = faded || after_fail;
+                let fade = if dimmed { 0.55 } else { 1. };
+                let cell_ink = if any {
+                    look::ink::faint(cx).opacity(fade)
+                } else if dimmed {
+                    look::ink::muted(cx)
+                } else {
+                    look::ink::strong(cx)
+                };
                 let list = rule.condition(&input.id).trim().starts_with('"');
+                let cell_fill = if list {
+                    row_fill.blend(look::ink::wash(cx).opacity(fade))
+                } else {
+                    row_fill
+                };
                 h_flex()
                     .flex_1()
                     .min_w(px(INPUT_MIN))
@@ -873,20 +889,15 @@ impl DecisionTable {
                     .py(px(10.))
                     .gap(px(6.))
                     .flex_wrap()
-                    .when(faded || after_fail, |d| d.opacity(0.55))
-                    .text_color(if any {
-                        look::ink::faint(cx)
-                    } else {
-                        look::ink::strong(cx)
-                    })
+                    .text_color(crate::common::readable(cell_ink, cell_fill, cx))
                     .children(shown.into_iter().map(|piece| {
                         if list {
-                            Self::chip(piece, cx)
+                            Self::chip(piece, fade, cx)
                         } else {
                             div().child(piece).into_any_element()
                         }
                     }))
-                    .when_some(mark, |d, ok| d.child(Self::mark(ok, cx)))
+                    .when_some(mark, |d, ok| d.child(Self::mark(ok, fade, cx)))
                     .into_any_element()
             }))
             .child(
@@ -908,7 +919,7 @@ impl DecisionTable {
                         .flex_none()
                         .px(px(8.))
                         .text_caption()
-                        .text_color(look::ink::subtle(cx))
+                        .text_color(row_detail)
                         .children(rule.note.clone()),
                 )
             });
@@ -966,7 +977,7 @@ impl DecisionTable {
                             .child(value),
                     )
                     .child(match outcome {
-                        Some(ok) => Self::mark(ok, cx),
+                        Some(ok) => Self::mark(ok, 1., cx),
                         None => div().size(px(14.)).into_any_element(),
                     })
             }))

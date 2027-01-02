@@ -325,6 +325,9 @@ impl RenderOnce for ToolReachMap {
         // Solid, not see-through, so wires sharing a trunk don't darken it.
         let used_wire = fill.blend(theme.info.opacity(0.55));
         let danger = Tone::Danger.color(cx);
+        let (_, held) = isonomic_ui::component::press_fills(fill, cx);
+        let card_detail = crate::common::readable(quiet, held, cx);
+        let failure_text = crate::common::readable(danger, held.blend(danger.opacity(0.12)), cx);
         let info = Tone::Info.color(cx);
         let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
 
@@ -447,14 +450,14 @@ impl RenderOnce for ToolReachMap {
             let is_selected = self.selected.as_ref() == Some(&tool.id);
             let last = tool.calls.last();
             let (note, note_color): (SharedString, Hsla) = match standing {
-                ReachStanding::Failed => ("Failed".into(), danger),
+                ReachStanding::Failed => ("Failed".into(), failure_text),
                 ReachStanding::Used => (
                     last.map(|c| format!("Last call {}", c.when).into())
                         .unwrap_or_default(),
-                    quiet,
+                    card_detail,
                 ),
-                ReachStanding::Unused => ("Not used yet".into(), quiet),
-                ReachStanding::Blocked => ("No access".into(), quiet),
+                ReachStanding::Unused => ("Not used yet".into(), card_detail),
+                ReachStanding::Blocked => ("No access".into(), card_detail),
             };
             let on_select = self.on_select.clone();
             let tid = tool.id.clone();
@@ -472,7 +475,10 @@ impl RenderOnce for ToolReachMap {
                 .border_color(if is_selected { ink } else { line })
                 .bg(fill)
                 .when(!blocked, |this| this.shadow(resting_shadow(cx)))
-                .when(blocked, |this| this.opacity(0.55))
+                .when(blocked, |this| {
+                    this.border_color(if is_selected { ink } else { line }.opacity(0.55))
+                        .text_color(isonomic_ui::component::look::ink::muted(cx))
+                })
                 .cursor_pointer()
                 .press_tint_on(fill, cx)
                 .key_stop(cx)
@@ -504,7 +510,7 @@ impl RenderOnce for ToolReachMap {
                                 .justify_center()
                                 .size(px(14.))
                                 .rounded(corner::xs(cx))
-                                .bg(chip)
+                                .bg(if blocked { chip.opacity(0.55) } else { chip })
                                 .text_size(px(9.))
                                 .font_medium()
                                 .child(service_mark(&tool.service)),
@@ -522,7 +528,7 @@ impl RenderOnce for ToolReachMap {
                                 div()
                                     .flex_none()
                                     .text_caption()
-                                    .text_color(quiet)
+                                    .text_color(card_detail)
                                     .child(format!("{}\u{d7}", tool.calls.len())),
                             )
                         }),

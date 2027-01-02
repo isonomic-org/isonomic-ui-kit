@@ -291,6 +291,13 @@ impl RenderOnce for AttemptComparisonList {
             let is_best = best == Some(ix);
             let steps_back = in_use.is_some() && !is_used && hovered != Some(ix);
             let fade = if steps_back { 0.6 } else { 1. };
+            // Keep the progress track and tile subdued without dimming the action.
+            let heading = if steps_back {
+                isonomic_ui::component::look::ink::muted(cx)
+            } else {
+                ink
+            };
+            let tile_mark = quiet.opacity(fade);
             let (bar_color, under, under_color) = match attempt.state {
                 AttemptState::Running => (accent, attempt.step.clone(), accent),
                 // Finished bars stay neutral; the best one a shade darker.
@@ -298,6 +305,7 @@ impl RenderOnce for AttemptComparisonList {
                 AttemptState::Done => (quiet.opacity(0.45), attempt.note.clone(), quiet),
                 AttemptState::Failed => (danger, attempt.note.clone(), danger),
             };
+            let quiet = crate::common::readable(tile_mark, fill, cx);
             let bar_share = match attempt.state {
                 AttemptState::Done => 1.,
                 _ => attempt.progress,
@@ -337,7 +345,6 @@ impl RenderOnce for AttemptComparisonList {
                 })
                 .child(
                     div()
-                        .opacity(fade)
                         .flex()
                         .flex_none()
                         .items_center()
@@ -345,18 +352,18 @@ impl RenderOnce for AttemptComparisonList {
                         .size(px(28.))
                         .rounded(radius)
                         .border_1()
-                        .border_color(line)
+                        .border_color(line.opacity(fade))
                         .bg(fill)
                         .text_label_small()
                         .text_color(quiet)
                         .map(|this| match attempt.icon.clone() {
-                            Some(icon) => this.child(Icon::new(icon).small()),
+                            Some(icon) => this.child(Icon::new(icon).small().text_color(tile_mark)),
                             None => this.child(initial(&attempt.name)),
                         }),
                 )
                 .child(
                     v_flex()
-                        .opacity(fade)
+                        .text_color(heading)
                         .flex_1()
                         .min_w_0()
                         .gap_1()
@@ -376,7 +383,7 @@ impl RenderOnce for AttemptComparisonList {
                             div()
                                 .truncate()
                                 .text_caption()
-                                .text_color(under_color)
+                                .text_color(crate::common::readable(under_color, fill, cx))
                                 .child(under.unwrap_or_default()),
                         ),
                 )
@@ -399,7 +406,7 @@ impl RenderOnce for AttemptComparisonList {
                 )
                 .child(
                     v_flex()
-                        .opacity(fade)
+                        .text_color(heading)
                         .flex_none()
                         .w(px(112.))
                         .items_end()

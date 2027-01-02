@@ -327,7 +327,9 @@ impl RenderOnce for FallbackRouteView {
         let mono = theme.mono_font_family.clone();
         let strong = look::ink::strong(cx);
         let subtle = ink.opacity(0.45);
-        let faint = look::ink::faint(cx);
+        let secondary = crate::common::readable(subtle, look::ink::wash_strong(cx), cx);
+        let (_, held) = isonomic_ui::component::press_fills(card_bg, cx);
+        let card_detail = crate::common::readable(look::ink::faint(cx), held, cx);
         let idle_link = ink.opacity(0.14);
         let tray = look::ink::tray(cx);
         let resting = resting_shadow(cx);
@@ -451,7 +453,7 @@ impl RenderOnce for FallbackRouteView {
                         .child(
                             div()
                                 .truncate()
-                                .text_color(subtle)
+                                .text_color(secondary)
                                 .map(|this| {
                                     if mono_detail {
                                         this.font_family(mono.clone())
@@ -480,12 +482,12 @@ impl RenderOnce for FallbackRouteView {
             .enumerate()
             .map(|(ix, attempt)| {
                 let (color, words) = match attempt.status {
-                    AttemptStatus::Waiting if next == Some(ix) => (subtle, "Next in line"),
-                    AttemptStatus::Waiting => (subtle, "Waiting"),
+                    AttemptStatus::Waiting if next == Some(ix) => (card_detail, "Next in line"),
+                    AttemptStatus::Waiting => (card_detail, "Waiting"),
                     AttemptStatus::Trying => (accent, "Trying now"),
                     AttemptStatus::Failed => (danger, "Failed"),
                     AttemptStatus::Answered => (success, "Answered"),
-                    AttemptStatus::Skipped => (subtle, "Not reached"),
+                    AttemptStatus::Skipped => (card_detail, "Not reached"),
                 };
                 let words = attempt.note.clone().unwrap_or_else(|| words.into());
                 let is_picked = picked == Some(ix);
@@ -533,11 +535,10 @@ impl RenderOnce for FallbackRouteView {
                     .rounded(corner_md)
                     .bg(card_bg)
                     .shadow(resting.clone())
-                    .when(rests, |this| this.opacity(0.6))
                     .child(pixel_mark(
                         ElementId::NamedChild(self.id.clone().into(), format!("mark-{ix}").into()),
                         &attempt.name,
-                        ink.opacity(0.7),
+                        ink.opacity(0.7).opacity(if rests { 0.6 } else { 1. }),
                         attempt.status == AttemptStatus::Trying,
                         false,
                         3.,
@@ -558,7 +559,7 @@ impl RenderOnce for FallbackRouteView {
                             .text_size(px(8.5))
                             .line_height(px(13.))
                             .font_medium()
-                            .text_color(badge_ink)
+                            .text_color(crate::common::readable(badge_ink, badge_bg, cx))
                             .child((ix + 1).to_string()),
                     );
                 // A meter along the card's foot: lit as far as the target got.
@@ -644,7 +645,6 @@ impl RenderOnce for FallbackRouteView {
                                 h_flex()
                                     .gap_1p5()
                                     .items_baseline()
-                                    .when(rests, |this| this.opacity(0.6))
                                     .child(
                                         div()
                                             .min_w_0()
@@ -652,7 +652,11 @@ impl RenderOnce for FallbackRouteView {
                                             .text_size(px(12.5))
                                             .line_height(px(15.))
                                             .font_medium()
-                                            .text_color(strong)
+                                            .text_color(if rests {
+                                                look::ink::muted(cx)
+                                            } else {
+                                                strong
+                                            })
                                             .child(attempt.name.clone()),
                                     )
                                     .children(attempt.provider.clone().map(|provider| {
@@ -661,7 +665,7 @@ impl RenderOnce for FallbackRouteView {
                                             .truncate()
                                             .text_size(px(11.))
                                             .line_height(px(14.))
-                                            .text_color(faint)
+                                            .text_color(card_detail)
                                             .child(provider)
                                     })),
                             )
@@ -670,7 +674,7 @@ impl RenderOnce for FallbackRouteView {
                                     .truncate()
                                     .text_size(px(11.5))
                                     .line_height(px(14.))
-                                    .text_color(color)
+                                    .text_color(crate::common::readable(color, held, cx))
                                     .child(words),
                             )
                             .child(div().mt(px(6.)).child(meter)),
@@ -692,7 +696,7 @@ impl RenderOnce for FallbackRouteView {
                                 attempt
                                     .cost
                                     .clone()
-                                    .map(|cost| div().text_color(faint).child(cost)),
+                                    .map(|cost| div().text_color(card_detail).child(cost)),
                             ),
                     )
                     .into_any_element()
@@ -747,7 +751,7 @@ impl RenderOnce for FallbackRouteView {
                     .gap_1p5()
                     .text_caption()
                     .line_height(px(15.))
-                    .text_color(subtle)
+                    .text_color(secondary)
                     .child(
                         div()
                             .flex_none()
@@ -764,8 +768,8 @@ impl RenderOnce for FallbackRouteView {
                         .gap_1()
                         .text_caption()
                         .line_height(px(15.))
-                        .text_color(subtle)
-                        .child(Icon::new(IconName::Time).size(px(12.)))
+                        .text_color(secondary)
+                        .child(Icon::new(IconName::Time).size(px(12.)).text_color(subtle))
                         .child(elapsed_words(total)),
                 )
             })
@@ -774,7 +778,7 @@ impl RenderOnce for FallbackRouteView {
                     div()
                         .text_caption()
                         .line_height(px(15.))
-                        .text_color(subtle)
+                        .text_color(secondary)
                         .child(cost),
                 )
             }))
@@ -849,9 +853,13 @@ impl RenderOnce for FallbackRouteView {
                         subtle,
                     )),
             )
-            .children(
-                picked_line.map(|line| div().px_1().text_caption().text_color(subtle).child(line)),
-            )
+            .children(picked_line.map(|line| {
+                div()
+                    .px_1()
+                    .text_caption()
+                    .text_color(secondary)
+                    .child(line)
+            }))
             .refine_style(&self.style)
     }
 }

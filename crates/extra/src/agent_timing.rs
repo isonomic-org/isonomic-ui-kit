@@ -848,7 +848,7 @@ impl RenderOnce for AgentTiming {
                                     .pl(px(20.))
                                     .truncate()
                                     .text_caption()
-                                    .text_color(if busy { color } else { quiet.opacity(0.7) })
+                                    .text_color(if busy { color } else { quiet })
                                     .child(d)
                             }))
                         })
