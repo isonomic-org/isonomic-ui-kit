@@ -120,8 +120,9 @@ fn query_result(body: SharedString) -> impl IntoElement {
 ## Accessibility
 
 - The block is a group; the header names it by file or language
-- The copy button is named "Copy code" and carries the same words as a
-  tooltip
+- The copy button names the file or language, such as "Copy code from
+  src/retry.rs" or "Copy code from Bash". An untitled block uses "Copy code".
+  The tooltip stays "Copy code".
 - The wrap toggle and the fold row say what they will do when pressed
 
 ## Motion

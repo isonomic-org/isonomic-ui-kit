@@ -2,12 +2,15 @@ component: code-block
 steps:
   - name: header names the file and offers copy
     check: C4
-    expect: [{text: "src/retry.rs"}, {present: {name: Copy code}}]
+    expect: [{text: "src/retry.rs"}, {present: {name: Copy code from src/retry.rs}}]
   - name: copy turns into a check and on_copy runs
     check: C4
-    click: {name: Copy code, index: 0}
+    click: {name: Copy code from src/retry.rs}
     expect: [{no_text: "Copied 0 times"}]
     shot: copied
   - name: second block has no file name and shows the language
     check: C5
-    expect: [{text: "Bash"}]
+    expect: [{text: "Bash"}, {present: {name: Copy code from Bash}}]
+  - name: the folded example has a distinct copy action
+    check: C5
+    expect: [{present: {name: Copy code from pumps.toml}}]

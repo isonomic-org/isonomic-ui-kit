@@ -642,6 +642,10 @@ impl RenderOnce for CodeBlock {
         let measure = view.clone();
         let vertical = view.read(cx).vertical.clone();
         let scroll_label = title.as_ref().map(|name| format!("{name}, code"));
+        let copy_label = title.as_ref().map_or_else(
+            || SharedString::from("Copy code"),
+            |name| SharedString::from(format!("Copy code from {name}")),
+        );
         let focus = window.use_keyed_state((self.id.clone(), "code-focus"), cx, |_, cx| {
             cx.focus_handle().tab_stop(true)
         });
@@ -653,11 +657,7 @@ impl RenderOnce for CodeBlock {
             .bg(look::ink::tray(cx))
             .min_w_0()
             .role(Role::Group)
-            .aria_label(
-                self.filename
-                    .clone()
-                    .unwrap_or_else(|| SharedString::from("Code")),
-            )
+            .aria_label(title.clone().unwrap_or_else(|| SharedString::from("Code")))
             .text_color(ink)
             .when(has_header, |this| {
                 this.child(header(
@@ -668,7 +668,7 @@ impl RenderOnce for CodeBlock {
                         CopyButton::new((self.id.clone(), "copy"))
                             .with_size(px(26.))
                             .icon_size(Size::Size(px(15.)))
-                            .accessibility_label("Copy code")
+                            .accessibility_label(copy_label)
                             .tooltip("Copy code")
                             .value(self.code.clone())
                             .when_some(self.on_copy.clone(), |this, on_copy| {
@@ -686,7 +686,11 @@ impl RenderOnce for CodeBlock {
                     .bg(surface)
                     .shadow(look::surface::resting(cx))
                     .overflow_hidden()
-                    .child(
+                    // The nearest overflowing viewport owns a wheel gesture,
+                    // even when a chat or gallery also scrolls around the block.
+                    .child(isonomic_ui::base::ScrollBounce::new(
+                        (self.id.clone(), "code-bounce"),
+                        &vertical,
                         div()
                             // A fitting snippet needs no extra Tab stop. Recheck after layout
                             // when the viewport, the code or a wrapping choice changes.
@@ -721,7 +725,7 @@ impl RenderOnce for CodeBlock {
                             .map(snippet_text)
                             .line_height(LINE_HEIGHT)
                             .child(body),
-                    )
+                    ))
                     .children(fold_over),
             )
             .children(fold_under)
@@ -835,6 +839,58 @@ mod tests {
             assert_eq!(window.find("done").focused(), Some(true));
         })
         .unwrap();
+    }
+
+    #[isonomic_ui::test]
+    fn a_clipped_snippet_scrolls_inside_a_scrolling_page(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Render, ScrollDelta, ScrollEvent, point, test::TestWindowExt as _,
+        };
+
+        struct Page(ScrollHandle);
+        impl Render for Page {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                isonomic_ui::base::ScrollBounce::new(
+                    "outer",
+                    &self.0,
+                    div()
+                        .id("page")
+                        .w(px(280.))
+                        .h(px(240.))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.0)
+                        .child(
+                            CodeBlock::new("log", "row\n".repeat(18))
+                                .max_height(px(100.))
+                                .copyable(false),
+                        )
+                        .child(div().h(px(400.))),
+                )
+            }
+        }
+        cx.update(isonomic_ui::init);
+        let outer = ScrollHandle::new();
+        let (_, view) = cx.add_window_view(|_, _| Page(outer.clone()));
+        let top = |window: &mut Window, cx: &mut App| {
+            window.render_frame(cx);
+            window
+                .find((ElementId::from("log"), "lines"))
+                .bounds()
+                .top()
+        };
+        let start = view.update(top);
+        assert!(outer.max_offset().y > px(0.));
+        let wheel = |y| ScrollEvent {
+            position: point(px(60.), px(y)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-40.))),
+            ..Default::default()
+        };
+        view.simulate_event(wheel(50.));
+        assert!(view.update(top) < start);
+        assert_eq!(outer.offset().y, px(0.));
+        view.simulate_event(wheel(180.));
+        view.update(top);
+        assert!(outer.offset().y < px(0.));
     }
 
     /// Line numbers are text to read: 4.5:1 on the block, and on a marked
