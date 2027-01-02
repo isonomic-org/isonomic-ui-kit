@@ -206,8 +206,8 @@ impl Icon {
         self
     }
 
-    /// A compass needle for a map or a scene turned by `bearing` degrees,
-    /// clockwise: its filled half points north.
+    /// A compass for a map or scene turned clockwise by `bearing` degrees.
+    /// The dot on the dial marks north.
     ///
     /// The drawing comes with the call, so it needs no asset source.
     ///
@@ -309,6 +309,28 @@ mod tests {
     use gpui::{px, size};
 
     const SVG: &[u8] = include_bytes!("../../assets/assets/icons/arrow-up.svg");
+
+    #[test]
+    fn compass_embeds_the_carbon_dial_and_turns_against_the_map() {
+        for (bearing, degrees) in [
+            (0., 0_f32),
+            (90., -90.),
+            (180., -180.),
+            (-45., 45.),
+            (f32::NAN, 0.),
+            (f32::INFINITY, 0.),
+        ] {
+            let icon = Icon::compass(bearing);
+            let IconSource::Data(drawing) = icon.source_ref() else {
+                panic!("the compass must work without an asset source");
+            };
+            assert_eq!(drawing.as_ref(), isonomic_ui_assets::__private::Compass.1);
+            assert_eq!(
+                icon.transformation,
+                Some(Transformation::rotate(gpui::radians(degrees.to_radians())))
+            );
+        }
+    }
 
     #[test]
     fn test_icon_builder_preserves_owned_data_and_transform_on_clone() {

@@ -255,13 +255,13 @@ impl Render for ToolbarStory {
             .child(
                 section("Overflow")
                     .description("What does not fit waits behind a button at the end.")
-                    .child(v_flex().items_start().gap_4().children([520., 260., 150.].map(|width| {
-                        div().w(px(width)).child(
+                    .child(v_flex().w_full().max_w(px(520.)).items_start().gap_4().children([520., 260., 150.].map(|width| {
+                        div().w_full().max_w(px(width)).child(
                             div()
                                 .border_1()
                                 .border_color(cx.theme().border)
                                 .rounded(cx.theme().radius)
-                                .child(self.drawing_tools(width as usize)),
+                                .child(Self::drawing_tools(width as usize, self.size, self.disabled)),
                         )
                     }))),
             )
@@ -314,20 +314,29 @@ impl Render for ToolbarStory {
 }
 
 impl ToolbarStory {
-    fn drawing_tools(&self, id: usize) -> Toolbar {
+    fn drawing_tools(id: usize, size: Size, disabled: bool) -> Toolbar {
         let group = |id: &'static str, tools: &[(&'static str, AssetIconName)]| {
             ToolbarGroup::new(id)
                 .label(id)
                 .gap_0p5()
                 .children(tools.iter().map(|(name, icon)| {
-                    Button::new(*name)
+                    let button = Button::new(*name)
                         .icon(*icon)
+                        .accessibility_label(*name)
                         .tooltip(*name)
-                        .disabled(self.disabled)
+                        .disabled(disabled);
+                    // The Carbon boundary and cursor each stand for a specific tool.
+                    // Keep its name visible in both the bar and the overflow menu.
+                    match icon {
+                        AssetIconName::TrapezoidOutline | AssetIconName::LaserPointer => {
+                            button.label(*name)
+                        }
+                        _ => button,
+                    }
                 }))
         };
         Toolbar::new(("drawing-tools", id))
-            .with_size(self.size)
+            .with_size(size)
             .overflow_menu()
             .child(group(
                 "Shapes",
@@ -354,5 +363,67 @@ impl ToolbarStory {
                     ("Laser pointer", AssetIconName::LaserPointer),
                 ],
             ))
+    }
+}
+
+#[cfg(test)]
+#[isonomic_ui::test]
+fn drawing_tool_names_survive_overflow_in_both_themes(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::{
+        component::{Theme, ThemeMode},
+        size,
+        test::TestWindowExt as _,
+    };
+
+    struct DrawingBar;
+    impl Render for DrawingBar {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w_full()
+                .child(ToolbarStory::drawing_tools(0, Size::Medium, false))
+        }
+    }
+
+    cx.update(|cx| {
+        isonomic_ui::init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (_, cx) = cx.add_window_view(|_, _| DrawingBar);
+    let settle = |cx: &mut isonomic_ui::VisualTestContext| {
+        for _ in 0..3 {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.render_frame(cx);
+            });
+            cx.run_until_parked();
+        }
+    };
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        cx.update(|_, cx| Theme::change(mode, None, cx));
+        for width in [520., 260.] {
+            cx.simulate_resize(size(px(width), px(400.)));
+            settle(cx);
+            let narrow = width < 520.;
+            cx.update(|window, cx| {
+                assert_eq!(window.try_find("toolbar-more").is_some(), narrow);
+                if narrow {
+                    assert!(window.try_find("Laser pointer").is_none());
+                    window.click("toolbar-more", cx);
+                }
+            });
+            settle(cx);
+            cx.update(|window, cx| {
+                for name in ["Trapezoid", "Laser pointer"] {
+                    let tool = window.find(name);
+                    assert_eq!(tool.label(), Some(name));
+                    assert!(tool.bounds().size.width > px(40.));
+                    assert!(tool.bounds().left() >= px(0.) && tool.bounds().right() <= px(width));
+                }
+                if narrow {
+                    window.press("escape", cx);
+                }
+            });
+            settle(cx);
+        }
     }
 }
