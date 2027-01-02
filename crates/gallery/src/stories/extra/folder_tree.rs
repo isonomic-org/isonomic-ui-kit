@@ -119,8 +119,15 @@ impl Render for FolderTreeStory {
         let picked = self.tree.read(cx).picked().cloned();
         h_flex()
             .items_start()
+            .flex_wrap()
             .gap_6()
-            .child(div().w(px(364.)).child(self.tree.clone()))
+            .child(
+                div()
+                    .w(px(364.))
+                    .max_w_full()
+                    .flex_none()
+                    .child(self.tree.clone()),
+            )
             .child(
                 v_flex()
                     .gap_1()
