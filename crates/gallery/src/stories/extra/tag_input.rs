@@ -4,7 +4,7 @@
 //! Gallery story for the tag input.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, look::corner, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Subscription, Window, div, px,
@@ -93,7 +93,7 @@ impl Render for TagInputStory {
                 v_flex()
                     .gap_5()
                     .p_5()
-                    .rounded(cx.theme().radius_lg)
+                    .rounded(corner::xl(cx))
                     .border_1()
                     .border_color(cx.theme().border)
                     .bg(cx.theme().background)
