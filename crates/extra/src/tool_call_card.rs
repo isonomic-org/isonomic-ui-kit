@@ -474,7 +474,7 @@ struct CardState {
 /// One labelled block of code with a copy button, capped when it is long.
 fn code_section(
     id: ElementId,
-    label: &'static str,
+    (label, copy_label): (&'static str, &'static str),
     text: SharedString,
     styles: Styles,
     show_all: bool,
@@ -494,7 +494,12 @@ fn code_section(
                 .justify_between()
                 .child(div().text_body().pl_1().text_color(quiet).child(label))
                 .child(div().flex_1())
-                .child(CopyButton::new((id.clone(), "copy")).value(text.clone())),
+                .child(
+                    CopyButton::new((id.clone(), "copy"))
+                        .accessibility_label(copy_label)
+                        .tooltip(copy_label)
+                        .value(text.clone()),
+                ),
         )
         .child(
             div()
