@@ -1308,6 +1308,14 @@ def check(app: App, c: dict, before, after) -> tuple[bool, str]:
         if n is None and "contains" in sel and sel["contains"].lower() in ocr(after).lower():
             n = {"ocr": True}
         return (n is None), ("" if n is None else f"expected {sel} gone; still there")
+    if "focused_label" in c:
+        f = focused(app)
+        want = c["focused_label"]
+        # The display label can fall back to the value typed into the field.
+        got = f["aria"].get("label") if f else None
+        if not got or got != want:
+            return False, f"expected focus on {want!r}, found {got!r}"
+        return True, ""
     if "focused" in c:
         f = focused(app)
         want = c["focused"]

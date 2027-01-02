@@ -191,6 +191,23 @@ class Viewport(unittest.TestCase):
         app.settle.return_value = True
         self.assertEqual(driver.run_step(app, step, {}), (True, ""))
 
+    def test_focused_label_distinguishes_editors_with_a_shared_id(self):
+        import qa_driver as driver
+        app = Mock()
+        nodes = {"root": {"children": ["a", "b", "c"]},
+                 "a": {"element_id": "input-state", "aria": {"label": "Share the report with"}},
+                 "b": {"element_id": "input-state", "aria": {"label": "Labels"}},
+                 "c": {"element_id": "input-state", "aria": {"value": "Labels"}}}
+        for focus, label, expected in (("b", "Labels", True), ("a", "Labels", False),
+                                       ("b", "Label", False), ("c", "Labels", False),
+                                       (None, "Labels", False), (None, None, False)):
+            with self.subTest(focus=focus, label=label):
+                app.tree.return_value = driver.flatten_tree({"nodes": nodes, "root": "root", "gpui_focus": focus})
+                ok, note = driver.check(app, {"focused_label": label}, None, None)
+                self.assertEqual(ok, expected, note)
+                self.assertEqual(bool(note), not expected)
+                self.assertEqual(driver.check(app, {"focused": "input"}, None, None)[0], focus is not None)
+
     def test_focus_movement_ignores_adjacent_pixel(self):
         import qa_driver as driver
         adjacent = self.before.copy()

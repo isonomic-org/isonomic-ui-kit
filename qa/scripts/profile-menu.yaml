@@ -2,19 +2,27 @@ component: profile-menu
 steps:
   - name: pressing an action row runs on_select
     check: C4
-    click: {at: [120, 119]}
-    expect: [{no_text: "Nothing chosen yet"}]
+    click: Settings
+    expect: [{changed: true}, {no_text: "Nothing chosen yet"}]
     shot: chosen
   - name: keyboard reaches the actions
     check: C6
     tabstart: true
     expect: [{focused: true}]
+  - name: Home returns to the first action after a pointer selection
+    check: C6
+    key: Home
+    expect: [{focused_label: "Settings"}]
   - name: Down moves to the next row
     check: C6
     key: Down
-    expect: [{changed: true}]
+    expect: [{changed: true}, {focused_label: "Billing, Due"}]
     shot: keyboard
-  - name: End jumps to the last row, Enter runs it
+  - name: End focuses the last action
     check: C6
-    key: [End, Return]
-    expect: [{text: "Sign out"}]
+    key: End
+    expect: [{focused_label: "Sign out"}]
+  - name: Enter changes the selection report
+    check: C6
+    key: Return
+    expect: [{changed: true}, {text: "Sign out"}, {focused_label: "Sign out"}]
