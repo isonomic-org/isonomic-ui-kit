@@ -5,10 +5,14 @@ steps:
     click: {at: [200, 73]}
     expect: [{changed: true}]
     shot: open
+  - name: the last call fails after four seconds
+    check: C4
+    wait: 4.5
+    expect: [{present: {name: "Retry"}}]
   - name: Retry runs the failed call again
     check: C4
     click: Retry
-    expect: [{changed: true}]
+    expect: [{changed: true}, {absent: {name: "Retry"}}]
     shot: retry
   - name: the group header folds the calls
     check: C4

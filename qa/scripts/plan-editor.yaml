@@ -24,8 +24,9 @@ steps:
     shot: running
   - name: the report step fails once and the clock stops
     check: C4
-    wait: 3
-    expect: [{text: "Stopped at step"}, {text: "Try again from here"}]
+    # The report is the third remaining step. Each takes 1.4 seconds.
+    wait: 5
+    expect: [{text: "Stopped at step 3 of 4"}, {present: {name: "Try again from here"}}]
     shot: failed
   - name: Try again runs on to Done
     check: C4

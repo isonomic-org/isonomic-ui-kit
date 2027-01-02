@@ -461,8 +461,8 @@ class App:
 
 # xdotool key names to the gallery's keystroke names.
 GALLERY_KEYS = {"Down": "down", "Up": "up", "Left": "left", "Right": "right", "Return": "enter",
-                "Enter": "enter", "space": "space", "Space": "space", "Escape": "escape", "Tab": "tab",
-                "Home": "home", "End": "end", "shift+Tab": "shift-tab", "ISO_Left_Tab": "shift-tab",
+                "Enter": "enter", "ctrl+Return": "ctrl-enter", "space": "space", "Space": "space", "Escape": "escape",
+                "Tab": "tab", "Home": "home", "End": "end", "shift+Tab": "shift-tab", "ISO_Left_Tab": "shift-tab",
                 "BackSpace": "backspace", "Backspace": "backspace", "Delete": "delete", "PageUp": "pageup",
                 "PageDown": "pagedown", "Prior": "pageup", "Next": "pagedown"}
 

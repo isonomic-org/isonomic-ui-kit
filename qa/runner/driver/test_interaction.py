@@ -22,6 +22,14 @@ def node(role, name="", x=10, y=10, w=80, h=24, states=("enabled",), actions=())
 
 
 class GallerySampling(unittest.TestCase):
+    def test_native_gallery_sends_modified_return_as_enter(self):
+        import qa_driver as driver
+        app = Mock()
+        with patch.object(driver, "NATIVE", True):
+            driver.App.key(app, "Return", "ctrl+Return", "shift+Tab")
+        self.assertEqual(app.send.call_args_list,
+                         [call("key enter"), call("key ctrl-enter"), call("key shift-tab")])
+
     def test_router_snapshot_is_scoped_to_interaction_children(self):
         import qa_driver as driver
 
