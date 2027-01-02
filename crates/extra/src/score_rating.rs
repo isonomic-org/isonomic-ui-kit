@@ -13,10 +13,15 @@
 //! whose word follows the score ("Great"), and a footer with the average of
 //! every rating so far.
 
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
+
+use crate::common::{TrackPressExt as _, ease_out, over, press_state};
 
 use isonomic_ui::assets::IconName as AssetIcon;
-use isonomic_ui::base::{LayoutDirection, LogicalStyledExt as _};
+use isonomic_ui::base::{
+    Keyframe, Keyframes, LayoutDirection, LogicalStyledExt as _, MotionTransform, Timing,
+    animate_keyframes, transition,
+};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
@@ -26,9 +31,74 @@ use isonomic_ui::component::{
 };
 use isonomic_ui::{
     App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    TestSupportExt as _, Toggled, Window, div, prelude::FluentBuilder as _, px,
+    Refineable as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, TestSupportExt as _, Toggled, Transformation, Window, div, point,
+    prelude::FluentBuilder as _, px, radians,
 };
+
+// A new choice restarts the shared keyframe player. Preselected and
+// read-only scores mount at rest. Turning motion off also retires an
+// in-flight choice so it cannot replay when motion is turned on again.
+fn choice<T: Copy + PartialEq + 'static>(
+    id: &ElementId,
+    current: Option<T>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<usize> {
+    let enabled = !cx.reduce_motion();
+    let state = window.use_keyed_state((id.clone(), "choice"), cx, |_, _| (current, 0usize, false));
+    let (previous, generation, active) = *state.read(cx);
+    if previous != current || (active && !enabled) {
+        let next = generation.wrapping_add(1);
+        let animate = enabled && current.is_some();
+        state.update(cx, |state, _| *state = (current, next, animate));
+        animate.then_some(next)
+    } else {
+        active.then_some(generation)
+    }
+}
+
+fn star_frames() -> Keyframes<f32> {
+    Keyframes::try_new([
+        Keyframe::new(0., 0.6).ease(ease_out()),
+        Keyframe::new(0.55, 1.22).ease(ease_out()),
+        Keyframe::new(1., 1.),
+    ])
+    .expect("ordered star keyframes")
+}
+
+fn thumb_frames() -> Keyframes<MotionTransform> {
+    let pose = |scale, angle: f32| MotionTransform {
+        scale: point(scale, scale),
+        rotation_radians: angle.to_radians(),
+        ..MotionTransform::identity()
+    };
+    Keyframes::try_new([
+        Keyframe::new(0., pose(0.8, 0.)).ease(ease_out()),
+        Keyframe::new(0.45, pose(1.18, 12.)).ease(ease_out()),
+        Keyframe::new(1., MotionTransform::identity()),
+    ])
+    .expect("ordered vote keyframes")
+}
+
+const THUMB_SIZE: f32 = 18.;
+
+fn thumb_transform(up: bool, pose: MotionTransform) -> Transformation {
+    let direction = if up { -1. } else { 1. };
+    let angle = direction * pose.rotation_radians;
+    let (sin, cos) = angle.sin_cos();
+    // Keep the thumb's base fixed as the tip swings. The SVG transform
+    // pivots at the center, so compensate for the scale and the rotation.
+    let x = -0.2 * THUMB_SIZE;
+    let y = x * direction;
+    let scale = pose.scale.x;
+    Transformation::scale(isonomic_ui::size(scale, scale))
+        .with_rotation(radians(angle))
+        .with_translation(point(
+            px(x - scale * (x * cos - y * sin)),
+            px(y - scale * (x * sin + y * cos)),
+        ))
+}
 
 /// How much of one star a score fills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,14 +338,58 @@ impl RenderOnce for ScoreRating {
             |_, _| None::<f32>,
         );
         let pointed = preview.read(cx).filter(|_| self.on_change.is_some());
+        let interactive = self.on_change.is_some();
+        let score = display_score(self.score, self.max, self.half_steps, interactive);
+        let selected = (interactive && score > 0.).then_some(score);
+        let generation = interactive
+            .then(|| choice(&self.id, selected, window, cx))
+            .flatten();
+        let frames = generation.map(|_| star_frames());
+        let held = interactive.then(|| press_state((self.id.clone(), "held").into(), window, cx));
+        let pressed = held.as_ref().is_some_and(|s| *s.read(cx));
+        let still = cx.reduce_motion();
+        let mut scales = Vec::new();
+        if interactive {
+            for ix in 0..usize::from(self.max) {
+                let hovered = pointed.is_some_and(|value| value.ceil() as usize == ix + 1);
+                let target = if still || !hovered {
+                    1.
+                } else if pressed {
+                    0.90
+                } else {
+                    1.12
+                };
+                let hover = transition(
+                    (self.id.clone(), format!("hover-{ix}")),
+                    target,
+                    over(160, ease_out()),
+                    window,
+                    cx,
+                );
+                let scale = if let (Some(change), Some(track)) = (generation, frames.as_ref())
+                    && (ix as f32) < score
+                {
+                    animate_keyframes(
+                        (self.id.clone(), format!("star-{change}-{ix}")),
+                        track,
+                        Timing::new(Duration::from_millis(420))
+                            .delay(Duration::from_millis(ix as u64 * 40).into()),
+                        window,
+                        cx,
+                    )
+                    .value
+                } else {
+                    hover
+                };
+                scales.push(scale);
+            }
+        }
         let theme = cx.theme();
         let lit = theme.yellow;
         let unlit = theme.muted_foreground.opacity(0.22);
         let quiet = theme.muted_foreground;
         // Clip the stars to the configured step. Keep the reported average
         // separate so 4.6 is not read or printed as 4.5.
-        let interactive = self.on_change.is_some();
-        let score = display_score(self.score, self.max, self.half_steps, interactive);
         let current = if score > 0. {
             score
         } else {
@@ -313,6 +427,7 @@ impl RenderOnce for ScoreRating {
                     .when(left != rtl, |this| this.left_0())
                     .when(left == rtl, |this| this.right_0())
                     .cursor_pointer()
+                    .when_some(held.clone(), |this, state| this.track_press(state))
                     .rounded(corner::xs(cx))
                     .hover(|this| this.bg(lit.opacity(0.14)))
                     .active(|this| this.bg(lit.opacity(0.28)))
@@ -329,7 +444,9 @@ impl RenderOnce for ScoreRating {
                     .role(Role::RadioButton)
                     .when(focused && current == value, |this| {
                         this.aria_active_descendant().when(keyboard, |this| {
-                            this.shadow(vec![crate::common::focus_ring_shadow(false, cx)])
+                            // The transparent hit area sits over the star. Keep its
+                            // focus ring inside the edge so it cannot cover the glyph.
+                            this.shadow(vec![crate::common::focus_ring_shadow(true, cx)])
                         })
                     })
                     .aria_toggled(if score == value {
@@ -348,6 +465,9 @@ impl RenderOnce for ScoreRating {
                         }
                     })
             };
+            // Scale both layers around the same center while preserving
+            // the full pointer target and the leading half-star clip.
+            let size = size * scales.get(ix).copied().unwrap_or(1.);
             let glyph = div()
                 .relative()
                 .size(size)
@@ -578,6 +698,20 @@ impl RenderOnce for RatingCard {
             })
             .read(cx)
             .clone();
+        let pose = self
+            .on_vote
+            .as_ref()
+            .and_then(|_| choice(&self.id, self.vote, window, cx))
+            .map(|change| {
+                animate_keyframes(
+                    (self.id.clone(), format!("thumb-{change}")),
+                    &thumb_frames(),
+                    Timing::new(Duration::from_millis(460)),
+                    window,
+                    cx,
+                )
+                .value
+            });
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
         let ink = theme.foreground;
@@ -595,12 +729,17 @@ impl RenderOnce for RatingCard {
                 .tab_stop(vote.unwrap_or(true) == up)
                 .ghost()
                 .large()
-                .icon_size(px(18.))
-                .icon(if up {
-                    IconName::ThumbsUp
-                } else {
-                    IconName::ThumbsDown
-                })
+                .icon_size(px(THUMB_SIZE))
+                .icon(
+                    Icon::new(if up {
+                        IconName::ThumbsUp
+                    } else {
+                        IconName::ThumbsDown
+                    })
+                    .when_some(pose.filter(|_| cast), |icon, motion| {
+                        icon.transform(thumb_transform(up, motion))
+                    }),
+                )
                 .selected(cast)
                 .toggled(cast)
                 .accessibility_label(if up { "Helpful" } else { "Not helpful" })
@@ -643,6 +782,24 @@ impl RenderOnce for RatingCard {
                 })
             });
         let score = snap_score(self.score, 5, false);
+        // Reserve the widest score word even when the rating is clear. The
+        // buttons must stay under the pointer for a second click to clear.
+        let mut result = div().text_body().text_right().text_color(quiet);
+        let mut text = window.text_style();
+        text.refine(&self.style.text);
+        text.refine(&result.style().text);
+        let size = text.font_size.to_pixels(window.rem_size());
+        let reserve = (1..=5)
+            .map(|value| {
+                let word = score_word(value as f32);
+                let run = text.to_run(word.len());
+                window
+                    .text_system()
+                    .shape_line(word.into(), size, &[run], None)
+                    .width
+                    .ceil()
+            })
+            .fold(px(0.), |width, next| width.max(next));
         let mut stars = ScoreRating::new(part("rate"), score)
             .accessibility_label(format!("Rate this {}", self.noun.0));
         if let Some(change) = self.on_change.clone() {
@@ -722,14 +879,7 @@ impl RenderOnce for RatingCard {
                             .child(format!("Rate this {}", self.noun.0)),
                     )
                     .child(stars)
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_right()
-                            .text_body()
-                            .text_color(quiet)
-                            .child(score_word(score)),
-                    ),
+                    .child(result.flex_1().min_w(reserve).child(score_word(score))),
             )
             .when_some(self.average, |this, (average, count)| {
                 this.child(
@@ -808,6 +958,25 @@ mod tests {
     }
 
     #[test]
+    fn feedback_reaches_its_peak_and_settles() {
+        let stars = star_frames();
+        assert_eq!(stars.sample(0.), 0.6);
+        assert_eq!(stars.sample(0.55), 1.22);
+        assert_eq!(stars.sample(1.), 1.);
+        let vote = thumb_frames();
+        assert_eq!(vote.sample(0.).scale.x, 0.8);
+        let peak = vote.sample(0.45);
+        assert_eq!(peak.scale.x, 1.18);
+        assert_ne!(thumb_transform(true, peak), thumb_transform(false, peak));
+        for up in [true, false] {
+            assert_eq!(
+                thumb_transform(up, vote.sample(1.)),
+                Transformation::default()
+            );
+        }
+    }
+
+    #[test]
     fn scores_snap_and_fill() {
         assert_eq!(snap_score(3.3, 5, true), 3.5);
         assert_eq!(snap_score(3.3, 5, false), 3.0);
@@ -880,6 +1049,7 @@ mod tests {
                 let vote = cx.entity();
                 let stars = cx.entity();
                 RatingCard::new("card", "Editor")
+                    .w(px(328.))
                     .vote(self.0)
                     .on_vote(move |next, _, cx| {
                         vote.update(cx, |this, cx| {
@@ -924,7 +1094,9 @@ mod tests {
                 direction.set_global(cx);
                 window.press("end", cx);
                 assert_eq!(window.find_by_label(last).checked(), Some(true));
+                let hit = window.find_by_label(last).bounds();
                 window.press("enter", cx);
+                assert_eq!(window.find_by_label(last).bounds(), hit);
                 assert_eq!(window.find_by_label(last).checked(), Some(false));
                 window.press("space", cx);
                 assert_eq!(window.find_by_label(last).checked(), Some(true));

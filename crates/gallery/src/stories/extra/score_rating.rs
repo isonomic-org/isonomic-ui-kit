@@ -86,6 +86,7 @@ impl Render for ScoreRatingStory {
                     .child(row("How did the March close go?"))
                     .child(
                         ScoreRating::new("close-score", self.given)
+                            .accessibility_label("How did the March close go?")
                             .large()
                             .on_change(move |score, _, cx| {
                                 whole.update(cx, |this, cx| {
@@ -98,6 +99,7 @@ impl Render for ScoreRatingStory {
             .child(
                 h_flex().gap_3().child(row("Half steps")).child(
                     ScoreRating::new("half-score", self.half)
+                        .accessibility_label("Half steps")
                         .half_steps(true)
                         .on_change(move |score, _, cx| {
                             half.update(cx, |this, cx| {
