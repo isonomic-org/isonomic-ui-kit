@@ -15,7 +15,7 @@ use isonomic_ui::base::PressableExt as _;
 use isonomic_ui::component::look::corner;
 use std::time::{Duration, SystemTime};
 
-use isonomic_ui::base::Button as Pressable;
+use isonomic_ui::base::{Button as Pressable, MotionReveal, Transition, transition};
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, PressTintExt as _, Sizable as _, Size,
@@ -302,7 +302,8 @@ impl Render for CommentThread {
         let reply_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let success = theme.success;
         let radius = theme.radius;
-        let radius_lg = theme.radius_lg;
+        let inset = px(6.);
+        let panel = corner::panel(cx);
         let mono = theme.mono_font_family.clone();
         let now = SystemTime::now();
 
@@ -310,9 +311,9 @@ impl Render for CommentThread {
             h_flex()
                 .gap_2()
                 .child(if author.assistant {
-                    Avatar::new().placeholder(IconName::Bot).xsmall()
+                    Avatar::new().placeholder(IconName::Bot).with_size(px(24.))
                 } else {
-                    Avatar::new().name(author.name.clone()).xsmall()
+                    Avatar::new().name(author.name.clone()).with_size(px(24.))
                 })
                 .child(
                     div()
@@ -351,8 +352,19 @@ impl Render for CommentThread {
                     .read(cx)
                     .clone();
                 let is_focused = focus_handle.is_focused(window);
+                let progress = if has_details {
+                    transition(
+                        SharedString::from(format!("thread-details-{thread}-{ix}")),
+                        if is_open { 1.0_f32 } else { 0. },
+                        Transition::new(Duration::from_millis(320))
+                            .easing(cx.theme().motion_tokens().easing_enter.clone()),
+                        window,
+                        cx,
+                    )
+                } else {
+                    0.
+                };
                 v_flex()
-                    .gap_1()
                     .child(
                         Pressable::new(SharedString::from(format!("status-{thread}-{ix}")))
                             .accessibility_label(status.clone())
@@ -390,15 +402,31 @@ impl Render for CommentThread {
                                 )
                             }),
                     )
-                    .when(is_open && has_details, |this| {
-                        this.child(
-                            v_flex().pl(px(22.)).gap_0p5().text_color(quiet).children(
-                                message
-                                    .details
-                                    .iter()
-                                    .map(|detail| div().child(detail.clone())),
-                            ),
-                        )
+                    .when(has_details && (is_open || progress > 0.), |this| {
+                        let details = v_flex()
+                            .id(("thread-details", ix))
+                            .role(Role::List)
+                            .pl(px(22.))
+                            .pt_1()
+                            .gap_0p5()
+                            .text_color(quiet)
+                            .children(message.details.iter().enumerate().map(|(index, detail)| {
+                                div()
+                                    .id(("detail", index))
+                                    .role(Role::ListItem)
+                                    .child(detail.clone())
+                            }));
+                        // A reduced-motion disclosure can lay out at full height
+                        // immediately, without a preliminary measurement frame.
+                        if cx.reduce_motion() {
+                            this.child(details)
+                        } else {
+                            this.child(MotionReveal::new(
+                                ("details-reveal", ix),
+                                progress,
+                                details.into_any_element(),
+                            ))
+                        }
                     })
             });
 
@@ -406,11 +434,11 @@ impl Render for CommentThread {
                 .id(("comment-message", ix))
                 .role(Role::Article)
                 .aria_label(message.author.name.clone())
-                .gap_1()
+                .flex_none()
+                .gap_2()
                 .child(meta(&message.author, Some(ago(elapsed))))
                 .child(
                     v_flex()
-                        .pl(px(28.))
                         .gap_1p5()
                         .when(!message.text.is_empty(), |this| {
                             this.child(
@@ -442,12 +470,18 @@ impl Render for CommentThread {
             .clone()
             .filter(|_| self.working)
             .map(|assistant| {
-                v_flex().gap_1().child(meta(&assistant, None)).child(
-                    div()
-                        .pl(px(28.))
-                        .text_color(quiet)
-                        .child(ShimmerText::new("Working on it…")),
-                )
+                v_flex()
+                    .id("comment-working")
+                    .role(Role::Status)
+                    .aria_label(format!("{} is thinking", assistant.name))
+                    .flex_none()
+                    .gap_2()
+                    .child(meta(&assistant, None))
+                    .child(
+                        div()
+                            .text_color(quiet)
+                            .child(ShimmerText::new("Working on it…")),
+                    )
             });
 
         let count = match self.messages.len() {
@@ -460,23 +494,21 @@ impl Render for CommentThread {
             .role(Role::Region)
             .aria_label(self.title.clone())
             .w_full()
-            .max_w(px(448.))
+            .max_w(px(420.))
+            .p(inset)
             .overflow_hidden()
-            .rounded(radius_lg)
-            .bg(fill)
+            .rounded(corner::outer(panel, inset))
+            .bg(chip)
             .text_color(ink)
             .text_body_large()
             .line_height(relative(1.5))
-            .shadow(resting_shadow(cx))
             .child(
                 h_flex()
                     .flex_none()
-                    .gap_2()
-                    .h(px(48.))
-                    .pl_4()
-                    .pr_2()
-                    .border_b_1()
-                    .border_color(line)
+                    .gap_2p5()
+                    .h(px(46.))
+                    .pl(px(18.))
+                    .pr_2p5()
                     .child(
                         div()
                             .id("thread-title")
@@ -499,7 +531,7 @@ impl Render for CommentThread {
                         this.child(
                             Button::new("close")
                                 .ghost()
-                                .small()
+                                .with_size(px(28.))
                                 .icon(IconName::Close)
                                 .icon_size(Size::Medium)
                                 .accessibility_label("Close comment")
@@ -512,10 +544,16 @@ impl Render for CommentThread {
             .child(
                 v_flex()
                     .id("messages")
-                    .gap_3()
-                    .p_4()
-                    .min_h(px(280.))
-                    .max_h(px(360.))
+                    // Grow with the messages until the thread needs a scrollport.
+                    .gap(px(18.))
+                    .px(px(18.))
+                    .py_4()
+                    .max_h(px(340.))
+                    .rounded(panel)
+                    .border_1()
+                    .border_color(line)
+                    .bg(fill)
+                    .shadow(resting_shadow(cx))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .children(messages)
@@ -524,10 +562,10 @@ impl Render for CommentThread {
             .child(
                 h_flex()
                     .flex_none()
-                    .gap_1()
-                    .pl_1()
-                    .pr_2()
-                    .pb_2()
+                    .gap_2p5()
+                    .pl_2()
+                    .pr(px(9.))
+                    .py(px(9.))
                     .child(
                         div()
                             .id("reply-field")
@@ -543,7 +581,8 @@ impl Render for CommentThread {
                     )
                     .child(
                         Button::new("send")
-                            .small()
+                            .with_size(px(30.))
+                            .icon_size(Size::Medium)
                             // A grey square, no outline, as in the original.
                             .custom(
                                 ButtonCustomVariant::new(cx)
