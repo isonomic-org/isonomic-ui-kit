@@ -11,7 +11,7 @@
 //! Each of the five tones (neutral, info, success, warning, danger) can lead
 //! with a still dot or an icon: its own icon from [`tone_icon`], or any other.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{LogicalStyledExt as _, PressableExt as _};
@@ -240,7 +240,7 @@ impl RenderOnce for StatusBadge {
                 .use_keyed_state(
                     ElementId::NamedChild(self.id.clone().into(), "remove-focus".into()),
                     cx,
-                    |_, cx| cx.focus_handle().tab_stop(true),
+                    |_, cx| (cx.focus_handle().tab_stop(true), Rc::new(Cell::new(false))),
                 )
                 .read(cx)
                 .clone()
@@ -347,7 +347,9 @@ impl RenderOnce for StatusBadge {
             }))
             .children(self.on_remove.zip(remove_focus).map(|(remove, focus)| {
                 let on_key = remove.clone();
+                let (focus, was_focused) = focus;
                 let focused = focus.is_focused(window);
+                let entered = !was_focused.replace(focused) && focused;
                 let remove_id = ElementId::NamedChild(self.id.clone().into(), "remove".into());
                 let hovered = window.use_keyed_state(
                     ElementId::NamedChild(self.id.clone().into(), "remove-hover".into()),
@@ -356,6 +358,15 @@ impl RenderOnce for StatusBadge {
                 );
                 let fade = look::hover_fade(remove_id.clone(), *hovered.read(cx), window, cx);
                 div()
+                    // Signal the surrounding scroll owner once on keyboard entry.
+                    // Subsequent frames must allow the user to scroll away.
+                    .when(entered && window.last_input_was_keyboard(), |this| {
+                        this.on_children_prepainted(|children, window, _| {
+                            if let Some(icon) = children.first() {
+                                window.request_autoscroll(*icon);
+                            }
+                        })
+                    })
                     .id(remove_id)
                     .role(Role::Button)
                     .track_focus(&focus)
