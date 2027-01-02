@@ -124,10 +124,15 @@ fn projects() -> SidebarMenuItem {
 
 ### Keyboard navigation
 
-Rows are reached with the pointer by default. `focusable(true)` makes a row
-a Tab stop with a focus ring: Enter and Space press it, and Up and Down
-move to the row before and after it in the order they are shown. Tab and
-Shift-Tab carry on through the window's focus order.
+Each enabled row is a Tab stop by default. Enter and Space press the row.
+Up and Down move through the rows and foldable headings in display order.
+Tab and Shift-Tab continue through the window's focus order. Use
+`focusable(false)` for a pointer-only row that duplicates a keyboard action.
+Disabled rows are skipped automatically.
+
+When updating an existing sidebar, check the order between its heading,
+navigation rows, foldable groups and the next control in the window.
+Explicit `focusable(true)` calls can be removed.
 
 Give a row a stable `id` when rows are inserted or reordered, so a UI test
 can find it wherever it lands:
@@ -144,7 +149,6 @@ struct Account {
 fn account_row(account: &Account) -> SidebarMenuItem {
     SidebarMenuItem::new(account.name.clone())
         .id(account.id.clone())
-        .focusable(true)
 }
 ```
 

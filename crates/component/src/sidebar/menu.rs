@@ -155,7 +155,7 @@ impl SidebarMenuItem {
             disabled: false,
             context_menu: None,
             height: None,
-            focusable: false,
+            focusable: true,
             id: None,
         }
     }
@@ -174,7 +174,7 @@ impl SidebarMenuItem {
         self
     }
 
-    /// Let the keyboard reach the row. Off by default.
+    /// Let the keyboard reach the row. Enabled by default.
     ///
     /// A focusable row is a Tab stop that shows a focus ring. Enter and
     /// Space press it, and Up and Down move to the row before and after it.
@@ -269,7 +269,7 @@ impl SidebarMenuItem {
         self
     }
 
-    /// Set disabled flat for menu item.
+    /// Disable the row and skip it in keyboard navigation.
     pub fn disable(mut self, disable: bool) -> Self {
         self.disabled = disable;
         self
