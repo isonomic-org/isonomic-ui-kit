@@ -239,7 +239,8 @@ class App:
         deadline = time.time() + (timeout if timeout is not None else self.settle_timeout)
         while time.time() < deadline:
             img = self.grab()
-            if img is not None and last is not None and not ImageChops.difference(img, last).getbbox():
+            if (img is not None and last is not None and img.size == last.size
+                    and not ImageChops.difference(img, last).getbbox()):
                 return True
             last = img
             time.sleep(quiet)
@@ -985,6 +986,7 @@ def keyboard_walk(app: App) -> dict:
         prev, previous = cur, box
     back = None
     reverse_motion = False
+    reversed_ok = False
     if len(seq) >= 2 and seq[-1] is not None:
         reversed_ok = focus_step(app, "shift+Tab")
         if not reversed_ok:
@@ -1049,10 +1051,14 @@ def keyboard_walk(app: App) -> dict:
     if silent and reached:
         # Focus moved somewhere with no role: a screen reader announces nothing there.
         problems.append(f"{silent} Tab stop(s) are not in the accessibility tree")
+    elif stops and reached and not all(seq[-2:]):
+        problems.append("Tab lost focus at the end of the walk")
     if no_ring:
         problems.append("no visible focus change on " + ", ".join(nm(k) for k in no_ring[:4]))
     if stops > 1 and seq[-1] and back == seq[-1] and not reverse_motion:
         problems.append("Shift+Tab does not move focus back")
+    elif stops and reversed_ok and (back is None or (seq[-2] is not None and back != seq[-2])):
+        problems.append("Shift+Tab did not return to the previous control")
     res["focus_evidence"] = reasons
     res["below_window"] = [nm(k) for k in below]
     res["reached_labels"] = [labels.get(k, "") for k in reached]
@@ -1252,7 +1258,9 @@ def run_step(app: App, step: dict, ctx: dict) -> tuple[bool, str]:
         app.type(str(arg))
     elif kind == "wait":
         time.sleep(float(arg))
-        app.settle()
+        settled = app.settle()
+        if step.get("check") == "C8" and not settled:
+            return False, "motion did not settle after the wait"
     elif kind == "theme":
         app.set_theme(arg)
     elif kind == "width":
@@ -1280,7 +1288,9 @@ def run_step(app: App, step: dict, ctx: dict) -> tuple[bool, str]:
 
 def check(app: App, c: dict, before, after) -> tuple[bool, str]:
     if "changed" in c:
-        changed = before is not None and after is not None and ImageChops.difference(before, after).getbbox() is not None
+        if before is None or after is None:
+            return False, "missing screenshot for change check"
+        changed = before.size != after.size or ImageChops.difference(before, after).getbbox() is not None
         return (changed == bool(c["changed"])), ("" if changed == bool(c["changed"]) else
                                                  ("nothing on screen changed" if c["changed"] else "the screen changed"))
     if "present" in c:

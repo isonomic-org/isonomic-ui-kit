@@ -142,6 +142,55 @@ class Viewport(unittest.TestCase):
         self.assertIn("Shift+Tab does not move focus back", result["note"])
         self.assertEqual(result["status"], "warn")
 
+    def test_shift_tab_must_reach_the_previous_control(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 8, "element_id": "export", "label": "Export"}
+        for wrong in (None, dict(invite, key=9), dict(export, key=7)):
+            with self.subTest(wrong=wrong):
+                result = self.walk_samples([invite, export, invite, export, wrong])
+                self.assertEqual(result["status"], "warn")
+                self.assertIn("Shift+Tab", result["note"])
+
+    def test_missing_focus_after_wrap_does_not_pass_the_walk(self):
+        invite = {"key": 7, "element_id": "invite", "label": "Invite"}
+        export = {"key": 8, "element_id": "export", "label": "Export"}
+        result = self.walk_samples([invite, export, invite, None])
+        self.assertEqual(result["status"], "warn")
+        self.assertIn("focus", result["note"])
+
+    def test_change_checks_require_both_screenshots(self):
+        import qa_driver as driver
+        for expected in (False, True):
+            for before, after in ((None, None), (None, self.blank), (self.blank, None)):
+                ok, note = driver.check(None, {"changed": expected}, before, after)
+                self.assertFalse(ok)
+                self.assertIn("screenshot", note)
+        for after in (self.blank.copy(), self.before):
+            changed = after is self.before
+            self.assertEqual(driver.check(None, {"changed": changed}, self.blank, after), (True, ""))
+        smaller = self.blank.crop((0, 0, 80, 80))
+        self.assertFalse(driver.check(None, {"changed": False}, self.blank, smaller)[0])
+
+    def test_resize_must_finish_before_the_window_settles(self):
+        import qa_driver as driver
+        app = Mock()
+        smaller = self.blank.crop((0, 0, 80, 80))
+        app.grab.side_effect = [self.blank, smaller, smaller.copy()]
+        self.assertTrue(driver.App.settle(app, quiet=0, timeout=2))
+        self.assertEqual(app.grab.call_count, 3)
+
+    def test_matching_endpoints_cannot_certify_an_unsettled_wait(self):
+        import qa_driver as driver
+        app = Mock()
+        app.grab.return_value = self.blank
+        step = {"check": "C8", "wait": 0, "expect": [{"changed": False}]}
+        app.settle.return_value = False
+        ok, note = driver.run_step(app, step, {})
+        self.assertFalse(ok)
+        self.assertIn("settle", note)
+        app.settle.return_value = True
+        self.assertEqual(driver.run_step(app, step, {}), (True, ""))
+
     def test_focus_movement_ignores_adjacent_pixel(self):
         import qa_driver as driver
         adjacent = self.before.copy()
