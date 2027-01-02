@@ -1,5 +1,50 @@
 use super::*;
 
+impl ToolCallCard {
+    pub(super) fn initial_state(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+        now: Instant,
+    ) -> isonomic_ui::Entity<CardState> {
+        let status = self.status;
+        let opens_itself = self.open_on_error && status == ToolCallStatus::Failed;
+        window.use_keyed_state(self.id.clone(), cx, |_, _| CardState {
+            open: self.default_open || opens_itself,
+            auto_opened: !self.default_open && opens_itself,
+            last_status: status,
+            started: now,
+            measured: None,
+            show_all: [false; 2],
+            arguments_open: self.arguments_open,
+            code: Default::default(),
+            ticker: None,
+        })
+    }
+
+    pub(super) fn observe_status(&self, state: &mut CardState, now: Instant) {
+        let status = self.status;
+        if state.last_status != status {
+            if status == ToolCallStatus::Running {
+                state.started = now;
+                state.measured = None;
+            } else if state.last_status == ToolCallStatus::Running {
+                state.measured = Some(now.saturating_duration_since(state.started));
+            }
+            if self.open_on_error {
+                (state.open, state.auto_opened) =
+                    after_status_change(state.last_status, status, state.open, state.auto_opened);
+            }
+            state.last_status = status;
+        }
+        if status == ToolCallStatus::Running
+            && let Some(started_at) = self.started_at
+        {
+            state.started = started_at;
+        }
+    }
+}
+
 impl RenderOnce for ToolCallCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
@@ -15,40 +60,13 @@ impl RenderOnce for ToolCallCard {
         // The ticker and the displayed duration must advance on the same clock.
         let now = cx.background_executor().now();
         let status = self.status;
-        let opens_itself = self.open_on_error && status == ToolCallStatus::Failed;
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| CardState {
-            open: self.default_open || opens_itself,
-            auto_opened: !self.default_open && opens_itself,
-            last_status: status,
-            started: now,
-            measured: None,
-            show_all: [false; 2],
-            arguments_open: self.arguments_open,
-            code: Default::default(),
-            ticker: None,
-        });
+        let state = self
+            .group_state
+            .clone()
+            .unwrap_or_else(|| self.initial_state(window, cx, now));
         let (open, elapsed, show_all) = state.update(cx, |state, cx| {
-            if state.last_status != status {
-                if status == ToolCallStatus::Running {
-                    state.started = now;
-                    state.measured = None;
-                } else if state.last_status == ToolCallStatus::Running {
-                    state.measured = Some(now.saturating_duration_since(state.started));
-                }
-                if self.open_on_error {
-                    (state.open, state.auto_opened) = after_status_change(
-                        state.last_status,
-                        status,
-                        state.open,
-                        state.auto_opened,
-                    );
-                }
-                state.last_status = status;
-            }
+            self.observe_status(state, now);
             if status == ToolCallStatus::Running {
-                if let Some(started_at) = self.started_at {
-                    state.started = started_at;
-                }
                 if state.ticker.is_none() {
                     state.ticker = Some(ticker(cx));
                 }

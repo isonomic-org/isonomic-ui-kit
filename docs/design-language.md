@@ -199,6 +199,12 @@ counterpart in the scale is `corner::container`.
   icon and its label is 6px, 4px in a small button. Icons are 16px, 14px in a
   small button. A text field pads 10px each side.
 
+Use `look::spacing` for shared logical insets and gaps. The steps are
+`PAIR` (2), `CHIP` (4), `INLINE` (6), `CONTROL` (8), `ROW` (12), `PANEL` (16)
+and `SECTION` (24). Use `look::corner::outer(inner, inset)` to keep a tray
+concentric with its panel. Use `inner(outer, inset)` in the other direction.
+Square themes stay square.
+
 ### Layout sizes
 
 The sizes of a window's regions, which apps share, are the theme's

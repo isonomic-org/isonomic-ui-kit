@@ -29,7 +29,7 @@ impl TabBar {
             variant: TabVariant::default(),
             outlined: false,
             window: false,
-            switcher_tray: false,
+            switcher_layout: SwitcherLayout::Track,
             size: Size::default(),
             last_empty_space: div().w_3().into_any_element(),
             selected_index: None,
@@ -72,21 +72,25 @@ impl TabBar {
     /// Small and medium trays are 30 and 36 px high, with no gaps between
     /// targets. Other sizes and variants keep their usual measurements.
     pub fn switcher_tray(mut self) -> Self {
-        self.switcher_tray = true;
+        self.switcher_layout = SwitcherLayout::Joined;
+        self
+    }
+
+    /// A 32 px medium segmented bar with 26 px targets, a 3 px inset
+    /// and 2 px gaps. Other sizes keep the usual track.
+    pub fn spaced_switcher_tray(mut self) -> Self {
+        self.switcher_layout = SwitcherLayout::Spaced;
         self
     }
 
     pub(super) fn tray_metrics(&self) -> Option<SwitcherTray> {
-        if !self.switcher_tray
-            || self.variant != TabVariant::Segmented
-            || self.window
-            || self.outlined
-        {
+        if self.variant != TabVariant::Segmented || self.window || self.outlined {
             return None;
         }
-        let (outer, inset, padding_x) = match self.size {
-            Size::Small => (px(30.), px(2.), px(10.)),
-            Size::Medium => (px(36.), px(3.), px(12.)),
+        let (outer, inset, padding_x) = match (self.switcher_layout, self.size) {
+            (SwitcherLayout::Joined, Size::Small) => (px(30.), px(2.), px(10.)),
+            (SwitcherLayout::Joined, Size::Medium) => (px(36.), px(3.), px(12.)),
+            (SwitcherLayout::Spaced, Size::Medium) => (px(32.), px(3.), px(10.)),
             _ => return None,
         };
         Some(SwitcherTray {

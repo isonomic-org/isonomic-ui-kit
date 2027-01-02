@@ -261,6 +261,23 @@ impl Render for IconStory {
                     ),
             )
             .child(
+                section("Map and drawing tools")
+                    .description("Carbon artwork under the existing tool names.")
+                    .child(
+                        h_flex().flex_wrap().gap_3().children(
+                            [
+                                ("Compass", CatalogIcon::CompassNeedle),
+                                ("Resize", CatalogIcon::ResizeCorner),
+                                ("Laser pointer", CatalogIcon::LaserPointer),
+                                ("Trapezoid", CatalogIcon::TrapezoidOutline),
+                            ]
+                            .map(|(label, icon)| {
+                                h_flex().gap_1().child(Icon::new(icon)).child(label)
+                            }),
+                        ),
+                    ),
+            )
+            .child(
                 section("Custom Size")
                     .description("Explicit dimensions support dense controls and counters.")
                     .w(px(480.))

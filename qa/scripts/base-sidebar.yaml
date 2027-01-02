@@ -1,6 +1,6 @@
 component: base-sidebar
 steps:
-  - name: a focusable row takes the keyboard when pressed
+  - name: a default menu row takes the keyboard when pressed
     check: C6
     click: {name: "Search", role: "tree item"}
     expect: [{focused: "chat-row-search"}]

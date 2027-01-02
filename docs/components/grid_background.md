@@ -54,7 +54,7 @@ fn welcome_banner(cx: &App) -> impl IntoElement {
 | `GridBackground::new` | `impl Into<ElementId>` | none | Creates the grid; the id keys the clock behind its drift and reveal. |
 | `child` / `children` | `impl IntoElement` | none | Content drawn above the grid, from `ParentElement`. |
 | `cell` | `f32` | `48.` | Size of one cell in pixels; at least 4. |
-| `color` | `impl Into<Hsla>` | foreground at 7% | Colour of the lines. |
+| `color` | `impl Into<Hsla>` | black or white at 7% | Colour of the lines. |
 | `speed` | `f32` | `3.` | Seconds the grid takes to drift one cell; `0.` keeps it still. |
 | `drift` | `GridDrift` | `Diagonal` | Which way it drifts: `Up`, `Down`, `Left`, `Right`, or `Diagonal` from the top right toward the bottom left. |
 | `reveal` | `bool` | `true` | On first show, a widening disc from the middle uncovers the grid. |
@@ -75,7 +75,7 @@ behind the fade and the drift.
 
 - Each loop shifts the lines by a single cell, which keeps the drift
   seamless.
-- The reveal grows a circle from the centre once, over about 0.9 seconds,
+- The reveal grows a circle from the centre once, over 1.6 seconds,
   when the grid first renders.
 - Under the system's reduced-motion setting, the grid holds still and
   shows at once with no reveal.
@@ -84,5 +84,8 @@ behind the fade and the drift.
 
 - The grid fills its box at any size, and the fade follows the box's
   shape.
-- The default line colour comes from the theme's foreground, so light and
-  dark modes follow the rest of the app.
+- The central 20% stays at full line opacity. Lines fade linearly to the
+  chosen radius. A radius of 20% or less gives the centre a hard edge.
+- The reveal softens over 12% of the distance from the centre to a corner.
+- Default lines are black in light mode and white in dark mode, both at
+  7% opacity. An explicit line colour takes precedence.

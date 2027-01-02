@@ -232,6 +232,60 @@ fn a_call_and_its_group_track_running_time_across_retries(cx: &mut isonomic_ui::
 }
 
 #[isonomic_ui::test]
+fn folding_the_group_preserves_each_calls_time(cx: &mut isonomic_ui::TestAppContext) {
+    use ToolCallStatus::{Running, Success};
+    use isonomic_ui::Render;
+    use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+
+    struct Calls(ToolCallStatus);
+    impl Render for Calls {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ToolCallGroup::new("batch")
+                .default_open(true)
+                .call(ToolCallCard::new("one", "lookup", self.0))
+        }
+    }
+
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (view, cx) = cx.add_window_view(|_, _| Calls(Running));
+    let toggle = |window: &mut Window, cx: &mut App| {
+        window.click((ElementId::from("batch"), "head"), cx);
+        window.render_frame(cx);
+    };
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.update(toggle);
+    cx.executor().advance_clock(Duration::from_millis(1000));
+    cx.update(|window, cx| {
+        toggle(window, cx);
+        window.find_by_label("lookup, running, 1.5s");
+        toggle(window, cx);
+    });
+    // Finish while the card is out of the tree. Time spent idle must
+    // neither lengthen this result nor carry into the next run.
+    for (delay, status, expected) in [
+        (500, Success, None),
+        (1000, Success, Some("lookup, done in 2.0s")),
+        (500, Running, Some("lookup, running, 0.0s")),
+    ] {
+        cx.executor().advance_clock(Duration::from_millis(delay));
+        view.update(cx, |view, cx| {
+            view.0 = status;
+            cx.notify();
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            if let Some(expected) = expected {
+                toggle(window, cx);
+                window.find_by_label(expected);
+                toggle(window, cx);
+            }
+        });
+    }
+}
+
+#[isonomic_ui::test]
 fn tool_headers_choose_the_interface_family_inside_prose(cx: &mut isonomic_ui::TestAppContext) {
     cx.update(isonomic_ui::init);
     cx.update(|cx| {
@@ -245,5 +299,145 @@ fn tool_headers_choose_the_interface_family_inside_prose(cx: &mut isonomic_ui::T
             header.style().text.font_family.as_deref(),
             Some("Interface")
         );
+    });
+}
+
+#[isonomic_ui::test]
+fn one_summary_spans_the_reply_and_opens_both_calls(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::Render;
+    use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+
+    struct Reply;
+    impl Render for Reply {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(408.)).child(
+                ToolCallGroup::new("group")
+                    .in_reply(true)
+                    .duration(Duration::from_secs(6))
+                    .call(
+                        ToolCallCard::new("read", "read", ToolCallStatus::Success)
+                            .summary("Read plans.pdf"),
+                    )
+                    .call(
+                        ToolCallCard::new("search", "search", ToolCallStatus::Success)
+                            .summary("Searched the web"),
+                    ),
+            )
+        }
+    }
+
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (_, view) = cx.add_window_view(|_, _| Reply);
+    view.update(|window, cx| {
+        window.render_frame(cx);
+        let label = "Read plans.pdf, searched the web, 6.0s";
+        let summary = window.find_by_label(label);
+        assert_eq!(summary.bounds().size.width, px(408.));
+        assert_eq!(summary.bounds().size.height, px(46.));
+        assert_eq!(summary.expanded(), Some(false));
+        let head = |id: &'static str| ElementId::from((ElementId::from(id), "head"));
+        for id in ["read", "search"] {
+            assert!(window.try_find(head(id)).is_none());
+        }
+        window.click(head("group"), cx);
+        window.render_frame(cx);
+        assert_eq!(window.find_by_label(label).expanded(), Some(true));
+        for id in ["read", "search"] {
+            assert!(window.try_find(head(id)).is_some());
+        }
+    });
+}
+
+#[isonomic_ui::test]
+fn an_open_group_leaves_eight_pixels_before_the_first_card(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::Render;
+    use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+
+    struct Standalone;
+    impl Render for Standalone {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ToolCallGroup::new("tools")
+                .label("One check")
+                .default_open(true)
+                .call(ToolCallCard::new("first", "check", ToolCallStatus::Success))
+        }
+    }
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (_, view) = cx.add_window_view(|_, _| Standalone);
+    let head = view.update(|window, cx| {
+        window.render_frame(cx);
+        window.find_by_label("One check").bounds()
+    });
+    assert_eq!(head.size.height, px(36.));
+    let card = view.debug_bounds("tool-call-card").expect("first card");
+    assert_eq!(card.top() - head.bottom(), px(8.));
+}
+
+#[cfg(debug_assertions)]
+#[isonomic_ui::test]
+fn a_compact_group_fits_its_contents_and_overlaps_its_tiles(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::Render;
+    use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+
+    struct Three;
+    impl Render for Three {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(408.)).child(
+                ToolCallGroup::new("checks")
+                    .label("Checked")
+                    .call(ToolCallCard::new("a", "first", ToolCallStatus::Success))
+                    .call(ToolCallCard::new("b", "second", ToolCallStatus::Success))
+                    .call(ToolCallCard::new("c", "third", ToolCallStatus::Success)),
+            )
+        }
+    }
+    cx.update(isonomic_ui::init);
+    let (_, view) = cx.add_window_view(|_, _| Three);
+    let head = view.update(|window, cx| {
+        window.render_frame(cx);
+        window.find_by_label("Checked").bounds()
+    });
+    let stack = view
+        .debug_bounds("tool-call-stack")
+        .expect("the tool icons");
+    assert!(head.size.width < px(408.));
+    assert_eq!(stack.left() - head.left(), px(5.));
+    assert_eq!(stack.size.width, px(62.));
+    assert_eq!(stack.size.height, px(24.));
+    assert_eq!(stack.center().y, head.center().y);
+}
+
+#[isonomic_ui::test]
+fn reopening_a_group_keeps_its_manual_disclosure(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::Render;
+    use isonomic_ui::test::TestWindowExt as _;
+    struct Calls;
+    impl Render for Calls {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ToolCallGroup::new("group")
+                .default_open(true)
+                .call(
+                    ToolCallCard::new("manual", "lookup", ToolCallStatus::Success).result("found"),
+                )
+                .call(ToolCallCard::new("controlled", "poll", ToolCallStatus::Success).open(false))
+        }
+    }
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (_, view) = cx.add_window_view(|_, _| Calls);
+    view.update(|window, cx| {
+        window.render_frame(cx);
+        let head = |id: &'static str| ElementId::from((ElementId::from(id), "head"));
+        window.click(head("manual"), cx);
+        assert_eq!(window.find(head("manual")).expanded(), Some(true));
+        window.click(head("group"), cx);
+        window.render_frame(cx);
+        assert!(window.try_find(head("manual")).is_none());
+        window.click(head("group"), cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(head("manual")).expanded(), Some(true));
+        assert_eq!(window.find(head("controlled")).expanded(), Some(false));
     });
 }

@@ -9,6 +9,7 @@ impl ToolCallCard {
     ) -> Self {
         Self {
             id: id.into(),
+            group_state: None,
             style: StyleRefinement::default(),
             name: name.into(),
             status,
@@ -146,6 +147,7 @@ impl ToolCallGroup {
             style: StyleRefinement::default(),
             calls: Vec::new(),
             label: None,
+            in_reply: false,
             running_label: "Using tools…".into(),
             duration: None,
             default_open: false,
@@ -155,6 +157,14 @@ impl ToolCallGroup {
     /// Add a call after the ones already added.
     pub fn call(mut self, call: ToolCallCard) -> Self {
         self.calls.push(call);
+        self
+    }
+
+    /// Draw a full-width, 46 px summary for a message. The work of a
+    /// finished turn fits on one line, with the status and time at the end.
+    /// The usual compact group with overlapping icons is the default.
+    pub fn in_reply(mut self, in_reply: bool) -> Self {
+        self.in_reply = in_reply;
         self
     }
 

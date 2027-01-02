@@ -389,7 +389,7 @@ fn vertical_mouse_wheel_respects_the_viewport_and_occluding_surfaces(cx: &mut Te
 fn switcher_tray_is_opt_in_and_keeps_pointer_and_arrow_navigation(cx: &mut TestAppContext) {
     struct Row {
         size: Size,
-        tray: bool,
+        tray: SwitcherLayout,
         picked: Rc<Cell<Option<usize>>>,
     }
 
@@ -398,7 +398,11 @@ fn switcher_tray_is_opt_in_and_keeps_pointer_and_arrow_navigation(cx: &mut TestA
             let picked = self.picked.clone();
             let bar = TabBar::new("segments")
                 .segmented()
-                .when(self.tray, |bar| bar.switcher_tray())
+                .map(|bar| match self.tray {
+                    SwitcherLayout::Track => bar,
+                    SwitcherLayout::Joined => bar.switcher_tray(),
+                    SwitcherLayout::Spaced => bar.spaced_switcher_tray(),
+                })
                 .with_size(self.size)
                 .activate_on_focus(true)
                 .selected_index(0)
@@ -425,14 +429,16 @@ fn switcher_tray_is_opt_in_and_keeps_pointer_and_arrow_navigation(cx: &mut TestA
     let picked = Rc::new(Cell::new(None));
     let (row, cx) = cx.add_window_view(|_, _| Row {
         size: Size::Medium,
-        tray: false,
+        tray: SwitcherLayout::Track,
         picked: picked.clone(),
     });
     for (size, tray, outer, target, gap) in [
-        (Size::Small, false, 24., 24., 2.),
-        (Size::Small, true, 30., 26., 0.),
-        (Size::Medium, true, 36., 30., 0.),
-        (Size::Medium, false, 28., 28., 2.),
+        (Size::Small, SwitcherLayout::Track, 24., 24., 2.),
+        (Size::Small, SwitcherLayout::Joined, 30., 26., 0.),
+        (Size::Medium, SwitcherLayout::Joined, 36., 30., 0.),
+        (Size::Medium, SwitcherLayout::Spaced, 32., 26., 2.),
+        (Size::Small, SwitcherLayout::Spaced, 24., 24., 2.),
+        (Size::Medium, SwitcherLayout::Track, 28., 28., 2.),
     ] {
         row.update(cx, |row, cx| {
             row.size = size;
@@ -444,6 +450,11 @@ fn switcher_tray_is_opt_in_and_keeps_pointer_and_arrow_navigation(cx: &mut TestA
         let first = cx.debug_bounds("row-first").unwrap();
         let second = cx.debug_bounds("row-next").unwrap();
         assert_eq!(cx.debug_bounds("row-bar").unwrap().size.height, px(outer));
+        if tray == SwitcherLayout::Spaced && size == Size::Medium {
+            let bar = cx.debug_bounds("row-bar").unwrap();
+            assert_eq!(first.top() - bar.top(), px(3.));
+            assert_eq!(bar.bottom() - first.bottom(), px(3.));
+        }
         assert_eq!(first.size.height, px(target));
         assert_eq!(second.left() - first.right(), px(gap));
 

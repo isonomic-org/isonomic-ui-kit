@@ -728,7 +728,6 @@ impl SidebarStory {
                     label.to_lowercase().replace(' ', "-")
                 )))
                 .height(px(32.))
-                .focusable(true)
         };
         v_flex()
             .gap_2()

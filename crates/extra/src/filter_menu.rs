@@ -11,6 +11,7 @@ use std::{collections::HashSet, rc::Rc};
 
 use isonomic_ui::assets::IconName as AssetIcon;
 use isonomic_ui::base::{Button, LogicalStyledExt as _, Presence, PressableExt as _, transition};
+use isonomic_ui::component::look::spacing::{CHIP, CONTROL, INLINE, PAIR, PANEL, ROW};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, StyledExt as _, TextRole as _, ThemeStyled as _,
     formatted_value::format_number, h_flex, look, tooltip::Tooltip, v_flex,
@@ -383,12 +384,6 @@ impl MenuState {
     }
 }
 
-const PAIR: Pixels = px(2.);
-const CHIP: Pixels = px(4.);
-const INLINE: Pixels = px(6.);
-const CONTROL: Pixels = px(8.);
-const ROW: Pixels = px(12.);
-const PANEL: Pixels = px(16.);
 const MAX_PANEL_WIDTH: Pixels = px(420.);
 const CHIP_HEIGHT: Pixels = px(30.);
 const REMOVE_SIZE: Pixels = px(22.);
@@ -549,10 +544,8 @@ impl RenderOnce for FilterMenu {
         } else {
             theme.secondary_hover
         });
-        // Retain square corners when the theme disables rounding.
-        let outer = |inner: Pixels| if inner > px(0.) { inner + CHIP } else { px(0.) };
-        let panel_radius = outer(look::corner::xxl(cx));
-        let tray_radius = outer(panel_radius);
+        let panel_radius = look::corner::outer(look::corner::panel(cx), CHIP);
+        let tray_radius = look::corner::outer(panel_radius, CHIP);
         let chip = look::mix(card, ink, if dark { 0.035 } else { 0.05 });
         let box_rest = if dark { chip } else { tray };
         let line_color = look::mix(card, ink, if dark { 0.11 } else { 0.12 });
@@ -614,7 +607,16 @@ impl RenderOnce for FilterMenu {
         let can_clear = !picked.is_empty();
         let chips = picked
             .into_iter()
-            .map(|(g, o)| {
+            .enumerate()
+            .map(|(position, (g, o))| {
+                // Keep the focus stop at the same position when a chip goes
+                // away. The button and its action still belong to the option.
+                let stop = window
+                    .use_keyed_state(child_id(format!("chip-stop-{position}")), cx, |_, cx| {
+                        cx.focus_handle()
+                    })
+                    .read(cx)
+                    .clone();
                 let group = &groups[g];
                 let label: SharedString = match &group.chip_prefix {
                     Some(prefix) => format!("{prefix}{}", group.options[o].1).into(),
@@ -645,6 +647,7 @@ impl RenderOnce for FilterMenu {
                 )
                 .child(
                     Button::new(id.clone())
+                        .track_focus(&stop)
                         .accessibility_id(id.to_string())
                         .accessibility_label(format!("Remove filter {label}"))
                         .flex_none()
@@ -678,7 +681,24 @@ impl RenderOnce for FilterMenu {
             window,
             cx,
         );
+        let clear_focus = window
+            .use_keyed_state(child_id("clear-focus".into()), cx, |_, cx| {
+                cx.focus_handle()
+            })
+            .read(cx)
+            .clone();
+        // Wait for the actual selection to clear. A controlled menu owner
+        // can decline a change or move focus in its callback.
+        if !can_clear && clear_focus.is_focused(window) {
+            let handle = clear_focus.clone();
+            window.defer(cx, move |window, cx| {
+                if handle.is_focused(window) {
+                    window.blur(cx);
+                }
+            });
+        }
         let clear = Button::new(clear_id.clone())
+            .track_focus(&clear_focus)
             .accessibility_id(clear_id.to_string())
             .disabled(!can_clear)
             .accessibility_label("Clear all")
@@ -1238,6 +1258,10 @@ mod tests {
             assert_eq!(window.find_by_label("Date: Today").checked(), Some(false));
             assert_eq!(window.find_by_label("Date: Tomorrow").checked(), Some(true));
             assert!(window.try_find_by_label("Remove filter Today").is_none());
+            assert_eq!(
+                window.find_by_label("Remove filter Tomorrow").focused(),
+                Some(true)
+            );
             window.click((ElementId::from("dates"), "clear"), cx);
             assert_eq!(
                 window.find_by_label("Date: Tomorrow").checked(),
