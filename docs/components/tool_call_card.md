@@ -156,6 +156,7 @@ all button to see the rest.
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
 | `ToolCallGroup::new` | `impl Into<ElementId>` | none | An empty group, folded shut. Its line shows the calls' icons, their state and the total time. |
+| `in_reply` | `bool` | `false` | Uses one 46 px summary across the reply. The leading tool icon, completion mark and elapsed time share the same button that opens the calls. |
 | `call` | `ToolCallCard` | none | Adds a call after the others. |
 | `label` | `impl Into<SharedString>` | the calls' summaries, else `"Used N tools"` | The line once nothing is running: "Read plans.pdf, searched the web" when each of up to three calls has a summary. |
 | `running_label` | `impl Into<SharedString>` | `"Using tools…"` | The shimmering line while any call runs. |
@@ -183,7 +184,8 @@ all button to see the rest.
 - The body folds open and fades in, and the chevron turns
 - The status disc fades in when the state changes, and the spinner turns
   while the call runs
-- The timer updates ten times a second while running
+- The timer updates ten times a second while running. Folding the group
+  preserves each call’s elapsed time, including calls that finish while folded.
 - In a group, the line shimmers while any call is running
 
 ## Responsive behavior

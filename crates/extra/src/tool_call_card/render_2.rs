@@ -1,4 +1,5 @@
 use super::*;
+use isonomic_ui::base::LogicalStyledExt as _;
 
 impl ToolCallCard {
     /// Set the icon on the left.
@@ -31,8 +32,31 @@ impl Styled for ToolCallGroup {
     }
 }
 
+/// A folded group removes its cards from the tree. Keep each call's
+/// timing with the group so reopening it never restarts a live timer.
+#[derive(Default)]
+struct CallClock {
+    started: Option<Instant>,
+    elapsed: Option<Duration>,
+}
+
+impl CallClock {
+    fn observe(&mut self, call: &mut ToolCallCard, now: Instant) {
+        if call.status == ToolCallStatus::Running {
+            self.started = call.started_at.or(self.started).or(Some(now));
+            self.elapsed = None;
+            call.started_at = self.started;
+        } else {
+            if let Some(started) = self.started.take() {
+                self.elapsed = Some(now.saturating_duration_since(started));
+            }
+            call.duration = call.duration.or(self.elapsed);
+        }
+    }
+}
+
 impl RenderOnce for ToolCallGroup {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -40,7 +64,9 @@ impl RenderOnce for ToolCallGroup {
         let faint = isonomic_ui::component::look::ink::faint(cx);
         let raised = theme.popover;
         let danger = theme.danger;
-        let radius = theme.radius;
+        let radius = corner::container(cx);
+        let info = theme.info;
+        let in_reply = self.in_reply;
 
         let is_running = |call: &&ToolCallCard| call.status == ToolCallStatus::Running;
         let running = self.calls.iter().any(|call| is_running(&call));
@@ -66,6 +92,19 @@ impl RenderOnce for ToolCallGroup {
             .collect();
 
         let now = cx.background_executor().now();
+        // Use the supplied durations above for the group total. A call's
+        // inferred duration is for its own line only, since calls can overlap.
+        window.with_id((self.id.clone(), "call-clocks"), |window| {
+            for call in &mut self.calls {
+                window.with_global_id(call.id.clone(), |id, window| {
+                    window.with_element_state(id, |previous: Option<CallClock>, _| {
+                        let mut clock = previous.unwrap_or_default();
+                        clock.observe(call, now);
+                        ((), clock)
+                    });
+                });
+            }
+        });
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| GroupState {
             open: self.default_open,
             started: None,
@@ -165,31 +204,53 @@ impl RenderOnce for ToolCallGroup {
             .justify_start()
             .min_w_0()
             .max_w_full()
-            .gap_2()
-            .h(px(32.))
-            .pr_1()
-            .rounded(radius)
-            .press_tint(cx)
+            .map(|this| {
+                if in_reply {
+                    return this
+                        .gap_2()
+                        .w_full()
+                        .h(px(46.))
+                        .px_3()
+                        .text_body()
+                        .rounded(radius)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(raised)
+                        .press_tint_on(raised, cx)
+                        .child(
+                            Icon::new(isonomic_ui::assets::IconName::Tools)
+                                .size(px(16.))
+                                .flex_none()
+                                .text_color(quiet),
+                        );
+                }
+                this.h(px(36.))
+                    .ps(px(5.), cx)
+                    .pe(px(10.), cx)
+                    .gap(px(9.))
+                    .rounded(radius)
+                    .press_tint(cx)
+                    .child(
+                        // Three overlapping tool tiles occupy 62 px in the compact header.
+                        h_flex()
+                            .debug_selector(|| "tool-call-stack".into())
+                            .flex_none()
+                            .children(icons.into_iter().enumerate().map(|(ix, icon)| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(24.))
+                                    .when(ix > 0, |this| this.ms(-px(5.), cx))
+                                    .rounded(corner::inner(radius, px(3.)))
+                                    .bg(raised)
+                                    .shadow(resting_shadow(cx))
+                                    .text_color(quiet)
+                                    .child(Icon::new(icon).size(px(13.)))
+                            })),
+                    )
+            })
             .when(is_focused, |this| this.focus_ring_style(window, cx))
-            .child(
-                // The tools overlap like a hand of cards: raised tiles, each
-                // tucked 4px under the next.
-                h_flex()
-                    .flex_none()
-                    .children(icons.into_iter().enumerate().map(|(ix, icon)| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(22.))
-                            .when(ix > 0, |this| this.ml(px(-4.)))
-                            .rounded(corner::md(cx))
-                            .bg(raised)
-                            .shadow(resting_shadow(cx))
-                            .text_color(quiet)
-                            .child(Icon::new(icon).xsmall())
-                    })),
-            )
             .map(|this| {
                 if running {
                     this.child(
@@ -208,23 +269,46 @@ impl RenderOnce for ToolCallGroup {
                     )
                 }
             })
+            .when(in_reply, |this| this.child(div().flex_1()))
+            .when(
+                in_reply && !running && failed == 0 && !self.calls.is_empty(),
+                |this| {
+                    this.child(
+                        Icon::new(isonomic_ui::assets::IconName::CheckmarkFilled)
+                            .size(px(14.))
+                            .flex_none()
+                            .text_color(info),
+                    )
+                },
+            )
             .when(!running && failed > 0, |this| {
                 this.child(
                     div()
                         .flex_none()
+                        .when(!in_reply, |this| this.ms(-px(4.), cx))
                         .text_color(danger)
                         .child(format!("· {failed} failed")),
                 )
             })
             .children(total.map(|total| {
+                let time = format_duration(total, running);
                 div()
                     .flex_none()
-                    .text_color(faint)
-                    .child(format!("· {}", format_duration(total, running)))
+                    // Separate the compact title and time by 5 px within the
+                    // wider spacing between icons.
+                    .when(!in_reply, |this| this.ms(-px(4.), cx))
+                    .text_color(if in_reply { quiet } else { faint })
+                    .child(if in_reply { time } else { format!("· {time}") })
             }))
             .child(
                 Icon::new(IconName::ChevronDown)
-                    .xsmall()
+                    .map(|icon| {
+                        if in_reply {
+                            icon.xsmall()
+                        } else {
+                            icon.small()
+                        }
+                    })
                     .flex_none()
                     .text_color(quiet)
                     .rotate(percentage(turn)),
@@ -233,7 +317,7 @@ impl RenderOnce for ToolCallGroup {
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .gap_1p5()
+            .gap_2()
             .text_color(ink)
             .text_body()
             .line_height(relative(1.45))
