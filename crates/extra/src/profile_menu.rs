@@ -8,7 +8,10 @@ use std::rc::Rc;
 
 use isonomic_ui::base::Button as Pressable;
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{
+    corner,
+    spacing::{CONTROL, INLINE, PANEL, ROW},
+};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _,
     avatar::Avatar, h_flex, look, press_fills, progress::Progress, v_flex,
@@ -199,7 +202,14 @@ impl RenderOnce for ProfileMenu {
         let (_, held) = press_fills(isonomic_ui::transparent_black(), cx);
         let alert = theme.danger;
         let alert_tint = theme.danger.opacity(0.08);
-        let radius = theme.radius;
+        let radius = corner::xl(cx);
+        let panel = corner::panel(cx);
+        let tray = theme.muted;
+        let card = theme.popover;
+        let caption = crate::common::readable(quiet, tray, cx);
+        // Resolve the translucent tray before compositing the row tint.
+        let surface = crate::common::held_surface(theme.background.blend(tray), wash, cx);
+        let hint = crate::common::readable(subtle, surface, cx);
 
         let child_id = |name: SharedString| ElementId::NamedChild(self.id.clone().into(), name);
         let focus = |id: &ElementId, window: &mut Window, cx: &mut App| -> FocusHandle {
@@ -249,10 +259,10 @@ impl RenderOnce for ProfileMenu {
                         }
                     })
                     .justify_start()
-                    .gap_2p5()
+                    .gap(ROW)
                     .w_full()
-                    .h(px(37.))
-                    .px_2()
+                    .h(px(36.))
+                    .px(ROW)
                     .rounded(radius)
                     .text_size(px(15.))
                     .line_height(px(22.))
@@ -266,20 +276,21 @@ impl RenderOnce for ProfileMenu {
                             .flex_none()
                             .w_5()
                             .text_color(quiet)
-                            .children(item.icon.map(|icon| icon.size(px(18.)))),
+                            .children(item.icon.map(|icon| icon.size(px(20.)))),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(item.label))
                     .when_some(item.badge, |this, badge| {
                         this.child(
                             div()
                                 .flex_none()
-                                .px_1p5()
-                                .rounded(corner::sm(cx))
+                                .px(CONTROL)
+                                .py_0p5()
+                                .rounded(corner::full(cx))
                                 .bg(alert_tint)
                                 .text_color(alert)
                                 .text_badge()
-                                .text_size(px(13.))
-                                .line_height(px(20.))
+                                .text_size(px(12.))
+                                .line_height(px(18.))
                                 .child(badge),
                         )
                     })
@@ -296,26 +307,28 @@ impl RenderOnce for ProfileMenu {
                 look::tracked_hover(child_id("next-step-hover".into()), true, window, cx);
             let on_continue = setup.on_continue;
             v_flex()
-                .gap_2()
                 .pt(px(10.))
-                .px_3()
-                .pb(px(6.))
-                .border_t_1()
-                .border_color(line)
+                .px(px(18.))
+                .pb(ROW)
                 .child(
                     h_flex()
                         .justify_between()
-                        .text_size(px(14.))
-                        .child(div().text_color(quiet).child(setup.title.clone()))
+                        .text_body_compact()
+                        .child(div().text_color(caption).child(setup.title.clone()))
                         .child(
                             div()
-                                .text_color(subtle)
+                                .text_color(caption)
                                 .child(format!("{}/{}", setup.done, setup.total)),
                         ),
                 )
                 .child(
                     Progress::new(child_id("progress".into()))
+                        .mt(px(7.))
                         .value(percent)
+                        .animate_in(
+                            std::time::Duration::from_millis(150),
+                            std::time::Duration::from_millis(900),
+                        )
                         .accessibility_label(setup.title),
                 )
                 .when_some(next, |this, next| {
@@ -330,20 +343,21 @@ impl RenderOnce for ProfileMenu {
                             })
                             .justify_start()
                             .gap_1()
-                            .h(px(36.))
-                            .px_2()
-                            .text_size(px(15.))
+                            .mt(INLINE)
+                            .h(px(26.))
+                            .px(CONTROL)
+                            .text_body()
                             // The row's hover reaches past the section's
                             // padding; its text stays on the section's edge.
-                            .mx(px(-8.))
-                            .rounded(radius)
+                            .mx(-CONTROL)
+                            .rounded(corner::lg(cx))
                             .line_height(px(20.))
                             .cursor_pointer()
                             .bg(crate::common::faded(wash, next_fade))
                             .active(move |style| style.bg(held))
                             .on_hover(next_on_hover)
                             .when(next_focused, |this| this.focus_ring_style(window, cx))
-                            .child(div().flex_none().text_color(subtle).child("Next:"))
+                            .child(div().flex_none().text_color(hint).child("Next:"))
                             .child(div().flex_1().min_w_0().truncate().child(next))
                             .child(
                                 Icon::new(IconName::ArrowRight)
@@ -357,65 +371,78 @@ impl RenderOnce for ProfileMenu {
 
         v_flex()
             .id(self.id)
-            .w(px(300.))
-            .popover_style(cx)
+            .w(px(320.))
+            .max_w_full()
+            .p(INLINE)
+            .rounded(corner::outer(panel, INLINE))
+            .bg(tray)
             .text_color(ink)
             .text_body()
             .child(
-                h_flex()
-                    .gap_2p5()
-                    .p_3()
-                    .child(div().flex_none().child(self.avatar.unwrap_or_else(|| {
-                        Avatar::new()
-                            .name(self.name.clone())
-                            .with_size(px(36.))
-                            .into_any_element()
-                    })))
+                v_flex()
+                    .pt(PANEL)
+                    .px(CONTROL)
+                    .pb(CONTROL)
+                    .border_1()
+                    .border_color(line)
+                    .rounded(panel)
+                    .bg(card)
+                    .shadow(crate::common::resting_shadow(cx))
                     .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
+                        h_flex()
+                            .gap(px(14.))
+                            .px_2p5()
+                            .pb(ROW)
+                            .child(div().flex_none().child(self.avatar.unwrap_or_else(|| {
+                                Avatar::new()
+                                    .name(self.name.clone())
+                                    .with_size(px(42.))
+                                    .into_any_element()
+                            })))
                             .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(15.))
-                                    .line_height(px(22.))
-                                    .font_medium()
-                                    .child(self.name),
-                            )
-                            .when_some(self.email, |this, email| {
-                                this.child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(14.))
-                                        .line_height(px(20.))
-                                        .text_color(subtle)
-                                        .child(email),
-                                )
-                            }),
-                    ),
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(15.))
+                                            .line_height(px(22.))
+                                            .font_medium()
+                                            .child(self.name),
+                                    )
+                                    .when_some(self.email, |this, email| {
+                                        this.child(
+                                            div()
+                                                .truncate()
+                                                .text_size(px(14.))
+                                                .line_height(px(20.))
+                                                .text_color(subtle)
+                                                .child(email),
+                                        )
+                                    }),
+                            ),
+                    )
+                    .when(!rows.is_empty(), |this| {
+                        this.child(
+                            v_flex()
+                                .id("actions")
+                                .role(Role::Menu)
+                                .aria_label("Account")
+                                .gap_0p5()
+                                .on_key_down(move |event, window, cx| {
+                                    let current =
+                                        handles.iter().position(|handle| handle.is_focused(window));
+                                    let key = event.keystroke.key.as_str();
+                                    if let Some(next) = next_index(key, current, handles.len()) {
+                                        handles[next].focus(window, cx);
+                                        cx.stop_propagation();
+                                    }
+                                })
+                                .children(rows),
+                        )
+                    }),
             )
-            .when(!rows.is_empty(), |this| {
-                this.child(
-                    v_flex()
-                        .id("actions")
-                        .role(Role::Menu)
-                        .aria_label("Account")
-                        .p_1()
-                        .border_t_1()
-                        .border_color(line)
-                        .on_key_down(move |event, window, cx| {
-                            let current =
-                                handles.iter().position(|handle| handle.is_focused(window));
-                            let key = event.keystroke.key.as_str();
-                            if let Some(next) = next_index(key, current, handles.len()) {
-                                handles[next].focus(window, cx);
-                                cx.stop_propagation();
-                            }
-                        })
-                        .children(rows),
-                )
-            })
             .children(setup)
             .refine_style(&self.style)
     }
