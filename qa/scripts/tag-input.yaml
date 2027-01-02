@@ -2,14 +2,14 @@ component: tag-input
 steps:
   - name: Enter turns typed text into a chip
     check: C4
-    click: {contains: "Add more", index: 0}
+    click: "Share the report with"
   - name: type a value
     check: C4
     type: "ana@books.example"
   - name: press Enter
     check: C4
     key: Return
-    expect: [{present: {contains: "Remove ana@books.example"}}]
+    expect: [{present: {name: "Remove ana@books.example"}}]
     shot: added
   - name: duplicates are not added twice
     check: C4
@@ -17,24 +17,31 @@ steps:
   - name: Enter on duplicate
     check: C4
     key: Return
-    expect: [{present: {contains: "Remove ana@books.example", index: 0}}, {absent: {contains: "Remove ana@books.example", index: 1}}]
-  - name: Escape empties what was typed
+    expect: [{present: {name: "Remove ana@books.example", index: 0}}, {absent: {name: "Remove ana@books.example", index: 1}}]
+  - name: type an unfinished value
+    check: C4
+    type: "draft"
+    expect: [{changed: true}]
+  - name: Escape clears the unfinished value
     check: C4
     key: Escape
+    expect: [{changed: true}, {focused_label: "Share the report with"}]
   - name: Backspace twice from an empty field removes the last chip
     check: C6
     key: [BackSpace, BackSpace]
-    expect: [{absent: {contains: "Remove ana@books.example"}}]
-  - name: Tab moves on from the first field to the second field
+    expect: [{absent: {name: "Remove ana@books.example"}}]
+  - name: Tab moves from recipients to labels
     check: C6
     key: Tab
+    expect: [{focused_label: "Labels"}]
     shot: after-tab-1
-  - name: second Tab
+  - name: Tab wraps to the recipient field
     check: C6
     key: Tab
+    expect: [{focused_label: "Share the report with"}]
     shot: after-tab-2
-  - name: third Tab reaches the second field's chips
+  - name: Shift+Tab returns to labels
     check: C6
-    key: Tab
-    expect: [{focused: true}]
-    shot: after-tab-3
+    key: shift+Tab
+    expect: [{focused_label: "Labels"}]
+    shot: after-shift-tab

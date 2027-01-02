@@ -4,7 +4,7 @@
 //! Gallery story for the artifact tile.
 
 use crate::Story;
-use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, card_grid::CardGrid, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window, div, px,
@@ -70,23 +70,29 @@ impl Render for ArtifactTileStory {
             ("Hiring loop", "Diagram \u{b7} last week", 4),
         ];
         v_flex()
+            .w_full()
+            .min_w_0()
+            .max_w(px(1120.))
             .gap_4()
             .child(
-                h_flex().w(px(1120.)).gap(ARTIFACT_TILE_GAP).children(
-                    items
-                        .into_iter()
-                        .enumerate()
-                        .map(|(ix, (name, kind, rows))| {
-                            ArtifactTile::new(("artifact", ix), name)
-                                .flex_1()
-                                .line(kind)
-                                .preview(page(rows))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.opened = Some(ix);
-                                    cx.notify();
-                                }))
-                        }),
-                ),
+                CardGrid::new()
+                    .max_columns(4)
+                    .gap(ARTIFACT_TILE_GAP)
+                    .children(
+                        items
+                            .into_iter()
+                            .enumerate()
+                            .map(|(ix, (name, kind, rows))| {
+                                ArtifactTile::new(("artifact", ix), name)
+                                    .w_full()
+                                    .line(kind)
+                                    .preview(page(rows))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.opened = Some(ix);
+                                        cx.notify();
+                                    }))
+                            }),
+                    ),
             )
             .child(
                 div()
@@ -96,5 +102,36 @@ impl Render for ArtifactTileStory {
                         None => "Click a tile to open it.".into(),
                     }),
             )
+    }
+}
+
+#[cfg(test)]
+#[isonomic_ui::test]
+fn all_four_artifacts_stay_in_the_panel(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::{component::Root, size, test::TestWindowExt as _};
+
+    cx.update(isonomic_ui::init);
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let story = ArtifactTileStory::view(window, cx);
+        Root::new(story, window, cx)
+    });
+    // Inner widths of the gallery after its two 16 px gutters.
+    for (width, columns) in [(328., 1), (928., 3), (1120., 4)] {
+        cx.simulate_resize(size(px(width), px(1300.)));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let tiles = [0usize, 1, 2, 3].map(|i| window.find(("artifact", i)).bounds());
+            assert_eq!(
+                tiles
+                    .iter()
+                    .filter(|tile| tile.top() == tiles[0].top())
+                    .count(),
+                columns
+            );
+            for tile in tiles {
+                assert!(tile.left() >= px(0.) && tile.right() <= px(width));
+                assert!(tile.size.width >= px(240.) && tile.size.height > px(0.));
+            }
+        });
     }
 }

@@ -97,7 +97,9 @@ the one that stays.
 ### Drawer with Custom Size
 
 `size` sets the width of a left or right drawer and the height of a top or
-bottom one. It is 350 pixels unless you say otherwise.
+bottom one. It defaults to 350 pixels. A drawer that would extend beyond
+the available space shrinks to fit and returns to its preferred size
+when the window grows.
 
 ```rust
 use isonomic_ui::component::WindowExt as _;

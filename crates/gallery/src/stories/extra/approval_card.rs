@@ -63,6 +63,8 @@ impl Render for ApprovalCardStory {
         let theme = cx.theme();
         // The assistant's message the request answers, as it sits in a chat.
         let asked = h_flex()
+            .w_full()
+            .min_w_0()
             .gap_2()
             .child(
                 div()
@@ -81,9 +83,11 @@ impl Render for ApprovalCardStory {
             )
             .child(
                 div()
+                    .min_w_0()
+                    .whitespace_normal()
                     .px_3()
                     .py_1p5()
-                    .rounded_full()
+                    .rounded(theme.radius_lg)
                     .bg(theme.muted)
                     .text_size(px(14.))
                     .child("I drafted the payment reminders. Ready to send?"),
@@ -162,4 +166,37 @@ impl Render for ApprovalCardStory {
                     .child(self.last.clone()),
             )
     }
+}
+
+#[cfg(test)]
+#[isonomic_ui::test]
+fn approval_prompt_wraps_inside_a_narrow_panel(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::{Background, component::Root, size, test::TestWindowExt as _};
+
+    cx.update(isonomic_ui::init);
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let story = ApprovalCardStory::view(window, cx);
+        Root::new(story, window, cx)
+    });
+    let mut prompt_height = |width| {
+        cx.simulate_resize(size(px(width), px(900.)));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let scale = window.scale_factor();
+            let prompt = window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| {
+                    quad.bounds.origin.y.as_f32() == 0.
+                        && quad.background == Background::from(cx.theme().muted)
+                })
+                .expect("the assistant prompt in the first row")
+                .bounds;
+            assert!(prompt.origin.x.as_f32() + prompt.size.width.as_f32() <= width * scale);
+            prompt.size.height.as_f32() / scale
+        })
+    };
+    let wide = prompt_height(928.);
+    assert!(prompt_height(328.) > wide);
+    assert_eq!(prompt_height(928.), wide);
 }

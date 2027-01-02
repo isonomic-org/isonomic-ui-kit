@@ -455,7 +455,7 @@ impl Render for DrawerStory {
                             ),
                     )
                     .child(
-                        section("Scrollable Drawer").w(px(480.)).child(
+                        section("Scrollable Drawer").child(
                             Button::new("show-scrollable-drawer")
                                 .outline()
                                 .label("Scrollable Drawer...")
@@ -473,7 +473,7 @@ impl Render for DrawerStory {
                     )
                     .child(
                         section("Focus back test")
-                            .w_128()
+                            .max_w(rems(32.))
                             .child(Input::new(&self.input2))
                             .child(
                                 Button::new("test-action")

@@ -48,7 +48,8 @@ contains, index}`, found through the accessibility tree) or `{at: [x, y]}`.
 | --- | --- |
 | `changed: true/false` | The screen did or did not change. |
 | `present`, `absent` | A node (or text, by OCR) is on screen or gone. |
-| `focused` | Focus is on the named element. |
+| `focused` | The focused element ID contains the given text. Use `true` for any focused element. |
+| `focused_label` | The focused element has this exact accessibility label. Use it when several controls share an ID. |
 | `text`, `no_text` | OCR finds the text or does not. For an exact single-word match, pair `text` with `crop: [left, top, right, bottom]` in logical window coordinates. |
 | `cursor: pointing_hand` | The cursor at the last pointer step is that kind (see `cursor_probe.py`). Where the probe cannot name cursors it only tells the arrow from anything else. |
 | `alive` | The story is still running. |
