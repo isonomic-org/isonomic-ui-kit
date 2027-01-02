@@ -1,4 +1,11 @@
 use super::*;
+use std::cell::Cell;
+
+#[derive(Default)]
+struct ButtonInteraction {
+    hovered: bool,
+    focused: Cell<bool>,
+}
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -44,12 +51,13 @@ impl RenderOnce for Button {
         // Hover is tracked here, not left to GPUI's hover style, so that fills,
         // ink and the raised ring fade over the theme's fast duration instead
         // of snapping.
-        let hover_state = window.use_keyed_state(
-            ElementId::NamedChild(Arc::new(self.id.clone()), "hovered".into()),
+        let interaction = window.use_keyed_state(
+            ElementId::NamedChild(Arc::new(self.id.clone()), "interaction".into()),
             cx,
-            |_, _| false,
+            |_, _| ButtonInteraction::default(),
         );
-        let hovered_now = interactive && !selected && *hover_state.read(cx);
+        let hovered_now = interactive && !selected && interaction.read(cx).hovered;
+        let entered = !interaction.read(cx).focused.replace(is_focused) && is_focused;
         let fade = crate::look::hover_fade(self.id.clone(), hovered_now, window, cx);
         // The default button is a raised surface: no border, a hairline ring
         // and a soft shadow that firm up under the pointer.
@@ -221,6 +229,15 @@ impl RenderOnce for Button {
         });
         let has_tooltip = self.tooltip.is_some() || self.tooltip_builder.is_some();
         let content = h_flex()
+            // Only on keyboard entry. The scroll owner decides whether to move,
+            // and subsequent draws must leave manual scrolling alone.
+            .when(entered && window.last_input_was_keyboard(), |this| {
+                this.on_children_prepainted(|children, window, _| {
+                    if let Some(target) = children.first() {
+                        window.request_autoscroll(*target);
+                    }
+                })
+            })
             .flex_row_dir(cx)
             .id("label")
             .size_full()
@@ -358,12 +375,11 @@ impl RenderOnce for Button {
             // One hover listener per element: it records the hover for the
             // fade, calls the caller's listener, and drives the tooltip.
             let on_hover = self.on_hover.filter(|_| hoverable);
-            let hover_state = hover_state.clone();
             let hover: crate::tooltip::HoverListener = Rc::new(move |hovered, window, cx| {
                 let hovered = *hovered;
-                hover_state.update(cx, |state, cx| {
-                    if *state != hovered {
-                        *state = hovered;
+                interaction.update(cx, |state, cx| {
+                    if state.hovered != hovered {
+                        state.hovered = hovered;
                         cx.notify();
                     }
                 });
