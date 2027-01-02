@@ -37,9 +37,21 @@ impl RenderOnce for ToolCallGroup {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
-        let subtle = isonomic_ui::component::look::ink::subtle(cx);
-        let faint = isonomic_ui::component::look::ink::faint(cx);
         let raised = theme.popover;
+        let page = theme.background;
+        let resting = if self.in_reply { raised } else { page };
+        let held = crate::common::held_surface(page, resting, cx);
+        let subtle =
+            crate::common::readable(isonomic_ui::component::look::ink::subtle(cx), held, cx);
+        let timing = crate::common::readable(
+            if self.in_reply {
+                quiet
+            } else {
+                isonomic_ui::component::look::ink::faint(cx)
+            },
+            held,
+            cx,
+        );
         let danger = theme.danger;
         let radius = corner::container(cx);
         let info = theme.info;
@@ -278,7 +290,7 @@ impl RenderOnce for ToolCallGroup {
                     // Separate the compact title and time by 5 px within the
                     // wider spacing between icons.
                     .when(!in_reply, |this| this.ms(-px(4.), cx))
-                    .text_color(if in_reply { quiet } else { faint })
+                    .text_color(timing)
                     .child(if in_reply { time } else { format!("· {time}") })
             }))
             .child(
