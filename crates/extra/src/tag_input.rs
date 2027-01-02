@@ -440,6 +440,7 @@ impl Render for TagInput {
         };
         let disabled = self.disabled;
 
+        let chip_radius = corner::outer(corner::md(cx), px(1.));
         let chips = self.tags.iter().enumerate().map(|(ix, tag)| {
             let marked = self.marked == Some(ix);
             h_flex()
@@ -453,7 +454,7 @@ impl Render for TagInput {
                 .h(px(24.))
                 .pl_1p5()
                 .pr_0p5()
-                .rounded(corner::outer(corner::md(cx), px(1.)))
+                .rounded(chip_radius)
                 // A marked chip shows as held, so a pointer user sees the mark
                 // as well as the keyboard user who gets its focus ring.
                 .bg(if self.flashing == Some(ix) {
@@ -529,7 +530,6 @@ impl Render for TagInput {
             .gap(px(7.))
             .text_color(ink)
             .text_body()
-            .line_height(px(20.))
             .when(disabled, |this| this.opacity(0.6))
             // Bound editor actions run before raw key events. Commit on Tab
             // without consuming it, so the host still moves focus normally.
@@ -629,7 +629,7 @@ impl Render for TagInput {
                                 .flex_1()
                                 .min_w_0()
                                 .children(below.map(|(text, color)| {
-                                    div().line_height(px(17.)).text_color(color).child(text)
+                                    div().text_caption().text_color(color).child(text)
                                 })),
                         )
                         .children(
