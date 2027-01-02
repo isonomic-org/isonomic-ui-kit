@@ -29,6 +29,9 @@ fn every_named_icon_is_available_in_the_asset_source() {
 fn drawing_tools_use_bundled_carbon_artwork() {
     use IconName::*;
     for (name, drawing) in [
+        (CompassNeedle, Compass),
+        (ResizeCorner, Draggable),
+        (TrapezoidOutline, AreaCustom),
         (CrossOutline, HealthCross),
         (OctagonOutline, StopSign),
         (MindMap, Concept),
@@ -39,6 +42,30 @@ fn drawing_tools_use_bundled_carbon_artwork() {
         let canonical = AllAssets.load(&drawing.path()).unwrap().unwrap();
         assert_eq!(alias, canonical, "{name:?} should draw {drawing:?}");
     }
+}
+
+isonomic_ui_assets::icon_assets!(
+    ToolAssets,
+    [CompassNeedle, LaserPointer, ResizeCorner, TrapezoidOutline]
+);
+
+#[test]
+fn tool_icons_keep_their_paths_in_selective_bundles() {
+    use IconName::*;
+    for (name, path) in [
+        (CompassNeedle, "icons/compass-needle.svg"),
+        (LaserPointer, "icons/laser-pointer.svg"),
+        (ResizeCorner, "icons/resize-corner.svg"),
+        (TrapezoidOutline, "icons/trapezoid-outline.svg"),
+    ] {
+        assert_eq!(name.path(), path);
+        let drawing = ToolAssets.load(path).unwrap().unwrap();
+        assert_eq!(drawing, AllAssets.load(path).unwrap().unwrap());
+    }
+    assert_eq!(
+        Assets.load(&ResizeCorner.path()).unwrap(),
+        AllAssets.load(&Draggable.path()).unwrap()
+    );
 }
 
 #[test]

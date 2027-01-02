@@ -44,6 +44,23 @@ The two `Off` names show half ratings. `Sparkles` belongs to the full
 catalog. The other eight names also work in the default component set.
 Register the catalog names your app uses as described below.
 
+## Map and drawing tools
+
+The existing names keep their asset paths. The Icon story shows all four
+in the current theme. Select them with `isonomic_ui::assets::IconName`.
+
+| Tool name | Carbon drawing | What to look for |
+| --- | --- | --- |
+| `CompassNeedle` | Compass | A dot on the dial shows north. |
+| `ResizeCorner` | Draggable | Six dots mark the drag handle. |
+| `LaserPointer` | Interactive segmentation cursor | The pointer aims at a marked corner. |
+| `TrapezoidOutline` | Area custom | Four vertices mark an editable boundary. |
+
+The last two drawings indicate the kind of tool. Keep their specific
+action names visible as the Toolbar story does, including in overflow.
+The boundary icon describes an area and makes no promise about its shape.
+`ResizeCorner` remains in the default asset source.
+
 ## Additional application icons
 
 Keep the default `Assets` source registered. For extra icons from the set,
@@ -504,8 +521,9 @@ fn open_menu_mark(cx: &App) -> Icon {
 
 ### Compass
 
-`Icon::compass` is a needle for a map or a scene turned by an angle in degrees,
-clockwise. Its filled half points north. It needs no asset source.
+`Icon::compass` turns against the clockwise bearing of the map in degrees.
+At zero the dot on the dial is at the top. At 90 degrees it is on the left.
+The compass embeds its drawing and needs no asset source.
 
 ```rust
 use isonomic_ui::component::Icon;
