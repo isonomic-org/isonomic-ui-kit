@@ -623,7 +623,8 @@ impl Render for QuestionCard {
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let chip = isonomic_ui::component::look::ink::wash_strong(cx);
-        let subtle = isonomic_ui::component::look::ink::subtle(cx);
+        let subtle =
+            crate::common::control_label(isonomic_ui::component::look::ink::subtle(cx), cx);
         let warning = theme.warning;
         let caution = crate::common::caution_badge(cx);
         let radius = theme.radius;

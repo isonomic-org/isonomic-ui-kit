@@ -58,6 +58,7 @@ impl Render for ToggleButtonSetStory {
         let group = cx.entity();
         v_flex()
             .w(px(440.))
+            .max_w_full()
             .p_5()
             .gap_4()
             .rounded(px(12.))

@@ -545,7 +545,10 @@ impl RenderOnce for RepoMap {
                                         div()
                                             .truncate()
                                             .text_caption()
-                                            .text_color(theme.muted_foreground)
+                                            .text_color(crate::common::control_label(
+                                                theme.muted_foreground,
+                                                cx,
+                                            ))
                                             .child(format!("{} lines", format_lines(lines))),
                                     )
                                 })

@@ -225,6 +225,7 @@ impl RenderOnce for TipsGrid {
             let part = |name: &str| {
                 ElementId::NamedChild(grid_id.clone().into(), format!("{name}:{key}").into())
             };
+            let item_id = part("item");
             let mut row = h_flex().mt_3();
             let action = if is_done {
                 h_flex()
@@ -278,6 +279,8 @@ impl RenderOnce for TipsGrid {
             };
 
             v_flex()
+                .id(item_id)
+                .role(Role::ListItem)
                 .gap_0p5()
                 .p_3()
                 .min_w_0()
@@ -292,6 +295,8 @@ impl RenderOnce for TipsGrid {
 
         v_flex()
             .id(self.id.clone())
+            .role(Role::Region)
+            .aria_label(self.title.clone())
             .w_full()
             .overflow_hidden()
             .rounded(radius_lg)
@@ -312,6 +317,7 @@ impl RenderOnce for TipsGrid {
                         div()
                             .id((self.id.clone(), "heading"))
                             .role(Role::Heading)
+                            .aria_level(3)
                             .aria_label(self.title.clone())
                             .min_w_0()
                             .truncate()
@@ -332,6 +338,7 @@ impl RenderOnce for TipsGrid {
             .child(
                 div()
                     .id("tips")
+                    .role(Role::List)
                     .test_support()
                     .track_scroll(&scroll)
                     // Scrollable padding leaves room for the ring at both ends.

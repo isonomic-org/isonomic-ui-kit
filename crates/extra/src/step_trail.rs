@@ -464,7 +464,7 @@ impl RenderOnce for StepTrail {
             isonomic_ui::component::press_fills(warning.opacity(0.14), cx);
         let needs_look = ButtonCustomVariant::new(cx)
             .color(warning.opacity(0.7))
-            .foreground(warning)
+            .foreground(crate::common::readable(warning, fill.blend(needs_held), cx))
             .hover(needs_hover)
             .active(needs_held);
 

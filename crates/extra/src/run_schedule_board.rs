@@ -885,7 +885,7 @@ impl RenderOnce for RunScheduleBoard {
         let auto = self.on_auto.clone();
         let auto_key = self.on_auto.clone();
         let auto_on = self.auto;
-        let ring = focus_ring_shadow(false, cx);
+        let ring = focus_ring_shadow(true, cx);
         let switch_held = ink.opacity(0.15);
         let inactive_label = crate::common::readable(ink.opacity(0.45), switch_held, cx);
         let segment = |label: &'static str, selected: bool| {

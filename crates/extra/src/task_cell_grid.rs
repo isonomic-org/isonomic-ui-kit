@@ -718,7 +718,11 @@ impl RenderOnce for TaskCellGrid {
                                             .text_color(ink)
                                             .child(count.to_string()),
                                     )
-                                    .child(div().text_color(quiet).child(status.words())),
+                                    .child(
+                                        div()
+                                            .text_color(crate::common::control_label(quiet, cx))
+                                            .child(status.words()),
+                                    ),
                             )
                         }),
                 );

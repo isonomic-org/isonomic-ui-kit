@@ -6,10 +6,12 @@
 
 use std::time::Duration;
 
+use isonomic_ui::base::animation::cubic_bezier;
 use isonomic_ui::component::{StyledExt as _, h_flex};
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, px,
+    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, px,
 };
 
 /// How the text is cut into pieces.
@@ -102,8 +104,7 @@ pub fn arrived(
     let start = delay + stagger * n as u32;
     let t = elapsed.saturating_sub(start).as_secs_f32() / duration.as_secs_f32();
     let t = t.clamp(0., 1.);
-    // A soft ease out, quick at first and settling slowly.
-    1. - (1. - t).powi(4)
+    cubic_bezier(0.2, 0.7, 0.2, 1.)(t)
 }
 
 impl RenderOnce for TextReveal {
@@ -134,7 +135,16 @@ impl RenderOnce for TextReveal {
             window.request_animation_frame();
         }
 
-        let font = window.text_style().font_size.to_pixels(window.rem_size());
+        // Match both the rise and the space between words to the face
+        // that paints the pieces, including a caller's text refinements.
+        let mut style = window.text_style();
+        style.refine(&self.style.text);
+        let font = style.font_size.to_pixels(window.rem_size());
+        let text = window.text_system();
+        let space = text
+            .advance(text.resolve_font(&style.to_run(1).font), font, ' ')
+            .map(|advance| advance.width)
+            .unwrap_or(font * 0.25);
         let rise = font.as_f32() * 0.35;
         let mut n = 0;
         let words = words.into_iter().map(|word| {
@@ -159,7 +169,7 @@ impl RenderOnce for TextReveal {
             .aria_label(self.text.clone())
             .flex_wrap()
             .items_baseline()
-            .gap_x(px(font.as_f32() * 0.27))
+            .gap_x(space)
             .children(words)
             .refine_style(&self.style)
     }
@@ -215,6 +225,9 @@ mod tests {
         let ms = Duration::from_millis;
         assert_eq!(arrived(0, ms(0), ms(0), ms(40), ms(700)), 0.);
         assert_eq!(arrived(0, ms(700), ms(0), ms(40), ms(700)), 1.);
+        let halfway = arrived(0, ms(350), ms(0), ms(40), ms(700));
+        assert!((halfway - 0.92958).abs() < 0.0001);
+        assert_eq!(arrived(1, ms(590), ms(200), ms(40), ms(700)), halfway);
         assert!(
             arrived(1, ms(100), ms(0), ms(40), ms(700))
                 < arrived(0, ms(100), ms(0), ms(40), ms(700))

@@ -768,14 +768,14 @@ impl RenderOnce for CriticalPath {
                                                 cx.notify();
                                             })
                                         })
-                                        // Focus is a 2px ring outside the span.
+                                        // Keep the ring clear of neighbouring spans.
                                         .when(here, |this| {
                                             this.shadow(vec![isonomic_ui::BoxShadow {
                                                 color: ring,
                                                 offset: point(px(0.), px(0.)),
                                                 blur_radius: px(0.),
                                                 spread_radius: px(2.),
-                                                inset: false,
+                                                inset: true,
                                             }])
                                         })
                                         .px_1()
@@ -927,7 +927,12 @@ impl RenderOnce for CriticalPath {
                 .rounded(corner_container)
                 .bg(line)
                 .child(div().text_label().text_color(ink).child(span.name.clone()))
-                .child(div().text_caption().text_color(quiet).child(describe(ix)))
+                .child(
+                    div()
+                        .text_caption()
+                        .text_color(crate::common::control_label(quiet, cx))
+                        .child(describe(ix)),
+                )
                 .when_some(span.detail.clone(), |this, detail| {
                     this.child(div().text_body().text_color(ink).child(detail))
                 })

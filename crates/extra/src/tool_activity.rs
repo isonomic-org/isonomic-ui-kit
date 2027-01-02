@@ -393,7 +393,7 @@ impl RenderOnce for ToolActivity {
                 .flex()
                 .justify_center()
                 .text_caption()
-                .text_color(quiet)
+                .text_color(crate::common::control_label(quiet, cx))
                 .whitespace_nowrap()
                 .when(labelled(day), |this| {
                     this.child(self.days[day].label.clone())

@@ -690,18 +690,19 @@ impl RenderOnce for GuardrailFunnel {
                 let id = s.id.clone();
                 let focus = focus.clone();
                 // What the check did, or what it looks for when it did nothing.
+                let label = crate::common::control_label(quiet, cx);
                 let under = if s.blocked > 0. {
                     Some((
                         SharedString::from(format!("{} {}", format_count(s.blocked), s.verb)),
-                        quiet,
+                        label,
                     ))
                 } else if s.changed > 0. {
                     Some((
                         format!("{} {}", format_count(s.changed), s.changed_verb).into(),
-                        quiet,
+                        label,
                     ))
                 } else {
-                    s.hint.clone().map(|hint| (hint, quiet))
+                    s.hint.clone().map(|hint| (hint, label))
                 };
                 h_flex()
                     .id(part(format!("stage-{ix}")))
@@ -789,7 +790,7 @@ impl RenderOnce for GuardrailFunnel {
                             .child(
                                 div()
                                     .text_caption()
-                                    .text_color(quiet)
+                                    .text_color(label)
                                     .child(format_share(s.passed, total)),
                             ),
                     )

@@ -362,7 +362,7 @@ impl RenderOnce for ToolReachMap {
                         .px_2p5()
                         .rounded(radius)
                         .cursor_pointer()
-                        .key_stop(cx)
+                        .key_stop_inside(cx)
                         .role(Role::Tab)
                         .aria_label(name.clone())
                         .aria_selected(on)
@@ -374,7 +374,9 @@ impl RenderOnce for ToolReachMap {
                                     .shadow(resting_shadow(cx))
                                     .press_tint_on(fill, cx)
                             } else {
-                                this.bg(chip).text_color(quiet).press_tint_on(chip, cx)
+                                this.bg(chip)
+                                    .text_color(crate::common::control_label(quiet, cx))
+                                    .press_tint_on(chip, cx)
                             }
                         })
                         .on_click(move |_, window, cx| {
