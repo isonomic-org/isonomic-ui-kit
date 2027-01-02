@@ -94,6 +94,31 @@ pub trait TextRole: Styled + Sized {
             .font_weight(FontWeight::MEDIUM)
     }
 
+    /// Uppercase labels in a tall status pill, 11px on an 18px line.
+    fn text_status_label(self) -> Self {
+        self.text_badge().line_height(px(18.))
+    }
+
+    /// A medium-weight card title with room for two lines.
+    fn text_card_title(self) -> Self {
+        self.text_size(px(16.))
+            .line_height(px(22.))
+            .font_weight(FontWeight::MEDIUM)
+    }
+
+    /// Short descriptions within a card, 14px with 1.5 line spacing.
+    fn text_card_description(self) -> Self {
+        self.text_body_large().line_height(px(21.))
+    }
+
+    /// A verification digit scales with the width of its cell. The line
+    /// stays fixed while a digit enters, so surrounding cells never move.
+    fn text_code_digit(self, cell: gpui::Pixels, scale: f32) -> Self {
+        self.text_size(cell * 0.46 * scale)
+            .line_height(cell * 0.65)
+            .font_weight(FontWeight::MEDIUM)
+    }
+
     /// A chat message's text: 14px on a 22px line, for reading in a
     /// thread. Leaves the weight alone.
     fn text_message(self) -> Self {

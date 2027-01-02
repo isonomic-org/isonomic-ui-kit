@@ -6,12 +6,13 @@
 use crate::Story;
 use isonomic_ui::component::{ActiveTheme as _, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window, div,
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Window, div,
 };
 use isonomic_ui_extra::notice_stack::{Notice, NoticeStack};
 
-/// Shows three notices laid out in full and reports what was dismissed or opened.
+/// Shows three stacked notices and reports what was dismissed or opened.
 pub struct NoticeStackStory {
     last: SharedString,
 }
@@ -48,7 +49,6 @@ impl Render for NoticeStackStory {
             .gap_4()
             .child(
                 NoticeStack::new("notices")
-                    .expanded(true)
                     .notice(
                         Notice::new("export", "Exports now include attachments")
                             .badge("New")
@@ -77,6 +77,9 @@ impl Render for NoticeStackStory {
             )
             .child(
                 div()
+                    .id("notice-result")
+                    .role(Role::Status)
+                    .aria_label(self.last.clone())
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
                     .child(self.last.clone()),

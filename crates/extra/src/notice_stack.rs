@@ -9,9 +9,12 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use isonomic_ui::component::TextRole as _;
-use isonomic_ui::component::look::corner;
+use isonomic_ui::component::look::{
+    corner,
+    spacing::{CHIP, INLINE, PANEL},
+};
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Icon, IconName, PressTintExt as _, Sizable as _, Size, StyledExt as _,
     ThemeStyled as _,
     button::{Button, ButtonVariants as _},
     h_flex, press_fills, v_flex,
@@ -19,8 +22,8 @@ use isonomic_ui::component::{
 use isonomic_ui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Div, ElementId, FocusHandle,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathBuilder,
-    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
+    Pixels, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::common::resting_shadow;
@@ -257,7 +260,7 @@ fn notice_card(
     dismiss_focus: &FocusHandle,
     on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &App,
-) -> Div {
+) -> Stateful<Div> {
     let part = |name: &str| {
         ElementId::NamedChild(
             Arc::new(stack.clone()),
@@ -265,10 +268,17 @@ fn notice_card(
         )
     };
     v_flex()
+        .id(part("article"))
+        .role(Role::Article)
+        .aria_label(notice.title.clone())
         .relative()
         .w_full()
-        .gap_1()
-        .p_4()
+        .gap(INLINE)
+        .pt(PANEL)
+        .pb_5()
+        .px_5()
+        .border_1()
+        .border_color(look.art_line)
         .rounded(look.radius)
         .bg(look.fill)
         .text_color(look.ink)
@@ -287,20 +297,20 @@ fn notice_card(
         .child(
             h_flex()
                 .justify_between()
-                .mb_1()
+                .mb_2()
                 .child(div().when_some(notice.badge, |this, badge| {
-                    this.px_1p5()
-                        .py(px(2.))
-                        .rounded(corner::sm(cx))
+                    this.px(px(9.))
+                        .py_0p5()
+                        .rounded(corner::full(cx))
                         .bg(look.pill)
                         .text_color(look.quiet)
-                        .text_eyebrow()
+                        .text_status_label()
                         .child(badge.to_uppercase())
                 }))
                 .child(
                     Button::new(part("dismiss"))
                         .ghost()
-                        .xsmall()
+                        .icon_size(Size::XSmall)
                         .icon(IconName::Close)
                         .accessibility_label(format!("Dismiss {}", notice.title))
                         .track_focus(dismiss_focus)
@@ -309,18 +319,27 @@ fn notice_card(
         )
         .child(
             div()
-                .text_size(px(15.))
-                .line_height(px(24.))
-                .font_medium()
+                .id(part("heading"))
+                .role(Role::Heading)
+                .aria_level(3)
+                .aria_label(notice.title.clone())
+                .text_card_title()
                 .child(notice.title),
         )
         .when_some(notice.text, |this, text| {
-            this.child(div().pr_8().text_color(look.quiet).child(text))
+            this.child(
+                div()
+                    .pr_8()
+                    .text_card_description()
+                    .text_color(look.quiet)
+                    .child(text),
+            )
         })
         .when_some(notice.action, |this, (label, external, handler)| {
             this.child(
-                h_flex().mt_2().child(
+                h_flex().mt_2p5().child(
                     Button::new(part("action"))
+                        .large()
                         .accessibility_label(if external {
                             format!("{label}, opens outside the app")
                         } else {
@@ -345,7 +364,7 @@ impl RenderOnce for NoticeStack {
             pill: isonomic_ui::component::look::ink::wash_strong(cx),
             art_line: theme.foreground.opacity(0.07),
             art_dot: theme.primary.opacity(0.45),
-            radius: theme.radius_lg,
+            radius: corner::outer(corner::panel(cx), CHIP),
         };
         let shadow = resting_shadow(cx);
         let animate = !cx.reduce_motion();
@@ -361,7 +380,7 @@ impl RenderOnce for NoticeStack {
             .use_keyed_state(
                 ElementId::NamedChild(Arc::new(self.id.clone()), "toggle-focus".into()),
                 cx,
-                |_, cx| cx.focus_handle().tab_stop(true),
+                |_, cx| cx.focus_handle().tab_index(1).tab_stop(true),
             )
             .read(cx)
             .clone();
@@ -369,7 +388,7 @@ impl RenderOnce for NoticeStack {
             let state = state.read(cx);
             (remaining(self.notices, &state.dismissed), state.expanded)
         };
-        let root = div().id(self.id.clone()).w_full().max_w(px(384.));
+        let root = div().id(self.id.clone()).w_full().max_w(px(380.));
         if visible.is_empty() {
             return root.refine_style(&self.style);
         }
@@ -460,6 +479,7 @@ impl RenderOnce for NoticeStack {
             }
         };
         let root = root
+            .tab_group()
             .relative()
             .role(Role::Region)
             .aria_label("Notifications")
@@ -539,6 +559,8 @@ impl RenderOnce for NoticeStack {
         let peeks = (behind > 0).then(|| {
             div()
                 .id((self.id.clone(), "show-more"))
+                // The edges paint first. Tab reaches the front card's actions
+                // before the control for the notices underneath.
                 .group(peek_group.clone())
                 .track_focus(&toggle_focus)
                 .role(Role::Button)
