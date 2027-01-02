@@ -9,7 +9,7 @@ use gpui::{
 };
 use instant::Duration;
 use isonomic_ui_base::{
-    LayoutDirection, LogicalStyledExt as _, Progress as BaseProgress, ProgressIndicator,
+    LayoutDirection, LogicalStyledExt as _, Presence, Progress as BaseProgress, ProgressIndicator,
     ProgressTrack, Transition, transition,
 };
 
@@ -24,6 +24,8 @@ pub struct Progress {
     size: Size,
     loading: bool,
     striped: bool,
+    entrance: Option<(Duration, Duration)>,
+    change_duration: Option<Duration>,
 }
 
 impl Progress {
@@ -38,6 +40,8 @@ impl Progress {
             size: Size::default(),
             loading: false,
             striped: false,
+            entrance: None,
+            change_duration: None,
         }
     }
 
@@ -59,6 +63,19 @@ impl Progress {
     /// Set the color of the progress bar.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
+        self
+    }
+
+    /// Animate the first fill after a pause. The announced value stays current.
+    /// Later changes follow the normal progress transition.
+    pub fn animate_in(mut self, delay: Duration, duration: Duration) -> Self {
+        self.entrance = Some((delay, duration));
+        self
+    }
+
+    /// Set the duration for changes after the first value is visible.
+    pub fn change_duration(mut self, duration: Duration) -> Self {
+        self.change_duration = Some(duration);
         self
     }
 
@@ -127,11 +144,37 @@ impl RenderOnce for Progress {
         let animated_value = transition(
             (self.id.clone(), "indicator"),
             value,
-            Transition::new(cx.theme().motion_tokens().duration_normal)
-                .easing(cx.theme().motion_tokens().easing_move.clone()),
+            Transition::new(
+                self.change_duration
+                    .unwrap_or(cx.theme().motion_tokens().duration_normal),
+            )
+            .easing(if self.change_duration.is_some() {
+                cx.theme().motion_tokens().easing_enter.clone()
+            } else {
+                cx.theme().motion_tokens().easing_move.clone()
+            }),
             window,
             cx,
         );
+
+        let animated_value = if let Some((delay, duration)) = self.entrance
+            && !reduce_motion
+            && !loading
+        {
+            let shown = Presence::new(
+                ElementId::NamedChild(self.id.clone().into(), "initial-fill".into()),
+                true,
+            )
+            .transition(
+                Transition::new(duration)
+                    .delay(delay)
+                    .easing(cx.theme().motion_tokens().easing_enter.clone()),
+            )
+            .sample(window, cx);
+            animated_value * shown.progress
+        } else {
+            animated_value
+        };
 
         BaseProgress::new(self.id)
             .value(value)

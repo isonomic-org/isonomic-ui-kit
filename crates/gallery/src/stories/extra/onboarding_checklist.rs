@@ -7,7 +7,7 @@ use crate::Story;
 use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window, div,
+    Styled as _, Window, div, px,
 };
 use isonomic_ui_extra::onboarding_checklist::{ChecklistStep, OnboardingChecklist};
 
@@ -51,6 +51,15 @@ impl Story for OnboardingChecklistStory {
 impl Render for OnboardingChecklistStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
+        // Prefer the 360 px sample width when deciding whether to wrap.
+        // Both cards can still grow to their normal maximum width.
+        let card = |id: &'static str| {
+            OnboardingChecklist::new(id)
+                .flex_1()
+                .flex_basis(px(360.))
+                .min_w_0()
+                .steps(Self::steps())
+        };
 
         v_flex()
             .gap_3()
@@ -59,24 +68,15 @@ impl Render for OnboardingChecklistStory {
                     .items_start()
                     .flex_wrap()
                     .gap_4()
-                    .child(
-                        OnboardingChecklist::new("by-hand")
-                            .steps(Self::steps())
-                            .on_change(move |steps, _, cx| {
-                                let ticked = steps.iter().filter(|(_, done)| *done).count();
-                                let line = format!("{ticked} of {} ticked", steps.len());
-                                view.update(cx, |this, cx| {
-                                    this.last = line.into();
-                                    cx.notify();
-                                })
-                            }),
-                    )
-                    .child(
-                        OnboardingChecklist::new("playing")
-                            .title("Plays by itself")
-                            .steps(Self::steps())
-                            .auto_play(true),
-                    ),
+                    .child(card("by-hand").on_change(move |steps, _, cx| {
+                        let ticked = steps.iter().filter(|(_, done)| *done).count();
+                        let line = format!("{ticked} of {} ticked", steps.len());
+                        view.update(cx, |this, cx| {
+                            this.last = line.into();
+                            cx.notify();
+                        })
+                    }))
+                    .child(card("playing").title("Plays by itself").auto_play(true)),
             )
             .child(
                 div()
