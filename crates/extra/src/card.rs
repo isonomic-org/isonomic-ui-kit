@@ -545,8 +545,7 @@ impl CardFooter {
             .min_w_0()
             .min_h_10()
             .text_start(cx)
-            .text_body_compact()
-            .text_size(px(12.5))
+            .text_card_footer()
             .text_color(readable(cx.theme().muted_foreground, fill, cx))
             .children(self.children)
             .when(!self.trailing.is_empty(), |this| {
