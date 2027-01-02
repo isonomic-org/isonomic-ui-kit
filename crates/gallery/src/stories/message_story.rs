@@ -333,7 +333,9 @@ impl Render for MessageStory {
                                                     Button::new("message-bubble-like")
                                                         .ghost()
                                                         .xsmall()
-                                                        .label("👍 2")
+                                                        .icon(IconName::ThumbsUp)
+                                                        .label("2")
+                                                        .accessibility_label("Like this response, 2 likes")
                                                         .tooltip("Like this response"),
                                                 ),
                                             ),
