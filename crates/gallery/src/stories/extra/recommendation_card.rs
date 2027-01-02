@@ -51,6 +51,7 @@ impl Render for RecommendationCardStory {
             .gap_3()
             .child(
                 RecommendationCard::new("backup")
+                    .inline_options(false)
                     .title("Backup schedule")
                     .option(
                         RecommendationOption::new("nightly", "Nightly backup")
@@ -87,6 +88,7 @@ impl Render for RecommendationCardStory {
             .child(
                 // A second suggestion, folded down to its heading and actions.
                 RecommendationCard::new("export")
+                    .inline_options(false)
                     .title("Export format")
                     .default_open(false)
                     .option(

@@ -117,6 +117,7 @@ pub struct RecommendationCard {
     icon: Option<Icon>,
     options: Vec<RecommendationOption>,
     default_open: bool,
+    inline_options: bool,
     accepted: Option<SharedString>,
     read_only: bool,
     accept_label: Option<SharedString>,
@@ -146,6 +147,7 @@ impl RecommendationCard {
             icon: None,
             options: Vec::new(),
             default_open: true,
+            inline_options: true,
             accepted: None,
             read_only: false,
             accept_label: None,
@@ -176,6 +178,13 @@ impl RecommendationCard {
     /// Whether the reason is visible to begin with. On by default.
     pub fn default_open(mut self, open: bool) -> Self {
         self.default_open = open;
+        self
+    }
+
+    /// Choose whether the expanded card also lists options already in
+    /// the Alternatives menu. Enabled by default.
+    pub fn inline_options(mut self, visible: bool) -> Self {
+        self.inline_options = visible;
         self
     }
 
@@ -268,7 +277,8 @@ impl RenderOnce for RecommendationCard {
         let pill = theme.muted;
         let accent = theme.info;
         let success = theme.success;
-        let radius = theme.radius_lg;
+        let inset = px(6.);
+        let radius = corner::panel(cx);
 
         let default_open = self.default_open;
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| CardState {
@@ -325,11 +335,12 @@ impl RenderOnce for RecommendationCard {
                 }
             })
             .justify_start()
-            .gap_2()
+            .gap_2p5()
             .w_full()
-            .h(px(44.))
-            .rounded_t(radius)
-            .px_4()
+            .h(px(40.))
+            .rounded(corner::xl(cx))
+            .px_2p5()
+            .text_title()
             .line_height(relative(1.4))
             .cursor_pointer()
             .press_tint(cx)
@@ -337,7 +348,7 @@ impl RenderOnce for RecommendationCard {
             .child(
                 self.icon
                     .unwrap_or_else(|| Icon::new(CatalogIcon::Sparkles))
-                    .small()
+                    .with_size(px(16.))
                     .flex_none()
                     .text_color(accent),
             )
@@ -371,7 +382,7 @@ impl RenderOnce for RecommendationCard {
                 } else {
                     IconName::ChevronRight
                 })
-                .small()
+                .with_size(px(16.))
                 .flex_none()
                 .text_color(quiet),
             );
@@ -379,7 +390,8 @@ impl RenderOnce for RecommendationCard {
         let alternatives = shows_choices.then(|| {
             let button = Button::new((self.id.clone(), "alternatives"))
                 .outline()
-                .icon(Icon::new(CatalogIcon::ArrowsVertical))
+                .large()
+                .rounded(corner::container(cx))
                 .label("Alternatives");
             if writing {
                 return button.disabled(true).into_any_element();
@@ -429,6 +441,14 @@ impl RenderOnce for RecommendationCard {
                 }
             }
         };
+        // Accept and Undo replace one another. Keep keyboard focus on the
+        // decision without moving focus on a pointer click elsewhere.
+        let decision_focus = window
+            .use_keyed_state((self.id.clone(), "decision-focus"), cx, |_, cx| {
+                cx.focus_handle()
+            })
+            .read(cx)
+            .clone();
         let actions = if done {
             h_flex()
                 .gap_2()
@@ -452,6 +472,7 @@ impl RenderOnce for RecommendationCard {
                 .when(!frozen, |this| {
                     this.child(
                         Button::new((self.id.clone(), "undo"))
+                            .track_focus(&decision_focus)
                             .outline()
                             .icon(IconName::Undo)
                             .label("Undo")
@@ -464,14 +485,17 @@ impl RenderOnce for RecommendationCard {
                 .child(div().truncate().child(current.label.clone()))
         } else {
             h_flex()
-                .gap_2()
+                .gap_1p5()
                 .min_w_0()
                 .max_w_full()
                 .flex_wrap()
                 .children(alternatives)
                 .child(
                     Button::new((self.id.clone(), "accept"))
+                        .track_focus(&decision_focus)
                         .primary()
+                        .large()
+                        .rounded(corner::container(cx))
                         .label(self.accept_label.unwrap_or_else(|| {
                             format!("Accept {}", lower_first(&current.label)).into()
                         }))
@@ -484,7 +508,7 @@ impl RenderOnce for RecommendationCard {
         // with a Tab stop; picking one shows its reason and what Accept takes.
         // While writing the rows are drawn at their final size but take no
         // input.
-        let option_focus: Vec<FocusHandle> = if shows_choices {
+        let option_focus: Vec<FocusHandle> = if self.inline_options && shows_choices {
             (0..self.options.len())
                 .map(|ix| {
                     let option_id = ElementId::NamedChild(
@@ -502,7 +526,7 @@ impl RenderOnce for RecommendationCard {
         } else {
             Vec::new()
         };
-        let choices = shows_choices.then(|| {
+        let choices = (self.inline_options && shows_choices).then(|| {
             let picked_fill = isonomic_ui::component::look::ink::wash_strong(cx);
             let row_radius = cx.theme().radius;
             v_flex()
@@ -627,54 +651,70 @@ impl RenderOnce for RecommendationCard {
                 cx.stop_propagation();
             }
         };
-        // The heading reaches the edge of the card. Clip the content
-        // below it separately so its keyboard ring can surround it.
+        // Keep the heading and details on a shared inset surface. The
+        // action row wraps independently so the heading retains its width.
         root.on_key_down(escape)
-            .rounded(radius)
-            .bg(fill)
+            .rounded(corner::outer(radius, inset))
+            .bg(pill)
+            .p(inset)
             .text_color(ink)
             .text_body()
             .line_height(relative(1.5))
-            .shadow(resting_shadow(cx))
-            .child(head)
-            .when(open && has_reason, |this| {
-                this.child(
-                    v_flex()
-                        .gap_1()
-                        .overflow_hidden()
-                        .px_4()
-                        .pb_3()
-                        .text_color(quiet)
-                        .when(writing || !current.reason.is_empty(), |this| {
-                            this.child(pending_line(current.reason.clone(), writing, 0.8))
-                        })
-                        .children(current.points.iter().map(|point| {
-                            h_flex().gap_2().child("•").child(
-                                div().flex_1().min_w_0().truncate().child(pending_line(
-                                    point.clone(),
-                                    writing,
-                                    0.7,
-                                )),
-                            )
-                        })),
-                )
-            })
-            .when(open, |this| this.children(choices))
+            .child(
+                v_flex()
+                    .w_full()
+                    .rounded(radius)
+                    .bg(fill)
+                    .border_1()
+                    .border_color(line)
+                    .px_2()
+                    .pt_1p5()
+                    .pb_2()
+                    .shadow(resting_shadow(cx))
+                    .child(head)
+                    .when(open && has_reason, |this| {
+                        this.child(
+                            v_flex()
+                                .gap_1()
+                                .overflow_hidden()
+                                .px_2p5()
+                                .pb_1p5()
+                                .text_message()
+                                .text_color(quiet)
+                                .when(writing || !current.reason.is_empty(), |this| {
+                                    this.child(pending_line(current.reason.clone(), writing, 0.8))
+                                })
+                                .children(current.points.iter().map(|point| {
+                                    h_flex().gap_2().child("•").child(
+                                        div().flex_1().min_w_0().truncate().child(pending_line(
+                                            point.clone(),
+                                            writing,
+                                            0.7,
+                                        )),
+                                    )
+                                })),
+                        )
+                    })
+                    .when(open, |this| this.children(choices)),
+            )
             .child(
                 h_flex()
                     .overflow_hidden()
                     .flex_wrap()
-                    .gap_2()
-                    .px_4()
-                    .py_2p5()
-                    .border_t_1()
-                    .border_color(line)
+                    // Keep a wrapped action row against the trailing edge.
+                    .justify_end()
+                    .min_h(px(50.))
+                    .gap_1p5()
+                    .px_2()
+                    .py_2()
                     .child(
                         // Let the confidence label use the space left by the buttons.
                         // Wrap the actions only when the indicator would be squeezed out.
                         h_flex()
                             .flex_1()
                             .min_w(px(96.))
+                            .pl_2()
+                            .text_body_compact()
                             .gap_2()
                             .text_color(quiet)
                             .child(bars(level, quiet, line))
@@ -753,6 +793,40 @@ mod tests {
             ] {
                 assert!(window.try_find_by_label(word).is_none(), "{word}");
             }
+        })
+        .unwrap();
+    }
+
+    #[isonomic_ui::test]
+    fn accepting_and_undoing_keep_the_keyboard_at_the_decision(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{
+            AppContext as _, Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Card;
+        impl Render for Card {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                RecommendationCard::new("format")
+                    .option(RecommendationOption::new("csv", "CSV"))
+                    .accept_label("Use format")
+            }
+        }
+        cx.update(isonomic_ui::init);
+        let (window, _) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |_, cx| cx.new(|_| Card)).unwrap()
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.focus_next(cx);
+            window.press("tab", cx);
+            assert_eq!(window.find_by_label("Use format").focused(), Some(true));
+            window.press("enter", cx);
+            assert_eq!(window.find_by_label("Undo").focused(), Some(true));
+            window.press("enter", cx);
+            assert_eq!(window.find_by_label("Use format").focused(), Some(true));
         })
         .unwrap();
     }
