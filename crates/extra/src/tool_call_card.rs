@@ -510,18 +510,22 @@ fn code_section(
                 .font_family(mono)
                 .text_size(px(12.))
                 .line_height(px(20.))
-                .when(is_long && !show_all, |this| {
-                    this.max_h(px(CAPPED_LINES as f32 * 20. + 20.))
-                        .overflow_hidden()
-                })
-                .child(StyledText::new(text).with_highlights(styles)),
+                // Clip only the text. Padding on the clipping element would
+                // expose half of the next line below the last complete row.
+                .child(
+                    div()
+                        .when(is_long && !show_all, |this| {
+                            this.max_h(px(CAPPED_LINES as f32 * 20.)).overflow_hidden()
+                        })
+                        .child(StyledText::new(text).with_highlights(styles)),
+                ),
         )
         .when(is_long, |this| {
             this.child(
                 div().child(
                     Button::new((id, "more"))
                         .ghost()
-                        .xsmall()
+                        .small()
                         .label(if show_all { "Show less" } else { "Show all" })
                         .on_click(on_toggle),
                 ),

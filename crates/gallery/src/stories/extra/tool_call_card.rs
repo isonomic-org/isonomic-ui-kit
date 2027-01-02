@@ -71,6 +71,7 @@ impl Render for ToolCallCardStory {
             .max_w(px(520.))
             .child(
                 ToolCallGroup::new("turn")
+                    .label("Used 3 tools")
                     .default_open(true)
                     .call(
                         ToolCallCard::new("search", "ledger.search", ToolCallStatus::Success)
