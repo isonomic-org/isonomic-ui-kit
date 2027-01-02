@@ -11,6 +11,10 @@ use std::{rc::Rc, time::Duration};
 
 use isonomic_ui::base::Checkbox;
 use isonomic_ui::component::TextRole as _;
+use isonomic_ui::component::look::{
+    corner,
+    spacing::{CHIP, INLINE, ROW},
+};
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex,
     progress::Progress, v_flex,
@@ -196,8 +200,8 @@ impl RenderOnce for OnboardingChecklist {
         let on_accent = theme.info_foreground;
         let wash = theme.foreground.opacity(0.04);
         let (_, held) = isonomic_ui::component::press_fills(wash, cx);
-        let radius = theme.radius;
-        let radius_lg = theme.radius_lg;
+        let radius = corner::xl(cx);
+        let radius_lg = corner::outer(corner::panel(cx), CHIP);
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ChecklistState::default());
         let starts: Vec<(SharedString, bool)> = self
@@ -284,10 +288,10 @@ impl RenderOnce for OnboardingChecklist {
                     }
                 })
                 .h_flex()
-                .gap_2p5()
+                .gap(ROW)
                 .w_full()
-                .h(px(36.))
-                .px_1()
+                .h(px(40.))
+                .px(INLINE)
                 .text_size(px(15.))
                 .rounded(radius)
                 .cursor_pointer()
@@ -301,7 +305,7 @@ impl RenderOnce for OnboardingChecklist {
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .size(px(18.))
+                        .size(px(20.))
                         .rounded_full_style(cx)
                         .border(px(1.5))
                         .map(|this| {
@@ -341,11 +345,11 @@ impl RenderOnce for OnboardingChecklist {
         v_flex()
             .id(self.id)
             .w_full()
-            .max_w(px(384.))
+            .max_w(px(360.))
             .gap_3()
-            .px(px(18.))
-            .pt(px(16.))
-            .pb(px(12.))
+            .px(px(17.))
+            .pt(px(20.))
+            .pb(px(14.))
             .rounded(radius_lg)
             .bg(fill)
             .text_color(ink)
@@ -357,6 +361,7 @@ impl RenderOnce for OnboardingChecklist {
             .child(
                 h_flex()
                     .justify_between()
+                    .px_1p5()
                     .gap_3()
                     .child(
                         div()
@@ -366,7 +371,7 @@ impl RenderOnce for OnboardingChecklist {
                             .aria_label(self.title.clone())
                             .min_w_0()
                             .truncate()
-                            .text_size(px(18.))
+                            .text_size(px(16.))
                             .line_height(px(26.))
                             .font_medium()
                             .child(self.title.clone()),
@@ -381,18 +386,27 @@ impl RenderOnce for OnboardingChecklist {
                     ),
             )
             .child(
-                Progress::new("progress")
-                    .value(percent)
-                    .accessibility_label(self.title),
+                div().px_1p5().child(
+                    Progress::new("progress")
+                        .h(px(8.))
+                        .rounded(isonomic_ui::component::look::corner::full(cx))
+                        .change_duration(Duration::from_millis(1100))
+                        .value(percent)
+                        .accessibility_label(self.title),
+                ),
             )
-            .child(v_flex().id("checklist-steps").role(Role::List).children(
-                rows.into_iter().enumerate().map(|(index, row)| {
-                    div()
-                        .id(("checklist-step", index))
-                        .role(Role::ListItem)
-                        .child(row)
-                }),
-            ))
+            .child(
+                v_flex()
+                    .gap_0p5()
+                    .id("checklist-steps")
+                    .role(Role::List)
+                    .children(rows.into_iter().enumerate().map(|(index, row)| {
+                        div()
+                            .id(("checklist-step", index))
+                            .role(Role::ListItem)
+                            .child(row)
+                    })),
+            )
             .refine_style(&self.style)
     }
 }
