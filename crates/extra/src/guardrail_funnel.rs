@@ -1115,7 +1115,7 @@ impl RenderOnce for GuardrailFunnel {
                                 .press_tint_on(range_on, cx)
                         })
                         .when(!on, |this| this.text_color(quiet).press_tint(cx))
-                        .key_stop(cx)
+                        .key_stop_inside(cx)
                         .pressable(true)
                         .child(range.clone())
                         .on_click(move |_, window, cx| {

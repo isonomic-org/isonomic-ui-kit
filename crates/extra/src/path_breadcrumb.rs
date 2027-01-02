@@ -175,7 +175,7 @@ impl RenderOnce for PathBreadcrumb {
                             .bg(hover_fill)
                             .active(move |style| style.bg(held))
                             .cursor_pointer()
-                            .key_stop(cx)
+                            .key_stop_inside(cx)
                             .on_hover(on_hover)
                             .on_click(move |_, window, cx| {
                                 if let Some(go) = &go {

@@ -700,7 +700,7 @@ impl ModelRouter {
                     .when(!on, |this| {
                         this.text_color(look::ink::subtle(cx)).press_tint(cx)
                     })
-                    .key_stop(cx)
+                    .key_stop_inside(cx)
                     .pressable(true)
                     .on_click(move |_, _, cx| {
                         let id = id.clone();

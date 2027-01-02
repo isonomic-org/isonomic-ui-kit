@@ -476,7 +476,7 @@ impl RenderOnce for HandoffRelay {
                             .rounded(corner::sm(cx))
                             .cursor_pointer()
                             .press_tint(cx)
-                            .key_stop(cx)
+                            .key_stop_inside(cx)
                             .role(Role::Button)
                             .aria_label(format!(
                                 "Task {} of {count}: {}. Show the next task",

@@ -1152,7 +1152,7 @@ impl RenderOnce for RateLimitScheduler {
                 .rounded(corner_md)
                 .cursor_pointer()
                 .press_tint(cx)
-                .key_stop(cx)
+                .key_stop_inside(cx)
                 .role(Role::Button)
                 .aria_label("Add run")
                 .text_color(quiet)

@@ -452,7 +452,7 @@ impl RenderOnce for ContextTreemap {
                 .py_0p5()
                 .rounded(corner::sm(cx))
                 .cursor_pointer()
-                .key_stop(cx)
+                .key_stop_inside(cx)
                 .role(Role::Tab)
                 .aria_label(label)
                 .text_caption()

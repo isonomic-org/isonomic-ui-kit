@@ -642,7 +642,7 @@ impl Render for MemoryManagerPanel {
                     .rounded(corner::lg(cx))
                     .pressable(true)
                     .press_tint(cx)
-                    .key_stop(cx)
+                    .key_stop_inside(cx)
                     .track_focus(&self.add_focus)
                     .text_body_large()
                     .text_color(quiet)
