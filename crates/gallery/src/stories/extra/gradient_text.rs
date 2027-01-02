@@ -40,8 +40,18 @@ impl Story for GradientTextStory {
 }
 
 impl Render for GradientTextStory {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ink = cx.theme().foreground;
+        let size = (window.viewport_size().width * 0.06).clamp(px(34.), px(56.));
+        let page = cx.theme().background;
+        let tint = |color: isonomic_ui::Hsla| {
+            let contrast = isonomic_ui_extra::contrast_color_picker::contrast_ratio;
+            if contrast(color, page) >= 4.5 {
+                color
+            } else {
+                color.blend(ink.opacity(0.5))
+            }
+        };
         // Deep magenta through pink to violet, read left to right.
         let magenta = hsla(0.905, 0.93, 0.44, 1.);
         let pink = hsla(0.88, 0.72, 0.62, 1.);
@@ -53,18 +63,18 @@ impl Render for GradientTextStory {
             .child(
                 v_flex()
                     .items_center()
-                    .text_size(px(56.))
-                    .line_height(px(62.))
+                    .text_size(size)
+                    .line_height(size * 1.08)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(ink)
                     .child("Interfaces people")
                     .child(
-                        h_flex().gap_x(px(14.)).child("actually").child(
+                        h_flex().gap_x(size * 0.25).child("actually").child(
                             GradientText::new(
                                 ElementId::NamedInteger("gradient-lead".into(), self.plays as u64),
                                 "feel.",
                             )
-                            .colors([magenta, violet, pink]),
+                            .colors([magenta, violet, pink].map(tint)),
                         ),
                     ),
             )
@@ -100,11 +110,14 @@ impl Render for GradientTextStory {
                     .font_weight(FontWeight::MEDIUM)
                     .child(
                         GradientText::new("gradient-custom", "Ship on Friday")
-                            .colors([
-                                hsla(0.08, 0.9, 0.55, 1.),
-                                hsla(0.95, 0.75, 0.55, 1.),
-                                hsla(0.13, 0.95, 0.6, 1.),
-                            ])
+                            .colors(
+                                [
+                                    hsla(0.08, 0.9, 0.55, 1.),
+                                    hsla(0.95, 0.75, 0.55, 1.),
+                                    hsla(0.13, 0.95, 0.6, 1.),
+                                ]
+                                .map(tint),
+                            )
                             .speed(5.)
                             .sweep(false),
                     ),

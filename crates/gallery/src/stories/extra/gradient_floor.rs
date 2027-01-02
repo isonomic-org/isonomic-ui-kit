@@ -43,6 +43,7 @@ impl Render for GradientFloorStory {
             .gap_6()
             .child(
                 GradientFloor::new("floor-hero")
+                    .speed(2.5)
                     .h(px(360.))
                     .radius(px(16.))
                     .border_1()
@@ -78,6 +79,7 @@ impl Render for GradientFloorStory {
                         )
                         .speed(0.)
                         .w(px(320.))
+                        .max_w_full()
                         .h(px(200.))
                         .radius(px(12.))
                         .border_1()

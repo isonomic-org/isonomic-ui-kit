@@ -112,7 +112,7 @@ impl RenderOnce for GradientText {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let colors = self.colors.unwrap_or_else(|| {
-            if theme.is_dark() {
+            let palette = if theme.is_dark() {
                 vec![
                     theme.magenta_light,
                     theme.blue_light,
@@ -126,7 +126,11 @@ impl RenderOnce for GradientText {
                     theme.magenta_light,
                     theme.blue_light,
                 ]
-            }
+            };
+            palette
+                .into_iter()
+                .map(|stop| crate::common::readable(stop, theme.background, cx))
+                .collect()
         });
         let started = window.use_keyed_state(
             ElementId::NamedChild(self.id.clone().into(), "started".into()),
