@@ -479,9 +479,12 @@ impl RenderOnce for LatencyRange {
         };
 
         let action = self.on_action.clone().map(|handler| {
-            crate::common::shell_action(part("action".into()), self.action_label.clone())
-                .on_click(move |_, window, cx| handler(window, cx))
-                .into_any_element()
+            crate::common::shell_action(
+                part("action".into()),
+                self.action_label.clone(),
+                move |window, cx| handler(window, cx),
+            )
+            .into_any_element()
         });
 
         shell(cx)

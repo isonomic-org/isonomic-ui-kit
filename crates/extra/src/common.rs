@@ -308,10 +308,12 @@ pub(crate) fn shell_action_title(title: SharedString) -> Div {
 pub(crate) fn shell_action(
     id: ElementId,
     label: SharedString,
+    action: impl Fn(&mut Window, &mut App) + 'static,
 ) -> isonomic_ui::component::button::Button {
     isonomic_ui::component::button::Button::new(id)
         .outline()
         .label(label)
+        .on_click(move |_, window, cx| action(window, cx))
         .child(Icon::new(isonomic_ui::assets::IconName::ArrowRight).size(px(14.)))
 }
 
@@ -1175,10 +1177,11 @@ mod shell_actions {
         impl Render for Host {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
                 let calls = self.0.clone();
-                h_flex().child(
-                    shell_action("details".into(), "Show details".into())
-                        .on_click(move |_, _, _| calls.set(calls.get() + 1)),
-                )
+                h_flex().child(shell_action(
+                    "details".into(),
+                    "Show details".into(),
+                    move |_, _| calls.set(calls.get() + 1),
+                ))
             }
         }
         cx.update(isonomic_ui::init);

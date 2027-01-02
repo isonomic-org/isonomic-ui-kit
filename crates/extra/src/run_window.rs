@@ -719,9 +719,12 @@ impl RenderOnce for RunWindow {
             )
             .child(div().flex_none().child(when_line(start, end, self.now)));
         let action = self.on_action.clone().map(|handler| {
-            crate::common::shell_action(part("action"), self.action_label.clone())
-                .on_click(move |_, window, cx| handler(window, cx))
-                .into_any_element()
+            crate::common::shell_action(
+                part("action"),
+                self.action_label.clone(),
+                move |window, cx| handler(window, cx),
+            )
+            .into_any_element()
         });
 
         shell(cx)
