@@ -81,8 +81,8 @@ pub fn control_description(
 
 /// A text control the field wires its words into.
 enum Control {
-    Input(Input),
-    Textarea(Textarea),
+    Input(Box<Input>),
+    Textarea(Box<Textarea>),
 }
 
 /// A control with its label, hint, error and count.
@@ -133,13 +133,13 @@ impl LabelledField {
     /// the description, hint or error as its spoken description, and the
     /// danger ring while there is an error. It goes before any children.
     pub fn input(mut self, input: Input) -> Self {
-        self.control = Some(Control::Input(input));
+        self.control = Some(Control::Input(Box::new(input)));
         self
     }
 
     /// Hand over the text area this labels, wired like [`Self::input`].
     pub fn textarea(mut self, textarea: Textarea) -> Self {
-        self.control = Some(Control::Textarea(textarea));
+        self.control = Some(Control::Textarea(Box::new(textarea)));
         self
     }
 
@@ -220,13 +220,13 @@ impl RenderOnce for LabelledField {
             })
             .flatten();
         let control = self.control.map(|control| match control {
-            Control::Input(input) => input
+            Control::Input(input) => (*input)
                 .when_some(tint, |this, tint| this.bg(tint))
                 .aria_label(spoken_name)
                 .invalid(invalid)
                 .when_some(spoken_description, |this, text| this.description(text))
                 .into_any_element(),
-            Control::Textarea(textarea) => textarea
+            Control::Textarea(textarea) => (*textarea)
                 .when_some(tint, |this, tint| this.bg(tint))
                 .aria_label(spoken_name)
                 .invalid(invalid)

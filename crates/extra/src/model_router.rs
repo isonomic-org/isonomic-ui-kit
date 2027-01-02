@@ -630,17 +630,19 @@ impl ModelRouter {
         let ids: Vec<SharedString> = self.strategies.iter().map(|s| s.id.clone()).collect();
         let entity = cx.entity().downgrade();
         let count = ids.len();
-        // One stored Tab stop per word, so the arrows move focus with the
-        // choice and Enter presses the one that shows the ring.
+        // A single Tab stop follows the current choice. Arrow keys can
+        // still focus any of the other radio buttons directly.
         let stops: Vec<FocusHandle> = ids
             .iter()
-            .map(|id| {
+            .enumerate()
+            .map(|(ix, id)| {
                 window
                     .use_keyed_state(self.key(format!("strategy-focus-{id}")), cx, |_, cx| {
-                        cx.focus_handle().tab_stop(true)
+                        cx.focus_handle()
                     })
                     .read(cx)
                     .clone()
+                    .tab_stop(ix == selected)
             })
             .collect();
         let on_fill = look::ink::wash_strong(cx);
@@ -648,7 +650,7 @@ impl ModelRouter {
         // End move the choice along.
         h_flex()
             .id(self.key("strategy"))
-            .role(Role::TabList)
+            .role(Role::RadioGroup)
             .aria_label("Strategy")
             .gap(px(2.))
             .on_key_down({
@@ -659,8 +661,8 @@ impl ModelRouter {
                         return;
                     }
                     let next = match ev.keystroke.key.as_str() {
-                        "left" => selected.saturating_sub(1),
-                        "right" => (selected + 1).min(count - 1),
+                        "left" | "up" => (selected + count - 1) % count,
+                        "right" | "down" => (selected + 1) % count,
                         "home" => 0,
                         "end" => count - 1,
                         _ => return,
@@ -683,9 +685,13 @@ impl ModelRouter {
                 div()
                     .id(self.key(format!("strategy-{}", s.id)))
                     .when_some(stops.get(ix), |this, stop| this.track_focus(stop))
-                    .role(Role::Tab)
+                    .role(Role::RadioButton)
                     .aria_label(s.label.clone())
-                    .aria_selected(on)
+                    .aria_toggled(if on {
+                        isonomic_ui::Toggled::True
+                    } else {
+                        isonomic_ui::Toggled::False
+                    })
                     .h(px(30.))
                     .px(px(10.))
                     .flex()
@@ -1241,6 +1247,39 @@ mod tests {
             RouterModel::new("b", "Brook", 1.3, 0.005),
             RouterModel::new("c", "Cinder", 0.6, 0.001),
         ]
+    }
+
+    #[isonomic_ui::test]
+    fn tab_and_space_preserve_the_current_strategy(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::test::TestWindowExt as _;
+        cx.update(isonomic_ui::init);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (router, cx) = cx.add_window_view(|window, cx| {
+            ModelRouter::new("test", "Model router", window, cx)
+                .models(models())
+                .strategies(vec![
+                    RouterStrategy::new("cost", "Cost", &[("b", 1.)]),
+                    RouterStrategy::new("balanced", "Balanced", &[("a", 1.)]),
+                    RouterStrategy::new("quality", "Quality", &[("c", 1.)]),
+                ])
+                .live(RouterPolicy {
+                    strategy: "balanced".into(),
+                    ..Default::default()
+                })
+        });
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.focus_next(cx);
+            window.render_frame(cx);
+            window.press("space", cx);
+            assert!(!router.read(cx).is_dirty());
+            window.press("right", cx);
+            assert_eq!(router.read(cx).policy().strategy.as_ref(), "quality");
+            window.press("right", cx);
+            assert_eq!(router.read(cx).policy().strategy.as_ref(), "cost");
+            window.press("down", cx);
+            assert!(!router.read(cx).is_dirty());
+        });
     }
 
     #[test]

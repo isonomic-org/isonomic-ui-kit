@@ -168,6 +168,7 @@ pub struct Input {
     suffix: Option<AnyElement>,
     height: Option<DefiniteLength>,
     appearance: bool,
+    placeholder_color: Option<Box<Hsla>>,
     cleanable: bool,
     search: bool,
     invalid: bool,

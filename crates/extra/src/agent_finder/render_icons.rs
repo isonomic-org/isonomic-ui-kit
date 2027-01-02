@@ -22,6 +22,7 @@ impl AgentFinder {
         let empty = agents.is_empty() && files.is_empty();
         let folder_key: SharedString = self.path.last().cloned().unwrap_or_else(|| "top".into());
 
+        let grid = FinderGrid::new(self.width.get());
         let mut cells: Vec<AnyElement> = Vec::new();
         let entries: Vec<(FinderItem, SharedString, String)> = agents
             .iter()
@@ -109,7 +110,7 @@ impl AgentFinder {
                     .role(Role::ListBoxOption)
                     .aria_label(label)
                     .aria_selected(selected)
-                    .w(px(CELL))
+                    .w(px(grid.cell))
                     .items_center()
                     .gap(px(4.))
                     .pt(px(4.))
@@ -173,30 +174,27 @@ impl AgentFinder {
                     .into_any_element(),
             );
         }
-        let width = self.width.clone();
         div()
             .relative()
             .size_full()
             .child(
-                canvas(
-                    move |bounds, _, _| width.set(bounds.size.width),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
-            .child(
                 h_flex()
                     .id("finder-icons")
                     .role(Role::ListBox)
+                    .track_focus(&self.focus)
                     .aria_label(self.heading())
                     .flex_wrap()
                     .items_start()
                     .content_start()
-                    .pt(px(14.))
-                    .px(px(12.))
-                    .gap_y_2p5()
-                    .children(cells)
+                    .pt(px(grid.top))
+                    .px(px(grid.inset))
+                    .gap_y(px(11.))
+                    .children(cells.into_iter().map(|cell| {
+                        h_flex()
+                            .w(relative(1. / grid.columns as f32))
+                            .justify_center()
+                            .child(cell)
+                    }))
                     .when(empty, |this| {
                         this.child(
                             div()

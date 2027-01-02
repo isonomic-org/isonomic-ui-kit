@@ -18,6 +18,18 @@ fn run() -> Vec<FinderAgent> {
 }
 
 #[test]
+fn icon_tracks_and_arrow_navigation_share_the_available_width() {
+    for (width, details, columns) in [(328., false, 3), (736., false, 6), (900., true, 6)] {
+        let grid = FinderGrid::new(px(width));
+        assert_eq!(grid.details, details);
+        assert_eq!(grid.columns, columns);
+        let reserved = if details { DETAILS_WIDTH } else { 0. };
+        assert!(grid.cell * columns as f32 + 2. * grid.inset <= width - reserved);
+        assert_eq!(grid_step(Some(0), 12, grid.columns, "down"), Some(columns));
+    }
+}
+
+#[test]
 fn folders_say_what_they_hold() {
     let agents = run();
     assert_eq!(holds(&agents[0]), "2 subagents, 2 documents");
@@ -101,6 +113,28 @@ fn search_looks_through_the_whole_run() {
     let (agents, files) = search_run(&run, "no such name");
     assert!(agents.is_empty() && files.is_empty());
     assert!(run_totals(&run).0 >= run.len());
+}
+
+#[isonomic_ui::test]
+fn tab_reaches_the_view_toolbar_before_grid_navigation(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::test::TestWindowExt as _;
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (finder, cx) = cx.add_window_view(|_, cx| AgentFinder::new("Run", run(), cx));
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.focus_next(cx);
+        window.render_frame(cx);
+        window.press("right", cx);
+        assert_eq!(finder.read(cx).view, FinderView::List);
+        assert!(finder.read(cx).selected().is_none());
+        window.press("space", cx);
+        assert_eq!(finder.read(cx).view, FinderView::Icons);
+        assert!(finder.read(cx).selected().is_none());
+        finder.read(cx).focus.clone().focus(window, cx);
+        window.press("right", cx);
+        assert!(finder.read(cx).selected().is_some());
+    });
 }
 
 #[isonomic_ui::test]

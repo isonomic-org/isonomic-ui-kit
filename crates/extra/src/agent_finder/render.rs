@@ -27,6 +27,12 @@ impl Render for AgentFinder {
         let quiet = theme.muted_foreground;
         let line = look::ink::hairline(cx);
         let wash = look::ink::wash(cx);
+        // A focused field also takes the press tint. Keep one hint color
+        // from rest through pointer and keyboard entry.
+        let search_fill = look::ink::wash_strong(cx);
+        let (_, focused_fill) = isonomic_ui::component::press_fills(search_fill, cx);
+        let search_surface = crate::common::held_surface(theme.background, focused_fill, cx);
+        let search_hint = crate::common::readable(quiet, search_surface, cx);
 
         let (agents, files) = self.here();
         let count = match self.found() {
@@ -42,6 +48,19 @@ impl Render for AgentFinder {
             None => self.subtitle.clone(),
         };
         let heading = self.heading();
+
+        // Only the current view joins the Tab order. Keep both handles
+        // alive so changing view does not drop focus from the toolbar.
+        let mut view_focus = |name: &'static str, view| {
+            let key = SharedString::from(format!("finder-{}-{name}", cx.entity_id()));
+            window
+                .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+                .tab_stop(self.view == view)
+        };
+        let icon_focus = view_focus("icons", FinderView::Icons);
+        let list_focus = view_focus("list", FinderView::List);
 
         let tool = |id: &'static str,
                     icon: AssetIcon,
@@ -105,6 +124,10 @@ impl Render for AgentFinder {
                     })
                     .when(!on, |this| this.press_tint(cx))
                     .key_stop(cx)
+                    .track_focus(match view {
+                        FinderView::Icons => &icon_focus,
+                        FinderView::List => &list_focus,
+                    })
                     .pressable(true)
                     .on_click(move |_, window, cx| {
                         _ = entity.update(cx, |this, cx| {
@@ -115,6 +138,10 @@ impl Render for AgentFinder {
                     .child(Icon::new(icon).size(px(16.)))
             };
 
+        let width = self.width.clone();
+        let grid = FinderGrid::new(width.get());
+        // Keep an active search editable across a resize.
+        let show_search = grid.details || search_focused || !self.query.is_empty();
         let bar = h_flex()
             .flex_none()
             .gap(px(10.))
@@ -169,6 +196,7 @@ impl Render for AgentFinder {
                     .id("finder-views")
                     .role(Role::RadioGroup)
                     .aria_label("View")
+                    .on_key_down(cx.listener(Self::view_key_down))
                     .flex_none()
                     .gap(px(2.))
                     .p(px(2.))
@@ -187,31 +215,36 @@ impl Render for AgentFinder {
                         "List",
                     )),
             )
-            .child(
-                // A grey well rather than an outlined box; a ring shows only
-                // when the keyboard brought focus here.
-                div()
-                    .id("finder-search-well")
-                    .flex_none()
-                    .w(px(170.))
-                    .rounded(corner::md(cx))
-                    .border_1()
-                    .border_color(if search_ring {
-                        cx.theme().ring
-                    } else {
-                        cx.theme().transparent
-                    })
-                    .field_well(look::ink::wash_strong(cx), search_focused, cx)
-                    .child(
-                        Input::new(&search)
-                            .id("finder-search")
-                            .small()
-                            .appearance(false)
-                            .cleanable(true)
-                            .prefix(Icon::new(AssetIcon::Search).size(px(14.)).text_color(quiet))
-                            .aria_label("Search the run"),
-                    ),
-            );
+            .when(show_search, |this| {
+                this.child(
+                    // A grey well rather than an outlined box; a ring shows only
+                    // when the keyboard brought focus here.
+                    div()
+                        .id("finder-search-well")
+                        .flex_none()
+                        .w(px(if grid.details { 170. } else { 104. }))
+                        .rounded(corner::md(cx))
+                        .border_1()
+                        .border_color(if search_ring {
+                            cx.theme().ring
+                        } else {
+                            cx.theme().transparent
+                        })
+                        .field_well(search_fill, search_focused, cx)
+                        .child(
+                            Input::new(&search)
+                                .id("finder-search")
+                                .placeholder_color(search_hint)
+                                .small()
+                                .appearance(false)
+                                .cleanable(true)
+                                .prefix(
+                                    Icon::new(AssetIcon::Search).size(px(14.)).text_color(quiet),
+                                )
+                                .aria_label("Search the run"),
+                        ),
+                )
+            });
 
         // The path bar: every folder from the top to here.
         let mut crumbs: Vec<AnyElement> = Vec::new();
@@ -306,7 +339,6 @@ impl Render for AgentFinder {
             .role(Role::Region)
             .aria_label(self.title.clone())
             .key_context("AgentFinder")
-            .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .relative()
             .w_full()
@@ -317,6 +349,18 @@ impl Render for AgentFinder {
             .shadow(look::surface::resting(cx))
             .text_color(ink)
             .text_body()
+            .child(
+                canvas(
+                    move |bounds, window, _| {
+                        if width.replace(bounds.size.width) != bounds.size.width {
+                            window.request_animation_frame();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .child(bar)
             .child(
                 h_flex()
@@ -341,7 +385,7 @@ impl Render for AgentFinder {
                             })
                             .child(content),
                     )
-                    .child(details),
+                    .when(grid.details, |this| this.child(details)),
             )
             .child(pathbar)
             .children(quick_look)

@@ -51,6 +51,7 @@ impl Input {
             suffix: None,
             height: None,
             appearance: true,
+            placeholder_color: None,
             cleanable: false,
             search: false,
             invalid: false,
@@ -130,6 +131,13 @@ impl Input {
     /// Set the appearance of the input field, if false the input field will no border, background.
     pub fn appearance(mut self, appearance: bool) -> Self {
         self.appearance = appearance;
+        self
+    }
+
+    /// Override the hint color when the field sits on a custom surface.
+    /// Without an override, the theme supplies the placeholder color.
+    pub fn placeholder_color(mut self, color: Hsla) -> Self {
+        self.placeholder_color = Some(Box::new(color));
         self
     }
 

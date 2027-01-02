@@ -205,6 +205,7 @@ impl AgentFinder {
                 v_flex()
                     .id("finder-list")
                     .role(Role::Tree)
+                    .track_focus(&self.focus)
                     .aria_label(self.heading())
                     .pb(px(8.))
                     .children(lines),
