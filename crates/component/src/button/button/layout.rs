@@ -27,7 +27,7 @@ impl Button {
     /// caller-set selection and an open popup look like today.
     #[inline]
     pub(super) fn shows_selected_style(&self) -> bool {
-        self.selected || self.open
+        self.selected || self.is_open()
     }
 }
 

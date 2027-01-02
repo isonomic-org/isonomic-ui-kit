@@ -132,7 +132,8 @@ pub struct Button {
     /// Held by the popover, menu or dropdown this button triggers, for as long
     /// as it is open. Kept apart from `selected` because the two states mean
     /// different things, even though they paint the same today.
-    open: bool,
+    /// Only popup triggers expose an expanded or collapsed state.
+    open: Option<bool>,
     toggled: Option<bool>,
     role: RoleOverride,
     variant: ButtonVariant,

@@ -317,6 +317,7 @@ impl RenderOnce for Button {
         .when_some(description, |this, description| {
             this.aria_description(description)
         })
+        .when_some(self.open, |this, open| this.aria_expanded(open))
         .when_some(self.toggled, |this, toggled| {
             this.aria_toggled(if toggled {
                 gpui::accesskit::Toggled::True
