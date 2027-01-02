@@ -25,7 +25,7 @@ SPECS = Path(os.environ.get("PARITY_SPECS") or QA / "parity/specs")
 PR_LIMIT = 24
 
 RULES = [
-    (re.compile(r"^crates/extra/src/([a-z0-9_]+)\.rs$"), lambda m: m[1].replace("_", "-")),
+    (re.compile(r"^crates/extra/src/([a-z0-9_]+)(?:/[a-z0-9_]+)*\.rs$"), lambda m: m[1].replace("_", "-")),
     (re.compile(r"^crates/gallery/src/stories/extra/([a-z0-9_]+)\.rs$"), lambda m: m[1].replace("_", "-")),
     (re.compile(r"^crates/component/src/([a-z0-9_]+)\.rs$"), lambda m: "base-" + m[1].replace("_", "-")),
     (re.compile(r"^qa/scripts/([a-z0-9-]+)\.yaml$"), lambda m: m[1]),
