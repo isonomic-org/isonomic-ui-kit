@@ -537,7 +537,7 @@ impl RenderOnce for AgentNetworkGraph {
                             .text_label_small()
                             .text_center()
                             .when(node.kind == NetworkNodeKind::Tool, |this| {
-                                this.text_color(quiet)
+                                this.text_color(crate::common::control_label(quiet, cx))
                             })
                             .child(node.label.clone()),
                     )

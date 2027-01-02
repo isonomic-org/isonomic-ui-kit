@@ -273,6 +273,8 @@ impl RenderOnce for FindingsFeed {
         // A tint in the ring colour marks the part the keyboard is on.
         let focus_tint = theme.ring.opacity(0.25);
         let (_, held) = isonomic_ui::component::press_fills(chip, cx);
+        let focused = fill.blend(focus_tint);
+        let detail = crate::common::readable(quiet, focused, cx);
         let accent = theme.blue;
         let success = theme.success;
         let radius_lg = theme.radius_lg;
@@ -434,7 +436,7 @@ impl RenderOnce for FindingsFeed {
                         .min_w_0()
                         .child(div().font_medium().truncate().child(worker.name.clone()))
                         .children(worker.step.clone().map(|step| {
-                            div().text_caption().text_color(quiet).truncate().child(
+                            div().text_caption().text_color(detail).truncate().child(
                                 if worker.finished() {
                                     SharedString::from("Done")
                                 } else {
@@ -464,7 +466,7 @@ impl RenderOnce for FindingsFeed {
                         .w(px(40.))
                         .text_right()
                         .text_caption()
-                        .text_color(quiet)
+                        .text_color(detail)
                         .child(format!(
                             "{}/{}",
                             worker.done.min(worker.total),
@@ -562,7 +564,7 @@ impl RenderOnce for FindingsFeed {
                         .min_w_0()
                         .gap_1p5()
                         .text_caption()
-                        .text_color(quiet)
+                        .text_color(detail)
                         .child(div().flex_none().child(who))
                         .children(finding.location.clone().map(|location| {
                             div()
@@ -576,7 +578,7 @@ impl RenderOnce for FindingsFeed {
                     div()
                         .flex_none()
                         .text_caption()
-                        .text_color(quiet)
+                        .text_color(detail)
                         .child(ago_words(now.saturating_duration_since(finding.found_at))),
                 )
         });
@@ -624,7 +626,7 @@ impl RenderOnce for FindingsFeed {
                                         .aria_label("Show all findings")
                                         .tab_index(0)
                                         .focus_visible(move |s| s.bg(focus_tint))
-                                        .text_color(accent)
+                                        .text_color(crate::common::readable(accent, focused, cx))
                                         .cursor_pointer()
                                         .on_click(move |_, _, cx| {
                                             ui.update(cx, |ui, cx| {

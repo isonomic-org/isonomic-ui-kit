@@ -63,6 +63,13 @@ pub(crate) fn held_surface(background: Hsla, resting: Hsla, cx: &App) -> Hsla {
     background.blend(held)
 }
 
+/// A stable secondary label for a neutral control, including a selected
+/// row under the pointer. Account for both the resting tint and the press.
+pub(crate) fn control_label(ink: Hsla, cx: &App) -> Hsla {
+    let fill = held_surface(cx.theme().background, look::ink::wash_strong(cx), cx);
+    readable(ink, fill, cx)
+}
+
 /// Keep a passing label unchanged. For a tinted label, pass its fill
 /// or the fully composited surface if it also sits on a tinted row.
 pub(crate) fn readable(ink: Hsla, fill: Hsla, cx: &App) -> Hsla {
@@ -1204,6 +1211,18 @@ mod label_contrast {
                 let theme = cx.theme();
                 let page = theme.background;
                 let clear = cx.theme().transparent;
+                let wash = look::ink::wash_strong(cx);
+                let quiet = control_label(theme.muted_foreground, cx);
+                for resting in [clear, wash] {
+                    let (hover, held) = isonomic_ui::component::press_fills(resting, cx);
+                    for fill in [resting, hover, held] {
+                        let bg = page.blend(fill);
+                        assert!(
+                            contrast_ratio(display_color(bg.blend(quiet)), display_color(bg))
+                                >= 4.5
+                        );
+                    }
+                }
                 for (ink, resting, tint) in [
                     (theme.info, page, theme.info.opacity(0.16)),
                     (theme.chart_1, clear, theme.chart_1.opacity(0.12)),

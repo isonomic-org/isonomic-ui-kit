@@ -181,7 +181,14 @@ impl Render for AgentOrgChart {
                                         .text_size(px(12.))
                                         .line_height(px(20.))
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(amber)
+                                        .text_color(crate::common::readable(
+                                            amber,
+                                            theme
+                                                .background
+                                                .blend(theme.muted)
+                                                .blend(amber.opacity(0.14)),
+                                            cx,
+                                        ))
                                         .child(format!("{waiting} waiting")),
                                 )
                             })

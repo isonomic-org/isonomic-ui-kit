@@ -278,8 +278,10 @@ impl RenderOnce for ReactionBar {
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let line = theme.border;
-        let accent = theme.info;
+
         let tint = theme.info.opacity(0.1);
+        let accent =
+            crate::common::readable(theme.info, crate::common::held_surface(fill, tint, cx), cx);
         let tint_edge = theme.info.opacity(0.4);
         let radius = theme.radius;
         let animate = !cx.reduce_motion();

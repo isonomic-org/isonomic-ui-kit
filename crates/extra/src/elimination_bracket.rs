@@ -528,7 +528,7 @@ impl RenderOnce for EliminationBracket {
                     .rounded(radius_lg)
                     .group("match")
                     .cursor_pointer()
-                    .key_stop(cx)
+                    .key_stop_inside(cx)
                     .on_click(open(key))
                     .child(contender_row(upper, Side::Upper, key, is_shown))
                     .child(contender_row(lower, Side::Lower, key, is_shown))

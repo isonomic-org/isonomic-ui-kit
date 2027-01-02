@@ -527,7 +527,7 @@ impl RenderOnce for ContextTreemap {
                             .bg(chip)
                             .text_caption()
                             .font_medium()
-                            .text_color(quiet)
+                            .text_color(crate::common::control_label(quiet, cx))
                             .child(tokens_words(agent.budget).replace(".0", "")),
                     )
                     .child(Icon::new(IconName::ChevronDown).xsmall().text_color(quiet)),
