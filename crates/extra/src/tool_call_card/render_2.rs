@@ -1,4 +1,5 @@
 use super::*;
+use isonomic_ui::base::LogicalStyledExt as _;
 
 impl ToolCallCard {
     /// Set the icon on the left.
@@ -32,7 +33,7 @@ impl Styled for ToolCallGroup {
 }
 
 impl RenderOnce for ToolCallGroup {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -40,7 +41,9 @@ impl RenderOnce for ToolCallGroup {
         let faint = isonomic_ui::component::look::ink::faint(cx);
         let raised = theme.popover;
         let danger = theme.danger;
-        let radius = theme.radius;
+        let radius = corner::container(cx);
+        let info = theme.info;
+        let in_reply = self.in_reply;
 
         let is_running = |call: &&ToolCallCard| call.status == ToolCallStatus::Running;
         let running = self.calls.iter().any(|call| is_running(&call));
@@ -148,6 +151,23 @@ impl RenderOnce for ToolCallGroup {
             window,
             cx,
         );
+        // The group owns each card's state so folding it preserves manual
+        // disclosure, arguments, and elapsed time. While hidden the group
+        // alone ticks. Drop expensive code layouts until they are needed.
+        let showing = open || height > 0.;
+        window.with_id((self.id.clone(), "call-states"), |window| {
+            for call in &mut self.calls {
+                let state = call.initial_state(window, cx, now);
+                if !showing {
+                    state.update(cx, |state, _| {
+                        call.observe_status(state, now);
+                        state.ticker = None;
+                        state.code = Default::default();
+                    });
+                }
+                call.group_state = Some(state);
+            }
+        });
         let head = Pressable::new((self.id.clone(), "head"))
             .map(|header| style_call_header(header, cx))
             .accessibility_label(name)
@@ -165,31 +185,53 @@ impl RenderOnce for ToolCallGroup {
             .justify_start()
             .min_w_0()
             .max_w_full()
-            .gap_2()
-            .h(px(32.))
-            .pr_1()
-            .rounded(radius)
-            .press_tint(cx)
+            .map(|this| {
+                if in_reply {
+                    return this
+                        .gap_2()
+                        .w_full()
+                        .h(px(46.))
+                        .px_3()
+                        .text_body()
+                        .rounded(radius)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(raised)
+                        .press_tint_on(raised, cx)
+                        .child(
+                            Icon::new(isonomic_ui::assets::IconName::Tools)
+                                .size(px(16.))
+                                .flex_none()
+                                .text_color(quiet),
+                        );
+                }
+                this.h(px(36.))
+                    .ps(px(5.), cx)
+                    .pe(px(10.), cx)
+                    .gap(px(9.))
+                    .rounded(radius)
+                    .press_tint(cx)
+                    .child(
+                        // Three overlapping tool tiles occupy 62 px in the compact header.
+                        h_flex()
+                            .debug_selector(|| "tool-call-stack".into())
+                            .flex_none()
+                            .children(icons.into_iter().enumerate().map(|(ix, icon)| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(24.))
+                                    .when(ix > 0, |this| this.ms(-px(5.), cx))
+                                    .rounded((radius - px(3.)).max(px(0.)))
+                                    .bg(raised)
+                                    .shadow(resting_shadow(cx))
+                                    .text_color(quiet)
+                                    .child(Icon::new(icon).size(px(13.)))
+                            })),
+                    )
+            })
             .when(is_focused, |this| this.focus_ring_style(window, cx))
-            .child(
-                // The tools overlap like a hand of cards: raised tiles, each
-                // tucked 4px under the next.
-                h_flex()
-                    .flex_none()
-                    .children(icons.into_iter().enumerate().map(|(ix, icon)| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(22.))
-                            .when(ix > 0, |this| this.ml(px(-4.)))
-                            .rounded(corner::md(cx))
-                            .bg(raised)
-                            .shadow(resting_shadow(cx))
-                            .text_color(quiet)
-                            .child(Icon::new(icon).xsmall())
-                    })),
-            )
             .map(|this| {
                 if running {
                     this.child(
@@ -208,23 +250,46 @@ impl RenderOnce for ToolCallGroup {
                     )
                 }
             })
+            .when(in_reply, |this| this.child(div().flex_1()))
+            .when(
+                in_reply && !running && failed == 0 && !self.calls.is_empty(),
+                |this| {
+                    this.child(
+                        Icon::new(isonomic_ui::assets::IconName::CheckmarkFilled)
+                            .size(px(14.))
+                            .flex_none()
+                            .text_color(info),
+                    )
+                },
+            )
             .when(!running && failed > 0, |this| {
                 this.child(
                     div()
                         .flex_none()
+                        .when(!in_reply, |this| this.ms(-px(4.), cx))
                         .text_color(danger)
                         .child(format!("· {failed} failed")),
                 )
             })
             .children(total.map(|total| {
+                let time = format_duration(total, running);
                 div()
                     .flex_none()
-                    .text_color(faint)
-                    .child(format!("· {}", format_duration(total, running)))
+                    // Separate the compact title and time by 5 px within the
+                    // wider spacing between icons.
+                    .when(!in_reply, |this| this.ms(-px(4.), cx))
+                    .text_color(if in_reply { quiet } else { faint })
+                    .child(if in_reply { time } else { format!("· {time}") })
             }))
             .child(
                 Icon::new(IconName::ChevronDown)
-                    .xsmall()
+                    .map(|icon| {
+                        if in_reply {
+                            icon.xsmall()
+                        } else {
+                            icon.small()
+                        }
+                    })
                     .flex_none()
                     .text_color(quiet)
                     .rotate(percentage(turn)),
@@ -233,7 +298,7 @@ impl RenderOnce for ToolCallGroup {
         v_flex()
             .id(self.id.clone())
             .w_full()
-            .gap_1p5()
+            .gap_2()
             .text_color(ink)
             .text_body()
             .line_height(relative(1.45))
@@ -253,7 +318,7 @@ impl RenderOnce for ToolCallGroup {
                 }
             })
             .child(h_flex().child(head))
-            .when(open || height > 0., |this| {
+            .when(showing, |this| {
                 // The reveal clips, so leave the cards' shadows room inside it.
                 this.child(
                     div().m(px(-4.)).child(MotionReveal::new(
