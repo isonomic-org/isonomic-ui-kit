@@ -26,6 +26,23 @@ def scan(text: str) -> list[str]:
         return runners.problems([], [wf])
 
 
+class StorySelection(unittest.TestCase):
+    def test_nested_changes_select_the_owning_story_once(self):
+        paths = ["crates/extra/src/deep_research_progress/render_sources.rs",
+                 "crates/extra/src/agent_router.rs",
+                 "crates/extra/src/deep_research_progress.rs",
+                 "crates/extra/src/orb/geometry/agent/tools.rs",
+                 "crates/extra/src/orb/geometry/tests.rs",
+                 "crates/extra/src/deep_research_progress/notes.md"]
+        self.assertEqual(plan.changed(paths), "deep-research-progress agent-router orb")
+
+    def test_nested_files_respect_the_component_limit(self):
+        paths = [f"crates/extra/src/card_{n}/render.rs" for n in range(plan.PR_LIMIT)]
+        self.assertEqual(len(plan.changed(paths + paths).split()), plan.PR_LIMIT)
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            self.assertEqual(plan.changed(paths + ["crates/extra/src/other/render.rs"]), "")
+
+
 class Machines(unittest.TestCase):
     def test_unset_lists_only_registered_machines(self):
         with mock.patch.dict(os.environ, {"MACHINES": ""}):
