@@ -8,6 +8,16 @@ use super::*;
 #[allow(unused_imports)]
 use core::prelude::v1::test;
 
+#[test]
+fn keyboard_reveal_moves_only_as_far_as_needed() {
+    let rect = |y, h| Bounds::new(point(px(0.), px(y)), size(px(320.), px(h)));
+    let panel = rect(50., 400.);
+    assert_eq!(focus_scroll_delta(panel, rect(65., 16.)), px(0.));
+    assert_eq!(focus_scroll_delta(panel, rect(30., 16.)), px(28.));
+    assert_eq!(focus_scroll_delta(panel, rect(475., 16.)), px(-49.));
+    assert_eq!(focus_scroll_delta(panel, rect(90., 800.)), px(-32.));
+}
+
 const PANEL_HEIGHT: f32 = 400.;
 const DOCS: &str = "## Usage\n\nGive it a range.\n";
 
@@ -151,4 +161,41 @@ fn a_panel_with_no_height_stops_asking_for_frames(cx: &mut TestAppContext) {
         window.simulate_next_frame(cx)
     });
     assert_eq!(pending, 0, "a frame is asked for on every frame");
+}
+
+struct TallFilters;
+
+impl Render for TallFilters {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .w_full()
+            .flex_none()
+            .child(div().h(px(720.)).flex_none())
+            .child(
+                div().debug_selector(|| "removable-filter".into()).child(
+                    isonomic_ui_extra::status_badge::StatusBadge::new("filter", "Draft")
+                        .on_remove(|_, _| {}),
+                ),
+            )
+    }
+}
+
+#[isonomic_ui::test]
+fn a_tab_stop_below_the_fold_is_revealed_on_keyboard_entry(cx: &mut TestAppContext) {
+    let (_, cx) = panel(|| TallFilters, cx);
+    let before = cx.debug_bounds("removable-filter").expect("filter");
+    assert!(before.top() > px(PANEL_HEIGHT));
+    // The panel test omits the app's Tab handler. Set keyboard modality
+    // before dispatching the same focus traversal as that handler.
+    cx.simulate_keystrokes("right");
+    cx.update(|window, cx| {
+        assert!(window.last_input_was_keyboard());
+        window.focus_next(cx);
+        for _ in 0..3 {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        }
+    });
+    let after = cx.debug_bounds("removable-filter").expect("filter");
+    assert!(after.top() >= px(0.) && after.bottom() <= px(PANEL_HEIGHT));
 }

@@ -948,6 +948,20 @@ impl Focusable for StoryContainer {
         self.focus_handle.clone()
     }
 }
+// Controls and the scroll viewport report window coordinates, including
+// the current scroll. Leave room around the target for its focus ring.
+fn focus_scroll_delta(viewport: Bounds<Pixels>, target: Bounds<Pixels>) -> Pixels {
+    let inset = px(8.);
+    let top = viewport.top() + inset - target.top();
+    let bottom = viewport.bottom() - inset - target.bottom();
+    if top > bottom {
+        // Oversized targets cannot fit. Keep their leading edge in view.
+        top
+    } else {
+        px(0.).clamp(top, bottom)
+    }
+}
+
 impl Render for StoryContainer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
@@ -969,6 +983,28 @@ impl Render for StoryContainer {
                 let bottom = Rc::new(Cell::new(px(0.)));
                 this.child(
                     self.demo_frame(cx)
+                        .on_children_prepainted({
+                            let scroll = self.scroll_handle.clone();
+                            let focus = self.focus_handle.clone();
+                            move |_, window, cx| {
+                                if !window.last_input_was_keyboard()
+                                    || !focus.contains_focused(window, cx)
+                                {
+                                    return;
+                                }
+                                let Some(target) = window.take_autoscroll() else {
+                                    return;
+                                };
+                                let mut offset = scroll.offset();
+                                let delta = focus_scroll_delta(scroll.bounds(), target);
+                                let next = (offset.y + delta).clamp(-scroll.max_offset().y, px(0.));
+                                if next != offset.y {
+                                    offset.y = next;
+                                    scroll.set_offset(offset);
+                                    window.request_animation_frame();
+                                }
+                            }
+                        })
                         .map(|this| match (fills, viewport) {
                             // Under documentation, the room is the height
                             // the panel shows, as a length: a share of the
