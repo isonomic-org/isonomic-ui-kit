@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The sidebar: the search, the library, the documentation, the design
-//! system, the style the stories are drawn in, and every component by name.
+//! system, and every component by name.
 
-use super::chrome::{Chrome, Glyph, label, menu_item, menu_panel, menu_title, picker, text};
+use super::chrome::{Chrome, Glyph, label, menu_item, menu_panel, menu_title, text};
 use super::*;
 use crate::categories::Category;
 use isonomic_ui::assets::IconName;
@@ -275,39 +275,6 @@ impl Gallery {
             rows.push(group_end());
         }
 
-        let style_open = self.menu == Some(Menu::SidebarStyle);
-        rows.push(
-            div()
-                .relative()
-                .flex()
-                .child(
-                    picker(
-                        "sidebar-style",
-                        Glyph::Palette,
-                        "Style",
-                        self.style.label(),
-                        28.,
-                        style_open,
-                        chrome,
-                    )
-                    .gap(px(8.))
-                    .cursor_pointer()
-                    .on_click(
-                        cx.listener(|this, _, _, cx| this.toggle_menu(Menu::SidebarStyle, cx)),
-                    ),
-                )
-                .when(style_open, |this| {
-                    this.child(
-                        div()
-                            .absolute()
-                            .top(px(28.))
-                            .left_0()
-                            .child(self.style_menu(Menu::SidebarStyle, chrome, cx)),
-                    )
-                })
-                .into_any_element(),
-        );
-
         // Each category of components is a group of its own, beside the
         // library, the documentation and the design system.
         let components = self.shelf_stories(Shelf::Components, cx);
@@ -443,6 +410,9 @@ impl Gallery {
                                     on,
                                     chrome,
                                 )
+                                .when(cfg!(test), |this| {
+                                    this.debug_selector(|| style.label().to_string())
+                                })
                                 .h(px(48.))
                                 .child(
                                     text(12., 16., FontWeight::NORMAL, chrome.faint)
