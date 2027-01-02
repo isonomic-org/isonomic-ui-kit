@@ -236,3 +236,23 @@ fn loading_history() -> impl IntoElement {
 | `label` | `impl Into<SharedString>` | the state's default label | The spoken name, and the visible text when no words are given. |
 | `words` | words, `u64` interval | none | Words to cycle through, each coming up from below. |
 | `elapsed` | `impl Into<SharedString>` | none | The time so far, shown while working. |
+
+## Agent activity
+
+Use `ThinkingIndicator::with_orb(id, orb)` to show a 20 px agent orb in
+the status row. The activity supplies a default label. You can also call
+`.orb(orb)` on an existing indicator and supply your own `.label(...)`.
+The status row owns the spoken name, so leave the orb itself unlabelled.
+
+```rust
+use isonomic_ui::*;
+use isonomic_ui_extra::{
+    orb::{AgentOrb, AgentOrbState},
+    thinking_indicator::ThinkingIndicator,
+};
+
+fn status() -> impl IntoElement {
+    ThinkingIndicator::with_orb("reply", AgentOrb::new(AgentOrbState::Reasoning))
+        .label("Thinking…")
+}
+```

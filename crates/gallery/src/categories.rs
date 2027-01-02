@@ -387,6 +387,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
             "loading_placeholder",
             "phase_loader",
             "thinking_indicator",
+            "orb",
             "background_tasks_pill",
             "tick_gauge",
         ],
