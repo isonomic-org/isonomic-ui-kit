@@ -149,8 +149,8 @@ impl Style {
 /// A menu of the window, open under the control it belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Menu {
-    /// The Style menu of the sidebar.
-    SidebarStyle,
+    /// The Style menu in the content header.
+    HeaderStyle,
     /// The Style menu over a component's demo.
     PreviewStyle,
     /// The Style menu of the library.

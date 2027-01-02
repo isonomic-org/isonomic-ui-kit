@@ -570,3 +570,44 @@ fn the_search_results_follow_the_highlight_and_go_away_on_a_press_elsewhere() {
         });
     });
 }
+
+#[test]
+fn header_style_picker_works_with_or_without_the_sidebar() {
+    on_big_stack(|cx| {
+        let (gallery, mut visual) = open_gallery(cx);
+        let cx = &mut visual;
+        let draw = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        };
+        for (width, hidden, choice) in [
+            (1280., false, Style::Classic),
+            (480., false, Style::Clean),
+            (768., false, Style::Classic),
+            (480., true, Style::Clean),
+        ] {
+            gallery.update(cx, |gallery, cx| gallery.set_sidebar_hidden(hidden, cx));
+            cx.simulate_resize(size(px(width), px(832.)));
+            draw(cx);
+            let panel = cx.debug_bounds("content-panel").unwrap();
+            let picker = cx.debug_bounds("header-style").unwrap();
+            let link = cx.debug_bounds("header-repository").unwrap();
+            assert!(picker.left() >= panel.left() + px(28.));
+            assert!(picker.right() < link.left() && link.right() <= panel.right());
+            assert_eq!(picker.center().y, link.center().y);
+            cx.simulate_click(picker.center(), Modifiers::default());
+            draw(cx);
+            gallery.read_with(cx, |gallery, _| {
+                assert_eq!(gallery.menu, Some(Menu::HeaderStyle))
+            });
+            let option = cx.debug_bounds(choice.label()).unwrap();
+            assert!(option.top() >= picker.bottom() && option.right() <= px(width));
+            cx.simulate_click(option.center(), Modifiers::default());
+            draw(cx);
+            gallery.read_with(cx, |gallery, _| {
+                assert_eq!(gallery.style, choice);
+                assert_eq!(gallery.menu, None);
+            });
+        }
+    });
+}

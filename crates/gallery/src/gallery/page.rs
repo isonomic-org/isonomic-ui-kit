@@ -126,31 +126,71 @@ pub(super) fn page_title(
 }
 
 impl Gallery {
-    /// The panel's header: the app's mark and name, the light and dark
-    /// switch, and the link to the code.
+    /// The panel's header with the app's mark, display controls and repository link.
     pub(super) fn render_header(
         &self,
         chrome: &Chrome,
-        _: &mut Window,
-        _: &mut Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let dark = chrome.dark;
+        let width = self.panel_width(window);
+        // Keep the controls together even with the sidebar open at minimum width.
+        let compact = width < px(380.);
+        let style_open = self.menu == Some(Menu::HeaderStyle);
+        let style = if compact {
+            icon_button("header-style", Glyph::Palette, 28., 16., style_open, chrome)
+        } else {
+            picker(
+                "header-style",
+                Glyph::Palette,
+                "Style",
+                self.style.label(),
+                28.,
+                style_open,
+                chrome,
+            )
+            .gap(px(8.))
+        }
+        .role(Role::Button)
+        .aria_label(format!("Style, {}", self.style.label()))
+        .aria_expanded(style_open)
+        .when(cfg!(test), |this| {
+            this.debug_selector(|| "header-style".into())
+        })
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_menu(Menu::HeaderStyle, cx)));
         h_flex()
             .id("panel-header")
             .flex_none()
             .h(px(28.))
             .mt(px(17.))
-            .px(HEADER_INSET)
+            .px(if width < px(432.) {
+                px(8.)
+            } else {
+                HEADER_INSET
+            })
             .justify_between()
+            .child(h_flex().gap(px(8.)).child(logo_mark(20., chrome)).when(
+                width >= px(520.),
+                |this| {
+                    this.child(
+                        text(15., 20., FontWeight::NORMAL, chrome.strong).child("Isonomic UI"),
+                    )
+                },
+            ))
             .child(
                 h_flex()
-                    .gap(px(8.))
-                    .child(logo_mark(20., chrome))
-                    .child(text(15., 20., FontWeight::NORMAL, chrome.strong).child("Isonomic UI")),
-            )
-            .child(
-                h_flex()
+                    .flex_none()
                     .gap(px(3.))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .child(style)
+                            .when(style_open, |this| {
+                                this.child(self.style_menu(Menu::HeaderStyle, chrome, cx))
+                            }),
+                    )
                     .when_some(
                         self.title_menus
                             .as_ref()
@@ -160,9 +200,14 @@ impl Gallery {
                     .child(mode_tray("header-mode", dark, chrome))
                     .child(
                         pill("repository", chrome)
+                            .role(Role::Link)
+                            .aria_label("GitHub")
+                            .when(cfg!(test), |this| {
+                                this.debug_selector(|| "header-repository".into())
+                            })
                             .gap(px(4.))
-                            .pl(px(8.))
-                            .pr(px(10.))
+                            .pl(if compact { px(7.) } else { px(8.) })
+                            .pr(if compact { px(7.) } else { px(10.) })
                             .child(
                                 isonomic_ui::component::Icon::new(
                                     isonomic_ui::component::IconName::Github,
@@ -170,7 +215,7 @@ impl Gallery {
                                 .size(px(15.))
                                 .text_color(chrome.ink),
                             )
-                            .child(label("GitHub", chrome.ink))
+                            .when(!compact, |this| this.child(label("GitHub", chrome.ink)))
                             .cursor_pointer()
                             .on_click(|_, _, cx| cx.open_url(crate::doc_sections::REPOSITORY)),
                     ),
