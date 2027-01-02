@@ -3,23 +3,23 @@ component: card
 steps:
   - name: unselected clickable card lifts under the pointer
     check: C4
-    hover: {at: [330, 290]}
+    hover: "Send for me"
     expect: [{changed: true}]
     shot: hover
   - name: a button inside the card runs its own click only
     check: C4
     click: Open
-    expect: [{no_text: "Not opened yet"}]
+    expect: [{text: "Opened once"}]
     shot: inner-button
   - name: pressing the other card selects it
     check: C5
-    click: {at: [330, 290]}
+    click: "Send for me"
     expect: [{changed: true}]
   - name: move the pointer away
     check: C5
     hover: {at: [800, 900]}
     shot: selected
-  - name: Enter on a focused card activates it
+  - name: begin the keyboard walk
     check: C6
     tabstart: true
   - name: move to the first card
