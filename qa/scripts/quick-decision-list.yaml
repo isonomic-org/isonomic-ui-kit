@@ -27,12 +27,17 @@ steps:
     check: C5
     click: {name: "Archive: Archive 14 projects idle for a year?"}
     expect: [{present: {name: "Answered: Archive"}}]
-  - name: the last row leaves and the empty message appears
+  - name: the last row leaves after confirmation
     check: C5
-    wait: 2.6
+    wait: 1.8
     expect:
       - absent: {name: "Archive: Archive 14 projects idle for a year?"}
       - text: "All caught up"
+  - name: the empty message fades in after the row leaves
+    check: C5
+    # The message waits 300 ms and then fades in over 420 ms.
+    wait: 0.8
+    expect:
       - text: "Nothing waiting on you"
       - text: "new decisions show up here"
     shot: all-answered

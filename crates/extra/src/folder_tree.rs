@@ -466,7 +466,10 @@ impl Render for FolderTree {
                         .flex_1()
                         .min_w_0()
                         .gap_2()
-                        .when(archived, |this| this.opacity(0.45))
+                        .when(archived, |this| {
+                            let surface = if picked { picked_bg } else { held };
+                            this.text_color(crate::common::readable(ink.opacity(0.45), surface, cx))
+                        })
                         .child(
                             Icon::default()
                                 .path(match (row.folder, open) {
@@ -477,7 +480,7 @@ impl Render for FolderTree {
                                 })
                                 .with_size(px(16.))
                                 .flex_none()
-                                .text_color(quiet),
+                                .text_color(if archived { quiet.opacity(0.45) } else { quiet }),
                         )
                         .child(div().flex_1().min_w_0().text_start(cx).truncate().child(
                             if archived {

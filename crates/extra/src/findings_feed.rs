@@ -481,7 +481,7 @@ impl RenderOnce for FindingsFeed {
                         .text_color(if found > 0 {
                             tone(severity)
                         } else {
-                            quiet.opacity(0.5)
+                            crate::common::readable(quiet.opacity(0.5), held, cx)
                         })
                         .child(mark(tone(severity), found > 0))
                         .child(found.to_string())

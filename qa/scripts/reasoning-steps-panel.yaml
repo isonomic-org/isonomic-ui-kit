@@ -1,18 +1,24 @@
 component: reasoning-steps-panel
 steps:
-  - name: a finished panel shows a check and the time taken
-    check: C4
-    expect: [{text: "Took"}]
-  - name: the header folds the steps away
-    check: C4
-    click: {contains: "Took", role: "push button"}
-    expect: [{changed: true}]
-    shot: folded
-  - name: and back
-    check: C4
-    click: {contains: "Took", role: "push button"}
-    expect: [{changed: true}]
-  - name: +N more chip is reachable by keyboard
+  - name: Tab enters the first panel at its header
     check: C6
     tabstart: true
-    expect: [{focused: true}]
+    expect: [{focused: 'looping"), "header'}]
+  - name: Tab past the two linked sources reaches the extra sources button
+    check: C6
+    tab: 3
+    expect: [{focused_label: "Show 2 more sources"}]
+  - name: a finished panel shows a check and the time taken
+    check: C4
+    # The second panel finishes after two 900 ms steps.
+    wait: 2
+    expect: [{text: "Took"}, {present: {contains: "Took ", role: "push button"}}]
+  - name: pressing a finished header toggles the steps
+    check: C4
+    click: {contains: "Took ", role: "push button"}
+    expect: [{changed: true}, {focused: "header"}]
+    shot: toggled
+  - name: pressing the header again reverses the change
+    check: C4
+    click: {contains: "Took ", role: "push button"}
+    expect: [{changed: true}, {focused: "header"}]

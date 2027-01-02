@@ -182,7 +182,9 @@ pub fn key_move(
 /// it covers, as far as there is room.
 fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isonomic_ui::Div {
     let strong = look::ink::strong(cx);
-    let subtle = cx.theme().foreground.opacity(0.5);
+    let mark = cx.theme().foreground.opacity(0.5);
+    let (_, held) = isonomic_ui::component::press_fills(cx.theme().background, cx);
+    let subtle = crate::common::readable(mark, held, cx);
     let small = |this: isonomic_ui::Div| this.text_caption();
     let hours = format!("{}h", s.hours);
     let last = s.share.map(|n| format!("{n}%"));
@@ -193,10 +195,7 @@ fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isono
             h_flex()
                 .gap_1p5()
                 .text_body()
-                .children(
-                    s.icon
-                        .map(|icon| Icon::new(icon).xsmall().text_color(subtle)),
-                )
+                .children(s.icon.map(|icon| Icon::new(icon).xsmall().text_color(mark)))
                 .child(
                     div()
                         .flex_1()
@@ -229,7 +228,7 @@ fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isono
                         .children(s.counts.iter().map(|(icon, count)| {
                             h_flex()
                                 .gap_1()
-                                .child(Icon::new(*icon).size(px(11.)))
+                                .child(Icon::new(*icon).size(px(11.)).text_color(mark))
                                 .child(count.clone())
                         }))
                         .child(div().flex_1())
@@ -238,6 +237,11 @@ fn face(s: &ScheduledSession, lines: usize, show_hours: bool, cx: &App) -> isono
                                 .px_1()
                                 .rounded(corner::sm(cx))
                                 .bg(look::ink::wash_strong(cx))
+                                .text_color(crate::common::readable(
+                                    mark,
+                                    held.blend(look::ink::wash_strong(cx)),
+                                    cx,
+                                ))
                                 .font_medium()
                                 .child(last)
                         })),
@@ -430,7 +434,7 @@ impl RenderOnce for RunScheduleBoard {
         let danger = Tone::Danger.color(cx);
         let strong = look::ink::strong(cx);
         let body = ink.opacity(0.61);
-        let subtle = ink.opacity(0.45);
+        let subtle = crate::common::readable(ink.opacity(0.45), look::ink::wash_strong(cx), cx);
         let faint = look::ink::faint(cx);
         let hairline = look::ink::hairline(cx);
         let tray = look::ink::tray(cx);
@@ -882,6 +886,8 @@ impl RenderOnce for RunScheduleBoard {
         let auto_key = self.on_auto.clone();
         let auto_on = self.auto;
         let ring = focus_ring_shadow(false, cx);
+        let switch_held = ink.opacity(0.15);
+        let inactive_label = crate::common::readable(ink.opacity(0.45), switch_held, cx);
         let segment = |label: &'static str, selected: bool| {
             div()
                 .flex()
@@ -894,9 +900,13 @@ impl RenderOnce for RunScheduleBoard {
                 .when(selected, |this| {
                     this.bg(card).text_color(strong).shadow(resting.clone())
                 })
-                .when(!selected, |this| this.text_color(subtle))
+                .when(!selected, |this| this.text_color(inactive_label))
                 .when(label == "Auto", |this| {
-                    this.child(Icon::new(CatalogIcon::Sparkles).xsmall())
+                    this.child(
+                        Icon::new(CatalogIcon::Sparkles)
+                            .xsmall()
+                            .text_color(if selected { strong } else { ink.opacity(0.45) }),
+                    )
                 })
                 .child(label)
         };
@@ -916,7 +926,7 @@ impl RenderOnce for RunScheduleBoard {
             .bg(ink.opacity(0.05))
             .cursor_pointer()
             .hover(|this| this.bg(ink.opacity(0.1)))
-            .active(|this| this.bg(ink.opacity(0.15)))
+            .active(|this| this.bg(switch_held))
             .track_focus(&focus)
             .focus_visible(move |this| this.shadow(vec![ring]))
             .on_click(move |_, window, cx| {

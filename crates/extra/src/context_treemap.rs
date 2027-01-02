@@ -294,6 +294,7 @@ impl RenderOnce for ContextTreemap {
             .enumerate()
             .map(|(gx, (kind, total))| {
                 let color = palette[gx % palette.len()];
+                let held = fill.blend(color.opacity(0.22));
                 // Text in the hue, darkened toward the ink so it reads.
                 let text = if gx == 0 {
                     ink
@@ -348,7 +349,7 @@ impl RenderOnce for ContextTreemap {
                             .on_hover(block_hover)
                             .when(shrank, |this| this.border_dashed())
                             .cursor_pointer()
-                            .active(move |style| style.bg(fill.blend(color.opacity(0.22))))
+                            .active(move |style| style.bg(held))
                             .when_some(handle, |this, handle| this.track_focus(&handle))
                             .key_stop_inside(cx)
                             .role(Role::Button)
@@ -372,14 +373,18 @@ impl RenderOnce for ContextTreemap {
                                     div()
                                         .text_body()
                                         .truncate()
-                                        .text_color(crate::common::readable(text, surface, cx))
+                                        .text_color(crate::common::readable(text, held, cx))
                                         .child(block.label.clone()),
                                 )
                                 .child(
                                     div()
                                         .text_caption()
                                         .truncate()
-                                        .text_color(text.opacity(0.75))
+                                        .text_color(crate::common::readable(
+                                            text.opacity(0.75),
+                                            held,
+                                            cx,
+                                        ))
                                         .child(format!(
                                             "{} \u{00b7} {}",
                                             tokens_words(size),

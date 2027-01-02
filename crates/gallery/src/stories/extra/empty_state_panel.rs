@@ -71,7 +71,7 @@ impl Render for EmptyStatePanelStory {
                             .text_size(px(11.))
                             .font_medium()
                             .child(div().text_color(quiet).child("SCHEDULES"))
-                            .child(div().text_color(quiet.opacity(0.6)).child("0")),
+                            .child(div().text_color(quiet).child("0")),
                     )
                     .child(
                         EmptyStatePanel::new(

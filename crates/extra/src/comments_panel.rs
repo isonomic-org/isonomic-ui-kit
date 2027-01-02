@@ -543,7 +543,11 @@ impl Render for CommentsPanel {
                                 div()
                                     .flex_none()
                                     .text_body()
-                                    .text_color(quiet.opacity(0.75))
+                                    .text_color(crate::common::readable(
+                                        quiet.opacity(0.75),
+                                        fill,
+                                        cx,
+                                    ))
                                     .child(ago_words(
                                         now.saturating_duration_since(comment.posted),
                                     )),

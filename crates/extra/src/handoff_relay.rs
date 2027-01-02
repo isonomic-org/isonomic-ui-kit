@@ -629,7 +629,7 @@ impl RenderOnce for HandoffRelay {
                             .text_color(if current || done {
                                 ink
                             } else {
-                                quiet.opacity(0.75)
+                                fill.blend(look::ink::muted(cx))
                             })
                             .child(worker.name.clone()),
                     )
@@ -639,7 +639,7 @@ impl RenderOnce for HandoffRelay {
                             .text_color(if current || done {
                                 quiet
                             } else {
-                                quiet.opacity(0.5)
+                                crate::common::readable(quiet.opacity(0.5), fill, cx)
                             })
                             .truncate()
                             .child(m)

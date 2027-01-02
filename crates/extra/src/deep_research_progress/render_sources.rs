@@ -122,8 +122,22 @@ impl DeepResearchProgress {
                 .sample(window, cx)
                 .progress;
             let status = source.status;
-            // A picked section lights the sources it draws on.
-            let unlit = self.feeds_picked(source) == Some(false);
+            // Highlight every source of the picked section, even if it is
+            // queued or skipped. The status mark and strike remain independent.
+            let subdued = match self.feeds_picked(source) {
+                Some(feeds) => !feeds,
+                None => matches!(status, SourceStatus::Queued | SourceStatus::Skipped),
+            };
+            let title_ink = if subdued {
+                look::ink::muted(cx)
+            } else {
+                theme.foreground
+            };
+            let detail_ink = if subdued {
+                crate::common::readable(theme.muted_foreground, held, cx)
+            } else {
+                look::ink::muted(cx)
+            };
             let shows = self.card.is_some_and(|(c, _)| c == ix);
             let on_cursor = focused && self.cursor == ix;
             let entity = cx.entity().downgrade();
@@ -143,14 +157,7 @@ impl DeepResearchProgress {
                     .rounded(corner::lg(cx))
                     .cursor_pointer()
                     .top(px(-6. * (1. - came)))
-                    .opacity(
-                        came * if unlit { 0.4 } else { 1. }
-                            * match status {
-                                SourceStatus::Queued => 0.5,
-                                SourceStatus::Skipped => 0.45,
-                                _ => 1.,
-                            },
-                    )
+                    .opacity(came)
                     .hover(move |s| s.bg(hover))
                     .active(move |s| s.bg(held))
                     .when(shows, |this| this.bg(hover))
@@ -177,7 +184,7 @@ impl DeepResearchProgress {
                                 div()
                                     .truncate()
                                     .text_size(px(13.))
-                                    .text_color(theme.foreground)
+                                    .text_color(title_ink)
                                     .when(status == SourceStatus::Skipped, |this| {
                                         this.line_through()
                                     })
@@ -193,7 +200,7 @@ impl DeepResearchProgress {
                                 div()
                                     .truncate()
                                     .text_size(px(12.))
-                                    .text_color(look::ink::muted(cx))
+                                    .text_color(detail_ink)
                                     .child(source.domain.clone()),
                             ),
                     )
@@ -206,7 +213,7 @@ impl DeepResearchProgress {
                             .min_w(px(14.))
                             .h(px(14.))
                             .text_size(px(11.))
-                            .text_color(look::ink::muted(cx))
+                            .text_color(detail_ink)
                             .map(|this| match status {
                                 SourceStatus::Read => this.child(
                                     Icon::new(AssetIcon::Checkmark)

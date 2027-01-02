@@ -18,8 +18,10 @@ steps:
   - name: ctrl enter
     check: C4
     key: ctrl+Return
-    # The story replaces this line as soon as the run picks the note up, so only the change is checked.
-    expect: [{changed: true}]
+    # The step keeps the note even after the next event replaces the activity report.
+    expect:
+      - changed: true
+      - present: {contains: "Note: Use the March rates, Right away"}
     shot: right-away
   - name: Pause holds the run
     check: C4
@@ -32,7 +34,8 @@ steps:
     expect: [{text: "Resumed"}]
   - name: the run finishes and the field closes
     check: C5
-    wait: 20
+    # Three advances and the final completion each take six seconds.
+    wait: 25
     expect: [{text: "Done"}, {absent: {contains: "Note for the agent"}}]
     shot: done
   - name: once done, the panel comes to rest
