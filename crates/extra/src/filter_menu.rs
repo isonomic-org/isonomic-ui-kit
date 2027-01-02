@@ -658,7 +658,7 @@ impl RenderOnce for FilterMenu {
                         .bg(hover_wash(hover, cx))
                         .on_hover(listener)
                         .active(move |s| s.bg(held))
-                        .key_stop_inside(cx)
+                        .key_stop_inside_on(chip, cx)
                         .child(
                             Icon::new(IconName::Close)
                                 .size(px(14.))
