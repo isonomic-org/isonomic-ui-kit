@@ -10,6 +10,10 @@ steps:
     click: Finish
     expect: [{text: "Done in"}]
     shot: done
+  - name: let the 360 ms label transition finish before the stillness check
+    check: C8
+    wait: 0.5
+    expect: [{present: {name: "Summary ready"}}, {present: {name: "Saved"}}]
   - name: once done the loader comes to rest
     check: C8
     wait: 3

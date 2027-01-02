@@ -13,13 +13,16 @@ steps:
   - name: press Enter on Deny
     check: C6
     key: Return
-    expect: [{text: "told no"}, {absent: {name: "Revoke"}}]
+    expect: [{text: "Reminders: denied"}, {absent: {name: "Revoke"}}]
     shot: enter-on-deny
-  - name: with the destructive prompt itself focused, Escape denies
+  - name: focus the destructive request
     check: C6
-    tabstart: true
-  - name: Escape
+    click: "Archive assistant wants to delete 3 closed ledgers"
+    expect: [{focused_label: "Archive assistant wants to delete 3 closed ledgers"}]
+  - name: Escape denies the ledger request
     check: C6
     key: Escape
-    expect: [{text: "told no"}]
+    expect:
+      - text: "Ledgers: denied"
+      - absent: {name: "Archive assistant wants to delete 3 closed ledgers"}
     shot: denied-by-escape
