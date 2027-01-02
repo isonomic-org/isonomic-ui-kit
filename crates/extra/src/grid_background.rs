@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use isonomic_ui::component::{ActiveTheme as _, StyledExt as _};
+use isonomic_ui::component::{StyledExt as _, look::ink};
 use isonomic_ui::{
     AnyElement, App, Bounds, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
     Pixels, RenderOnce, StyleRefinement, Styled, Window, canvas, div, fill, point, px, size,
@@ -162,14 +162,7 @@ fn reveal_progress(elapsed: Duration, enabled: bool, reduced: bool) -> f32 {
 
 impl RenderOnce for GridBackground {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let color = self.color.unwrap_or_else(|| {
-            let ink = if cx.theme().is_dark() {
-                Hsla::white()
-            } else {
-                Hsla::black()
-            };
-            ink.opacity(0.07)
-        });
+        let color = self.color.unwrap_or_else(|| ink::hairline(cx).alpha(0.07));
         let started = window.use_keyed_state(
             ElementId::NamedChild(self.id.clone().into(), "started".into()),
             cx,
