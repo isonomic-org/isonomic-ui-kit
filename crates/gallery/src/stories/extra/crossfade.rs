@@ -32,6 +32,10 @@ pub struct CrossfadeStory {
     stage: usize,
     /// The card's own focus, so Escape can tell when the keyboard is on it.
     focus: FocusHandle,
+    // Keep a mixed pointer and keyboard sequence on the last activated button.
+    publish_focus: FocusHandle,
+    back_focus: FocusHandle,
+    next_focus: FocusHandle,
 }
 
 impl CrossfadeStory {
@@ -41,6 +45,9 @@ impl CrossfadeStory {
             publish: 0,
             stage: 0,
             focus: cx.focus_handle(),
+            publish_focus: cx.focus_handle(),
+            back_focus: cx.focus_handle(),
+            next_focus: cx.focus_handle(),
         })
     }
 
@@ -113,9 +120,8 @@ impl Render for CrossfadeStory {
                 )
         });
 
-        v_flex()
+        super::story_card(360.)
             .id("crossfade-card")
-            .w(px(360.))
             .gap_3()
             .p_4()
             .rounded(px(16.))
@@ -164,6 +170,7 @@ impl Render for CrossfadeStory {
                     )
                     .child(
                         Button::new("crossfade-publish")
+                            .track_focus(&self.publish_focus)
                             .accessibility_label(label)
                             .primary()
                             .large()
@@ -174,8 +181,9 @@ impl Render for CrossfadeStory {
                                 })
                                 .morph(Morph::Both),
                             )
-                            .on_click(move |_, _, cx| {
+                            .on_click(move |_, window, cx| {
                                 publish.update(cx, |this, cx| {
+                                    this.publish_focus.focus(window, cx);
                                     this.publish = (this.publish + 1) % 3;
                                     cx.notify();
                                 })
@@ -225,12 +233,14 @@ impl Render for CrossfadeStory {
                             .gap_2()
                             .child(
                                 Button::new("crossfade-back")
+                                    .track_focus(&self.back_focus)
                                     .ghost()
                                     .large()
                                     .rounded(ButtonRounded::Size(px(10.)))
                                     .label("Back")
-                                    .on_click(move |_, _, cx| {
+                                    .on_click(move |_, window, cx| {
                                         back.update(cx, |this, cx| {
+                                            this.back_focus.focus(window, cx);
                                             this.stage =
                                                 (this.stage + STAGES.len() - 1) % STAGES.len();
                                             cx.notify();
@@ -239,12 +249,14 @@ impl Render for CrossfadeStory {
                             )
                             .child(
                                 Button::new("crossfade-next")
+                                    .track_focus(&self.next_focus)
                                     .outline()
                                     .large()
                                     .rounded(ButtonRounded::Size(px(10.)))
                                     .label("Next")
-                                    .on_click(move |_, _, cx| {
+                                    .on_click(move |_, window, cx| {
                                         next.update(cx, |this, cx| {
+                                            this.next_focus.focus(window, cx);
                                             this.stage = (this.stage + 1) % STAGES.len();
                                             cx.notify();
                                         })
@@ -253,4 +265,78 @@ impl Render for CrossfadeStory {
                     ),
             )
     }
+}
+
+#[cfg(test)]
+#[isonomic_ui::test]
+fn release_card_fits_the_panel_and_keeps_its_preferred_width(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::{component::Root, size, test::TestWindowExt as _};
+
+    cx.update(isonomic_ui::init);
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let story = CrossfadeStory::view(window, cx);
+        Root::new(story, window, cx)
+    });
+    // Panel widths after both gallery gutters.
+    for (panel, expected) in [(328., 328.), (360., 360.), (928., 360.)] {
+        cx.simulate_resize(size(px(panel), px(900.)));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let scale = window.scale_factor();
+            let card = window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| {
+                    quad.corner_radii.top_left.as_f32() == 16. * scale
+                        && quad.border_widths.left.as_f32() == scale
+                })
+                .expect("the release card border")
+                .bounds;
+            assert_eq!(card.size.width.as_f32(), expected * scale);
+            assert!(card.origin.x.as_f32() + card.size.width.as_f32() <= panel * scale);
+            for id in ["crossfade-publish", "crossfade-back", "crossfade-next"] {
+                let button = window.find(id).bounds();
+                assert!(button.left() >= px(0.) && button.right() <= px(panel));
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+#[isonomic_ui::test]
+fn release_navigation_keeps_keyboard_actions_on_the_clicked_button(
+    cx: &mut isonomic_ui::TestAppContext,
+) {
+    use isonomic_ui::{component::Root, test::TestWindowExt as _};
+
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let mut card = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let story = CrossfadeStory::view(window, cx);
+        card = Some(story.clone());
+        Root::new(story, window, cx)
+    });
+    let card = card.unwrap();
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.press("tab", cx);
+        window.click("crossfade-next", cx);
+        assert_eq!(card.read(cx).stage, 1);
+        window.press("enter", cx);
+        assert_eq!(card.read(cx).stage, 2);
+        assert_eq!(card.read(cx).publish, 0);
+
+        window.click("crossfade-back", cx);
+        assert_eq!(card.read(cx).stage, 1);
+        window.press("space", cx);
+        assert_eq!(card.read(cx).stage, 0);
+        assert_eq!(card.read(cx).publish, 0);
+
+        window.click("crossfade-publish", cx);
+        assert_eq!(card.read(cx).publish, 1);
+        window.press("enter", cx);
+        assert_eq!(card.read(cx).publish, 2);
+        assert_eq!(card.read(cx).stage, 0);
+    });
 }
