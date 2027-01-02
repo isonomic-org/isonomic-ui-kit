@@ -8,8 +8,9 @@ use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, TextRole as _, h_flex, look, v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, div, prelude::FluentBuilder as _, px,
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use isonomic_ui_extra::loading_placeholder::{LoadingPlaceholder, PlaceholderShape};
 use isonomic_ui_extra::segmented_switcher::{Segment, SegmentedSwitcher};
@@ -60,9 +61,21 @@ impl Render for LoadingPlaceholderStory {
         };
         let shadow = look::surface::resting(cx);
         let view = cx.entity();
-        let caption = |text: &'static str| div().text_xs().text_color(quiet).child(text);
+        let caption = |text: &'static str| {
+            div()
+                .id(text)
+                .role(Role::Heading)
+                .aria_level(2)
+                .aria_label(text)
+                .text_caption()
+                .text_color(quiet)
+                .child(text)
+        };
         let rows = RUNS.iter().enumerate().map(|(ix, (title, detail, age))| {
             h_flex()
+                .id(("run-row", ix))
+                .role(Role::Label)
+                .aria_label(format!("{title}. {detail}. {age}"))
                 .h(px(56.))
                 .items_start()
                 .pt(px(10.))
@@ -98,7 +111,15 @@ impl Render for LoadingPlaceholderStory {
                     .h(px(48.))
                     .border_b_1()
                     .border_color(line)
-                    .child(div().text_title().child("Recent runs"))
+                    .child(
+                        div()
+                            .id("runs-title")
+                            .role(Role::Heading)
+                            .aria_level(2)
+                            .aria_label("Recent runs")
+                            .text_title()
+                            .child("Recent runs"),
+                    )
                     .child(
                         // The switcher gives both segments a hover and a press
                         // look, the chosen one included.
@@ -108,6 +129,8 @@ impl Render for LoadingPlaceholderStory {
                             usize::from(self.loading),
                         )
                         .label("Runs view")
+                        .spaced_tray()
+                        .select_on_press()
                         .on_select(move |ix, _, cx| {
                             view.update(cx, |this, cx| {
                                 this.loading = ix == 1;
@@ -116,17 +139,23 @@ impl Render for LoadingPlaceholderStory {
                         }),
                     ),
             )
-            .child(div().map(|this| {
-                if self.loading {
-                    this.child(
-                        LoadingPlaceholder::new("runs", PlaceholderShape::List(5))
-                            .row_inset(px(16.))
-                            .label("Loading recent runs"),
-                    )
-                } else {
-                    this.children(rows)
-                }
-            }));
+            .child(
+                div()
+                    .id("runs-panel")
+                    .role(Role::TabPanel)
+                    .aria_label(if self.loading { "Loading" } else { "Data" })
+                    .map(|this| {
+                        if self.loading {
+                            this.child(
+                                LoadingPlaceholder::new("runs", PlaceholderShape::List(5))
+                                    .row_inset(px(16.))
+                                    .label("Loading recent runs"),
+                            )
+                        } else {
+                            this.children(rows)
+                        }
+                    }),
+            );
         v_flex()
             .gap_6()
             .child(card)

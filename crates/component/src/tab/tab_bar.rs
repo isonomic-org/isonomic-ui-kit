@@ -28,6 +28,13 @@ use crate::{
     StyledExt, h_flex,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SwitcherLayout {
+    Track,
+    Joined,
+    Spaced,
+}
+
 struct TabIndicatorBounds {
     container: Bounds<Pixels>,
     tabs: Vec<Bounds<Pixels>>,
@@ -51,7 +58,7 @@ pub struct TabBar {
     variant: TabVariant,
     outlined: bool,
     window: bool,
-    switcher_tray: bool,
+    switcher_layout: SwitcherLayout,
     size: Size,
     menu: bool,
     max_width: Option<Pixels>,
