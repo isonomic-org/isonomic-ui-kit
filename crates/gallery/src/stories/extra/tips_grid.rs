@@ -11,10 +11,21 @@ use isonomic_ui::{
 };
 use isonomic_ui_extra::tips_grid::{Tip, TipsGrid};
 
-/// Shows nine tips in three columns, the third row peeking out above the
-/// close row, one of them with a key cap in its sentence.
+/// Shows nine tips in one to three columns, with a key cap in the first tip.
 pub struct TipsGridStory {
     heading: SharedString,
+    columns: u16,
+}
+
+// Use the panel width, so this also works in a narrow gallery sidebar.
+fn columns_for_width(width: f32) -> u16 {
+    if width <= 394. {
+        1
+    } else if width <= 574. {
+        2
+    } else {
+        3
+    }
 }
 
 impl TipsGridStory {
@@ -22,6 +33,7 @@ impl TipsGridStory {
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             heading: "Tips".into(),
+            columns: 3,
         })
     }
 }
@@ -67,9 +79,24 @@ impl Render for TipsGridStory {
                     .map(|word| div().child(word)),
             );
 
-        div().w_full().max_w(px(720.)).child(
+        let story = cx.entity();
+        let panel = div()
+            .w_full()
+            .max_w(px(720.))
+            .on_children_prepainted(move |bounds, _, cx| {
+                let Some(panel) = bounds.first() else { return };
+                let columns = columns_for_width(f32::from(panel.size.width));
+                if story.read(cx).columns != columns {
+                    story.update(cx, |this, cx| {
+                        this.columns = columns;
+                        cx.notify();
+                    });
+                }
+            });
+        panel.child(
             TipsGrid::new("tips")
                 .title(self.heading.clone())
+                .columns(self.columns)
                 .max_height(px(338.))
                 .tip(tip("find", "Find in ledger").description(sentence))
                 .tip(
@@ -118,5 +145,24 @@ impl Render for TipsGridStory {
                 )
                 .on_close(report("Close requested".into())),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::columns_for_width;
+
+    #[test]
+    fn tip_columns_follow_the_panel_width() {
+        for (width, columns) in [
+            (328., 1),
+            (394., 1),
+            (395., 2),
+            (574., 2),
+            (575., 3),
+            (720., 3),
+        ] {
+            assert_eq!(columns_for_width(width), columns);
+        }
     }
 }

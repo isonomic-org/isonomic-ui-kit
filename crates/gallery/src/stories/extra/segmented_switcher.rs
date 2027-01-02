@@ -4,6 +4,7 @@
 //! Gallery story for the segmented switcher.
 
 use crate::Story;
+use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{ActiveTheme as _, IconName, Sizable as _, v_flex};
 use isonomic_ui::{
     AnyElement, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
@@ -51,6 +52,7 @@ fn section(title: &'static str, control: impl IntoElement, cx: &App) -> AnyEleme
         .child(
             div()
                 .text_sm()
+                .line_height(px(20.))
                 .text_color(cx.theme().muted_foreground)
                 .child(title),
         )
@@ -128,7 +130,7 @@ impl Render for SegmentedSwitcherStory {
         super::story_card(440.)
             .gap_4()
             .p_5()
-            .rounded(cx.theme().radius_lg)
+            .rounded(corner::xl(cx))
             .border_1()
             .border_color(cx.theme().border)
             .bg(cx.theme().background)
