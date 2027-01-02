@@ -42,7 +42,7 @@ impl GridDrift {
 }
 
 /// How long the first reveal takes.
-const REVEAL: Duration = Duration::from_millis(900);
+const REVEAL: Duration = Duration::from_millis(1600);
 /// Length of the pieces each line is drawn in, so the fade can follow it.
 const PIECE: f32 = 6.;
 
@@ -82,7 +82,7 @@ impl GridBackground {
         self
     }
 
-    /// Line colour; a faint ink by default.
+    /// Line colour. Defaults to faint black in light mode and faint white in dark mode.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self
@@ -132,9 +132,20 @@ impl Styled for GridBackground {
 /// centre as shares of the half width and half height.
 pub fn edge_fade(dx: f32, dy: f32, fade: f32) -> f32 {
     let d = (dx * dx + dy * dy).sqrt() / std::f32::consts::SQRT_2;
-    let t = (d / fade).clamp(0., 1.);
-    // Smooth, so the grid thins out instead of stopping at a ring.
-    1. - t * t * (3. - 2. * t)
+    // Keep the centre solid. An end stop inside the solid region makes a hard edge.
+    const INNER: f32 = 0.2;
+    if d <= INNER {
+        1.
+    } else if d >= fade {
+        0.
+    } else {
+        (fade - d) / (fade - INNER)
+    }
+}
+
+/// The soft edge extends beyond the fully revealed disc by 12% of the corner radius.
+fn reveal_alpha(distance: f32, corner: f32, progress: f32) -> f32 {
+    (1. - (distance / corner - progress) / 0.12).clamp(0., 1.)
 }
 
 /// The first line's position along one axis, for a drift of `shift` cells.
@@ -142,10 +153,23 @@ pub fn first_line(shift: f32, cell: f32) -> f32 {
     (shift * cell).rem_euclid(cell)
 }
 
+fn reveal_progress(elapsed: Duration, enabled: bool, reduced: bool) -> f32 {
+    if reduced || !enabled || elapsed >= REVEAL {
+        return 1.;
+    }
+    crate::common::ease_out().sample(elapsed.as_secs_f32() / REVEAL.as_secs_f32())
+}
+
 impl RenderOnce for GridBackground {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme().clone();
-        let color = self.color.unwrap_or_else(|| theme.foreground.opacity(0.07));
+        let color = self.color.unwrap_or_else(|| {
+            let ink = if cx.theme().is_dark() {
+                Hsla::white()
+            } else {
+                Hsla::black()
+            };
+            ink.opacity(0.07)
+        });
         let started = window.use_keyed_state(
             ElementId::NamedChild(self.id.clone().into(), "started".into()),
             cx,
@@ -161,12 +185,7 @@ impl RenderOnce for GridBackground {
         } else {
             (elapsed.as_secs_f32() / self.speed).fract()
         };
-        let revealed = if still || !self.reveal {
-            1.
-        } else {
-            let t = (elapsed.as_secs_f32() / REVEAL.as_secs_f32()).clamp(0., 1.);
-            1. - (1. - t).powi(3)
-        };
+        let revealed = reveal_progress(elapsed, self.reveal, still);
         if !still && (self.speed > 0. || revealed < 1.) {
             window.request_animation_frame();
         }
@@ -183,13 +202,12 @@ impl RenderOnce for GridBackground {
                 }
                 let (cx_, cy_) = (w / 2., h / 2.);
                 let corner = (cx_ * cx_ + cy_ * cy_).sqrt();
-                let radius = revealed * corner;
                 let alpha_at = |x: f32, y: f32| {
                     let ring = if revealed >= 1. {
                         1.
                     } else {
                         let dist = ((x - cx_).powi(2) + (y - cy_).powi(2)).sqrt();
-                        ((radius - dist) / 24.).clamp(0., 1.)
+                        reveal_alpha(dist, corner, revealed)
                     };
                     edge_fade((x - cx_) / cx_, (y - cy_) / cy_, fade) * ring
                 };
@@ -246,8 +264,37 @@ mod tests {
     fn the_fade_runs_from_centre_to_edge() {
         assert_eq!(edge_fade(0., 0., 0.7), 1.);
         assert_eq!(edge_fade(1., 1., 0.7), 0.);
-        let mid = edge_fade(0.5, 0., 0.7);
-        assert!(mid > 0. && mid < 1.);
+        assert_eq!(edge_fade(0.15, 0.15, 0.7), 1.);
+        assert!((edge_fade(0.45, 0.45, 0.7) - 0.5).abs() < 1e-5);
+        assert!((edge_fade(1., 1., 1.2) - 0.2).abs() < 1e-5);
+        assert_eq!(edge_fade(0.1, 0.1, 0.05), 1.);
+        assert_eq!(edge_fade(0.3, 0.3, 0.2), 0.);
+    }
+
+    #[test]
+    fn reveal_edge_scales_with_the_corner_radius() {
+        for corner in [100., 500.] {
+            assert_eq!(reveal_alpha(0.5 * corner, corner, 0.5), 1.);
+            assert!((reveal_alpha(0.56 * corner, corner, 0.5) - 0.5).abs() < 1e-5);
+            assert_eq!(reveal_alpha(0.63 * corner, corner, 0.5), 0.);
+        }
+        assert_eq!(reveal_alpha(1., 1., 1.), 1.);
+    }
+
+    #[test]
+    fn reveal_follows_the_shared_curve_and_can_be_skipped() {
+        assert_eq!(reveal_progress(Duration::ZERO, true, false), 0.);
+        for ms in [100, 400, 800, 900, 1200] {
+            let expected = crate::common::ease_out().sample(ms as f32 / 1600.);
+            let actual = reveal_progress(Duration::from_millis(ms), true, false);
+            assert!((actual - expected).abs() < 1e-5);
+            assert!(actual > 0. && actual < 1.);
+        }
+        for ms in [1600, 2000, 3200] {
+            assert_eq!(reveal_progress(Duration::from_millis(ms), true, false), 1.);
+        }
+        assert_eq!(reveal_progress(Duration::ZERO, false, false), 1.);
+        assert_eq!(reveal_progress(Duration::ZERO, true, true), 1.);
     }
 
     #[test]
