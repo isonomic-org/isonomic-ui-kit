@@ -3,12 +3,48 @@
 
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, RenderOnce,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
-    relative, rems,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, relative, rems,
 };
 use isonomic_ui_base::LogicalStyledExt as _;
 
-use crate::{ActiveTheme as _, RoleOverride, StyledExt as _, bubble::Bubble, h_flex, v_flex};
+use crate::{
+    ActiveTheme as _, RoleOverride, StyledExt as _, TextRole as _, bubble::Bubble, h_flex, v_flex,
+};
+
+/// A quiet line of supporting text, for example a note under a composer.
+/// Uses the theme's muted foreground and the shared caption text role.
+#[derive(IntoElement)]
+pub struct Caption {
+    text: SharedString,
+    style: StyleRefinement,
+}
+
+impl Caption {
+    /// Create a caption.
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            style: StyleRefinement::default(),
+        }
+    }
+}
+
+impl Styled for Caption {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Caption {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div()
+            .text_caption()
+            .text_color(cx.theme().muted_foreground)
+            .refine_style(&self.style)
+            .child(self.text)
+    }
+}
 
 /// Horizontal alignment for a message and message-owned chat surfaces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,6 +123,7 @@ pub struct Message {
     avatar: Option<MessageAvatar>,
     header: Option<MessageHeader>,
     content: Option<MessageContent>,
+    actions: Option<(ElementId, AnyElement)>,
     footer: Option<MessageFooter>,
 }
 
@@ -102,6 +139,7 @@ impl Message {
             avatar: None,
             header: None,
             content: None,
+            actions: None,
             footer: None,
         }
     }
@@ -160,6 +198,24 @@ impl Message {
         self
     }
 
+    /// Place compact controls beside the content, toward the middle of
+    /// the conversation. They stay in the tab order and appear on hover
+    /// or keyboard focus without adding a footer row.
+    ///
+    /// ```
+    /// use gpui::ParentElement as _;
+    /// use isonomic_ui_component::{button::Button, message::{Message, MessageAlignment, MessageContent}};
+    ///
+    /// let message = Message::new()
+    ///     .alignment(MessageAlignment::End)
+    ///     .content(MessageContent::new().child("Hello"))
+    ///     .actions("greeting-actions", Button::new("edit").label("Edit"));
+    /// ```
+    pub fn actions(mut self, id: impl Into<ElementId>, actions: impl IntoElement) -> Self {
+        self.actions = Some((id.into(), actions.into_any_element()));
+        self
+    }
+
     /// Set the message footer.
     pub fn footer(mut self, footer: MessageFooter) -> Self {
         self.footer = Some(footer);
@@ -180,7 +236,7 @@ impl Styled for Message {
 }
 
 impl RenderOnce for Message {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let alignment = self.alignment;
         let is_right = alignment.is_right(cx);
         let has_avatar = self.avatar.is_some();
@@ -234,7 +290,37 @@ impl RenderOnce for Message {
                                 this.child(header.with_inherited_content_inset(!has_ghost_bubble))
                             })
                             .when_some(self.content, |this, content| {
-                                this.child(content.aligned(alignment))
+                                let content = content.aligned(alignment);
+                                let Some((id, actions)) = self.actions else {
+                                    return this.child(content);
+                                };
+                                let focus = window
+                                    .use_keyed_state((id.clone(), "actions-focus"), cx, |_, cx| {
+                                        cx.focus_handle()
+                                    })
+                                    .read(cx)
+                                    .clone();
+                                let group = SharedString::from(format!("message-actions-{id}"));
+                                this.child(
+                                    h_flex()
+                                        .id(id)
+                                        .track_focus(&focus)
+                                        .group(group.clone())
+                                        .max_w_full()
+                                        .min_w_0()
+                                        .gap_1()
+                                        .when(is_right, |this| this.flex_row_reverse())
+                                        .child(content.w_auto())
+                                        .child(
+                                            h_flex()
+                                                .flex_none()
+                                                .when(!focus.contains_focused(window, cx), |this| {
+                                                    this.opacity(0.)
+                                                        .group_hover(group, |this| this.opacity(1.))
+                                                })
+                                                .child(actions),
+                                        ),
+                                )
                             }),
                     ),
             )
@@ -528,6 +614,52 @@ impl RenderOnce for MessageFooter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn actions_stay_beside_the_bubble_in_both_directions(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, Render, px};
+        use isonomic_ui_base::{LayoutDirection, TestSupportExt as _, test_support::find};
+
+        struct Row;
+        impl Render for Row {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let part = |id: &'static str| div().id(id).test_support().size(px(32.));
+                div()
+                    .w(px(300.))
+                    .child(
+                        Message::new()
+                            .alignment(MessageAlignment::End)
+                            .content(MessageContent::new().child(part("bubble")))
+                            .actions("actions", part("edit")),
+                    )
+                    .child(
+                        div()
+                            .id("note")
+                            .test_support()
+                            .child(Caption::new("Check details.")),
+                    )
+            }
+        }
+        cx.update(crate::init);
+        for direction in [LayoutDirection::Ltr, LayoutDirection::Rtl] {
+            cx.update(|cx| direction.set_global(cx));
+            let (_, cx) = cx.add_window_view(|_, _| Row);
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                let bounds = |id: &'static str| find(window, &[], &id.into()).unwrap().bounds();
+                let (bubble, action, note) = (bounds("bubble"), bounds("edit"), bounds("note"));
+                assert_eq!(bubble.top(), action.top());
+                assert_eq!(bubble.bottom(), note.top());
+                assert_eq!(note.size.height, px(16.));
+                if direction.is_rtl() {
+                    assert!(bubble.right() <= action.left());
+                } else {
+                    assert!(action.right() <= bubble.left());
+                }
+            });
+        }
+    }
 
     #[test]
     fn test_message_builder() {

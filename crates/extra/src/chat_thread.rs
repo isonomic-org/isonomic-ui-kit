@@ -3,7 +3,7 @@
 
 //! Chat thread: the turns of a conversation, read from the top down.
 //!
-//! Turns from the same side within five minutes share one name and avatar.
+//! Turns by one author within five minutes share one name and avatar.
 //! A pill marks each new day, and another marks where the unread turns
 //! begin. The thread follows the newest turn until the reader scrolls up;
 //! then a button offers the way back and counts what arrived meanwhile. A
@@ -18,6 +18,7 @@ use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
+    avatar::Avatar,
     bubble::{Bubble, BubbleContent, BubbleVariant},
     button::{Button, ButtonVariants as _},
     h_flex,
@@ -94,6 +95,8 @@ pub struct ThreadMessage {
     text: SharedString,
     at: i64,
     author: Option<SharedString>,
+    group_key: Option<SharedString>,
+    avatar: Option<AnyElement>,
     model: Option<SharedString>,
     streaming: bool,
     rich: Option<AnyElement>,
@@ -114,6 +117,8 @@ impl ThreadMessage {
             text: text.into(),
             at,
             author: None,
+            group_key: None,
+            avatar: None,
             model: None,
             streaming: false,
             rich: None,
@@ -124,6 +129,20 @@ impl ThreadMessage {
     /// The name on the turn, instead of the thread's name for that side.
     pub fn author(mut self, author: impl Into<SharedString>) -> Self {
         self.author = Some(author.into());
+        self
+    }
+
+    /// A stable author id. Two people with the same display name can
+    /// speak on the same side without sharing a header.
+    pub fn group_key(mut self, key: impl Into<SharedString>) -> Self {
+        self.group_key = Some(key.into());
+        self
+    }
+
+    /// Supply a 16px mark for this author. A custom mark or group key
+    /// makes the author's header visible even in a thread without headers.
+    pub fn avatar(mut self, mark: impl IntoElement) -> Self {
+        self.avatar = Some(mark.into_any_element());
         self
     }
 
@@ -301,6 +320,20 @@ pub fn place_turns(
             }
         })
         .collect()
+}
+
+/// Like [`place_turns`], with author and group boundaries on each side.
+pub fn place_messages(
+    messages: &[ThreadMessage],
+    unread_from: Option<usize>,
+    utc_offset_minutes: i32,
+) -> Vec<TurnPlace> {
+    let stamps: Vec<_> = messages.iter().map(|m| (m.speaker, m.at)).collect();
+    let mut places = place_turns(&stamps, unread_from, utc_offset_minutes);
+    for (pair, place) in messages.windows(2).zip(places.iter_mut().skip(1)) {
+        place.grouped &= pair[0].author == pair[1].author && pair[0].group_key == pair[1].group_key;
+    }
+    places
 }
 
 /// What following the conversation looks like from one frame to the next.
@@ -557,12 +590,11 @@ impl RenderOnce for ChatThread {
         let away = !now.stick;
         let fresh = now.fresh(count);
 
-        let stamps: Vec<(Speaker, i64)> = self.messages.iter().map(|m| (m.speaker, m.at)).collect();
         let unread_at = self
             .unread_from
             .as_ref()
             .and_then(|id| self.messages.iter().position(|m| &m.id == id));
-        let places = place_turns(&stamps, unread_at, self.utc_offset_minutes);
+        let places = place_messages(&self.messages, unread_at, self.utc_offset_minutes);
         // A turn ends its run when the next one is not grouped with it.
         let ends_run: Vec<bool> = (0..places.len())
             .map(|ix| places.get(ix + 1).is_none_or(|next| !next.grouped))
@@ -577,13 +609,12 @@ impl RenderOnce for ChatThread {
                 )
             };
             let person = message.speaker == Speaker::Person;
-            let name = message.author.clone().unwrap_or_else(|| {
-                if person {
-                    self.person_name.clone()
-                } else {
-                    self.assistant_name.clone()
-                }
-            });
+            let default_name = if person {
+                &self.person_name
+            } else {
+                &self.assistant_name
+            };
+            let name = message.author.as_ref().unwrap_or(default_name);
             let time = time_label(message.at, self.utc_offset_minutes, self.twenty_four_hour);
 
             if place.new_day {
@@ -603,23 +634,33 @@ impl RenderOnce for ChatThread {
                 );
             }
 
-            // With headers on, the assistant's turns open with a header row: a
-            // small mark, the name, then the model and time in faint ink. A
-            // person's turns are bubbles with no header.
+            // A guest always has a byline, even among plain replies.
+            let identified =
+                message.group_key.is_some() || message.avatar.is_some() || name != default_name;
+            let has_header = identified || (self.headers && !person);
             let faint = isonomic_ui::component::look::ink::faint(cx);
             let mark = cx.theme().magenta;
-            let header = (self.headers && !place.grouped && !person).then(|| {
-                h_flex()
-                    .debug_selector(|| "chat-turn-header".into())
-                    .items_center()
-                    .gap_2()
-                    .child(
+            let header = (has_header && !place.grouped).then(|| {
+                let avatar = message.avatar.unwrap_or_else(|| {
+                    if identified {
+                        Avatar::new()
+                            .name(name.clone())
+                            .with_size(px(16.))
+                            .into_any_element()
+                    } else {
                         div()
                             .flex_none()
                             .size(px(16.))
                             .rounded(corner::sm(cx))
-                            .bg(mark),
-                    )
+                            .bg(mark)
+                            .into_any_element()
+                    }
+                });
+                h_flex()
+                    .debug_selector(|| "chat-turn-header".into())
+                    .items_center()
+                    .gap_2()
+                    .child(avatar)
                     .child(
                         div()
                             .text_label()
@@ -725,7 +766,7 @@ impl RenderOnce for ChatThread {
             // Under the turn, outside its bubble and in the sans: the caller's
             // row, then, at the end of a run of replies with no header, the
             // time.
-            let stamp = (!self.headers && !person && ends_run[ix]).then(|| {
+            let stamp = (!has_header && !person && ends_run[ix]).then(|| {
                 div()
                     .flex_none()
                     .text_caption()
@@ -938,6 +979,71 @@ mod tests {
         assert_eq!(grouped, [false, true, false, true, false]);
         assert!(places[0].new_day);
         assert!(places[1..].iter().all(|place| !place.new_day));
+    }
+
+    #[test]
+    fn changing_the_author_or_key_breaks_a_run() {
+        let turn = |id| ThreadMessage::new(id, Speaker::Assistant, "Hello", MORNING);
+        let messages = [
+            turn("a").author("Sam").group_key("a"),
+            turn("b").author("Sam").group_key("b"),
+            turn("c").author("Sam").group_key("b"),
+            turn("d").author("Kim"),
+            turn("e").author("Lee"),
+            turn("f"),
+            turn("g"),
+        ];
+        let places = place_messages(&messages, None, 0);
+        assert_eq!(
+            places.iter().map(|p| p.grouped).collect::<Vec<_>>(),
+            [false, false, true, false, false, false, true]
+        );
+    }
+
+    #[isonomic_ui::test]
+    fn guest_turns_keep_their_own_marks_and_names(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            AppContext as _, Context, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+
+        struct Guests;
+        impl Render for Guests {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                ChatThread::new(
+                    "guests",
+                    vec![
+                        ThreadMessage::new("a", Speaker::Assistant, "Ready", MORNING)
+                            .author("Sam")
+                            .group_key("a")
+                            .avatar(div().id("mark-A").test_support().child("A")),
+                        ThreadMessage::new("b", Speaker::Assistant, "Yes", MORNING + 60)
+                            .author("Sam")
+                            .group_key("b")
+                            .avatar(div().id("mark-B").test_support().child("B")),
+                        ThreadMessage::new("c", Speaker::Assistant, "All set", MORNING + 120)
+                            .author("Lee")
+                            .avatar(div().id("mark-C").test_support().child("C")),
+                    ],
+                )
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (window, _) = cx.update(|cx| {
+            isonomic_ui::open_window(Default::default(), cx, |_, cx| cx.new(|_| Guests)).unwrap()
+        });
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            for mark in ["mark-A", "mark-B", "mark-C"] {
+                assert!(window.find(mark).bounds().size.width > px(0.), "{mark}");
+            }
+            for label in ["Sam, 9:00 AM", "Sam, 9:01 AM", "Lee, 9:02 AM"] {
+                assert_eq!(window.find_by_label(label).role(), Some(Role::Group));
+            }
+        })
+        .unwrap();
     }
 
     #[test]

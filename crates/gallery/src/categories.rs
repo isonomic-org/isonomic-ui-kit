@@ -489,6 +489,7 @@ pub(crate) const PANEL_CATEGORIES: &[(Category, &[&str])] = &[
         &[
             "run_status_bar",
             "run_monitor_card",
+            "run_panel",
             "run_steering_panel",
             "reasoning_steps_panel",
             "reasoning_summary",
