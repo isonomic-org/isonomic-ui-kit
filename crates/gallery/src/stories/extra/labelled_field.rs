@@ -96,6 +96,7 @@ impl Render for LabelledFieldStory {
             .then(|| "Spell out the terms, at least 12 characters".into());
         v_flex()
             .w(px(380.))
+            .max_w_full()
             .gap_5()
             .p_5()
             .rounded(cx.theme().radius_lg)
