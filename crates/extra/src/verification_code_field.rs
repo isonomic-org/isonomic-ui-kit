@@ -13,6 +13,9 @@
 //! card: an icon, the heading, who the code went to, the boxes, the resend
 //! line and an optional footer.
 
+use std::time::Duration;
+
+use crate::common::{ease_out, readable};
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::look::corner;
@@ -21,11 +24,54 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, MouseUpEvent, ParentElement as _, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
-    prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, App, Context, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseUpEvent,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _, Window, container_query, div, prelude::FluentBuilder as _, px,
 };
+
+const CELL_MAX: f32 = 48.;
+const CELL_HEIGHT: f32 = 1.18;
+
+struct Slots {
+    cell: f32,
+    gap: f32,
+    separator: f32,
+    count: usize,
+    breaks: usize,
+}
+
+impl Slots {
+    fn width(&self) -> f32 {
+        self.cell * self.count as f32
+            + self.gap * (self.count + self.breaks - 1) as f32
+            + self.separator * self.breaks as f32
+    }
+}
+
+fn slot_layout(width: f32, count: usize, breaks: usize) -> Slots {
+    let narrow = width <= 360.;
+    let mut slots = Slots {
+        cell: 0.,
+        gap: if narrow { 6. } else { 8. },
+        separator: if narrow { 8. } else { 10. },
+        count,
+        breaks,
+    };
+    // Budget a separator and its outer gap for each group boundary.
+    // Shrink the spaces too when accommodating a long code on a narrow card.
+    let spaces = slots.width();
+    if spaces > width * 0.4 {
+        let scale = width * 0.4 / spaces;
+        slots.gap *= scale;
+        slots.separator *= scale;
+    }
+    // Snap a single advance so all cells stay the same width on fractional layouts.
+    slots.cell = ((width - slots.width()) / count as f32)
+        .clamp(0., CELL_MAX)
+        .floor();
+    slots
+}
 
 /// The code after `incoming` is typed or pasted: digits only, at most `len` of them.
 pub fn accept_digits(current: &str, incoming: &str, len: usize) -> String {
@@ -241,7 +287,7 @@ impl Render for VerificationCodeField {
         let line = theme.border;
         let ink = theme.foreground;
         let radius_lg = theme.radius_lg;
-        let danger = theme.danger;
+        let danger = readable(theme.danger, theme.background, cx);
         let quiet = theme.muted_foreground;
         let fill = theme.background;
         let (_, held) = isonomic_ui::component::press_fills(fill, cx);
@@ -253,59 +299,154 @@ impl Render for VerificationCodeField {
         let error = self.error.clone();
 
         let carded = self.heading.is_some();
+        let checking = self.checking;
+        let invalid = error.is_some();
+        // Keep the cell and its edge opaque while dimming the digits.
+        let checking_ink = readable(ink.opacity(0.6), fill, cx);
 
-        let mut start = 0;
-        let groups = self
-            .groups
-            .clone()
-            .into_iter()
-            .enumerate()
-            .map(|(g, size)| {
-                let boxes = (start..start + size).map(|ix| {
+        let row = h_flex()
+            .id("code-boxes")
+            .test_support()
+            .track_focus(&self.focus)
+            .cursor_text()
+            .on_hover(on_hover)
+            .role(Role::TextInput)
+            .a11y_synthetic_children(move |tree| {
+                let node = tree.parent_node();
+                if checking {
+                    node.set_read_only();
+                    node.set_busy();
+                }
+                if invalid {
+                    node.set_invalid(isonomic_ui::accesskit::Invalid::True);
+                }
+            })
+            .aria_label(format!(
+                "Verification code, {} of {} digits",
+                digits.len(),
+                self.len
+            ))
+            // Focus comes with the press, as in a text field, so the
+            // box the next digit goes in lights up at once.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    window.focus(&this.focus, cx);
+                    this.held = true;
+                    cx.notify();
+                }),
+            )
+            .capture_any_mouse_up(cx.listener(Self::let_go))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::let_go))
+            .on_key_down(cx.listener(Self::key_down));
+        let groups = self.groups.clone();
+        let len = self.len;
+        let pressed = self.held && !checking;
+        let animate = !cx.reduce_motion();
+        let separators = groups.len().saturating_sub(1);
+        let aspect = slot_layout(f32::INFINITY, len, separators).width() / (CELL_MAX * CELL_HEIGHT);
+        // Reserve the strip in the normal layout. Pick its gaps, separators
+        // and cell sizes from the same frame's actual width, including resize.
+        let slots = container_query(move |size, window, cx| {
+            let layout = slot_layout(f32::from(size.width), len, separators);
+            let side = px(layout.cell);
+            let mut start = 0;
+            let mut row = row.gap(px(layout.gap)).w(px(layout.width()));
+            for (g, count) in groups.into_iter().enumerate() {
+                if g > 0 {
+                    row = row.child(
+                        div()
+                            .w(px(layout.separator))
+                            .h(px(2.))
+                            .flex_none()
+                            .rounded_full_style(cx)
+                            .bg(line),
+                    );
+                }
+                for ix in start..start + count {
+                    let here = focused && !checking && ix == active;
                     let digit = digits.get(ix).copied();
-                    let here = focused && !self.checking && ix == active;
-                    let pressed = self.held && !self.checking && ix == active;
-                    div()
+                    let cell = div()
                         .id(("code-box", ix))
-                        .size(px(40.))
+                        .w(side)
+                        .h(side * CELL_HEIGHT)
+                        .flex_none()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(corner::lg(cx))
-                        .shadow(look::surface::field_for(
-                            hover,
-                            here,
-                            error.is_some(),
-                            false,
-                            cx,
-                        ))
-                        .bg(if pressed { held } else { fill })
-                        .when(!self.checking, |this| {
-                            this.active(move |this| this.bg(held))
+                        .rounded(corner::xl(cx) * (layout.cell / CELL_MAX * 0.96))
+                        .shadow(look::surface::field_for(hover, here, invalid, false, cx))
+                        .bg(if pressed && ix == active { held } else { fill })
+                        .when(!checking, |this| this.active(move |this| this.bg(held)))
+                        .when(focused && ix == active, |this| {
+                            this.focus_ring_style(window, cx)
                         })
-                        .text_heading_small()
-                        .when(self.checking, |this| this.opacity(0.6))
-                        .children(digit.map(|d| d.to_string()))
-                });
-                start += size;
-                h_flex()
-                    .gap_1p5()
-                    .children(boxes)
-                    .when(g + 1 < self.groups.len(), |this| {
-                        this.child(
-                            div()
-                                .w(px(8.))
-                                .h(px(1.5))
-                                .mx_1()
-                                .rounded_full_style(cx)
-                                .bg(line),
-                        )
-                    })
-            });
+                        .text_code_digit(side, 1.)
+                        .when(checking, |this| this.text_color(checking_ink));
+                    let cell = if let Some(digit) = digit {
+                        let label = div().relative().child(digit.to_string());
+                        if animate {
+                            let ease = ease_out();
+                            cell.child(label.with_animation(
+                                ("digit-in", ix),
+                                Animation::new(Duration::from_millis(280)),
+                                move |label, time| {
+                                    let t = ease.sample(time);
+                                    label
+                                        .opacity(t)
+                                        .top(px(4. * (1. - t)))
+                                        .text_code_digit(side, 0.7 + 0.3 * t)
+                                },
+                            ))
+                        } else {
+                            cell.child(label)
+                        }
+                    } else if here {
+                        let caret = div()
+                            .w(px(1.5))
+                            .h(side * (CELL_HEIGHT * 0.4))
+                            .rounded_full_style(cx)
+                            .bg(if invalid { danger } else { ink });
+                        if animate {
+                            cell.child(caret.with_animation(
+                                ("caret", ix),
+                                Animation::new(Duration::from_millis(1100)).repeat(),
+                                |caret, time| {
+                                    caret.opacity(0.5 + 0.5 * (time * std::f32::consts::TAU).cos())
+                                },
+                            ))
+                        } else {
+                            cell.child(caret)
+                        }
+                    } else {
+                        cell
+                    };
+                    row = row.child(cell);
+                }
+                start += count;
+            }
+            h_flex()
+                .w_full()
+                .when(carded, |this| this.justify_center())
+                .child(row)
+        });
+        // Reserve height independently of the query. Applying the height cap
+        // directly to an aspect-ratio query also shrinks its measured width.
+        let strip = div()
+            .relative()
+            .w_full()
+            .flex_none()
+            .child(
+                div()
+                    .w_full()
+                    .aspect_ratio(aspect)
+                    .max_h(px(CELL_MAX * CELL_HEIGHT)),
+            )
+            .child(div().absolute().inset_0().child(slots));
 
         let resend = self.resend_in.map(|seconds| {
             let label = resend_label(seconds);
-            if seconds == 0 {
+            if seconds == 0 && !checking {
                 // Tab reaches the link and Enter or Space sends a new code,
                 // so a sign-in can be finished without a pointer.
                 div()
@@ -314,6 +455,7 @@ impl Render for VerificationCodeField {
                     .track_focus(&self.resend_focus)
                     .tab_stop(true)
                     .role(Role::Link)
+                    .aria_label(label.clone())
                     .text_body()
                     .text_color(link)
                     .cursor_pointer()
@@ -343,40 +485,20 @@ impl Render for VerificationCodeField {
         });
 
         let field = v_flex()
+            .w_full()
             .gap_2()
-            .when(carded, |this| this.items_center().gap_4())
-            .child(
-                h_flex()
-                    .id("code-boxes")
-                    .test_support()
-                    .track_focus(&self.focus)
-                    .gap_1()
-                    .cursor_text()
-                    .on_hover(on_hover)
-                    .role(Role::TextInput)
-                    .aria_label(format!(
-                        "Verification code, {} of {} digits",
-                        digits.len(),
-                        self.len
-                    ))
-                    // Focus comes with the press, as in a text field, so the
-                    // box the next digit goes in lights up at once.
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| {
-                            window.focus(&this.focus, cx);
-                            this.held = true;
-                            cx.notify();
-                        }),
-                    )
-                    .capture_any_mouse_up(cx.listener(Self::let_go))
-                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::let_go))
-                    .on_key_down(cx.listener(Self::key_down))
-                    .children(groups),
-            )
+            .when(carded, |this| this.items_center().gap(px(14.)))
+            .child(strip)
             .when(self.checking, |this| {
                 this.child(
                     div()
+                        .id("checking-status")
+                        .role(Role::Status)
+                        .aria_label("Checking")
+                        .a11y_synthetic_children(|tree| {
+                            tree.parent_node()
+                                .set_live(isonomic_ui::accesskit::Live::Polite)
+                        })
                         .text_body()
                         .text_color(quiet)
                         .child("Checking\u{2026}"),
@@ -385,16 +507,29 @@ impl Render for VerificationCodeField {
             .when_some(error, |this, error| {
                 this.child(
                     h_flex()
+                        .id("verification-error")
+                        .role(Role::Alert)
+                        .aria_label(error.clone())
+                        .a11y_synthetic_children(|tree| {
+                            tree.parent_node()
+                                .set_live(isonomic_ui::accesskit::Live::Assertive)
+                        })
+                        .w_full()
+                        .min_w_0()
+                        .when(carded, |this| this.justify_center())
                         .gap_1()
                         .text_body()
                         .text_color(danger)
-                        .child(Icon::new(IconName::CircleAlert).xsmall())
-                        .child(error),
+                        .child(Icon::new(IconName::CircleAlert).xsmall().flex_none())
+                        .child(div().min_w_0().child(error)),
                 )
             })
             .children(resend.map(|resend| {
                 if carded {
                     h_flex()
+                        .max_w_full()
+                        .flex_wrap()
+                        .justify_center()
                         .gap_1p5()
                         .text_body()
                         .text_color(quiet)
@@ -449,7 +584,7 @@ impl Render for VerificationCodeField {
                                 h_flex()
                                     .flex_wrap()
                                     .justify_center()
-                                    .gap_1()
+                                    .gap_x_1()
                                     .text_body_large()
                                     .text_color(quiet)
                                     .child("We sent a code to")
@@ -477,6 +612,17 @@ impl Render for VerificationCodeField {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slots_share_the_available_width_across_groups() {
+        let phone = slot_layout(280., 6, 1);
+        assert_eq!(phone.width(), 278.);
+        assert_eq!(phone.cell, 39.);
+        assert_eq!(slot_layout(352., 6, 1).width(), 332.);
+        assert_eq!(slot_layout(328., 4, 0).width(), 210.);
+        assert_eq!(slot_layout(400., 4, 0).width(), 216.);
+        assert!(slot_layout(180., 12, 3).width() <= 180.01);
+    }
 
     #[test]
     fn digits_fill_and_resend_counts_down() {
