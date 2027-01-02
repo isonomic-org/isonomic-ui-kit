@@ -49,7 +49,7 @@ impl Render for InlineDiffReviewStory {
         let story = cx.entity();
         let all = story.clone();
 
-        v_flex().w_full().max_w(px(560.)).gap_3().child(
+        v_flex().w_full().max_w(px(520.)).gap_3().child(
             InlineDiffReview::new("reminder-edits", BEFORE, AFTER)
                 .title("Edits to the payment reminder")
                 .decisions(self.decisions.clone())

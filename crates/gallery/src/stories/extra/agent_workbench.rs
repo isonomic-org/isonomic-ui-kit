@@ -234,8 +234,8 @@ impl Render for AgentWorkbenchStory {
         v_flex()
             .gap(px(40.))
             .pb(px(160.))
-            .child(div().max_w(px(1040.)).child(self.live.clone()))
-            .child(div().w(px(360.)).child(self.done.clone()))
+            .child(div().max_w(px(900.)).child(self.live.clone()))
+            .child(div().w_full().max_w(px(360.)).child(self.done.clone()))
             .child(
                 div()
                     .text_xs()

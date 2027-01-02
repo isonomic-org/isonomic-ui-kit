@@ -152,7 +152,7 @@ impl Render for AgentFinderStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap_3()
-            .max_w(isonomic_ui::px(720.))
+            .max_w(isonomic_ui::px(900.))
             .child(self.finder.clone())
             .child(
                 div()

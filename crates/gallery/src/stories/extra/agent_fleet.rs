@@ -203,7 +203,7 @@ impl Render for AgentFleetStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap_3()
-            .max_w(px(680.))
+            .max_w(px(640.))
             .child(self.fleet.clone())
             .child(
                 div()
