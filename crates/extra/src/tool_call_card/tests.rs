@@ -230,3 +230,20 @@ fn a_call_and_its_group_track_running_time_across_retries(cx: &mut isonomic_ui::
         });
     }
 }
+
+#[isonomic_ui::test]
+fn tool_headers_choose_the_interface_family_inside_prose(cx: &mut isonomic_ui::TestAppContext) {
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| {
+        isonomic_ui::component::Theme::update(cx, |theme| {
+            theme.font_family = "Interface".into();
+            theme.serif_font_family = "Prose".into();
+            theme.mono_font_family = "Code".into();
+        });
+        let mut header = style_call_header(Pressable::new("call"), cx);
+        assert_eq!(
+            header.style().text.font_family.as_deref(),
+            Some("Interface")
+        );
+    });
+}

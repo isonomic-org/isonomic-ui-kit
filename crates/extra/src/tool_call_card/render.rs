@@ -227,6 +227,7 @@ impl RenderOnce for ToolCallCard {
         }
         let asks = self.question.is_some();
         let head = Pressable::new((self.id.clone(), "head"))
+            .map(|header| style_call_header(header, cx))
             .accessibility_label(head_words)
             .aria_expanded(open)
             .track_focus(&focus)
