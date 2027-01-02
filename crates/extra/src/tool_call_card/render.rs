@@ -418,7 +418,7 @@ impl RenderOnce for ToolCallCard {
                     if !self.foldable_arguments {
                         return this.child(code_section(
                             id,
-                            "Arguments",
+                            ("Arguments", "Copy arguments"),
                             text,
                             styles,
                             show_all[0],
@@ -449,7 +449,15 @@ impl RenderOnce for ToolCallCard {
                         .on_click(fold);
                     if arguments_open {
                         this.child(v_flex().gap_1().child(h_flex().child(disclosure)).child(
-                            code_section(id, "", text, styles, show_all[0], toggle(0), cx),
+                            code_section(
+                                id,
+                                ("", "Copy arguments"),
+                                text,
+                                styles,
+                                show_all[0],
+                                toggle(0),
+                                cx,
+                            ),
                         ))
                     } else {
                         this.child(
@@ -471,7 +479,7 @@ impl RenderOnce for ToolCallCard {
                     let id = ElementId::from((self.id.clone(), "result"));
                     this.child(code_section(
                         id,
-                        "Result",
+                        ("Result", "Copy result"),
                         text,
                         styles,
                         show_all[1],

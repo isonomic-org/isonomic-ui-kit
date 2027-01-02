@@ -441,3 +441,36 @@ fn reopening_a_group_keeps_its_manual_disclosure(cx: &mut isonomic_ui::TestAppCo
         assert_eq!(window.find(head("controlled")).expanded(), Some(false));
     });
 }
+
+#[isonomic_ui::test]
+fn copy_actions_name_their_section_even_with_a_separate_disclosure(
+    cx: &mut isonomic_ui::TestAppContext,
+) {
+    use isonomic_ui::Render;
+    use isonomic_ui::test::TestWindowExt as _;
+    struct Open(bool);
+    impl Render for Open {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let call = ToolCallCard::new("lookup", "lookup", ToolCallStatus::Success)
+                .arguments(r#"{"key":"stock"}"#)
+                .result("available")
+                .default_open(true);
+            if self.0 {
+                call.foldable_arguments(true)
+            } else {
+                call
+            }
+        }
+    }
+    cx.update(isonomic_ui::init);
+    for disclosure in [false, true] {
+        let (_, view) = cx.add_window_view(|_, _| Open(disclosure));
+        view.update(|window, cx| {
+            window.render_frame(cx);
+            for (section, label) in [("arguments", "Copy arguments"), ("result", "Copy result")] {
+                let id = ElementId::from((ElementId::from("lookup"), section));
+                assert_eq!(window.find((id, "copy")).label(), Some(label));
+            }
+        });
+    }
+}
