@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::Story;
 use isonomic_ui::component::button::Button;
-use isonomic_ui::component::{ActiveTheme as _, h_flex, v_flex};
+use isonomic_ui::component::{ActiveTheme as _, Sizable as _, h_flex, look::corner, v_flex};
 use isonomic_ui::{
     App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render,
     SharedString, Styled as _, Window, div, px,
@@ -85,6 +85,8 @@ impl Render for TextRevealStory {
                 h_flex().mt_8().child(
                     Button::new("reveal-replay")
                         .outline()
+                        .large()
+                        .rounded(corner::lg(cx))
                         .label("Replay")
                         .on_click(move |_, _, cx| {
                             view.update(cx, |this, cx| {
