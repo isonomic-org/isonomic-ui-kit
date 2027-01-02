@@ -199,3 +199,49 @@ fn a_tab_stop_below_the_fold_is_revealed_on_keyboard_entry(cx: &mut TestAppConte
     let after = cx.debug_bounds("removable-filter").expect("filter");
     assert!(after.top() >= px(0.) && after.bottom() <= px(PANEL_HEIGHT));
 }
+
+struct TallActions;
+
+impl Render for TallActions {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .w_full()
+            .flex_none()
+            .child(div().h(px(720.)).flex_none())
+            .child(
+                div()
+                    .debug_selector(|| "retry-row".into())
+                    .child(Button::new("retry").small().label("Try again")),
+            )
+    }
+}
+
+#[isonomic_ui::test]
+fn keyboard_entry_reveals_a_button_once_and_respects_manual_scroll(cx: &mut TestAppContext) {
+    let (_, cx) = panel(|| TallActions, cx);
+    let draw = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            for _ in 0..3 {
+                window.simulate_next_frame(cx);
+                window.draw(cx).clear(cx);
+            }
+        });
+        cx.debug_bounds("retry-row").expect("retry row")
+    };
+    assert!(draw(cx).top() > px(PANEL_HEIGHT));
+    cx.simulate_keystrokes("right");
+    cx.update(|window, cx| window.focus_next(cx));
+    let visible = draw(cx);
+    assert!(visible.top() >= px(0.) && visible.bottom() <= px(PANEL_HEIGHT));
+
+    // The focused button should not pull the panel back after a wheel event,
+    // even when we return to keyboard input without changing focus.
+    cx.simulate_event(ScrollEvent {
+        position: point(px(100.), px(100.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(600.))),
+        ..Default::default()
+    });
+    assert!(draw(cx).top() > px(PANEL_HEIGHT));
+    cx.simulate_keystrokes("right");
+    assert!(draw(cx).top() > px(PANEL_HEIGHT));
+}
