@@ -20,7 +20,7 @@ use isonomic_ui::component::{TextRole as _, look};
 use isonomic_ui::{
     AnyElement, App, BoxShadow, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
     Length, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Toggled, Window, div, prelude::FluentBuilder as _, px,
+    StyleRefinement, Styled, Toggled, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::common::{lifted_shadow, readable, resting_shadow};
@@ -545,8 +545,7 @@ impl CardFooter {
             .min_w_0()
             .min_h_10()
             .text_start(cx)
-            .text_body_compact()
-            .text_size(px(12.5))
+            .text_card_footer()
             .text_color(readable(cx.theme().muted_foreground, fill, cx))
             .children(self.children)
             .when(!self.trailing.is_empty(), |this| {
@@ -606,7 +605,7 @@ mod tests {
                 assert_eq!(sample(0., 1.).color, selected);
                 for t in [0., 0.25, 0.5, 0.75, 1.] {
                     for edge in [sample(t, 0.), sample(0., t)] {
-                        assert_eq!(edge.spread_radius, px(1.));
+                        assert_eq!(edge.spread_radius, isonomic_ui::px(1.));
                         assert_eq!(edge.color.a, 1.);
                         assert!(
                             (quiet.l.min(selected.l)..=quiet.l.max(selected.l))

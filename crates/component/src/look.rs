@@ -55,6 +55,11 @@ pub trait TextRole: Styled + Sized {
         self.text_body().line_height(px(18.))
     }
 
+    /// Supporting text alongside actions in a card footer, 12.5px on 18px.
+    fn text_card_footer(self) -> Self {
+        self.text_size(px(12.5)).line_height(px(18.))
+    }
+
     /// A control's label, a row title, a card title: 13px on 20px, medium.
     fn text_label(self) -> Self {
         self.text_size(px(13.))

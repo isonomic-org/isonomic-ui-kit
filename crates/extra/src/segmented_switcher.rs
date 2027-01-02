@@ -537,7 +537,12 @@ mod tests {
                 assert_eq!(*picks.borrow(), if ix == 1 { vec![1] } else { vec![] });
                 picks.borrow_mut().clear();
             }
+            // Pointer timing must not change keyboard activation on release.
             cx.simulate_keystrokes("enter");
+            assert!(picks.borrow().is_empty());
+            cx.simulate_event(isonomic_ui::KeyUpEvent {
+                keystroke: Keystroke::parse("enter").unwrap(),
+            });
             assert_eq!(*picks.borrow(), vec![1]);
             picks.borrow_mut().clear();
         }

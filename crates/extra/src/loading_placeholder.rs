@@ -177,7 +177,11 @@ impl<'a> Sweep<'a> {
                 fall: None,
             };
         };
-        let highlight = Hsla::white().opacity(if theme.is_dark() { 0.05 } else { 0.8 });
+        let highlight = if theme.is_dark() {
+            isonomic_ui::component::look::ink::hairline(cx).alpha(0.05)
+        } else {
+            theme.background.alpha(0.8)
+        };
         let peak = base.blend(highlight);
         let ramp = |from, a, to, b| {
             linear_gradient(90., linear_color_stop(from, a), linear_color_stop(to, b))
