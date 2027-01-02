@@ -32,6 +32,7 @@ fn drawing_tools_use_bundled_carbon_artwork() {
         (CrossOutline, HealthCross),
         (OctagonOutline, StopSign),
         (MindMap, Concept),
+        (StickyNote, Stickies),
         (Highlighter, TextHighlight),
     ] {
         let alias = AllAssets.load(&name.path()).unwrap().unwrap();
