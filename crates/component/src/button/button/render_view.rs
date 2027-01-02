@@ -76,12 +76,12 @@ impl Selectable for Button {
     }
 
     fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
         self
     }
 
     fn is_open(&self) -> bool {
-        self.open
+        self.open.unwrap_or_default()
     }
 }
 

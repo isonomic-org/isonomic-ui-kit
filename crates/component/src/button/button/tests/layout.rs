@@ -291,6 +291,19 @@ fn an_open_trigger_is_stored_apart_from_a_selected_one() {
 }
 
 #[test]
+fn only_popup_triggers_expose_expansion_and_collapse() {
+    assert_eq!(Button::new("save").open, None);
+    assert_eq!(Button::new("tab").selected(true).open, None);
+    let trigger = Button::new("menu").open(false);
+    assert_eq!(trigger.open, Some(false));
+    assert!(!trigger.shows_selected_style());
+    let trigger = trigger.open(true);
+    assert_eq!(trigger.open, Some(true));
+    assert_eq!(trigger.toggled, None);
+    assert!(trigger.shows_selected_style());
+}
+
+#[test]
 fn selected_trigger_presentation_does_not_imply_toggled_accessibility() {
     let selected = Button::new("menu-trigger").selected(true);
     assert!(selected.selected);

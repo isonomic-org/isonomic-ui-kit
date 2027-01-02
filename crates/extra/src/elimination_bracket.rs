@@ -393,6 +393,8 @@ impl RenderOnce for EliminationBracket {
         let held = fill.blend(look::ink::wash_strong(cx));
         let hovered = held;
         let held = held.blend(look::ink::wash_strong(cx));
+        // A past result remains readable under the same pointer tint as a winner.
+        let runner_up = crate::common::readable(quiet, held, cx);
         let shadow = resting_shadow(cx);
         let edge = look::ink::hairline(cx);
         let contender_row = |slot: Option<usize>, side: Side, key: MatchKey, is_shown: bool| {
@@ -427,7 +429,7 @@ impl RenderOnce for EliminationBracket {
                 })
                 .group_hover("match", |this| this.bg(hovered))
                 .group_active("match", |this| this.bg(held))
-                .when(lost, |this| this.opacity(0.45))
+                .when(lost, |this| this.text_color(runner_up))
                 .map(|this| match contender {
                     Some(contender) => this
                         .child(mark(contender, key.0))
@@ -443,7 +445,7 @@ impl RenderOnce for EliminationBracket {
                             div()
                                 .flex_none()
                                 .text_caption()
-                                .when(!won, |this| this.text_color(quiet))
+                                .when(!won, |this| this.text_color(runner_up))
                                 .child(score_words(score))
                         }))
                         .when(won && score.is_none(), |this| {

@@ -99,7 +99,7 @@ impl Button {
             children: Vec::new(),
             disabled: false,
             selected: false,
-            open: false,
+            open: None,
             toggled: None,
             role: RoleOverride::default(),
             variant: ButtonVariant::default(),
