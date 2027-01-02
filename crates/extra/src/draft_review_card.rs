@@ -10,12 +10,13 @@
 
 use std::{rc::Rc, time::Duration};
 
+use isonomic_ui::a11y::A11yDisabledExt as _;
 use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::component::key_hint::KeyHint;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
-    StyledExt as _,
+    ActiveTheme as _, Colorize as _, Disableable as _, Icon, IconName, Selectable as _,
+    Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{InputEvent, Textarea, TextareaState},
@@ -419,7 +420,9 @@ fn send_keys() -> Keystroke {
 }
 
 impl Render for DraftReviewCard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let roomy = window.use_keyed_state("draft-width", cx, |_, _| false);
+        let wide = *roomy.read(cx);
         let theme = cx.theme();
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
@@ -428,19 +431,35 @@ impl Render for DraftReviewCard {
         let chip = theme.muted;
         let warning = theme.warning;
         let success = theme.success;
-        let radius_lg = theme.radius_lg;
+        let tray = fill.blend(chip);
+        let inactive_tone_ink = crate::common::readable(
+            quiet,
+            fill.blend(theme.input.mix_oklab(theme.transparent, 0.7)),
+            cx,
+        );
+        let tray_ink = crate::common::readable(quiet, tray, cx);
+        let warning_ink = crate::common::readable(warning, tray.blend(warning.opacity(0.14)), cx);
+        let ready_ink = crate::common::readable(success, tray.blend(success.opacity(0.12)), cx);
+        let sending_ink = crate::common::readable(quiet, tray.blend(chip), cx);
+        let panel = corner::panel(cx);
+        let inset = px(6.);
 
         let to = self.contacts.get(self.recipient).cloned();
         let recipient_name = to.as_ref().map(|to| to.name.clone()).unwrap_or_default();
         let receipt = receipt(self.phase, &recipient_name);
         let sending = self.phase == Phase::Sending;
+        // Mark unavailable actions with a muted surface. Reducing the opacity
+        // of the entire control would also fade its label and icon.
+        let disabled_ink = crate::common::readable(quiet, tray, cx);
+        let unavailable = |button: Button| button.opacity(1.).bg(chip).text_color(disabled_ink);
         let this = cx.entity();
 
         let header = h_flex()
             .items_start()
             .gap_3()
-            .px(px(18.))
-            .py_4()
+            .px_2p5()
+            .py_2()
+            .text_body_compact()
             .child(
                 v_flex()
                     .flex_1()
@@ -456,18 +475,21 @@ impl Render for DraftReviewCard {
                                     .flex_none()
                                     .px_1p5()
                                     .py_0p5()
-                                    .rounded(corner::md(cx))
+                                    .rounded(corner::lg(cx))
                                     .bg(warning.opacity(0.14))
-                                    .text_color(warning)
-                                    .text_label()
+                                    .text_color(warning_ink)
+                                    .text_caption()
+                                    .font_medium()
                                     .child(status)
                             })),
                     )
-                    .children(
-                        self.account
-                            .clone()
-                            .map(|account| div().truncate().text_color(quiet).child(account)),
-                    )
+                    .children(self.account.clone().map(|account| {
+                        div()
+                            .text_caption()
+                            .truncate()
+                            .text_color(tray_ink)
+                            .child(account)
+                    }))
                     .gap_0p5(),
             )
             .children(self.amount.clone().map(|amount| {
@@ -480,14 +502,23 @@ impl Render for DraftReviewCard {
 
         let card = v_flex()
             .w_full()
-            .max_w(px(520.))
-            .rounded(radius_lg)
-            .bg(fill)
+            .max_w(px(532.))
+            .rounded(corner::outer(panel, inset))
+            .p(inset)
+            .bg(chip)
             .text_color(ink)
             .text_body_large()
             .line_height(relative(1.5))
-            .shadow(resting_shadow(cx))
             .on_key_down(cx.listener(Self::key_down))
+            // The header spans the available card width even inside a narrow
+            // pane. Reveal the secondary details only where both can fit.
+            .on_children_prepainted(move |bounds, window, cx| {
+                let wide = bounds.first().is_some_and(|b| b.size.width >= px(480.));
+                if wide != *roomy.read(cx) {
+                    roomy.update(cx, |value, _| *value = wide);
+                    window.request_animation_frame();
+                }
+            })
             .child(header);
 
         if let Some(why) = self.unanswered {
@@ -544,34 +575,36 @@ impl Render for DraftReviewCard {
             let this = this.clone();
             Button::new("recipient")
                 .outline()
-                .h(px(31.))
-                .px_2p5()
+                .h(px(26.))
+                .rounded(corner::lg(cx))
+                .px_1p5()
                 .max_w_full()
                 .min_w_0()
                 .disabled(sending)
+                .when(sending, unavailable)
                 .accessibility_label(format!("To {}, {}", to.name, to.address))
                 .child(
-                    // A long address is cut short instead of running under
-                    // the attachment.
+                    // Keep the full name and address on the control and in
+                    // the menu. The trigger shares the row with the file.
                     h_flex()
                         .min_w_0()
-                        .gap_1p5()
-                        .text_body_large()
-                        .child(div().flex_none().font_medium().child(to.name))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .font_normal()
-                                .text_color(crate::common::control_label(quiet, cx))
-                                .child(to.address),
-                        )
+                        .gap_1()
+                        .text_lead()
+                        .child(div().min_w_0().truncate().child(to.name))
+                        .when(wide && !to.address.is_empty(), |this| {
+                            this.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(ink)
+                                    .child(format!("({})", to.address)),
+                            )
+                        })
                         .child(
                             Icon::new(IconName::ChevronDown)
                                 .xsmall()
                                 .flex_none()
-                                .ml_1()
-                                .text_color(quiet),
+                                .text_color(ink),
                         ),
                 )
                 .dropdown_menu(move |mut menu, _, _| {
@@ -594,17 +627,21 @@ impl Render for DraftReviewCard {
         let attachment = self.attachment.clone().map(|name| {
             if self.attached {
                 h_flex()
-                    .flex_none()
+                    .flex_1()
+                    .min_w_0()
+                    .max_w(px(166.))
                     .gap_1p5()
+                    .text_body_compact()
                     .text_color(quiet)
                     .child(Icon::new(CatalogIcon::Attachment).text_color(quiet))
-                    .child(div().max_w(px(180.)).truncate().child(name.clone()))
+                    .child(div().min_w_0().truncate().child(name.clone()))
                     .child(
                         Button::new("detach")
                             .ghost()
                             .xsmall()
                             .icon(IconName::Close)
                             .disabled(sending)
+                            .when(sending, unavailable)
                             .accessibility_label(format!("Remove {name}"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.attached = false;
@@ -622,6 +659,7 @@ impl Render for DraftReviewCard {
                     .label("Attach")
                     .accessibility_label(format!("Attach {name}"))
                     .disabled(sending)
+                    .when(sending, unavailable)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.attached = true;
                         cx.notify();
@@ -663,15 +701,18 @@ impl Render for DraftReviewCard {
             div()
                 .id("body")
                 .role(Role::Button)
-                .aria_label("Message, press to edit")
+                .aria_label(if editable {
+                    "Message, press to edit"
+                } else {
+                    "Message, sending"
+                })
                 .mx(px(-8.))
                 .px(px(8.))
                 .my(px(-4.))
                 .py(px(4.))
                 .rounded(corner::lg(cx))
-                .cursor_text()
-                .text_size(px(15.))
-                .line_height(px(22.))
+                .when(editable, |this| this.cursor_text())
+                .text_lead()
                 .when(editable, |this| {
                     this.press_tint(cx)
                         .on_click(cx.listener(|this, _, window, cx| this.edit(window, cx)))
@@ -688,99 +729,148 @@ impl Render for DraftReviewCard {
                         }
                     }),
                 )
+                .a11y_disabled(sending)
                 .into_any_element()
         };
 
         let tones = self.tones.iter().enumerate().map(|(ix, tone)| {
             Button::new(("tone", ix))
                 .outline()
-                .h(px(30.))
+                .h(px(28.))
                 .px_2p5()
                 .accessibility_label(tone.label.clone())
                 .child(
                     div()
                         .text_body_large()
                         .font_normal()
-                        .when(ix != self.tone, |d| d.text_color(quiet))
+                        .when(ix != self.tone && !sending, |d| {
+                            d.text_color(inactive_tone_ink)
+                        })
                         .child(tone.label.clone()),
                 )
                 .selected(ix == self.tone)
                 .disabled(sending)
+                .when(sending, unavailable)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_tone(ix, cx)))
         });
         let tones: Vec<_> = tones.collect();
 
-        card.child(
-            h_flex()
-                .flex_wrap()
-                .gap_2()
-                .px(px(18.))
-                .py_2p5()
-                .border_t_1()
-                .border_color(line)
-                .child(div().text_color(quiet).child("To"))
-                // The recipient keeps its full width while it fits; when it
-                // doesn't, the attachment wraps onto its own line. Let the
-                // trigger shrink and the button clip its own content so its
-                // keyboard focus ring can extend outside this row.
-                .child(
-                    div()
-                        .flex_grow(1.)
-                        .max_w_full()
-                        .min_w_0()
-                        .children(recipient.map(|recipient| h_flex().min_w_0().child(recipient))),
-                )
-                .children(attachment),
-        )
-        .child(
-            v_flex()
-                .gap_4()
-                .px(px(18.))
-                .pt_4()
-                .pb_4()
-                .border_t_1()
-                .border_color(line)
-                .child(body)
-                .child(
-                    h_flex()
-                        .gap_1()
-                        .children(tones)
-                        .when(!self.editing, |this| {
-                            this.child(
-                                Button::new("edit")
-                                    .ghost()
-                                    .h(px(30.))
-                                    .ml_2()
-                                    .icon(Icon::new(CatalogIcon::Edit).text_color(quiet))
-                                    .disabled(sending)
-                                    .tooltip("Edit the text")
-                                    .accessibility_label("Edit message")
-                                    .on_click(
-                                        cx.listener(|this, _, window, cx| this.edit(window, cx)),
-                                    ),
-                            )
-                        })
-                        .child(div().flex_1())
-                        .child(
-                            h_flex()
-                                .gap_1()
-                                .text_body_large()
-                                .text_color(quiet)
-                                .child(KeyHint::new(send_keys()))
-                                .child("to send")
-                                .when(self.editing, |this| {
-                                    this.child(div().ml_2().child("· Escape to finish"))
-                                }),
+        let surface = v_flex()
+            .w_full()
+            .rounded(panel)
+            .border_1()
+            .border_color(line)
+            .bg(fill)
+            .shadow(resting_shadow(cx))
+            .px(px(14.))
+            .child(
+                h_flex()
+                    .gap_1p5()
+                    .py_3()
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_body_compact()
+                            .text_color(quiet)
+                            .child("To"),
+                    )
+                    .child(
+                        div().flex_1().min_w_0().children(
+                            recipient.map(|recipient| h_flex().min_w_0().child(recipient)),
                         ),
-                ),
-        )
-        .child(
+                    )
+                    .children(attachment),
+            )
+            .child(
+                v_flex()
+                    .gap_3()
+                    .pt_3()
+                    .pb_2p5()
+                    .border_t_1()
+                    .border_color(line)
+                    .child(body)
+                    .child(
+                        h_flex()
+                            .flex_wrap()
+                            .gap_2p5()
+                            .child(
+                                h_flex()
+                                    .gap_0p5()
+                                    .max_w_full()
+                                    .flex_wrap()
+                                    .children(tones)
+                                    .when(!self.editing, |this| {
+                                        this.child(
+                                            Button::new("edit")
+                                                .ghost()
+                                                .h(px(28.))
+                                                .ml_2()
+                                                .icon(
+                                                    Icon::new(CatalogIcon::Edit).text_color(quiet),
+                                                )
+                                                .disabled(sending)
+                                                .when(sending, unavailable)
+                                                .tooltip("Edit the text")
+                                                .accessibility_label("Edit message")
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.edit(window, cx)
+                                                })),
+                                        )
+                                    })
+                                    .when(self.editing, |this| {
+                                        this.child(
+                                            h_flex()
+                                                .gap_1()
+                                                .text_body_compact()
+                                                .text_color(quiet)
+                                                .child(KeyHint::new(send_keys()))
+                                                .child("to send · Escape to finish"),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                h_flex()
+                                    .ml_auto()
+                                    .max_w_full()
+                                    .justify_end()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .child(
+                                        Button::new("discard")
+                                            .outline()
+                                            .h(px(36.))
+                                            .px_3p5()
+                                            .rounded(corner::container(cx))
+                                            .accessibility_label("Discard")
+                                            .child(div().text_lead().font_medium().child("Discard"))
+                                            .disabled(sending)
+                                            .when(sending, unavailable)
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| this.discard(cx)),
+                                            ),
+                                    )
+                                    .child(
+                                        Button::new("send")
+                                            .primary()
+                                            .h(px(36.))
+                                            .px_3p5()
+                                            .rounded(corner::container(cx))
+                                            .accessibility_label("Send")
+                                            .child(div().text_lead().font_medium().child("Send"))
+                                            .disabled(sending || to.is_none())
+                                            .when(sending || to.is_none(), unavailable)
+                                            .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
+                                    ),
+                            ),
+                    ),
+            );
+        card.child(surface).child(
             h_flex()
                 .gap_2p5()
-                .px(px(18.))
-                .py_3()
-                .border_t_1()
-                .border_color(line)
+                .px_2p5()
+                .pt_2()
+                .pb_1p5()
+                .flex_wrap()
                 .children(
                     self.author
                         .clone()
@@ -792,10 +882,11 @@ impl Render for DraftReviewCard {
                             .gap_1p5()
                             .px_1p5()
                             .py_0p5()
-                            .rounded(corner::md(cx))
+                            .rounded(corner::lg(cx))
                             .bg(if sending { chip } else { success.opacity(0.12) })
-                            .text_color(if sending { quiet } else { success })
-                            .text_label()
+                            .text_color(if sending { sending_ink } else { ready_ink })
+                            .text_caption()
+                            .font_medium()
                             .when(sending, |this| this.child(Spinner::new().xsmall()))
                             .child(if sending {
                                 "Sending"
@@ -804,25 +895,18 @@ impl Render for DraftReviewCard {
                             }),
                     ),
                 )
-                .child(
-                    Button::new("discard")
-                        .outline()
-                        .h(px(30.))
-                        .px_3()
-                        .accessibility_label("Discard")
-                        .child(div().text_body_large().font_medium().child("Discard"))
-                        .disabled(sending)
-                        .on_click(cx.listener(|this, _, _, cx| this.discard(cx))),
-                )
-                .child(
-                    Button::new("send")
-                        .primary()
-                        .h(px(30.))
-                        .px_3()
-                        .accessibility_label("Send")
-                        .child(div().text_body_large().font_medium().child("Send"))
-                        .disabled(sending || to.is_none())
-                        .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
+                .when(
+                    wide && !sending && !frozen && !self.editing && to.is_some(),
+                    |this| {
+                        this.child(
+                            h_flex()
+                                .gap_1()
+                                .text_caption()
+                                .text_color(tray_ink)
+                                .child(KeyHint::new(send_keys()))
+                                .child("to send"),
+                        )
+                    },
                 ),
         )
     }
@@ -871,6 +955,50 @@ mod tests {
             assert!(host.read(cx).1.get());
             assert_eq!(window.find_by_label(to).focused(), Some(true));
         });
+    }
+
+    #[isonomic_ui::test]
+    fn draft_actions_wrap_only_when_the_card_runs_out_of_room(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::test::{TestQueryExt as _, TestWindowExt as _};
+
+        struct Pane(Entity<DraftReviewCard>, f32);
+        impl Render for Pane {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(self.1)).child(self.0.clone())
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        for width in [328., 532.] {
+            let (_, view) = cx.add_window_view(|window, cx| {
+                let card = cx.new(|cx| {
+                    DraftReviewCard::new(window, cx)
+                        .contact(DraftContact::new("Imani", "imani@example.com"))
+                        .attachment("Invoice-2291.pdf")
+                        .tone(DraftTone::new("Warm", |_| "Hello".into()))
+                        .tone(DraftTone::new("Brief", |_| "Hi".into()))
+                        .tone(DraftTone::new("Formal", |_| "Good morning".into()))
+                });
+                Pane(card, width)
+            });
+            view.update(|window, cx| {
+                window.render_frame(cx);
+                window.render_frame(cx);
+                let tone = window.find_by_label("Warm").bounds();
+                let discard = window.find_by_label("Discard").bounds();
+                let send = window.find_by_label("Send").bounds();
+                assert!(send.right() <= px(width));
+                assert_eq!(discard.top(), send.top());
+                assert!(discard.right() < send.left());
+                if width < 400. {
+                    assert!(send.top() > tone.bottom());
+                } else {
+                    assert!((send.center().y - tone.center().y).abs() <= px(1.));
+                }
+            });
+        }
     }
 
     #[test]
