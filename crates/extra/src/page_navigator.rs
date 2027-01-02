@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
-    ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, IconName, Selectable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     menu::{DropdownMenu as _, PopupMenuItem},
@@ -275,7 +275,8 @@ impl RenderOnce for PageNavigator {
             let current = self.per_page;
             let pick = self.on_per_page.clone();
             Button::new(child("size".into()))
-                .small()
+                .h(px(BUTTON))
+                .min_w(px(67.))
                 .outline()
                 .label(current.to_string())
                 .dropdown_caret(true)

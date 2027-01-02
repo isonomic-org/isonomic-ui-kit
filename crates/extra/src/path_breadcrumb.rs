@@ -133,7 +133,7 @@ impl RenderOnce for PathBreadcrumb {
                 items.push(
                     div()
                         .px_0p5()
-                        .text_color(quiet.opacity(0.6))
+                        .text_color(quiet)
                         .child(self.separator.clone())
                         .into_any_element(),
                 );
@@ -205,6 +205,8 @@ impl RenderOnce for PathBreadcrumb {
                         Button::new(ElementId::NamedChild(self.id.clone().into(), "fold".into()))
                             .xsmall()
                             .ghost()
+                            .w(px(26.))
+                            .h(px(22.))
                             .icon(IconName::Ellipsis)
                             .accessibility_label(format!("{} more places", entries.len()))
                             .dropdown_menu(move |menu, window, _| {
