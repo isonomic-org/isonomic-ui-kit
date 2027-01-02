@@ -765,7 +765,7 @@ impl Render for DraftReviewCard {
                             h_flex()
                                 .gap_1()
                                 .text_body_large()
-                                .text_color(quiet.opacity(0.7))
+                                .text_color(quiet)
                                 .child(KeyHint::new(send_keys()))
                                 .child("to send")
                                 .when(self.editing, |this| {

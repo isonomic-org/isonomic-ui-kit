@@ -474,7 +474,13 @@ fn files_view(proposal: &Proposal, cx: &App) -> impl IntoElement {
                                             .flex_none()
                                             .w(px(24.))
                                             .text_right()
-                                            .text_color(tone.unwrap_or(quiet).opacity(0.7))
+                                            .text_color(crate::common::readable(
+                                                tone.unwrap_or(quiet).opacity(0.7),
+                                                tone.map_or(theme.background, |color| {
+                                                    color.opacity(0.08)
+                                                }),
+                                                cx,
+                                            ))
                                             .child(at.to_string()),
                                     )
                                     .child(

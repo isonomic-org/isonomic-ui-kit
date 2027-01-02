@@ -939,7 +939,14 @@ impl RenderOnce for GuardrailFunnel {
                                                         .map(|rule| div().truncate().child(rule)),
                                                 )
                                                 .children(example.at.clone().map(|at| {
-                                                    div().flex_none().opacity(0.8).child(at)
+                                                    div()
+                                                        .flex_none()
+                                                        .text_color(crate::common::readable(
+                                                            quiet.opacity(0.8),
+                                                            theme.background,
+                                                            cx,
+                                                        ))
+                                                        .child(at)
                                                 })),
                                         ),
                                 )

@@ -520,6 +520,7 @@ impl RenderOnce for CriticalPath {
         let quiet = theme.muted_foreground;
         let line = theme.foreground.opacity(0.08);
         let background = theme.background;
+        let secondary = isonomic_ui::component::look::ink::muted(cx);
         let theme_radius_lg = theme.radius_lg;
         let ring_color = theme.ring;
         let tint = |span: &CriticalSpan| -> Hsla {
@@ -747,13 +748,17 @@ impl RenderOnce for CriticalPath {
                                         .w(isonomic_ui::relative(width * own))
                                         .min_w(px(3.))
                                         .rounded(corner_sm)
-                                        .bg(fill)
+                                        // Keep the original half-strength fill and edge off the path.
+                                        .bg(fill.opacity(dim))
                                         .border_1()
-                                        .border_color(edge)
-                                        // Off the path a span is faint until pointed at.
-                                        .opacity(dim)
+                                        .border_color(edge.opacity(dim))
+                                        .text_color(if on_path[ix] { ink } else { secondary })
                                         .cursor_pointer()
-                                        .hover(|this| this.opacity(1.).bg(colors[ix].opacity(0.22)))
+                                        .hover(|this| {
+                                            this.text_color(ink)
+                                                .border_color(edge)
+                                                .bg(colors[ix].opacity(0.22))
+                                        })
                                         .active(|this| this.bg(colors[ix].opacity(0.3)))
                                         .on_click(move |_, _, cx| {
                                             pick.update(cx, |ui, cx| {
@@ -778,15 +783,17 @@ impl RenderOnce for CriticalPath {
                                         .items_center()
                                         .gap_1()
                                         .overflow_hidden()
-                                        .children(spans[ix].icons.iter().map(|icon| {
-                                            Icon::new(*icon).xsmall().flex_none().text_color(ink)
-                                        }))
+                                        .children(
+                                            spans[ix]
+                                                .icons
+                                                .iter()
+                                                .map(|icon| Icon::new(*icon).xsmall().flex_none()),
+                                        )
                                         .child(
                                             div()
                                                 .min_w_0()
                                                 .truncate()
                                                 .text_caption()
-                                                .text_color(ink)
                                                 .child(spans[ix].name.clone()),
                                         )
                                         .child(

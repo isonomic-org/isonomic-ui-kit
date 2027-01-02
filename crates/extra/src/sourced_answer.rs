@@ -509,7 +509,10 @@ impl RenderOnce for SourcedAnswer {
                         .when(lit || open == Some(n), |this| this.bg(chip))
                         .text_caption()
                         .cursor_pointer()
-                        .when(subject.is_some() && !lit, |this| this.opacity(0.55))
+                        .when(subject.is_some() && !lit, |this| {
+                            this.border_color(line.opacity(0.55))
+                                .text_color(isonomic_ui::component::look::ink::muted(cx))
+                        })
                         .when(focused == Some(n), |this| this.focus_ring_style(window, cx))
                         .child(badge(&source.name))
                         .child(
