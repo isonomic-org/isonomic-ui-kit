@@ -314,7 +314,7 @@ impl AgentFinder {
             .role(Role::Group)
             .aria_label(format!("Details of {name}"))
             .flex_none()
-            .w(px(196.))
+            .w(px(DETAILS_WIDTH))
             .overflow_y_scroll()
             .border_l(px(0.5))
             .border_color(line)

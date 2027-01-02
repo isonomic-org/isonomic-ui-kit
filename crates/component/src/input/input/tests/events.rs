@@ -49,6 +49,34 @@ fn test_on_token_hover_builder(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn placeholder_color_is_local_to_the_input(cx: &mut gpui::TestAppContext) {
+    use gpui::{AppContext as _, Render};
+
+    struct Probe;
+    impl Render for Probe {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    cx.update(crate::init);
+    let _ = cx.add_window_view(|window, cx| {
+        let state = cx.new(|cx| InputState::new(window, cx));
+        let color = gpui::hsla(0., 0., 0.35, 1.);
+        assert_eq!(
+            Input::new(&state)
+                .placeholder_color(color)
+                .placeholder_color
+                .as_deref()
+                .copied(),
+            Some(color)
+        );
+        assert!(Input::new(&state).placeholder_color.is_none());
+        Probe
+    });
+}
+
+#[gpui::test]
 fn editable_input_offers_accessibility_write_action(cx: &mut gpui::TestAppContext) {
     use gpui::{AccessibleAction, AppContext as _, Element as _, IntoElement as _, Render};
     use std::cell::RefCell;

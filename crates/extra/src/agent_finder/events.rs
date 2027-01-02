@@ -17,6 +17,25 @@ impl AgentFinder {
         }
     }
 
+    pub(super) fn view_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let next = match event.keystroke.key.as_str() {
+            "left" | "right" | "up" | "down" => match self.view {
+                FinderView::Icons => FinderView::List,
+                FinderView::List => FinderView::Icons,
+            },
+            "home" => FinderView::Icons,
+            "end" => FinderView::List,
+            _ => return,
+        };
+        self.set_view(next, cx);
+        cx.stop_propagation();
+    }
+
     pub(super) fn key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -81,7 +100,7 @@ impl AgentFinder {
                     FinderView::Icons
                 };
                 let columns = match view {
-                    FinderView::Icons => (f32::from(self.width.get()) / CELL).floor() as usize,
+                    FinderView::Icons => FinderGrid::new(self.width.get()).columns,
                     FinderView::List => 1,
                 };
                 let key = match (view, key) {

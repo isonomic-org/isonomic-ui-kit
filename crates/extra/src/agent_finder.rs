@@ -40,8 +40,45 @@ use crate::common::{
     over, pixel_mark, press_state,
 };
 
-/// Width of one icon in the icon view, gap included.
 const CELL: f32 = 104.;
+const DETAILS_WIDTH: f32 = 220.;
+
+/// A cell stays centered on its track. Only add the inspector when it
+/// leaves room for a full six-column grid. Use the same tracks for keys.
+struct FinderGrid {
+    details: bool,
+    cell: f32,
+    columns: usize,
+    inset: f32,
+    top: f32,
+}
+
+impl FinderGrid {
+    fn new(width: Pixels) -> Self {
+        let width = f32::from(width);
+        let track = CELL + 4.;
+        let details = width >= DETAILS_WIDTH + 32. + 6. * track;
+        let available = if details {
+            width - DETAILS_WIDTH
+        } else {
+            width
+        };
+        let compact = available < 32. + 4. * track;
+        let (cell, min_track, inset, top) = if compact {
+            (92., CELL, 8., 14.)
+        } else {
+            (CELL, track, 16., 18.)
+        };
+        let columns = ((available - 2. * inset) / min_track).floor().max(1.) as usize;
+        Self {
+            details,
+            cell,
+            columns,
+            inset,
+            top,
+        }
+    }
+}
 
 /// Where an agent stands. Each status but idle is a coloured tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -373,7 +410,7 @@ pub struct AgentFinder {
     /// Text to put in the search field on the next paint.
     refill: Option<SharedString>,
     query: SharedString,
-    /// The icon view's width at the last paint, for the arrow keys.
+    /// The container's width at the last layout, shared by all views.
     width: Rc<Cell<Pixels>>,
 }
 

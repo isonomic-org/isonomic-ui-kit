@@ -30,7 +30,11 @@ impl RenderOnce for Input {
             isonomic_ui_base::input::InputEditorStyle {
                 foreground: cx.theme().foreground,
                 muted_foreground: cx.theme().muted_foreground,
-                placeholder: crate::look::ink::placeholder(cx),
+                placeholder: self
+                    .placeholder_color
+                    .as_deref()
+                    .copied()
+                    .unwrap_or_else(|| crate::look::ink::placeholder(cx)),
                 background: cx.theme().editor_background(),
                 border: cx.theme().border,
                 selection: cx.theme().selection,
