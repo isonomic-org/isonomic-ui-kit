@@ -552,6 +552,7 @@ impl RenderOnce for FilterMenu {
         let radius = theme.radius;
         let row_radius = theme.radius_lg;
         let (_, held) = isonomic_ui::component::press_fills(look::ink::wash(cx), cx);
+        let count_color = crate::common::readable(quiet, card.blend(held), cx);
         let child_id = |name: String| ElementId::NamedChild(self.id.clone().into(), name.into());
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| MenuState::new(&self));
@@ -657,7 +658,7 @@ impl RenderOnce for FilterMenu {
                         .bg(hover_wash(hover, cx))
                         .on_hover(listener)
                         .active(move |s| s.bg(held))
-                        .key_stop_inside(cx)
+                        .key_stop_inside_on(chip, cx)
                         .child(
                             Icon::new(IconName::Close)
                                 .size(px(14.))
@@ -752,10 +753,9 @@ impl RenderOnce for FilterMenu {
                 .when(
                     current && window.last_input_was_keyboard(),
                     |this| match row {
-                        Row::Group(_) if !cx.theme().focus_ring => {
-                            this.focus_ring_style(window, cx)
-                        }
-                        Row::Group(_) => this.shadow(vec![focus_ring_shadow(false, cx)]),
+                        // Group rows are transparent. Paint just the outline so a
+                        // filled shadow cannot show through the label and counts.
+                        Row::Group(_) => this.focus_ring_style(window, cx),
                         Row::Option(..) => this.shadow(vec![focus_ring_shadow(true, cx)]),
                     },
                 )
@@ -815,12 +815,14 @@ impl RenderOnce for FilterMenu {
                             .text_body_large()
                             .font_medium(),
                     )
-                    .child(div().flex_none().text_color(quiet).child(count))
-                    .children(
-                        picked.map(|picked| {
-                            div().flex_none().ml_auto().text_color(quiet).child(picked)
-                        }),
-                    )
+                    .child(div().flex_none().text_color(count_color).child(count))
+                    .children(picked.map(|picked| {
+                        div()
+                            .flex_none()
+                            .ml_auto()
+                            .text_color(count_color)
+                            .child(picked)
+                    }))
                     .into_any_element(),
             );
 

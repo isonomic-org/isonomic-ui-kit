@@ -392,6 +392,15 @@ pub trait KeyStopExt: InteractiveElement + StatefulInteractiveElement + Styled +
         self.tab_index(0)
             .focus_visible(move |style| style.shadow(vec![ring]))
     }
+
+    /// Inset focus on a filled control. Keep the ring visible against the
+    /// control's own surface, which may be lighter or darker than the panel.
+    fn key_stop_inside_on(self, surface: Hsla, cx: &App) -> Self {
+        let mut ring = focus_ring_shadow(true, cx);
+        ring.color = readable(ring.color, surface, cx);
+        self.tab_index(0)
+            .focus_visible(move |style| style.shadow(vec![ring]))
+    }
 }
 
 impl<T: InteractiveElement + StatefulInteractiveElement + Styled> KeyStopExt for T {}
