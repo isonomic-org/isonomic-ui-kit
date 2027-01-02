@@ -182,8 +182,8 @@ impl Render for ModelRouterStory {
         v_flex()
             .gap(px(40.))
             .pb(px(160.))
-            .child(div().max_w(px(520.)).child(self.wide.clone()))
-            .child(div().w(px(360.)).child(self.narrow.clone()))
+            .child(div().max_w(px(480.)).child(self.wide.clone()))
+            .child(div().w_full().max_w(px(360.)).child(self.narrow.clone()))
             .child(div().max_w(px(520.)).child(self.single.clone()))
             .child(div().max_w(px(520.)).child(self.empty.clone()))
             .child(

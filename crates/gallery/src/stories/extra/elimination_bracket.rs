@@ -50,7 +50,7 @@ impl Render for EliminationBracketStory {
 
         v_flex()
             .gap_3()
-            .max_w(px(760.))
+            .max_w(px(680.))
             .child(
                 EliminationBracket::new("late-fees")
                     .task("Pick a late-fee policy for overdue invoices")

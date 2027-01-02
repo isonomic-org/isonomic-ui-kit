@@ -73,7 +73,7 @@ impl Render for ReasoningSummaryStory {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap_6()
-            .max_w(px(460.))
+            .max_w(px(420.))
             .child(
                 ReasoningSummary::new(
                     "reasoning-searching",

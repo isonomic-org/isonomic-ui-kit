@@ -61,7 +61,7 @@ impl Render for ModelPickerStory {
             .child(
                 v_flex()
                     .w_full()
-                    .max_w(px(420.))
+                    .max_w(px(360.))
                     .gap_3()
                     .p_3()
                     .rounded(radius)

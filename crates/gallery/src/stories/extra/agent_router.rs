@@ -201,7 +201,7 @@ impl Render for AgentRouterStory {
         v_flex()
             .gap(px(48.))
             .pb(px(160.))
-            .child(div().max_w(px(880.)).child(self.wide.clone()))
+            .child(div().max_w(px(760.)).child(self.wide.clone()))
             .child(narrow_frame().child(self.narrow.clone()))
             .child(
                 div()

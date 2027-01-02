@@ -237,8 +237,8 @@ impl Render for CommitTrailStory {
         v_flex()
             .gap(px(48.))
             .pb(px(160.))
-            .child(div().max_w(px(560.)).child(self.wide.clone()))
-            .child(div().w(px(360.)).child(self.narrow.clone()))
+            .child(div().max_w(px(452.)).child(self.wide.clone()))
+            .child(div().w_full().max_w(px(360.)).child(self.narrow.clone()))
             .child(
                 div()
                     .text_xs()
