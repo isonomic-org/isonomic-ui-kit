@@ -33,7 +33,6 @@ cursor 3 component/src/title_bar.rs::render  # window controls and the drag area
 cursor 1 component/src/tooltip.rs::managed_tooltip_with_focus  # a press on the trigger hides its tooltip; the trigger sets its own cursor
 cursor 1 extra/src/agent_fleet/render_window.rs::render  # a press on the background closes the open window
 cursor 1 extra/src/agent_fleet/render_window.rs::render_window  # the press only stops propagation, so the background does not close the window
-cursor 1 extra/src/card.rs::render  # a Pressable inside the surface helper, which sets the hand
 cursor 1 extra/src/comments_panel.rs::render  # the run control is a Button, built in a match the scan cannot follow
 cursor 1 extra/src/onboarding_frame.rs::drags_window  # the press only starts a window move from the sidebar or header strip; a drag area shows the arrow
 cursor 1 extra/src/toast_queue.rs::render  # open: a press starts a swipe; the toast could show the open hand

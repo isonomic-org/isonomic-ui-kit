@@ -5,6 +5,14 @@ header with a title, a quiet line and an action, then your content, then a
 footer. Give it a click handler to make the whole card one target.
 A selected card uses a gray fill.
 
+## Inset cards
+
+Use `Card::new("summary").inset(true)` to group the header and content on
+one panel. A 4 px tray surrounds it. The footer stays on the tray so its
+actions remain distinct from the content. Use `CardFooter::status` for a
+readout that changes after an action. It announces updates politely and
+keeps keyboard focus on the action. Other cards keep their single surface.
+
 ## When to use
 
 - One self-contained item on a page, such as an agent, a project, an

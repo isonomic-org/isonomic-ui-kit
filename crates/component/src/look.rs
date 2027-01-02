@@ -8,6 +8,8 @@
 //! themselves, so the whole library reads as one system. The values are the
 //! ones `docs/design-language.md` records.
 
+use std::time::Duration;
+
 use gpui::{
     App, Background, BoxShadow, ElementId, FontWeight, Hsla, Styled, Window, hsla, point, px,
 };
@@ -18,6 +20,26 @@ use isonomic_ui_base::{
 
 use crate::ActiveTheme as _;
 use crate::Colorize as _;
+
+/// Shared spacing for margins, padding and gaps, in logical pixels.
+pub mod spacing {
+    use gpui::{Pixels, px};
+
+    /// Two parts of a single value.
+    pub const PAIR: Pixels = px(2.);
+    /// Badge contents and menu rows.
+    pub const CHIP: Pixels = px(4.);
+    /// Leading icon and text.
+    pub const INLINE: Pixels = px(6.);
+    /// Adjacent controls.
+    pub const CONTROL: Pixels = px(8.);
+    /// Row padding and groups within a panel.
+    pub const ROW: Pixels = px(12.);
+    /// Content within a panel.
+    pub const PANEL: Pixels = px(16.);
+    /// Sections in a dialog or page.
+    pub const SECTION: Pixels = px(24.);
+}
 
 /// Text roles. Each sets size, line height and weight together, so a box is
 /// exactly as tall as the design says and baselines line up across components.
@@ -31,6 +53,11 @@ pub trait TextRole: Styled + Sized {
     /// Dense diagram labels use 13px body text on an 18px line, preserving weight.
     fn text_body_compact(self) -> Self {
         self.text_body().line_height(px(18.))
+    }
+
+    /// Supporting text alongside actions in a card footer, 12.5px on 18px.
+    fn text_card_footer(self) -> Self {
+        self.text_size(px(12.5)).line_height(px(18.))
     }
 
     /// A control's label, a row title, a card title: 13px on 20px, medium.
@@ -334,6 +361,62 @@ pub mod surface {
         }
     }
 
+    /// The fill behind an inset panel. Small header marks can share the
+    /// resting fill, so the card and its contents respond to the same theme.
+    pub fn inset_tray(selection: f32, cx: &App) -> Hsla {
+        let theme = cx.theme();
+        if dark(cx) {
+            mix(
+                theme.popover.darken(0.44),
+                theme.popover.lighten(0.23),
+                selection,
+            )
+        } else {
+            mix(
+                theme.background.blend(theme.secondary_hover),
+                theme.background.blend(theme.secondary_active.alpha(0.10)),
+                selection,
+            )
+        }
+    }
+
+    /// An inset panel keeps its 1 px edge opaque at both ends of the
+    /// transition. Mixing the final colors avoids a dark or bright flash
+    /// halfway through a fade between opaque and translucent borders.
+    pub fn inset_panel(surface: Hsla, selection: f32, lift: f32, cx: &App) -> Vec<BoxShadow> {
+        let dark = dark(cx);
+        let (quiet, strong) = if dark {
+            (
+                cx.theme().popover.lighten(0.35),
+                cx.theme().popover.lighten(0.875),
+            )
+        } else {
+            (
+                surface.blend(hsla(0., 0., 0., 0.075)),
+                surface.blend(hsla(0., 0., 0., 0.15)),
+            )
+        };
+        let edge = mix(quiet, strong, selection);
+        let mut shadows = Vec::with_capacity(2);
+        if cx.theme().shadow {
+            let contact = if dark { selection * 0.04 } else { 0.04 };
+            let strength = if dark { 0.4 } else { 0.08 };
+            let alpha = contact + (strength - contact) * lift;
+            if alpha > 0. {
+                shadows.push(layer(
+                    1. + lift,
+                    2. + 4. * lift,
+                    if dark { 0. } else { -lift },
+                    hsla(0., 0., 0., alpha),
+                ));
+            }
+        }
+        // GPUI paints layers in order. Lay the opaque outline over the
+        // diffuse shadow so the edge keeps its color throughout the lift.
+        shadows.push(ring(1., mix(edge, strong, lift)));
+        shadows
+    }
+
     /// A chosen surface that sinks: a firmer ring than at rest, with only
     /// the contact shadow left under it.
     pub fn sunken(cx: &App) -> Vec<BoxShadow> {
@@ -543,6 +626,26 @@ pub mod corner {
 
     use crate::ActiveTheme as _;
 
+    /// Main panel with room for a row of controls.
+    pub fn panel(cx: &App) -> Pixels {
+        xxl(cx)
+    }
+
+    /// Radius for the outside surface of two concentric boxes.
+    /// A square theme stays square even when the tray has padding.
+    pub fn outer(inner: Pixels, inset: Pixels) -> Pixels {
+        if inner <= Pixels::ZERO {
+            Pixels::ZERO
+        } else {
+            inner + inset.max(Pixels::ZERO)
+        }
+    }
+
+    /// Radius of a child in a rounded parent, clamped for deep insets.
+    pub fn inner(outer: Pixels, inset: Pixels) -> Pixels {
+        (outer - inset.max(Pixels::ZERO)).max(Pixels::ZERO)
+    }
+
     fn base(cx: &App) -> Pixels {
         cx.theme().radius
     }
@@ -611,12 +714,24 @@ pub fn hover_fade(
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
+    fade_for(id, hovered, cx.theme().motion.duration_fast, window, cx)
+}
+
+/// Ease a boolean state over an explicit duration using the shared motion
+/// policy, including interrupted transitions and reduced motion.
+pub fn fade_for(
+    id: impl Into<ElementId>,
+    active: bool,
+    duration: Duration,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
     // The browser's plain `ease`, which is what a hover colour change rides on.
     let ease = Easing::cubic_bezier(0.25, 0.1, 0.25, 1.0).unwrap_or(Easing::Linear);
-    let policy = Transition::new(cx.theme().motion.duration_fast).easing(ease);
+    let policy = Transition::new(duration).easing(ease);
     transition(
         ElementId::NamedChild(std::sync::Arc::new(id.into()), "hover-fade".into()),
-        if hovered { 1.0_f32 } else { 0.0 },
+        if active { 1.0_f32 } else { 0.0 },
         policy,
         window,
         cx,
@@ -636,6 +751,17 @@ pub fn tracked_hover(
     window: &mut Window,
     cx: &mut App,
 ) -> (f32, HoverListener) {
+    tracked_hover_for(id, enabled, cx.theme().motion.duration_fast, window, cx)
+}
+
+/// Track hover with the same easing and duration as a related state change.
+pub fn tracked_hover_for(
+    id: impl Into<ElementId>,
+    enabled: bool,
+    duration: Duration,
+    window: &mut Window,
+    cx: &mut App,
+) -> (f32, HoverListener) {
     let id = std::sync::Arc::new(id.into());
     let state = window.use_keyed_state(
         ElementId::NamedChild(id.clone(), "hovered".into()),
@@ -643,9 +769,10 @@ pub fn tracked_hover(
         |_, _| false,
     );
     let hovered = enabled && *state.read(cx);
-    let fade = hover_fade(
+    let fade = fade_for(
         ElementId::NamedChild(id, "tracked".into()),
         hovered,
+        duration,
         window,
         cx,
     );
@@ -750,6 +877,17 @@ mod tests {
             other => panic!("a line height in pixels, not {other:?}"),
         };
         (size, line, text.font_weight)
+    }
+
+    #[test]
+    fn inset_corners_follow_the_child_and_square_themes() {
+        use super::{corner, spacing};
+        assert_eq!(corner::outer(px(16.), spacing::CHIP), px(20.));
+        assert_eq!(corner::inner(px(20.), spacing::CHIP), px(16.));
+        assert_eq!(corner::outer(px(0.), spacing::ROW), px(0.));
+        assert_eq!(corner::inner(px(2.), spacing::PANEL), px(0.));
+        assert_eq!(corner::outer(px(8.), px(-1.)), px(8.));
+        assert_eq!(corner::inner(px(8.), px(-1.)), px(8.));
     }
 
     #[test]
