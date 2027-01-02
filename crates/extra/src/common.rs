@@ -191,7 +191,9 @@ pub fn panel(cx: &App) -> Div {
 }
 
 /// A [`panel`] split in two: a figure on the left (a small tag, the value and
-/// a quiet note) and the chart it sums up on the right.
+/// a quiet note) and the chart it sums up on the right. When these
+/// columns do not fit, let each use the whole row. The chart needs room
+/// for a fortnight of dots or six time labels, including its padding.
 pub fn figure_beside(
     tag: impl Into<SharedString>,
     tag_value: Option<(SharedString, Hsla)>,
@@ -204,16 +206,18 @@ pub fn figure_beside(
     panel(cx).child(
         div()
             .flex()
+            .flex_wrap()
             .items_stretch()
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .flex_none()
+                    .flex_basis(px(164.))
+                    .flex_grow(1.)
+                    .min_w_0()
                     .justify_center()
                     .items_start()
                     .gap_1()
-                    .w(px(164.))
                     .px_4()
                     .py_4()
                     .border_r_1()
@@ -252,7 +256,14 @@ pub fn figure_beside(
                             .child(note),
                     ),
             )
-            .child(div().flex_1().min_w_0().p_4().child(chart)),
+            .child(
+                div()
+                    .flex_basis(px(300.))
+                    .flex_grow(4.)
+                    .min_w_0()
+                    .p_4()
+                    .child(chart),
+            ),
     )
 }
 
@@ -284,6 +295,24 @@ pub fn raised_icon_tile(icon: impl Into<Icon>, cx: &App) -> Div {
     icon_tile(icon, cx)
         .bg(cx.theme().background)
         .shadow(look::surface::resting(cx))
+}
+
+/// Data headers pair a compact title with a trailing action. Use the
+/// same type scale even when the action is absent.
+pub(crate) fn shell_action_title(title: SharedString) -> Div {
+    div().text_action_title().truncate().child(title)
+}
+
+/// The trailing navigation action used by data cards. Keep the label,
+/// target height and arrow together regardless of the chart in the body.
+pub(crate) fn shell_action(
+    id: ElementId,
+    label: SharedString,
+) -> isonomic_ui::component::button::Button {
+    isonomic_ui::component::button::Button::new(id)
+        .outline()
+        .label(label)
+        .child(Icon::new(isonomic_ui::assets::IconName::ArrowRight).size(px(14.)))
 }
 
 /// Header row of a [`shell`]: an optional icon tile, a title over a quieter
@@ -1132,6 +1161,41 @@ impl DiagramViewport {
 
 fn reveal_offset(offset: f32, width: f32, left: f32, right: f32) -> f32 {
     offset.min(width - right).max(-left).min(0.)
+}
+
+#[cfg(test)]
+mod shell_actions {
+    use super::*;
+    use isonomic_ui::{Context, Render, test::TestWindowExt as _};
+    use std::{cell::Cell, rc::Rc};
+
+    #[isonomic_ui::test]
+    fn the_header_action_keeps_its_name_height_and_callback(cx: &mut isonomic_ui::TestAppContext) {
+        struct Host(Rc<Cell<usize>>);
+        impl Render for Host {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let calls = self.0.clone();
+                h_flex().child(
+                    shell_action("details".into(), "Show details".into())
+                        .on_click(move |_, _, _| calls.set(calls.get() + 1)),
+                )
+            }
+        }
+        cx.update(isonomic_ui::init);
+        let calls = Rc::new(Cell::new(0));
+        let (_, cx) = cx.add_window_view(|_, _| Host(calls.clone()));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let button = window.find("details");
+            assert_eq!(button.bounds().size.height, px(28.));
+            assert_eq!(button.label(), Some("Show details"));
+            window.focus_next(cx);
+            window.press("enter", cx);
+            assert_eq!(calls.get(), 1);
+            window.click("details", cx);
+            assert_eq!(calls.get(), 2);
+        });
+    }
 }
 
 #[cfg(test)]

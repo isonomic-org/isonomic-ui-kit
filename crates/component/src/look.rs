@@ -145,7 +145,12 @@ pub trait TextRole: Styled + Sized {
         self.text_size(px(15.)).line_height(px(24.))
     }
 
-    /// The smallest heading, inside a page or a card: 15px on 22px,
+    /// A data card heading next to a trailing action, 14px on 20px.
+    fn text_action_title(self) -> Self {
+        heading(self, 14., 20.)
+    }
+
+    /// A small heading, inside a page or a card: 15px on 22px,
     /// semibold. Headings step up in size, not weight.
     fn text_heading_small(self) -> Self {
         heading(self, 15., 22.)

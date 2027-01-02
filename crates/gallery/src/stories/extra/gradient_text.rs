@@ -6,8 +6,8 @@
 use crate::Story;
 use isonomic_ui::component::{ActiveTheme as _, button::Button, h_flex, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, ElementId, Entity, FontWeight, IntoElement, ParentElement as _,
-    Render, Styled as _, Window, div, hsla, px,
+    App, AppContext as _, Context, ElementId, Entity, FocusHandle, FontWeight, IntoElement,
+    ParentElement as _, Render, Styled as _, Window, div, hsla, px,
 };
 use isonomic_ui_extra::gradient_text::GradientText;
 
@@ -16,12 +16,16 @@ use isonomic_ui_extra::gradient_text::GradientText;
 pub struct GradientTextStory {
     /// Bumped by Replay: a new id starts the sweep over.
     plays: usize,
+    replay_focus: FocusHandle,
 }
 
 impl GradientTextStory {
     /// Create the story view.
     pub fn view(_: &mut Window, cx: &mut App) -> Entity<Self> {
-        cx.new(|_| Self { plays: 0 })
+        cx.new(|cx| Self {
+            plays: 0,
+            replay_focus: cx.focus_handle(),
+        })
     }
 }
 
@@ -80,9 +84,11 @@ impl Render for GradientTextStory {
             )
             .child(
                 Button::new("gradient-replay")
+                    .track_focus(&self.replay_focus)
                     .outline()
                     .label("Replay")
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.replay_focus.focus(window, cx);
                         this.plays += 1;
                         cx.notify();
                     })),
@@ -123,4 +129,28 @@ impl Render for GradientTextStory {
                     ),
             )
     }
+}
+
+#[cfg(test)]
+#[isonomic_ui::test]
+fn replay_keeps_focus_for_keyboard_activation_after_a_click(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::{component::Root, test::TestWindowExt as _};
+
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let mut story = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = GradientTextStory::view(window, cx);
+        story = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let story = story.unwrap();
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.click("gradient-replay", cx);
+        assert_eq!(story.read(cx).plays, 1);
+        assert!(story.read(cx).replay_focus.is_focused(window));
+        window.press("enter", cx);
+        assert_eq!(story.read(cx).plays, 2);
+    });
 }

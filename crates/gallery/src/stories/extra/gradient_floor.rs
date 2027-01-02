@@ -11,8 +11,8 @@ use isonomic_ui::{
 };
 use isonomic_ui_extra::gradient_floor::GradientFloor;
 
-/// A launch panel over the floor in the theme's colours, and a still floor
-/// in cool custom colours.
+/// A moving floor in the theme's colours and a launch panel over a
+/// still floor in cool custom colours.
 pub struct GradientFloorStory;
 
 impl GradientFloorStory {
@@ -45,29 +45,9 @@ impl Render for GradientFloorStory {
                 GradientFloor::new("floor-hero")
                     .speed(2.5)
                     .h(px(360.))
-                    .radius(px(16.))
+                    .radius(px(20.))
                     .border_1()
-                    .border_color(theme.border)
-                    .child(
-                        v_flex()
-                            .pt(px(64.))
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_size(px(32.))
-                                    .line_height(px(40.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(theme.foreground)
-                                    .child("Launch day"),
-                            )
-                            .child(
-                                div()
-                                    .text_body()
-                                    .text_color(theme.muted_foreground)
-                                    .child("Everything you shipped this quarter, in one place."),
-                            ),
-                    ),
+                    .border_color(theme.border),
             )
             .child(
                 h_flex().child(
@@ -83,7 +63,26 @@ impl Render for GradientFloorStory {
                         .h(px(200.))
                         .radius(px(12.))
                         .border_1()
-                        .border_color(theme.border),
+                        .border_color(theme.border)
+                        .child(
+                            v_flex()
+                                .pt(px(24.))
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_size(px(32.))
+                                        .line_height(px(40.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme.foreground)
+                                        .child("Launch day"),
+                                )
+                                .child(
+                                    div().text_body().text_color(theme.muted_foreground).child(
+                                        "Everything you shipped this quarter, in one place.",
+                                    ),
+                                ),
+                        ),
                 ),
             )
     }

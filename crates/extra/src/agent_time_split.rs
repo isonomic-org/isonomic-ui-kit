@@ -11,8 +11,8 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{PressableExt as _, Transition, transition};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, PressTintExt as _, Sizable as _, StyledExt as _, TextRole as _,
-    button::Button, h_flex, v_flex,
+    ActiveTheme as _, Icon, PressTintExt as _, StyledExt as _, TextRole as _, ThemeStyled as _,
+    h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, Hsla, InteractiveElement as _, IntoElement,
@@ -330,7 +330,7 @@ impl RenderOnce for AgentTimeSplit {
         let quiet = theme.muted_foreground;
         let ink = theme.foreground;
         let track = theme.foreground.opacity(0.08);
-        let ring = crate::common::focus_ring_shadow(false, cx);
+        let secondary = crate::common::control_label(quiet, cx);
 
         // The tick strip: each tick says which part it belongs to.
         let owners: Rc<Vec<usize>> = Rc::new(
@@ -405,12 +405,12 @@ impl RenderOnce for AgentTimeSplit {
             .children(parts.iter().enumerate().map(|(ix, slice)| {
                 h_flex()
                     .gap_1p5()
-                    .opacity(strengths[ix])
                     .child(
                         div()
                             .flex_none()
                             .size(px(8.))
                             .rounded(corner_xs)
+                            .opacity(strengths[ix])
                             .bg(colors[ix]),
                     )
                     .child(
@@ -443,16 +443,14 @@ impl RenderOnce for AgentTimeSplit {
                     .track_focus(&focus[ix])
                     .flex_1()
                     .min_w_0()
-                    .gap_2()
+                    .gap_1()
                     .px_1()
                     .py_1()
                     .rounded(corner_md)
-                    .opacity(strength)
                     .press_tint(cx)
                     .when(pin == Some(ix), |this| this.bg(track))
-                    .focus_visible({
-                        let ring = ring.clone();
-                        move |this| this.shadow(vec![ring])
+                    .when(focused == Some(ix), |this| {
+                        this.focus_ring_style(window, cx)
                     })
                     .pressable(true)
                     .on_hover(move |hovered, _, cx| {
@@ -477,6 +475,7 @@ impl RenderOnce for AgentTimeSplit {
                             .w(px(2.))
                             .h(px(30.))
                             .rounded(corner_full)
+                            .opacity(strength)
                             .bg(colors[ix]),
                     )
                     .child(
@@ -490,16 +489,12 @@ impl RenderOnce for AgentTimeSplit {
                                     .text_color(ink)
                                     .child(time),
                             )
-                            .child(div().text_caption().text_color(quiet).child(share)),
+                            .child(div().text_caption().text_color(secondary).child(share)),
                     )
             }));
 
         let action = self.on_action.clone().map(|handler| {
-            Button::new(part("action".into()))
-                .outline()
-                .small()
-                .label(self.action_label.clone())
-                .child(Icon::new(CatalogIcon::ArrowRight).xsmall())
+            crate::common::shell_action(part("action".into()), self.action_label.clone())
                 .on_click(move |_, window, cx| handler(window, cx))
                 .into_any_element()
         });
@@ -509,7 +504,7 @@ impl RenderOnce for AgentTimeSplit {
             .max_w(px(500.))
             .child(shell_header(
                 Some(Icon::new(CatalogIcon::Timer).text_color(purple(cx))),
-                self.title.clone(),
+                crate::common::shell_action_title(self.title.clone()),
                 None,
                 action,
                 cx,
