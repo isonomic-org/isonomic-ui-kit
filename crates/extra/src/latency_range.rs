@@ -11,8 +11,7 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Colorize as _, Icon, StyledExt as _, TextRole as _, button::Button, h_flex,
-    v_flex,
+    ActiveTheme as _, Colorize as _, Icon, StyledExt as _, TextRole as _, h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
@@ -408,6 +407,8 @@ impl RenderOnce for LatencyRange {
                     .min_w_0()
                     .flex()
                     .justify_center()
+                    .when(ix == 0, |this| this.justify_start())
+                    .when(ix + 1 == len, |this| this.justify_end())
                     .text_caption()
                     .text_color(quiet)
                     .whitespace_nowrap()
@@ -478,12 +479,12 @@ impl RenderOnce for LatencyRange {
         };
 
         let action = self.on_action.clone().map(|handler| {
-            Button::new(part("action".into()))
-                .outline()
-                .label(self.action_label.clone())
-                .child(Icon::new(CatalogIcon::ArrowRight).size(px(14.)))
-                .on_click(move |_, window, cx| handler(window, cx))
-                .into_any_element()
+            crate::common::shell_action(
+                part("action".into()),
+                self.action_label.clone(),
+                move |window, cx| handler(window, cx),
+            )
+            .into_any_element()
         });
 
         shell(cx)
@@ -494,7 +495,7 @@ impl RenderOnce for LatencyRange {
                     Icon::new(CatalogIcon::Activity).text_color(pink),
                     cx,
                 )),
-                div().text_sheet_title().child(self.title.clone()),
+                crate::common::shell_action_title(self.title.clone()),
                 None,
                 action,
                 cx,

@@ -11,8 +11,7 @@ use isonomic_ui::assets::IconName as CatalogIcon;
 use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, button::Button, h_flex,
-    v_flex,
+    ActiveTheme as _, Icon, StyledExt as _, TextRole as _, h_flex, v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, FontWeight, Hsla, InteractiveElement as _,
@@ -358,15 +357,15 @@ impl RenderOnce for ToolActivity {
             h_flex()
                 .h(px(CELL))
                 .gap_2()
-                .opacity(match picked {
-                    Some((at, _)) if at != row => 1. - 0.7 * fade,
-                    _ => 1.,
-                })
                 .child(
                     div()
                         .flex_none()
                         .size(px(8.))
                         .rounded(corner_full)
+                        .opacity(match picked {
+                            Some((at, _)) if at != row => 1. - 0.7 * fade,
+                            _ => 1.,
+                        })
                         .bg(colors[row]),
                 )
                 .child(
@@ -392,6 +391,8 @@ impl RenderOnce for ToolActivity {
                 .w(px(CELL))
                 .flex()
                 .justify_center()
+                .when(day == 0, |this| this.justify_start())
+                .when(day + 1 == days, |this| this.justify_end())
                 .text_caption()
                 .text_color(crate::common::control_label(quiet, cx))
                 .whitespace_nowrap()
@@ -415,7 +416,10 @@ impl RenderOnce for ToolActivity {
         let (tag, tag_value, value, note) = match picked {
             Some((row, day)) => (
                 self.days[day].label.to_uppercase(),
-                Some((self.tools[row].name.clone(), colors[row])),
+                Some((
+                    self.tools[row].name.clone(),
+                    crate::common::readable(colors[row], theme.background, cx),
+                )),
                 compact(calls[row][day]),
                 format!("{} in all", compact(calls[row].iter().sum())),
             ),
@@ -472,13 +476,12 @@ impl RenderOnce for ToolActivity {
         };
 
         let action = self.on_action.clone().map(|handler| {
-            Button::new(part("action".into()))
-                .outline()
-                .small()
-                .label(self.action_label.clone())
-                .child(Icon::new(CatalogIcon::ArrowRight).size(px(14.)))
-                .on_click(move |_, window, cx| handler(window, cx))
-                .into_any_element()
+            crate::common::shell_action(
+                part("action".into()),
+                self.action_label.clone(),
+                move |window, cx| handler(window, cx),
+            )
+            .into_any_element()
         });
 
         shell(cx)
@@ -491,7 +494,7 @@ impl RenderOnce for ToolActivity {
                         .text_color(isonomic_ui::component::look::data_palette(cx)[3]),
                     cx,
                 )),
-                self.title.clone(),
+                crate::common::shell_action_title(self.title.clone()),
                 None,
                 action,
                 cx,

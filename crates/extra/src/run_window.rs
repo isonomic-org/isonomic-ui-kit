@@ -12,20 +12,41 @@ use isonomic_ui::base::{TestSupportExt as _, Transition, transition};
 use isonomic_ui::component::ThemeStyled as _;
 use isonomic_ui::component::look::corner;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, avatar::Avatar,
-    button::Button, h_flex, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TextRole as _, avatar::Avatar, h_flex,
+    v_flex,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, Bounds, ElementId, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
-    linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas,
+    container_query, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{panel, raised_icon_tile, shell, shell_header_with_tile};
 
 type ChangeHandler = Rc<dyn Fn(u32, u32, &mut Window, &mut App)>;
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+const CLOCK_WIDTH: f32 = 40.;
+const CLOCK_GAP: f32 = 4.;
+const PAIR_WIDTH: f32 = CLOCK_WIDTH * 2. + CLOCK_GAP;
+
+/// Reserve the selected times before fitting the quieter ruler ends.
+/// Close times share one label and never compete for the same pixels.
+fn clock_placement(width: f32, left: f32, right: f32) -> (f32, Option<f32>, bool, bool) {
+    let position =
+        |fraction: f32, span: f32| (width * fraction - span / 2.).clamp(0., (width - span).max(0.));
+    let from = position(left, CLOCK_WIDTH);
+    let to = position(right, CLOCK_WIDTH);
+    let (first, second, last) = if to - from >= CLOCK_WIDTH + CLOCK_GAP {
+        (from, Some(to), to + CLOCK_WIDTH)
+    } else {
+        let at = position((left + right) / 2., PAIR_WIDTH);
+        (at, None, at + PAIR_WIDTH)
+    };
+    let needed = CLOCK_WIDTH + CLOCK_GAP;
+    (first, second, first >= needed, width - last >= needed)
+}
 
 /// Height of the ruler's track.
 const TRACK: f32 = 38.;
@@ -630,61 +651,60 @@ impl RenderOnce for RunWindow {
 
         // Times over the ruler: the window's own, and the ruler's ends when
         // they are not too close to the window's.
-        let short = end - start <= (high - low) / 6;
-        let near = |a: u32, b: u32| a.abs_diff(b) < (high - low) / 8;
-        // A short mark under each time, pointing down at its place.
-        let mark = |fraction: f32, strong: bool| {
+        let times = container_query(move |size, _, _| {
+            let (first, second, show_low, show_high) =
+                clock_placement(size.width.as_f32(), left, right);
+            let mark = |fraction: f32, strong: bool| {
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left(isonomic_ui::relative(fraction))
+                    .ml(px(if fraction >= 1. { -1. } else { 0. }))
+                    .w(px(1.))
+                    .h(px(4.))
+                    .bg(if strong { ink } else { tick_ink })
+            };
+            let time = |offset: f32, span: f32, text: String| {
+                div()
+                    .absolute()
+                    .left(px(offset))
+                    .w(px(span))
+                    .text_center()
+                    .text_color(ink)
+                    .child(text)
+            };
             div()
-                .absolute()
-                .bottom_0()
-                .left(isonomic_ui::relative(fraction))
-                .ml(px(if fraction >= 1. { -1. } else { 0. }))
-                .w(px(1.))
-                .h(px(4.))
-                .bg(if strong { ink } else { tick_ink })
-        };
-        let times = div()
-            .relative()
-            .h(px(24.))
-            .text_body()
-            .text_color(quiet)
-            .when(!near(low, start), |this| {
-                this.child(div().absolute().left_0().child(clock(low)))
-                    .child(mark(0., false))
-            })
-            .when(!near(high, end), |this| {
-                this.child(div().absolute().right_0().child(clock(high)))
-                    .child(mark(1., false))
-            })
-            .map(|this| {
-                let at = |fraction: f32, text: String| {
-                    // Lean inward at the edges so a time never runs out.
-                    let lean = if fraction > 0.85 {
-                        -1.
-                    } else if fraction < 0.15 {
-                        0.
+                .size_full()
+                .relative()
+                .text_body()
+                .text_color(quiet)
+                .when(show_low, |this| {
+                    this.child(div().absolute().left_0().child(clock(low)))
+                        .child(mark(0., false))
+                })
+                .when(show_high, |this| {
+                    this.child(div().absolute().right_0().child(clock(high)))
+                        .child(mark(1., false))
+                })
+                .map(|this| {
+                    if let Some(second) = second {
+                        this.child(time(first, CLOCK_WIDTH, clock(start)))
+                            .child(time(second, CLOCK_WIDTH, clock(end)))
+                            .child(mark(left, true))
+                            .child(mark(right, true))
                     } else {
-                        -0.5
-                    };
-                    div()
-                        .absolute()
-                        .left(isonomic_ui::relative(fraction))
-                        .ml(px(lean * 40.))
-                        .w(px(if text.len() > 5 { 84. } else { 40. }))
-                        .text_color(ink)
-                        .child(text)
-                };
-                if short {
-                    let mid = (left + right) / 2.;
-                    this.child(at(mid, format!("{}–{}", clock(start), clock(end))))
-                        .child(mark(mid, true))
-                } else {
-                    this.child(at(left, clock(start)))
-                        .child(at(right, clock(end)))
-                        .child(mark(left, true))
-                        .child(mark(right, true))
-                }
-            });
+                        this.child(time(
+                            first,
+                            PAIR_WIDTH,
+                            format!("{}–{}", clock(start), clock(end)),
+                        ))
+                        .child(mark((left + right) / 2., true))
+                    }
+                })
+        })
+        .w_full()
+        .h(px(24.))
+        .flex_none();
 
         let footer = h_flex()
             .justify_between()
@@ -699,12 +719,12 @@ impl RenderOnce for RunWindow {
             )
             .child(div().flex_none().child(when_line(start, end, self.now)));
         let action = self.on_action.clone().map(|handler| {
-            Button::new(part("action"))
-                .outline()
-                .label(self.action_label.clone())
-                .child(Icon::new(CatalogIcon::ArrowRight).size(px(14.)))
-                .on_click(move |_, window, cx| handler(window, cx))
-                .into_any_element()
+            crate::common::shell_action(
+                part("action"),
+                self.action_label.clone(),
+                move |window, cx| handler(window, cx),
+            )
+            .into_any_element()
         });
 
         shell(cx)
@@ -715,7 +735,7 @@ impl RenderOnce for RunWindow {
                     Icon::new(CatalogIcon::Calendar).text_color(to),
                     cx,
                 )),
-                self.title.clone(),
+                crate::common::shell_action_title(self.title.clone()),
                 None,
                 action,
                 cx,
@@ -736,6 +756,16 @@ impl RenderOnce for RunWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserve_selected_times_before_adding_the_ruler_ends() {
+        let narrow = clock_placement(290., 1. / 6., 7. / 12.);
+        assert!(narrow.1.is_some() && !narrow.2 && narrow.3);
+        let wide = clock_placement(460., 1. / 6., 7. / 12.);
+        assert!(wide.1.is_some() && wide.2 && wide.3);
+        assert_eq!(clock_placement(290., 0.97, 1.), (206., None, true, false));
+        assert_eq!(clock_placement(290., 0., 0.05), (0., None, false, true));
+    }
 
     #[test]
     fn times_wrap_round_the_clock() {
