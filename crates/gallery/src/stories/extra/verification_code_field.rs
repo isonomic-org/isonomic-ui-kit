@@ -8,8 +8,9 @@ use std::time::Duration;
 use crate::Story;
 use isonomic_ui::component::{ActiveTheme as _, v_flex};
 use isonomic_ui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Subscription, Task, Window, div, prelude::FluentBuilder as _,
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, Window, div, prelude::FluentBuilder as _,
 };
 use isonomic_ui_extra::verification_code_field::{CodeEvent, VerificationCodeField};
 
@@ -47,6 +48,7 @@ impl VerificationCodeFieldStory {
             });
             let events = cx.subscribe(&field, |this: &mut Self, field, event: &CodeEvent, cx| match event {
                 CodeEvent::Complete(code) => {
+                    this.signed_in = false;
                     field.update(cx, |f, cx| f.set_checking(true, cx));
                     let good = code == GOOD;
                     let field = field.clone();
@@ -66,6 +68,7 @@ impl VerificationCodeFieldStory {
                     .detach();
                 }
                 CodeEvent::Resend => {
+                    this.signed_in = false;
                     this.countdown = 30;
                     field.update(cx, |f, cx| {
                         f.set_error(None, cx);
@@ -110,11 +113,24 @@ impl Story for VerificationCodeFieldStory {
 impl Render for VerificationCodeFieldStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let success = cx.theme().success;
+        let accepted = self.signed_in && self.field.read(cx).code() == GOOD;
         v_flex()
             .gap_3()
             .child(self.field.clone())
-            .when(self.signed_in, |this| {
-                this.child(div().text_sm().text_color(success).child("Signed in."))
+            .when(accepted, |this| {
+                this.child(
+                    div()
+                        .id("verification-success")
+                        .role(Role::Status)
+                        .aria_label("Signed in.")
+                        .a11y_synthetic_children(|tree| {
+                            tree.parent_node()
+                                .set_live(isonomic_ui::accesskit::Live::Polite)
+                        })
+                        .text_sm()
+                        .text_color(success)
+                        .child("Signed in."),
+                )
             })
             .child(self.plain.clone())
     }

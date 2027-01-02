@@ -295,5 +295,4 @@ name 1 extra/src/tool_server_list.rs::render
 name 1 extra/src/trace_timeline/render.rs::render
 name 1 extra/src/usage_meter/render.rs::render
 name 1 extra/src/usage_meter/summary.rs::render
-name 1 extra/src/verification_code_field.rs::render
 name 1 extra/src/voice_call_monitor/render.rs::render
