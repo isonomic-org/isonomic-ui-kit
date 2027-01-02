@@ -10,11 +10,12 @@ steps:
     click: Clear all
     expect: [{absent: {contains: "Remove filter"}}]
     shot: cleared
-  - name: the list is one tab stop; Down and Enter pick
+  - name: the option list is the first Tab stop after clearing all filters
     check: C6
     tabstart: true
-  - name: the option list is a Tab stop
+    expect: [{focused_label: "Filters options"}]
+  - name: Down and Enter pick Draft
     check: C6
-    tab: 4
-    expect: [{focused: "list"}]
+    key: [Down, Return]
+    expect: [{present: {name: "Remove filter Draft"}}]
     shot: keyboard
