@@ -24,7 +24,7 @@ use isonomic_ui::{
     AppContext as _, Context, Entity, EventEmitter, Focusable as _, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    prelude::FluentBuilder as _, px,
 };
 
 /// How long a repeated chip stays lit.
@@ -418,12 +418,16 @@ impl Render for TagInput {
         let chip = theme.muted;
         let accent = theme.info;
         let danger = theme.danger;
-        let radius = theme.radius;
+        let radius = theme.radius_lg;
         let hover_edge = theme.muted_foreground.opacity(0.5);
         let (hover_fill, held_fill) = isonomic_ui::component::press_fills(fill, cx);
+        // A parent field and its children can be hovered simultaneously.
+        // Keep the inner editor's placeholder legible under both layers.
+        let hover_fill = isonomic_ui::component::look::mix(fill, hover_fill, 0.35);
+        let held_fill = isonomic_ui::component::look::mix(fill, held_fill, 0.35);
         let (chip_hover, chip_held) = isonomic_ui::component::press_fills(chip, cx);
         // Initials sit on the border wash inside an already tinted chip.
-        let avatar_ink = crate::common::readable(quiet, fill.blend(chip_held).blend(line), cx);
+        let avatar_ink = crate::common::readable(quiet, held_fill.blend(chip_held).blend(line), cx);
 
         let is_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let trouble = self.message.clone().or_else(|| self.error.clone());
@@ -436,6 +440,7 @@ impl Render for TagInput {
         };
         let disabled = self.disabled;
 
+        let chip_radius = corner::outer(corner::md(cx), px(1.));
         let chips = self.tags.iter().enumerate().map(|(ix, tag)| {
             let marked = self.marked == Some(ix);
             h_flex()
@@ -449,7 +454,7 @@ impl Render for TagInput {
                 .h(px(24.))
                 .pl_1p5()
                 .pr_0p5()
-                .rounded(corner::md(cx))
+                .rounded(chip_radius)
                 // A marked chip shows as held, so a pointer user sees the mark
                 // as well as the keyboard user who gets its focus ring.
                 .bg(if self.flashing == Some(ix) {
@@ -483,7 +488,7 @@ impl Render for TagInput {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size_4()
+                            .size(px(18.))
                             .rounded_full_style(cx)
                             .bg(line)
                             .text_size(px(10.))
@@ -522,10 +527,9 @@ impl Render for TagInput {
 
         v_flex()
             .w_full()
-            .gap_1p5()
+            .gap(px(7.))
             .text_color(ink)
             .text_body()
-            .line_height(relative(1.45))
             .when(disabled, |this| this.opacity(0.6))
             // Bound editor actions run before raw key events. Commit on Tab
             // without consuming it, so the host still moves focus normally.
@@ -545,7 +549,8 @@ impl Render for TagInput {
             .when_some(self.label.clone(), |this, label| {
                 this.child(
                     h_flex()
-                        .gap_2()
+                        .px_0p5()
+                        .gap_1p5()
                         .child(div().font_medium().child(label))
                         .when(self.optional, |this| {
                             this.child(div().text_caption().text_color(quiet).child("Optional"))
@@ -558,7 +563,8 @@ impl Render for TagInput {
                     .flex_wrap()
                     .gap_1()
                     .min_h(px(36.))
-                    .p_1()
+                    .px(px(5.))
+                    .py_1()
                     .rounded(radius)
                     .border_1()
                     .border_color(edge)
@@ -599,6 +605,11 @@ impl Render for TagInput {
                         div().flex_1().min_w(px(120.)).child(
                             Input::new(&self.input)
                                 .appearance(false)
+                                // Input::h sets the multiline editor height. Cap the
+                                // single-line frame at the height of a chip instead.
+                                .max_h(px(24.))
+                                .px_1p5()
+                                .py_0p5()
                                 .disabled(disabled)
                                 .when_some(self.label.clone(), |input, label| {
                                     input.accessibility_label(label)
@@ -610,11 +621,17 @@ impl Render for TagInput {
                 this.child(
                     h_flex()
                         .items_start()
+                        .px_0p5()
                         .gap_3()
                         .text_caption()
-                        .child(div().flex_1().min_w_0().children(
-                            below.map(|(text, color)| div().text_color(color).child(text)),
-                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .children(below.map(|(text, color)| {
+                                    div().text_caption().text_color(color).child(text)
+                                })),
+                        )
                         .children(
                             counter
                                 .map(|counter| div().flex_none().text_color(quiet).child(counter)),
