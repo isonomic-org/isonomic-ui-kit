@@ -582,6 +582,13 @@ impl AgentRouter {
         }
     }
 
+    fn status_colors(cx: &App) -> (Hsla, Hsla) {
+        let ink = cx.theme().info;
+        let tint = ink.opacity(0.14);
+        let surface = Self::card_fill(cx).blend(tint);
+        (tint, crate::common::readable(ink, surface, cx))
+    }
+
     fn agent_color(&self, agent: &RouterAgent, ix: usize, cx: &App) -> Hsla {
         let theme = cx.theme();
         agent.color.unwrap_or(match ix % 5 {
@@ -669,7 +676,7 @@ impl AgentRouter {
                 .child("No new requests")
                 .into_any_element();
         };
-        let theme = cx.theme().clone();
+        let (tint, ink) = Self::status_colors(cx);
         let at = self.is_cursor(&Stop::Incoming, window);
         let id = req.id.clone();
         let routing = req.status == RouteStatus::Routing;
@@ -718,8 +725,8 @@ impl AgentRouter {
                                     .flex_none()
                                     .px(px(5.))
                                     .rounded(corner::sm(cx))
-                                    .bg(theme.info.opacity(0.14))
-                                    .text_color(theme.info)
+                                    .bg(tint)
+                                    .text_color(ink)
                                     .text_size(px(11.))
                                     .line_height(px(16.))
                                     .child(req.status.word()),
@@ -1507,6 +1514,23 @@ mod tests {
                 assert!(router.read(cx).flight.is_none());
             }
         });
+    }
+
+    #[isonomic_ui::test]
+    fn incoming_status_reads_against_the_tinted_card(cx: &mut isonomic_ui::TestAppContext) {
+        use crate::contrast_color_picker::contrast_ratio;
+        use isonomic_ui::component::{Theme, ThemeMode};
+
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let (tint, ink) = AgentRouter::status_colors(cx);
+                let surface = AgentRouter::card_fill(cx).blend(tint);
+                let ratio = contrast_ratio(ink, surface);
+                assert!(ratio >= 4.5, "{mode:?}: {ratio}");
+            });
+        }
     }
 
     #[test]
