@@ -16,6 +16,7 @@
 
 use std::{cmp::Ordering, rc::Rc};
 
+use isonomic_ui::base::ScrollableMask;
 use isonomic_ui::component::TextRole as _;
 use isonomic_ui::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
@@ -28,12 +29,16 @@ use isonomic_ui::component::{
     v_flex,
 };
 use isonomic_ui::{
-    App, AppContext as _, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, TestSupportExt as _, Window, div, prelude::FluentBuilder as _, px,
+    App, AppContext as _, Axis, ElementId, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, TestSupportExt as _, WeakFocusHandle,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::common::{pending_line, resting_shadow};
+
+const PICK_WIDTH: f32 = 36.;
+const MIN_COLUMN: f32 = 80.;
 
 /// A column.
 #[derive(Debug, Clone, PartialEq)]
@@ -229,6 +234,8 @@ pub struct SortableTable {
 struct TableState {
     page: usize,
     query: String,
+    scroll: ScrollHandle,
+    focused: Option<WeakFocusHandle>,
 }
 
 impl SortableTable {
@@ -406,12 +413,20 @@ impl RenderOnce for SortableTable {
                 .px_3()
                 .truncate()
                 .when_some(c.width, |this, w| this.w(px(w)).flex_none())
-                .when(c.width.is_none(), |this| this.flex_1().min_w(px(80.)))
+                .when(c.width.is_none(), |this| {
+                    this.flex_1().min_w(px(MIN_COLUMN))
+                })
                 .when(c.numeric, |this| this.text_right())
                 .when(bold, |this| this.font_medium())
                 .child(pending_line(text, writing, [0.7, 0.5, 0.85, 0.6][col % 4]))
         };
 
+        let viewport = window
+            .use_keyed_state(part("columns-focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let mut width = if selectable { PICK_WIDTH } else { 0. };
+        let mut focused = None;
         let header = {
             let select_all = self.on_select.clone();
             let ids = visible_ids;
@@ -423,7 +438,7 @@ impl RenderOnce for SortableTable {
                 .text_label_small()
                 .text_color(quiet)
                 .children(selectable.then(|| {
-                    div().w(px(36.)).flex_none().pl_3().child(
+                    div().w(px(PICK_WIDTH)).flex_none().pl_3().child(
                         Checkbox::new(ElementId::NamedChild(self.id.clone().into(), "all".into()))
                             .checked(all)
                             .accessibility_label("Select every row")
@@ -452,6 +467,11 @@ impl RenderOnce for SortableTable {
                         )
                         .read(cx)
                         .clone();
+                    let left = width;
+                    width += c.width.unwrap_or(MIN_COLUMN);
+                    if focus.is_focused(window) {
+                        focused = Some((left, width));
+                    }
                     h_flex()
                         .id(ElementId::NamedChild(
                             self.id.clone().into(),
@@ -462,7 +482,9 @@ impl RenderOnce for SortableTable {
                         .px_3()
                         .h_full()
                         .when_some(c.width, |this, w| this.w(px(w)).flex_none())
-                        .when(c.width.is_none(), |this| this.flex_1().min_w(px(80.)))
+                        .when(c.width.is_none(), |this| {
+                            this.flex_1().min_w(px(MIN_COLUMN))
+                        })
                         .when(c.numeric, |this| this.justify_end())
                         .cursor_pointer()
                         .map(|this| {
@@ -527,6 +549,30 @@ impl RenderOnce for SortableTable {
                 }))
         };
 
+        // The other tab stops in the viewport are in the checkbox column.
+        let active = window
+            .focused(cx)
+            .filter(|element| viewport.contains(element, window))
+            .map(|element| element.downgrade());
+        if focused.is_none() && selectable && active.is_some() {
+            focused = Some((0., PICK_WIDTH));
+        }
+        let scroll = state.read(cx).scroll.clone();
+        if state.read(cx).focused != active {
+            // Reveal only on entry. Scrolling by hand can still move a focused column.
+            state.update(cx, |state, _| state.focused = active);
+            if let Some((left, right)) = focused {
+                let room = scroll.bounds().size.width;
+                let mut offset = scroll.offset();
+                if px(left) + offset.x < px(0.) {
+                    offset.x = -px(left);
+                } else if px(right) + offset.x > room {
+                    offset.x = (room - px(right)).max(-px(left));
+                }
+                scroll.set_offset(offset);
+            }
+        }
+
         let rows: Vec<_> = order[start..end]
             .iter()
             .map(|ix| {
@@ -573,7 +619,7 @@ impl RenderOnce for SortableTable {
                     })
                     .when(selectable, |this| this.aria_selected(picked))
                     .children(selectable.then(|| {
-                        div().w(px(36.)).flex_none().pl_3().child(
+                        div().w(px(PICK_WIDTH)).flex_none().pl_3().child(
                             Checkbox::new(ElementId::NamedChild(
                                 self.id.clone().into(),
                                 format!("pick-{}", row.id).into(),
@@ -613,7 +659,9 @@ impl RenderOnce for SortableTable {
             h_flex()
                 .h(px(34.))
                 .bg(chip.opacity(0.4))
-                .when(selectable, |this| this.child(div().w(px(36.)).flex_none()))
+                .when(selectable, |this| {
+                    this.child(div().w(px(PICK_WIDTH)).flex_none())
+                })
                 .children(self.columns.iter().enumerate().map(|(col, c)| {
                     let text: SharedString = if writing {
                         SharedString::default()
@@ -726,16 +774,9 @@ impl RenderOnce for SortableTable {
         });
         let filtered_out = self.rows.len() > 0 && shown == 0;
 
-        v_flex()
-            .id(self.id.clone())
+        let columns = v_flex()
+            .min_w(px(width))
             .w_full()
-            .rounded(radius_lg)
-            .bg(fill)
-            .text_color(ink)
-            .text_body()
-            .overflow_hidden()
-            .shadow(resting_shadow(cx))
-            .children(toolbar)
             .child(header)
             .children(rows)
             .when(filtered_out, |this| {
@@ -758,7 +799,32 @@ impl RenderOnce for SortableTable {
                         .child(self.empty.clone()),
                 )
             })
-            .children(totals)
+            .children(totals);
+        let frame = div()
+            .relative()
+            .w_full()
+            .child(
+                div()
+                    .id(part("columns"))
+                    .w_full()
+                    .overflow_hidden()
+                    .track_focus(&viewport)
+                    .track_scroll(&scroll)
+                    .child(columns),
+            )
+            .child(ScrollableMask::new(Axis::Horizontal, &scroll).id(part("columns")));
+
+        v_flex()
+            .id(self.id.clone())
+            .w_full()
+            .rounded(radius_lg)
+            .bg(fill)
+            .text_color(ink)
+            .text_body()
+            .overflow_hidden()
+            .shadow(resting_shadow(cx))
+            .children(toolbar)
+            .child(frame)
             .children(pager)
             .refine_style(&self.style)
     }
@@ -821,6 +887,76 @@ mod tests {
                 }
             })
             .unwrap();
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn a_narrow_table_scrolls_as_one_and_reveals_keyboard_focus(cx: &mut TestAppContext) {
+        use isonomic_ui::{ScrollDelta, ScrollEvent, point};
+        struct Narrow(bool);
+        impl Render for Narrow {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(328.)).child(
+                    SortableTable::new(
+                        "ledger",
+                        vec![
+                            TableColumn::text("Supplier"),
+                            TableColumn::text("For"),
+                            TableColumn::text("Due").width(90.),
+                            TableColumn::number("Amount").totalled(),
+                        ],
+                        vec![TableRow::new(
+                            "one",
+                            vec!["Paper", "Stock", "Today", "1.20"],
+                        )],
+                    )
+                    .on_sort(|_, _, _| {})
+                    .when(self.0, |table| table.on_select(|_, _, _| {})),
+                )
+            }
+        }
+        cx.update(isonomic_ui::init);
+        for selectable in [true, false] {
+            let (_, view) = cx.add_window_view(|_, _| Narrow(selectable));
+            let right = |window: &mut Window, cx: &mut App| {
+                window.render_frame(cx);
+                window.find_by_label("Amount, not sorted").bounds().right()
+            };
+            let full = view.update(right);
+            assert_eq!(full, px(if selectable { 396. } else { 360. }));
+            let wheel = |x| ScrollEvent {
+                position: point(px(60.), px(12.)),
+                delta: ScrollDelta::Pixels(point(px(x), px(0.))),
+                ..Default::default()
+            };
+            view.simulate_event(ScrollEvent {
+                position: point(px(60.), px(12.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(-100.))),
+                ..Default::default()
+            });
+            assert_eq!(view.update(right), full);
+            view.simulate_event(wheel(-100.));
+            assert_eq!(view.update(right), px(328.));
+            view.simulate_event(wheel(100.));
+            assert_eq!(view.update(right), full);
+            view.update(|window, cx| {
+                for _ in 0..4 + usize::from(selectable) {
+                    window.focus_next(cx);
+                    window.render_frame(cx);
+                }
+                let last = window.find_by_label("Amount, not sorted");
+                assert_eq!(last.focused(), Some(true));
+                assert_eq!(last.bounds().right(), px(328.));
+                window.focus_next(cx);
+                window.render_frame(cx);
+                let first = window.find_by_label(if selectable {
+                    "Select Paper"
+                } else {
+                    "Supplier, not sorted"
+                });
+                assert!(first.bounds().left() >= px(0.));
+                assert_eq!(right(window, cx), full);
+            });
         }
     }
 
