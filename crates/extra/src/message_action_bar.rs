@@ -577,10 +577,7 @@ impl RenderOnce for MessageActionBar {
 
         let count = self.versions.max(1);
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| BarState::default());
-        let other = window.use_keyed_state((self.id.clone(), "other"), cx, |window, cx| {
-            InputState::new(window, cx).placeholder("Tell us more")
-        });
-        let (kept, votes, row_open, row_vote, picked, thanked, kept_playing) =
+        let (version, votes, row_open, row_vote, picked, thanked, kept_playing) =
             state.update(cx, |state, cx| {
                 if !state.seeded {
                     state.seeded = true;
@@ -589,11 +586,21 @@ impl RenderOnce for MessageActionBar {
                 }
                 state.version = settle_version(state.version, state.known_versions, count);
                 state.known_versions = count;
+                let version = self.version.unwrap_or(state.version).min(count - 1);
+                // A new reply can arrive without a pager click. Its feedback
+                // must never include reasons picked for the previous reply.
+                if state.shown.is_some_and(|shown| shown != version) {
+                    state.row_open = false;
+                    state.row_vote = None;
+                    state.picked.clear();
+                    state.thanked = false;
+                    state._close_row = None;
+                }
                 if state.map_focus.is_none() {
                     state.map_focus = Some(cx.focus_handle().tab_stop(true));
                 }
                 (
-                    state.version,
+                    version,
                     state.votes.clone(),
                     state.row_open,
                     state.row_vote,
@@ -602,7 +609,14 @@ impl RenderOnce for MessageActionBar {
                     state.playing,
                 )
             });
-        let version = self.version.unwrap_or(kept).min(count - 1);
+        let other = window.use_keyed_state(
+            (
+                self.id.clone(),
+                SharedString::from(format!("other-{version}")),
+            ),
+            cx,
+            |window, cx| InputState::new(window, cx).placeholder("Tell us more"),
+        );
         // Tell which way the shown version moved since the last draw, so the
         // switcher's number slides in from that side.
         let (direction, swaps, map_focus) = state.update(cx, |state, cx| {
@@ -809,6 +823,9 @@ impl RenderOnce for MessageActionBar {
         };
         let pager = (count > 1 && self.actions.contains(&MessageAction::Regenerate)).then(|| {
             h_flex()
+                .id((self.id.clone(), "versions"))
+                .role(Role::Group)
+                .aria_label("Versions")
                 .child(
                     Button::new((self.id.clone(), "previous"))
                         .ghost()
@@ -820,10 +837,12 @@ impl RenderOnce for MessageActionBar {
                         .tooltip(words(MessageActionLabel::PreviousVersion))
                         .on_click(go(version.saturating_sub(1))),
                 )
-                .child(swap_in(
+                // The count remains readable during the entire slide.
+                .child(branches::slide_in(
                     (self.id.clone(), SharedString::from(format!("swap-{swaps}"))),
                     direction,
                     still,
+                    false,
                     div()
                         .px_0p5()
                         .text_caption()
@@ -1075,6 +1094,9 @@ impl RenderOnce for MessageActionBar {
                     .collect()
             };
             v_flex()
+                .id((self.id.clone(), "feedback-row"))
+                .role(Role::Group)
+                .aria_label("Feedback")
                 .track_focus(&row_focus)
                 .tab_stop(false)
                 .gap_2()
@@ -1149,6 +1171,14 @@ impl RenderOnce for MessageActionBar {
                                 .small()
                                 .label("Send")
                                 .disabled(!can_send)
+                                .when(!can_send, |this| {
+                                    // Show availability through the fill. Keep the label
+                                    // readable while the reader chooses a reason.
+                                    let fill = cx.theme().muted;
+                                    this.opacity(1.)
+                                        .bg(fill)
+                                        .text_color(crate::common::readable(quiet, fill, cx))
+                                })
                                 .on_click(move |_, window, cx| send(window, cx)),
                         ),
                     )
@@ -1177,6 +1207,8 @@ impl RenderOnce for MessageActionBar {
             .line_height(relative(1.45))
             .child(
                 bar.id((self.id.clone(), "actions"))
+                    .role(Role::Group)
+                    .aria_label("Message actions")
                     .on_hover({
                         let state = state.clone();
                         move |over, _, cx| {
@@ -1279,6 +1311,55 @@ mod tests {
             window.press("enter", cx);
             assert!(window.try_find(action("close-row")).is_none());
             assert_eq!(window.find(action("up")).focused(), Some(true));
+        })
+        .unwrap();
+    }
+
+    #[isonomic_ui::test]
+    fn version_changes_close_feedback_even_without_a_pager_click(
+        cx: &mut isonomic_ui::TestAppContext,
+    ) {
+        use isonomic_ui::{AppContext as _, Context, Render, test::TestWindowExt as _};
+
+        struct Host {
+            count: usize,
+            shown: Option<usize>,
+        }
+
+        impl Render for Host {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                MessageActionBar::new("reply")
+                    .versions(self.count)
+                    .when_some(self.shown, |bar, index| bar.version(index))
+                    .actions([MessageAction::Feedback])
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let (window, host) = cx
+            .update(|cx| {
+                isonomic_ui::open_window(Default::default(), cx, |_, cx| {
+                    cx.new(|_| Host {
+                        count: 1,
+                        shown: None,
+                    })
+                })
+            })
+            .expect("open feedback");
+        cx.update_window(window, |_, window, cx| {
+            let action = |name: &'static str| (ElementId::from("reply"), name);
+            window.render_frame(cx);
+            for shown in [None, Some(0)] {
+                window.click(action("down"), cx);
+                assert!(window.try_find(action("close-row")).is_some());
+                host.update(cx, |host, cx| {
+                    host.count = 2;
+                    host.shown = shown;
+                    cx.notify();
+                });
+                window.render_frame(cx);
+                assert!(window.try_find(action("close-row")).is_none());
+            }
         })
         .unwrap();
     }

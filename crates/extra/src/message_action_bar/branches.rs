@@ -62,13 +62,23 @@ pub fn swap_in(
     still: bool,
     element: impl IntoElement,
 ) -> AnyElement {
+    slide_in(id, direction, still, true, element)
+}
+
+pub(super) fn slide_in(
+    id: impl Into<ElementId>,
+    direction: SwapDirection,
+    still: bool,
+    fade: bool,
+    element: impl IntoElement,
+) -> AnyElement {
     let slot = div().relative().child(element);
     if still || direction == SwapDirection::Still {
         return slot.into_any_element();
     }
     slot.with_animation(id, Animation::new(SWAP_FOR), move |this, progress| {
         this.left(px(swap_offset(direction, progress)))
-            .opacity(0.35 + 0.65 * progress)
+            .opacity(if fade { 0.35 + 0.65 * progress } else { 1. })
     })
     .into_any_element()
 }
