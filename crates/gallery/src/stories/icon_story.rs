@@ -90,12 +90,16 @@ impl Render for IconStory {
                     .description(
                         "Embedded icons share the same sizing, colors, and loading behavior.",
                     )
-                    .w(isonomic_ui::rems(30.))
+                    .max_w(isonomic_ui::rems(30.))
                     .child(
                         v_flex()
+                            .min_w_0()
+                            .max_w_full()
                             .gap_3()
                             .child(
                                 h_flex()
+                                    .min_w_0()
+                                    .flex_wrap()
                                     .gap_4()
                                     .child(Icon::default().data(SEARCH_SVG).small())
                                     .child(
@@ -226,6 +230,7 @@ impl Render for IconStory {
                             .gap_4()
                             .child(
                                 Button::new("like1")
+                                    .accessibility_label("Like (gray heart)")
                                     .icon(
                                         Icon::new(IconName::Heart)
                                             .text_color(neutral_500())
@@ -235,6 +240,7 @@ impl Render for IconStory {
                             )
                             .child(
                                 Button::new("like2")
+                                    .accessibility_label("Remove like")
                                     .icon(
                                         Icon::new(IconName::HeartOff)
                                             .text_color(cx.theme().red)
@@ -244,6 +250,7 @@ impl Render for IconStory {
                             )
                             .child(
                                 Button::new("like3")
+                                    .accessibility_label("Like (green heart)")
                                     .icon(
                                         Icon::new(IconName::Heart)
                                             .text_color(cx.theme().green)
@@ -266,5 +273,37 @@ impl Render for IconStory {
                             .label("10"),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+#[isonomic_ui::test]
+fn icon_buttons_have_names_and_stay_inside_the_example(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::{component::Root, size, test::TestWindowExt as _};
+
+    cx.update(|cx| {
+        isonomic_ui::init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let story = IconStory::view(window, cx);
+        Root::new(story, window, cx)
+    });
+    for width in [328., 928.] {
+        cx.simulate_resize(size(px(width), px(900.)));
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            for id in ["embedded-search", "embedded-loading", "embedded-menu"] {
+                let control = window.find(id).bounds();
+                assert!(control.left() >= px(0.) && control.right() <= px(width));
+            }
+            for (id, name) in [
+                ("like1", "Like (gray heart)"),
+                ("like2", "Remove like"),
+                ("like3", "Like (green heart)"),
+            ] {
+                assert_eq!(window.find(id).label(), Some(name));
+            }
+        });
     }
 }

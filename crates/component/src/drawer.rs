@@ -152,7 +152,8 @@ impl Drawer {
         self
     }
 
-    /// Sets the size of the drawer, default is 350px.
+    /// Sets the preferred width or height, capped at the available space.
+    /// Defaults to 350px.
     pub fn size(mut self, size: impl Into<DefiniteLength>) -> Self {
         self.size = size.into();
         self
@@ -241,14 +242,18 @@ impl RenderOnce for Drawer {
             .w(size.width)
             .h(size.height)
             .bg(scrim.alpha(scrim.a * visibility));
-        let extent = self.size.to_pixels(
-            AbsoluteLength::Pixels(if placement.is_horizontal() {
-                size.width
-            } else {
-                size.height - top
-            }),
-            rem_size,
-        );
+        // Use the same visible extent for layout and motion. In particular a
+        // left drawer wider than the window would hide its close button.
+        let available = if placement.is_horizontal() {
+            size.width
+        } else {
+            size.height - top
+        }
+        .max(px(0.));
+        let extent = self
+            .size
+            .to_pixels(AbsoluteLength::Pixels(available), rem_size)
+            .clamp(px(0.), available);
         let offset = -slide_offset(extent, visibility);
 
         let surface = v_flex()
@@ -265,9 +270,9 @@ impl RenderOnce for Drawer {
             .map(|this| {
                 // Set the size of the drawer.
                 if placement.is_horizontal() {
-                    this.w(self.size)
+                    this.w(extent)
                 } else {
-                    this.h(self.size)
+                    this.h(extent)
                 }
             })
             .map(|this| match self.placement {
@@ -437,6 +442,57 @@ mod tests {
             }
             cx.run_until_parked();
             assert_eq!(calls.get(), 1, "{path} should notify once");
+        }
+    }
+
+    #[gpui::test]
+    fn oversized_drawers_fit_each_edge_and_recover_after_resize(cx: &mut gpui::TestAppContext) {
+        use gpui::{AppContext as _, size};
+        use isonomic_ui_base::test_support::find;
+
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let view = cx.new(|_| gpui::EmptyView);
+            crate::Root::new(view, window, cx)
+        });
+        for edge in [
+            Placement::Left,
+            Placement::Right,
+            Placement::Top,
+            Placement::Bottom,
+        ] {
+            cx.update(|window, cx| {
+                window.open_drawer_at(edge, cx, |drawer, _, _| {
+                    drawer.size(px(400.)).title("Details")
+                });
+            });
+            for side in [360., 960.] {
+                cx.simulate_resize(size(px(side), px(side)));
+                cx.update(|window, cx| {
+                    window.draw(cx).clear(cx);
+                    let bounds = |id: &'static str| find(window, &[], &id.into()).unwrap().bounds();
+                    let surface = bounds("drawer-content");
+                    for area in [surface, bounds("close")] {
+                        assert!(area.left() >= px(0.) && area.right() <= px(side));
+                        assert!(
+                            area.top() >= cx.theme().drawer.margin_top && area.bottom() <= px(side)
+                        );
+                    }
+                    let extent = if edge.is_horizontal() {
+                        surface.size.width
+                    } else {
+                        surface.size.height
+                    };
+                    assert!(extent > px(0.));
+                    if side == 960. {
+                        assert_eq!(extent, px(400.));
+                    }
+                });
+            }
+            cx.update(|window, cx| window.close_drawer(cx));
         }
     }
 
