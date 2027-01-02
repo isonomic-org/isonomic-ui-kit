@@ -22,9 +22,10 @@ use isonomic_ui::component::{
     tab::{Tab, TabBar, TabVariant},
 };
 use isonomic_ui::{
-    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
+    MouseButton, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 /// One choice.
@@ -133,6 +134,8 @@ enum Look {
     Track,
     /// An inset track without gaps between targets.
     Tray,
+    /// An inset track with gaps between targets.
+    SpacedTray,
     /// Separate outlined pills.
     Pills,
     /// A plain row with a line under the chosen one.
@@ -142,7 +145,7 @@ enum Look {
 impl Look {
     fn variant(self) -> TabVariant {
         match self {
-            Look::Track | Look::Tray => TabVariant::Segmented,
+            Look::Track | Look::Tray | Look::SpacedTray => TabVariant::Segmented,
             Look::Pills => TabVariant::Outline,
             Look::Underline => TabVariant::Underline,
         }
@@ -157,6 +160,7 @@ pub struct SegmentedSwitcher {
     segments: Vec<Segment>,
     selected: usize,
     fill: bool,
+    select_on_press: bool,
     look: Look,
     size: Size,
     label: SharedString,
@@ -172,6 +176,7 @@ impl SegmentedSwitcher {
             segments,
             selected,
             fill: false,
+            select_on_press: false,
             look: Look::Track,
             size: Size::default(),
             label: "Choices".into(),
@@ -185,10 +190,24 @@ impl SegmentedSwitcher {
         self
     }
 
+    /// Select on primary mouse down. Releasing outside the target will
+    /// not cancel the selection. Keyboard and touch activation stay unchanged.
+    pub fn select_on_press(mut self) -> Self {
+        self.select_on_press = true;
+        self
+    }
+
     /// Join the targets in an inset tray. A small tray is 30 px high and
     /// a medium one 36 px. Other sizes use the standard track.
     pub fn tray(mut self) -> Self {
         self.look = Look::Tray;
+        self
+    }
+
+    /// Space medium targets 2 px apart in a 32 px tray. Other sizes use
+    /// the standard track.
+    pub fn spaced_tray(mut self) -> Self {
+        self.look = Look::SpacedTray;
         self
     }
 
@@ -241,6 +260,13 @@ impl RenderOnce for SegmentedSwitcher {
         let fill = self.fill;
         let look = self.look;
         let tray = look == Look::Tray && matches!(self.size, Size::Small | Size::Medium);
+        // Keep the held label legible against the inset track and distinct
+        // from the selected segment's 80% hover ink.
+        let held_opacity = if look == Look::SpacedTray && self.size == Size::Medium {
+            0.7
+        } else {
+            0.6
+        };
         let icon_size = match (tray, self.size) {
             (true, Size::Small) => Size::Size(px(14.)),
             (true, Size::Medium) => Size::Size(px(15.)),
@@ -249,6 +275,8 @@ impl RenderOnce for SegmentedSwitcher {
         };
         let count_side = if small { px(16.) } else { px(18.) };
 
+        let select_on_press = self.select_on_press;
+        let on_select = self.on_select.clone();
         let tabs = self.segments.into_iter().enumerate().map(|(ix, segment)| {
             let on = ix == selected;
             let live = on && !segment.disabled;
@@ -256,6 +284,29 @@ impl RenderOnce for SegmentedSwitcher {
             Tab::new()
                 .aria_label(segment_label(&segment.label, segment.count))
                 .disabled(segment.disabled)
+                .when(select_on_press && !disabled, |tab| {
+                    let down = on_select.clone();
+                    let activate = on_select.clone();
+                    // Capture on the whole target before its focus handler
+                    // finishes the bubble phase. The tab still owns focus.
+                    tab.capture_any_mouse_down(move |event, window, cx| {
+                        if !on
+                            && event.button == MouseButton::Left
+                            && !window.default_prevented()
+                            && let Some(pick) = &down
+                        {
+                            pick(ix, window, cx);
+                        }
+                    })
+                    .on_click(move |event, window, cx| {
+                        if !on
+                            && !matches!(event, ClickEvent::Mouse(_))
+                            && let Some(pick) = &activate
+                        {
+                            pick(ix, window, cx);
+                        }
+                    })
+                })
                 .when(fill, |tab| tab.flex_1())
                 .child(
                     h_flex()
@@ -306,7 +357,9 @@ impl RenderOnce for SegmentedSwitcher {
                         // hover still gives the label a hit area, without
                         // which the press look below never shows.
                         .when(!on && !disabled, |this| this.hover(|style| style))
-                        .when(!disabled, |this| this.active(|style| style.opacity(0.6))),
+                        .when(!disabled, |this| {
+                            this.active(move |style| style.opacity(held_opacity))
+                        }),
                 )
         });
 
@@ -314,6 +367,7 @@ impl RenderOnce for SegmentedSwitcher {
         let bar = TabBar::new(self.id.clone())
             .with_variant(look.variant())
             .when(tray, |bar| bar.switcher_tray())
+            .when(look == Look::SpacedTray, |bar| bar.spaced_switcher_tray())
             // Let the tab bar's scroll viewport shrink below the labels' width.
             .min_w_0()
             .max_w_full()
@@ -323,12 +377,14 @@ impl RenderOnce for SegmentedSwitcher {
             .with_size(self.size)
             .selected_index(selected)
             .when(fill, |bar| bar.w_full())
-            .on_click(move |ix, window, cx| {
-                if *ix != selected {
-                    if let Some(pick) = &pick {
-                        pick(*ix, window, cx);
+            .when(!select_on_press, |bar| {
+                bar.on_click(move |ix, window, cx| {
+                    if *ix != selected {
+                        if let Some(pick) = &pick {
+                            pick(*ix, window, cx);
+                        }
                     }
-                }
+                })
             })
             .children(tabs);
 
@@ -426,6 +482,70 @@ mod tests {
         assert!(wide > px(200.) && wide < px(920.));
         assert_eq!(measure(240.), px(200.));
         assert_eq!(measure(960.), wide);
+    }
+
+    #[isonomic_ui::test]
+    fn mouse_down_is_opt_in_and_never_activates_twice(cx: &mut isonomic_ui::TestAppContext) {
+        use isonomic_ui::{
+            Context, Modifiers, Render,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        use std::cell::RefCell;
+
+        struct Row {
+            early: bool,
+            picks: Rc<RefCell<Vec<usize>>>,
+        }
+        impl Render for Row {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let picks = self.picks.clone();
+                SegmentedSwitcher::new(
+                    "timing",
+                    vec![
+                        Segment::new("A"),
+                        Segment::new("B"),
+                        Segment::new("C").disabled(true),
+                    ],
+                    0,
+                )
+                .when(self.early, |s| s.select_on_press())
+                .on_select(move |ix, _, _| picks.borrow_mut().push(ix))
+            }
+        }
+
+        cx.update(isonomic_ui::init);
+        let picks = Rc::new(RefCell::new(Vec::new()));
+        let (row, cx) = cx.add_window_view(|_, _| Row {
+            early: false,
+            picks: picks.clone(),
+        });
+        for early in [false, true] {
+            row.update(cx, |r, cx| {
+                r.early = early;
+                cx.notify();
+            });
+            let targets = cx.update(|window, cx| {
+                window.render_frame(cx);
+                window.find_all_by_role(Role::Tab)
+            });
+            assert_eq!(targets.len(), 3);
+            for ix in [0, 2, 1] {
+                let point = targets[ix].bounds().center();
+                cx.simulate_mouse_down(point, MouseButton::Left, Modifiers::default());
+                assert_eq!(picks.borrow().len(), usize::from(early && ix == 1));
+                cx.simulate_mouse_up(point, MouseButton::Left, Modifiers::default());
+                assert_eq!(*picks.borrow(), if ix == 1 { vec![1] } else { vec![] });
+                picks.borrow_mut().clear();
+            }
+            // Pointer timing must not change keyboard activation on release.
+            cx.simulate_keystrokes("enter");
+            assert!(picks.borrow().is_empty());
+            cx.simulate_event(isonomic_ui::KeyUpEvent {
+                keystroke: Keystroke::parse("enter").unwrap(),
+            });
+            assert_eq!(*picks.borrow(), vec![1]);
+            picks.borrow_mut().clear();
+        }
     }
 
     #[test]

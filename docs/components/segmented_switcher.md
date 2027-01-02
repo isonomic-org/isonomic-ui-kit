@@ -124,7 +124,9 @@ fn billing_cycle(current: usize, yearly_available: bool) -> impl IntoElement {
 | `on_select` | `Fn(usize, &mut Window, &mut App)` | none | Called with the index picked by pointer or keyboard; not called for the one already on. |
 | `label` | `impl Into<SharedString>` | `"Choices"` | Names the group for screen readers. |
 | `fill` | none | off | Fills its container with equal segments. |
+| `select_on_press` | none | off | Selects on primary mouse down. Releasing outside the target keeps the selection. |
 | `tray` | none | off | Joins small and medium targets in an inset track. Other sizes use the standard track. |
+| `spaced_tray` | none | off | Spaces medium targets 2 px apart in a 32 px tray. Each 26 px target has 10 px of horizontal padding. Other sizes keep the standard track. |
 | `xsmall` / `small` / `medium` / `large` | `Sizable` | `medium` | The control's size; small sizes also use smaller icons and gaps. |
 | `Styled` methods | `mt_2`, `w`, ... | none | Place the control. |
 

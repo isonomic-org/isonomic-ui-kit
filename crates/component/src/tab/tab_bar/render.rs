@@ -3,6 +3,7 @@ use super::*;
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tray = self.tray_metrics();
+        let spaced = tray.filter(|_| self.switcher_layout == SwitcherLayout::Spaced);
         let default_gap = match self.size {
             Size::Small | Size::XSmall => px(8.),
             Size::Large => px(16.),
@@ -44,7 +45,8 @@ impl RenderOnce for TabBar {
                     cx.theme().tokens.tab_bar_segmented.into()
                 };
                 if let Some(tray) = tray {
-                    (bg, Edges::all(tray.inset), px(0.))
+                    let gap = if spaced.is_some() { px(2.) } else { px(0.) };
+                    (bg, Edges::all(tray.inset), gap)
                 } else {
                     (bg, padding, px(2.))
                 }
@@ -393,6 +395,13 @@ impl RenderOnce for TabBar {
             )
             .rounded(if self.window {
                 px(0.)
+            } else if let Some(tray) = spaced {
+                let pill = self.variant.inner_radius(self.size, cx);
+                if pill > px(0.) {
+                    pill + tray.inset
+                } else {
+                    pill
+                }
             } else {
                 self.variant.tab_bar_radius(self.size, cx)
             })

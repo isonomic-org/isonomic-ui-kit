@@ -2,7 +2,7 @@
 
 Grey shapes that hold the place of content while it loads, drawn in the
 outline of what is coming: lines of text, rows with a picture, a card, a
-table or an assistant's answer. The shapes pulse together, gently, and a
+table or an assistant's answer. A highlight moves across the shapes together. A
 screen reader hears a single loading label instead of every shape.
 
 ## When to use
@@ -61,7 +61,7 @@ fn contacts(loaded: Option<&[Contact]>) -> AnyElement {
 
 | Method | Type | Default | Description |
 | --- | --- | --- | --- |
-| `LoadingPlaceholder::new` | `(impl Into<ElementId>, PlaceholderShape)` | none | One placeholder of the given shape; the id keys its pulse. |
+| `LoadingPlaceholder::new` | `(impl Into<ElementId>, PlaceholderShape)` | none | One placeholder of the given shape; the id keys its animation. |
 | `repeat` | `usize` | `1` | Stacks the shape this many times, as for a list. |
 | `label` | `impl Into<SharedString>` | `"Loading"` | What is loading, announced once to screen readers. |
 | `Styled` methods | `StyleRefinement` | none | Width, padding and other layout; the placeholder fills its width by default. |
@@ -88,10 +88,11 @@ fn contacts(loaded: Option<&[Contact]>) -> AnyElement {
 
 ## Motion
 
-- All the shapes of one placeholder pulse together on a 1.6 second cycle,
-  so a whole list breathes as one
-- When the app asks for reduced motion the pulse stops and the shapes
-  hold still
+- After 150 ms the shapes fade in over 300 ms. Brief waits can finish
+  before the placeholder appears.
+- Each highlight moves from left to right for 960 ms and rests for
+  640 ms. All shapes in a group share one clock.
+- Reduced motion shows the shapes immediately and keeps them still.
 
 ## Responsive behavior
 
