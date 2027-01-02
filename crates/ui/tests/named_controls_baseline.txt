@@ -8,7 +8,6 @@ id 4 component/src/color_picker.rs::render_colors
 id 1 component/src/command/state/render.rs::render
 id 1 component/src/dock/tab_panel/render_tabs.rs::render_tabs
 id 1 component/src/inline_edit.rs::render
-id 1 component/src/input/input/render.rs::render
 id 2 component/src/input/number_input.rs::render
 id 2 component/src/input/search.rs::render
 id 1 component/src/list/list.rs::render
@@ -102,7 +101,6 @@ role 1 component/src/attachment.rs::render
 role 1 component/src/color_picker.rs::render_colors
 role 1 component/src/combobox.rs::render_trigger_container
 role 1 component/src/dialog/footer.rs::render
-role 1 component/src/input/input/render.rs::render
 role 1 component/src/notification/render.rs::render
 role 1 component/src/pagination.rs::render
 role 1 component/src/rating.rs::render
@@ -207,7 +205,7 @@ name 1 component/src/diff/render_3.rs::render_fold
 name 1 component/src/dock/tab_panel/render_tabs.rs::render_tabs
 name 1 component/src/inline_edit.rs::render
 name 1 component/src/input/group.rs::new
-name 2 component/src/input/input/render.rs::render
+name 1 component/src/input/input/render.rs::render
 name 2 component/src/input/number_input.rs::render
 name 7 component/src/input/search.rs::render
 name 3 component/src/inspector.rs::render_inspector

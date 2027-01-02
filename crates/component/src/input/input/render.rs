@@ -365,7 +365,14 @@ impl RenderOnce for Input {
                             this.child(Self::render_toggle_mask_button(&state, cx))
                         })
                         .when(show_clear_button, |this| {
-                            this.child(clear_button(cx).on_click({
+                            // Keep the 12 px glyph and the editor's width. A large search
+                            // field has 8 px of gap and 12 px of end padding. Use 6 px
+                            // of each for a 24 px target without moving the icon.
+                            let clear = clear_button(cx)
+                                .when(search && self.size == Size::Large, |b| {
+                                    b.size(px(24.)).mx(px(-6.))
+                                });
+                            this.child(clear.on_click({
                                 let state = state.clone();
                                 move |_, window, cx| {
                                     state.clean(window, cx);
