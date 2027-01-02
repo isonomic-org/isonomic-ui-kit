@@ -63,6 +63,7 @@ impl Render for EmptyStatePanelStory {
             .child(
                 v_flex()
                     .w(px(440.))
+                    .max_w_full()
                     .gap_3()
                     .child(
                         h_flex()
@@ -182,6 +183,7 @@ impl Render for EmptyStatePanelStory {
             .child(
                 v_flex()
                     .w(px(520.))
+                    .max_w_full()
                     .gap_2()
                     .child(
                         EmptyStatePanel::new(
