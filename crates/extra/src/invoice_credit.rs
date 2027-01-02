@@ -1187,7 +1187,7 @@ impl Render for InvoiceCredit {
                                                 ))
                                                 .press_tint(cx)
                                             })
-                                            .key_stop(cx)
+                                            .key_stop_inside(cx)
                                             .pressable(true)
                                             .on_click(move |_, _, cx| {
                                                 _ = entity.update(cx, |this, cx| {

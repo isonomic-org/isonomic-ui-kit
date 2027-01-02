@@ -957,7 +957,7 @@ impl Render for StepFormWizard {
                     .aria_label(format!("Step {} of {total}: {}", ix + 1, titles[ix]))
                     .aria_selected(current)
                     .rounded(corner::sm(cx))
-                    .key_stop(cx)
+                    .key_stop_inside(cx)
                     .when(!current, |this| this.cursor_pointer())
                     .press_tint(cx)
                     .on_click(cx.listener(move |this, _, window, cx| this.jump(ix, window, cx)))
