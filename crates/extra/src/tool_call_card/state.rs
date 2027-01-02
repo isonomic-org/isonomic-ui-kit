@@ -9,6 +9,7 @@ impl ToolCallCard {
     ) -> Self {
         Self {
             id: id.into(),
+            group_state: None,
             style: StyleRefinement::default(),
             name: name.into(),
             status,

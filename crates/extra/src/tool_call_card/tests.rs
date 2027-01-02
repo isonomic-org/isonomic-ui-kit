@@ -408,3 +408,36 @@ fn a_compact_group_fits_its_contents_and_overlaps_its_tiles(cx: &mut isonomic_ui
     assert_eq!(stack.size.height, px(24.));
     assert_eq!(stack.center().y, head.center().y);
 }
+
+#[isonomic_ui::test]
+fn reopening_a_group_keeps_its_manual_disclosure(cx: &mut isonomic_ui::TestAppContext) {
+    use isonomic_ui::Render;
+    use isonomic_ui::test::TestWindowExt as _;
+    struct Calls;
+    impl Render for Calls {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ToolCallGroup::new("group")
+                .default_open(true)
+                .call(
+                    ToolCallCard::new("manual", "lookup", ToolCallStatus::Success).result("found"),
+                )
+                .call(ToolCallCard::new("controlled", "poll", ToolCallStatus::Success).open(false))
+        }
+    }
+    cx.update(isonomic_ui::init);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (_, view) = cx.add_window_view(|_, _| Calls);
+    view.update(|window, cx| {
+        window.render_frame(cx);
+        let head = |id: &'static str| ElementId::from((ElementId::from(id), "head"));
+        window.click(head("manual"), cx);
+        assert_eq!(window.find(head("manual")).expanded(), Some(true));
+        window.click(head("group"), cx);
+        window.render_frame(cx);
+        assert!(window.try_find(head("manual")).is_none());
+        window.click(head("group"), cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(head("manual")).expanded(), Some(true));
+        assert_eq!(window.find(head("controlled")).expanded(), Some(false));
+    });
+}

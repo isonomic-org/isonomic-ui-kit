@@ -32,29 +32,6 @@ impl Styled for ToolCallGroup {
     }
 }
 
-/// A folded group removes its cards from the tree. Keep each call's
-/// timing with the group so reopening it never restarts a live timer.
-#[derive(Default)]
-struct CallClock {
-    started: Option<Instant>,
-    elapsed: Option<Duration>,
-}
-
-impl CallClock {
-    fn observe(&mut self, call: &mut ToolCallCard, now: Instant) {
-        if call.status == ToolCallStatus::Running {
-            self.started = call.started_at.or(self.started).or(Some(now));
-            self.elapsed = None;
-            call.started_at = self.started;
-        } else {
-            if let Some(started) = self.started.take() {
-                self.elapsed = Some(now.saturating_duration_since(started));
-            }
-            call.duration = call.duration.or(self.elapsed);
-        }
-    }
-}
-
 impl RenderOnce for ToolCallGroup {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
@@ -92,19 +69,6 @@ impl RenderOnce for ToolCallGroup {
             .collect();
 
         let now = cx.background_executor().now();
-        // Use the supplied durations above for the group total. A call's
-        // inferred duration is for its own line only, since calls can overlap.
-        window.with_id((self.id.clone(), "call-clocks"), |window| {
-            for call in &mut self.calls {
-                window.with_global_id(call.id.clone(), |id, window| {
-                    window.with_element_state(id, |previous: Option<CallClock>, _| {
-                        let mut clock = previous.unwrap_or_default();
-                        clock.observe(call, now);
-                        ((), clock)
-                    });
-                });
-            }
-        });
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| GroupState {
             open: self.default_open,
             started: None,
@@ -187,6 +151,23 @@ impl RenderOnce for ToolCallGroup {
             window,
             cx,
         );
+        // The group owns each card's state so folding it preserves manual
+        // disclosure, arguments, and elapsed time. While hidden the group
+        // alone ticks. Drop expensive code layouts until they are needed.
+        let showing = open || height > 0.;
+        window.with_id((self.id.clone(), "call-states"), |window| {
+            for call in &mut self.calls {
+                let state = call.initial_state(window, cx, now);
+                if !showing {
+                    state.update(cx, |state, _| {
+                        call.observe_status(state, now);
+                        state.ticker = None;
+                        state.code = Default::default();
+                    });
+                }
+                call.group_state = Some(state);
+            }
+        });
         let head = Pressable::new((self.id.clone(), "head"))
             .map(|header| style_call_header(header, cx))
             .accessibility_label(name)
@@ -242,7 +223,7 @@ impl RenderOnce for ToolCallGroup {
                                     .justify_center()
                                     .size(px(24.))
                                     .when(ix > 0, |this| this.ms(-px(5.), cx))
-                                    .rounded(corner::inner(radius, px(3.)))
+                                    .rounded((radius - px(3.)).max(px(0.)))
                                     .bg(raised)
                                     .shadow(resting_shadow(cx))
                                     .text_color(quiet)
@@ -337,7 +318,7 @@ impl RenderOnce for ToolCallGroup {
                 }
             })
             .child(h_flex().child(head))
-            .when(open || height > 0., |this| {
+            .when(showing, |this| {
                 // The reveal clips, so leave the cards' shadows room inside it.
                 this.child(
                     div().m(px(-4.)).child(MotionReveal::new(

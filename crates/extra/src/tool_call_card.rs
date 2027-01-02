@@ -71,6 +71,7 @@ type Styles = Vec<(Range<usize>, HighlightStyle)>;
 #[derive(IntoElement)]
 pub struct ToolCallCard {
     id: ElementId,
+    group_state: Option<isonomic_ui::Entity<CardState>>,
     style: StyleRefinement,
     name: SharedString,
     status: ToolCallStatus,
