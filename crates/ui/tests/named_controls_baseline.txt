@@ -27,7 +27,6 @@ id 2 extra/src/app_directory.rs::render
 id 1 extra/src/approval_card.rs::render
 id 3 extra/src/artifact_panel.rs::render
 id 1 extra/src/billing_phase_editor/layout.rs::input
-id 1 extra/src/card.rs::render
 id 2 extra/src/chart_card.rs::render
 id 1 extra/src/checked_text_field.rs::render
 id 2 extra/src/client_context/render.rs::render
@@ -124,7 +123,6 @@ role 1 extra/src/agent_run_tree.rs::render
 role 1 extra/src/app_directory.rs::render
 role 1 extra/src/approval_card.rs::render
 role 1 extra/src/artifact_panel.rs::render
-role 1 extra/src/card.rs::render
 role 1 extra/src/chart_card.rs::render
 role 1 extra/src/client_context/render.rs::render
 role 1 extra/src/client_context/render_entry.rs::render_find
