@@ -96,7 +96,8 @@ impl Render for CrossfadeStory {
                 .flex()
                 .items_center()
                 .justify_center()
-                .h(px(20.))
+                .h(px(24.))
+                .min_w(px(24.))
                 .px(px(4.))
                 .rounded_full()
                 .cursor_pointer()
@@ -156,14 +157,13 @@ impl Render for CrossfadeStory {
                         v_flex()
                             .child(
                                 div()
-                                    .text_size(px(15.))
-                                    .line_height(px(22.))
+                                    .text_body_large()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Release 2.4"),
                             )
                             .child(
                                 div()
-                                    .text_body()
+                                    .text_caption()
                                     .text_color(theme.muted_foreground)
                                     .child("3 changes \u{b7} draft"),
                             ),
@@ -215,11 +215,12 @@ impl Render for CrossfadeStory {
                                         .items_center()
                                         .rounded_full()
                                         .bg(tint.opacity(0.14))
-                                        .text_color(tint.blend(cx.theme().foreground.opacity(0.16)))
-                                        .text_label()
+                                        .text_color(tint.blend(cx.theme().foreground.opacity(0.44)))
+                                        .text_badge()
+                                        .font_weight(FontWeight::SEMIBOLD)
                                         .child(tag),
                                 )
-                                .child(div().text_body_large().child(line))
+                                .child(div().text_body().child(line))
                                 .into_any_element()
                         },
                     )),

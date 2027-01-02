@@ -111,25 +111,12 @@ impl Render for TiltCardStory {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let quiet = cx.theme().muted_foreground;
         let paper = hsla(0., 0., 1., 1.);
-        let dim = paper.opacity(0.6);
+        let dim = paper.opacity(0.8);
         let field = |label: &'static str, value: &'static str| {
             v_flex()
                 .gap_1()
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .line_height(px(14.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(dim)
-                        .child(label),
-                )
-                .child(
-                    div()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(value),
-                )
+                .child(div().text_eyebrow().text_color(dim).child(label))
+                .child(div().text_label().child(value))
         };
         // A resting sheen across the upper right, under the pointer's glare.
         let sheen = div()
@@ -138,7 +125,7 @@ impl Render for TiltCardStory {
             .rounded(px(20.))
             .bg(linear_gradient(
                 225.,
-                linear_color_stop(hsla(0., 0., 1., 0.16), 0.),
+                linear_color_stop(hsla(0., 0., 1., 0.08), 0.),
                 linear_color_stop(hsla(0., 0., 1., 0.), 0.55),
             ));
         let card = v_flex()
@@ -152,12 +139,12 @@ impl Render for TiltCardStory {
                 h_flex()
                     .justify_between()
                     .child(
-                        h_flex()
-                            .gap_1()
-                            .text_size(px(16.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Ledger")
-                            .child(div().text_color(dim).child("Pro")),
+                        h_flex().gap_1().text_title().child("Ledger").child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(dim)
+                                .child("Pro"),
+                        ),
                     )
                     .child(contactless(dim)),
             )
@@ -165,7 +152,7 @@ impl Render for TiltCardStory {
             .child(
                 div()
                     .mt(px(14.))
-                    .text_size(px(18.))
+                    .text_size(px(17.))
                     .line_height(px(24.))
                     .font_weight(FontWeight::MEDIUM)
                     .child("••••  ••••  ••••  4821"),
@@ -185,6 +172,7 @@ impl Render for TiltCardStory {
             .child(
                 TiltCard::new("tilt-member")
                     .w(px(340.))
+                    .max_w_full()
                     .radius(px(20.))
                     .border_color(hsla(0., 0., 1., 0.08))
                     .bg(linear_gradient(

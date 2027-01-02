@@ -154,7 +154,7 @@ impl RenderOnce for TiltCard {
         let glare_color = if dark {
             theme.foreground.opacity(0.12 * strength)
         } else {
-            theme.background.opacity(0.7 * strength)
+            theme.background.opacity(0.12 * strength)
         };
         let angle = glare_angle(x, y);
         let glare = canvas(
@@ -215,6 +215,8 @@ impl RenderOnce for TiltCard {
                 }
             })
             .child(sensor)
+            // Keep the highlight underneath labels and interactive children.
+            .child(glare)
             .child(
                 div()
                     .relative()
@@ -222,7 +224,6 @@ impl RenderOnce for TiltCard {
                     .top(px(y * shift))
                     .children(self.children),
             )
-            .child(glare)
             .refine_style(&self.style)
     }
 }

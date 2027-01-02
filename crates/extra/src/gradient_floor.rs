@@ -85,6 +85,10 @@ impl Styled for GradientFloor {
     }
 }
 
+fn loop_phase(elapsed: f32, seconds: f32) -> f32 {
+    (elapsed / seconds).fract()
+}
+
 /// The crest's height above its resting line at `u` (0..1 across) and loop
 /// phase `t` (0..1), from -1 to 1. Two waves of different length move in
 /// opposite directions, so the peaks and valleys keep changing.
@@ -248,12 +252,11 @@ impl RenderOnce for GradientFloor {
         let t = if still {
             0.15
         } else {
-            window.request_animation_frame();
             let elapsed = cx
                 .background_executor()
                 .now()
                 .saturating_duration_since(*started.read(cx));
-            (elapsed.as_secs_f32() / (self.speed * 4.)).fract()
+            loop_phase(elapsed.as_secs_f32(), self.speed)
         };
         let radius = self.radius.as_f32();
 
@@ -261,8 +264,14 @@ impl RenderOnce for GradientFloor {
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, _, window, _| {
                 let (w, h) = (bounds.size.width.as_f32(), bounds.size.height.as_f32());
-                if w <= 0. || h <= 0. {
+                let clip = bounds
+                    .intersect(&window.content_mask().bounds)
+                    .intersect(&Bounds::new(Default::default(), window.viewport_size()));
+                if clip.size.width <= px(0.) || clip.size.height <= px(0.) {
                     return;
+                }
+                if !still {
+                    window.request_animation_frame();
                 }
                 // Both layers drift sideways on the same beat, the light one less.
                 let drift = 0.08 * (TAU * t).sin();
@@ -367,6 +376,13 @@ impl RenderOnce for GradientFloor {
 mod tests {
     use super::*;
     use isonomic_ui::hsla;
+
+    #[test]
+    fn requested_seconds_are_one_whole_wave_period() {
+        assert_eq!(loop_phase(1.25, 2.5), 0.5);
+        assert_eq!(loop_phase(2.5, 2.5), 0.);
+        assert_eq!(loop_phase(3., 3.), 0.);
+    }
 
     #[test]
     fn the_crest_stays_in_range_and_loops() {
