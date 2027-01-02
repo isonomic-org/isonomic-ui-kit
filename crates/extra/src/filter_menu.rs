@@ -387,6 +387,7 @@ impl MenuState {
 const MAX_PANEL_WIDTH: Pixels = px(420.);
 const CHIP_HEIGHT: Pixels = px(30.);
 const REMOVE_SIZE: Pixels = px(22.);
+const CHIP_END: Pixels = px(5.);
 const OPTION_HEIGHT: f32 = 34.;
 const OPTION_GAP: f32 = 1.;
 const MAX_OPTION_HEIGHT: f32 = 340.;
@@ -474,12 +475,12 @@ fn chip_text_style(
     inherited
 }
 
-fn chip_label_width(
+fn chip_label_widths(
     window: &Window,
     label: &SharedString,
     menu: &StyleRefinement,
     chip: &StyleRefinement,
-) -> Option<f32> {
+) -> Option<(Pixels, Pixels)> {
     let gaps = label
         .split(' ')
         .filter(|part| !part.is_empty())
@@ -497,7 +498,22 @@ fn chip_label_width(
         .ok()?
         .width;
     let advance = text.shape_line(label.clone(), size, &[run], None).width;
-    Some(chip_text_width(advance.into(), space.into(), gaps))
+    let preferred = chip_text_width(advance.into(), space.into(), gaps);
+    Some((advance.ceil(), px(preferred)))
+}
+
+fn clear_color(
+    card: isonomic_ui::Hsla,
+    active: isonomic_ui::Hsla,
+    enabled: f32,
+    hover: f32,
+    cx: &App,
+) -> isonomic_ui::Hsla {
+    // Fade between readable inks. Dimming the whole button also dims
+    // the text and makes the disabled label hard to read.
+    let disabled = crate::common::readable(cx.theme().muted_foreground, card, cx);
+    let rest = look::mix(disabled, active, enabled);
+    look::mix(rest, look::ink::strong(cx), hover)
 }
 
 // Keep the full name available when a narrow menu clips a label.
@@ -635,16 +651,25 @@ impl RenderOnce for FilterMenu {
                     .gap(PAIR)
                     .h(CHIP_HEIGHT)
                     .ps(ROW, cx)
-                    .pe(px(5.), cx)
+                    .pe(CHIP_END, cx)
                     .rounded(row_radius)
                     .bg(chip)
                     .text_body_large()
                     .text_color(text)
                     .opacity(enter.progress);
-                let label_width = chip_label_width(window, &label, container.style(), pill.style());
+                let widths = chip_label_widths(window, &label, container.style(), pill.style());
+                // Wrap at the full shaped width, then allocate spare room to
+                // word spacing. The optional space must not force a new row.
+                if let Some((required, preferred)) = widths {
+                    let fixed = ROW + PAIR + REMOVE_SIZE + CHIP_END;
+                    pill = pill
+                        .flex_basis(fixed + required)
+                        .flex_grow_1()
+                        .max_w(fixed + preferred);
+                }
                 pill.child(
                     menu_label(child_id(format!("chip-label-{g}-{o}")), label.clone())
-                        .when_some(label_width, |label, width| label.w(px(width))),
+                        .when_some(widths, |label, (_, preferred)| label.w(preferred)),
                 )
                 .child(
                     Button::new(id.clone())
@@ -675,9 +700,9 @@ impl RenderOnce for FilterMenu {
         let chips = chip_strip(child_id("chips".into()), chips, window, cx);
         let clear_id = child_id("clear".into());
         let (hover, listener) = look::tracked_hover(clear_id.clone(), can_clear, window, cx);
-        let opacity = transition(
-            child_id("clear-opacity".into()),
-            if can_clear { 1_f32 } else { 0.45 },
+        let enabled = transition(
+            child_id("clear-enabled".into()),
+            if can_clear { 1_f32 } else { 0. },
             over(200, ease()),
             window,
             cx,
@@ -709,9 +734,8 @@ impl RenderOnce for FilterMenu {
             .py(px(4.))
             .mr(px(-6.))
             .rounded(look::corner::lg(cx))
-            .text_color(look::mix(quiet, ink, hover))
+            .text_color(clear_color(card, count_color, enabled, hover, cx))
             .bg(hover_wash(hover, cx))
-            .opacity(opacity)
             .when(can_clear, |this| {
                 this.key_stop_inside(cx)
                     .on_hover(listener)
@@ -1105,6 +1129,31 @@ mod tests {
                     assert!(width <= advance.ceil() + f32::from(CHIP) * gaps as f32);
                 }
             }
+        }
+    }
+
+    #[isonomic_ui::test]
+    fn clear_all_stays_legible_as_the_last_filter_changes(cx: &mut isonomic_ui::TestAppContext) {
+        use crate::contrast_color_picker::contrast_ratio;
+        use isonomic_ui::component::{Theme, ThemeMode};
+
+        cx.update(isonomic_ui::component::init);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                let theme = cx.theme();
+                let card = if theme.is_dark() {
+                    look::mix(theme.popover, look::ink::strong(cx), 0.02)
+                } else {
+                    theme.background
+                };
+                let (_, held) = isonomic_ui::component::press_fills(look::ink::wash(cx), cx);
+                let active = crate::common::readable(theme.muted_foreground, card.blend(held), cx);
+                for progress in [0., 0.25, 0.5, 0.75, 1.] {
+                    let ink = clear_color(card, active, progress, 0., cx);
+                    assert!(contrast_ratio(card.blend(ink), card) >= 4.5);
+                }
+            });
         }
     }
 
