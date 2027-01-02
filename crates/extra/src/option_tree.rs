@@ -508,7 +508,7 @@ impl RenderOnce for OptionTree {
         let theme = cx.theme();
         let paint = Paint {
             ink: theme.foreground,
-            quiet: theme.muted_foreground,
+            quiet: crate::common::control_label(theme.muted_foreground, cx),
             fill: theme.background,
             line: theme.foreground.opacity(0.2),
             accent: theme.info,

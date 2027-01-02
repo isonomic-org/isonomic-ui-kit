@@ -356,7 +356,11 @@ impl RenderOnce for RecommendationCard {
                         .px_1p5()
                         .rounded(corner::sm(cx))
                         .bg(pill)
-                        .text_color(quiet)
+                        .text_color(crate::common::readable(
+                            quiet,
+                            crate::common::held_surface(fill, fill, cx).blend(pill),
+                            cx,
+                        ))
                         .text_caption()
                         .child("Alternative"),
                 )
@@ -582,9 +586,9 @@ impl RenderOnce for RecommendationCard {
                         )
                         .when(ix == 0, |this| {
                             let row = if picked {
-                                fill.blend(picked_fill)
+                                crate::common::held_surface(fill, picked_fill, cx)
                             } else {
-                                fill
+                                crate::common::held_surface(fill, fill, cx)
                             };
                             this.child(
                                 div()

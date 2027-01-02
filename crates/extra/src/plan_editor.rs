@@ -720,6 +720,7 @@ impl Render for PlanEditor {
                                         .px_1()
                                         .rounded(corner::sm(cx))
                                         .bg(chip)
+                                        .text_color(crate::common::control_label(quiet, cx))
                                         .font_family(mono.clone())
                                         .whitespace_nowrap()
                                         .child(tool)

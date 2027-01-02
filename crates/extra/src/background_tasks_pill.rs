@@ -287,7 +287,11 @@ impl RenderOnce for BackgroundTasksPill {
                     .gap_1p5()
                     .child(mark)
                     .child(div().font_medium().child(n.to_string()))
-                    .child(div().text_color(quiet).child(word))
+                    .child(
+                        div()
+                            .text_color(crate::common::control_label(quiet, cx))
+                            .child(word),
+                    )
                     .into_any_element(),
             );
         }

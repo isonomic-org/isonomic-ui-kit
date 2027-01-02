@@ -645,7 +645,7 @@ impl RenderOnce for TaskInboxBoard {
                                 div()
                                     .flex_none()
                                     .text_caption()
-                                    .text_color(color)
+                                    .text_color(crate::common::readable(color, fill, cx))
                                     .child(state_words(task)),
                             )
                         }),

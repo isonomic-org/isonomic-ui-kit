@@ -589,7 +589,11 @@ impl RenderOnce for EditTimeline {
                         h_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_color(quiet).child(folder))
+                            .child(
+                                div()
+                                    .text_color(crate::common::control_label(quiet, cx))
+                                    .child(folder),
+                            )
                             .child(div().truncate().child(base)),
                     )
                     .child(
@@ -624,7 +628,7 @@ impl RenderOnce for EditTimeline {
                         div()
                             .w(px(40.))
                             .flex_none()
-                            .text_color(quiet)
+                            .text_color(crate::common::control_label(quiet, cx))
                             .child(format!("\u{2212}{r}")),
                     )
             }));

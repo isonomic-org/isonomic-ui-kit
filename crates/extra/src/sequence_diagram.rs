@@ -548,7 +548,7 @@ impl RenderOnce for SequenceDiagram {
                             .when(working > 0, |this| {
                                 this.child(
                                     div()
-                                        .text_color(theme.blue)
+                                        .text_color(crate::common::readable(theme.blue, fill, cx))
                                         .child(format!("{working} working")),
                                 )
                             })

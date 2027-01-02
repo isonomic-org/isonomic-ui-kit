@@ -344,7 +344,9 @@ impl RenderOnce for AutonomyLevelControl {
                                         .font_medium()
                                         .shadow(resting_shadow(cx))
                                 } else {
-                                    this.press_tint_on(chip, cx).bg(chip).text_color(quiet)
+                                    this.press_tint_on(chip, cx)
+                                        .bg(chip)
+                                        .text_color(crate::common::control_label(quiet, cx))
                                 }
                             })
                             .on_click({

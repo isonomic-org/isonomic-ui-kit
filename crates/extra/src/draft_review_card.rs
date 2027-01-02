@@ -563,7 +563,7 @@ impl Render for DraftReviewCard {
                                 .min_w_0()
                                 .truncate()
                                 .font_normal()
-                                .text_color(quiet)
+                                .text_color(crate::common::control_label(quiet, cx))
                                 .child(to.address),
                         )
                         .child(
