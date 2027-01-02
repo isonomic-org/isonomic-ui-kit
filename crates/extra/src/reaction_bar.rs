@@ -10,13 +10,13 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 
 use isonomic_ui::base::Toggle;
 use isonomic_ui::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeStyled as _, h_flex,
-    press_fills,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, TextRole as _,
+    ThemeStyled as _, h_flex, look, press_fills,
 };
 use isonomic_ui::{
     Animation, AnimationExt as _, App, ElementId, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Transformation, Window, div, prelude::FluentBuilder as _, px, size,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Transformation, Window, div, prelude::FluentBuilder as _, px, size,
 };
 
 const POP: Duration = Duration::from_millis(320);
@@ -167,6 +167,8 @@ struct Slot {
     given: ReactionState,
     /// The state on screen.
     shown: ReactionState,
+    /// Count before the last press, for rolling only the places that change.
+    before: u64,
     /// Counts presses. It keys the pop animation so every press replays it.
     presses: usize,
 }
@@ -188,6 +190,7 @@ impl BarState {
                 let slot = Slot {
                     given,
                     shown: given,
+                    before: given.count,
                     presses: 0,
                 };
                 self.slots.push((reaction.key.clone(), slot));
@@ -197,7 +200,10 @@ impl BarState {
         let slot = &mut self.slots[ix].1;
         if slot.given != given {
             slot.given = given;
-            slot.shown = given;
+            if slot.shown != given {
+                slot.before = slot.shown.count;
+                slot.shown = given;
+            }
         }
         slot
     }
@@ -277,13 +283,12 @@ impl RenderOnce for ReactionBar {
         let ink = theme.foreground;
         let quiet = theme.muted_foreground;
         let fill = theme.background;
-        let line = theme.border;
 
         let tint = theme.info.opacity(0.1);
         let accent =
             crate::common::readable(theme.info, crate::common::held_surface(fill, tint, cx), cx);
-        let tint_edge = theme.info.opacity(0.4);
-        let radius = theme.radius;
+
+        let radius = look::corner::full(cx);
         let animate = !cx.reduce_motion();
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| BarState::default());
@@ -291,9 +296,9 @@ impl RenderOnce for ReactionBar {
         let bar_id = self.id.clone();
 
         let toggles = self.reactions.into_iter().map(|reaction| {
-            let (shown, presses) = state.update(cx, |state, _| {
+            let (shown, before, presses) = state.update(cx, |state, _| {
                 let slot = state.slot(&reaction);
-                (slot.shown, slot.presses)
+                (slot.shown, slot.before, slot.presses)
             });
             let key = reaction.key.clone();
             // Nested under the bar's id, so two bars can use the same keys.
@@ -309,7 +314,7 @@ impl RenderOnce for ReactionBar {
                 .clone()
                 .filter(|_| shown.active)
                 .unwrap_or_else(|| reaction.icon.clone())
-                .with_size(px(18.));
+                .with_size(px(22.));
             let icon = if animate && presses > 0 {
                 icon.with_animation(("pop", presses), Animation::new(POP), |icon, time| {
                     let scale = pop_scale(time);
@@ -323,21 +328,27 @@ impl RenderOnce for ReactionBar {
             // Digits are keyed by their place and value, so only the places
             // that changed are new elements and roll in.
             let text = short_count(shown.count);
+            let previous = (animate && presses > 0 && before > 0).then(|| short_count(before));
             let places = text.chars().count();
             let digits = (shown.count > 0).then(|| {
                 h_flex()
-                    .h(px(22.))
+                    .h(px(20.))
                     .overflow_hidden()
                     .children(text.chars().enumerate().map(|(ix, digit)| {
                         let cell = div().relative().child(digit.to_string());
-                        if animate && presses > 0 {
+                        let changed = previous
+                            .as_deref()
+                            .and_then(|old| old.chars().rev().nth(places - ix - 1))
+                            != Some(digit);
+                        if animate && presses > 0 && changed {
                             let place = (places - ix) as u32 * 256 + digit as u32 % 256;
                             cell.with_animation(
                                 ("digit", place as usize),
                                 Animation::new(ROLL),
                                 |this, time| {
                                     let eased = 1. - (1. - time).powi(3);
-                                    this.opacity(eased).top(px(10. * (1. - eased)))
+                                    // Keep the count readable throughout its roll.
+                                    this.top(px(10. * (1. - eased)))
                                 },
                             )
                             .into_any_element()
@@ -365,6 +376,7 @@ impl RenderOnce for ReactionBar {
                             .iter_mut()
                             .find(|(slot_key, _)| slot_key == &key)
                             .map(|(_, slot)| slot)?;
+                        slot.before = slot.shown.count;
                         slot.shown = toggled(slot.shown);
                         slot.presses += 1;
                         cx.notify();
@@ -376,19 +388,19 @@ impl RenderOnce for ReactionBar {
                 })
                 .h_flex()
                 .flex_none()
-                .gap(px(8.))
-                .h(px(36.))
+                .gap(px(6.))
+                .h(px(42.))
+                .min_w(px(42.))
                 .px(px(10.))
                 .rounded(radius)
-                .border_1()
-                .text_size(px(17.))
+                .text_body_large()
                 .cursor_pointer()
                 .bg(rest)
                 .map(|this| {
                     if shown.active {
-                        this.border_color(tint_edge).text_color(accent)
+                        this.text_color(accent)
                     } else {
-                        this.border_color(line).text_color(quiet)
+                        this.text_color(quiet)
                     }
                 })
                 .hover(move |style| style.bg(hover_fill).text_color(hover_ink))
@@ -401,7 +413,14 @@ impl RenderOnce for ReactionBar {
 
         h_flex()
             .id(self.id)
-            .gap_1p5()
+            .role(Role::Group)
+            .aria_label("Reactions")
+            .py_1()
+            .px(px(10.))
+            .gap_0p5()
+            .rounded(radius)
+            .bg(fill)
+            .shadow(look::surface::raised(cx))
             .flex_wrap()
             .children(toggles)
             .refine_style(&self.style)
